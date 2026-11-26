@@ -34,7 +34,8 @@ public interface OTelConfig {
     /**
      * Sets an attribute on the resource used by the OTel SDK. The value keeps its type where OTel has a matching
      * attribute type (for example String, Boolean, Long, Double, or a List of one of those). Any other value is set as a
-     * String. The value overrides any value set previously or by the Embrace SDK.
+     * String. The value overrides any value set previously or by the Embrace SDK. The type is only kept for OTel
+     * exporters: the value is still sent to Embrace as a String.
      */
     public fun setResourceAttribute(key: String, value: Any)
 }

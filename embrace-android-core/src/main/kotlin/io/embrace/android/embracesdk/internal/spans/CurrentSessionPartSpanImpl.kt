@@ -203,7 +203,7 @@ internal class CurrentSessionPartSpanImpl(
                 }
 
                 if (appTerminationCause == null) {
-                    endingSessionPartSpan.stop()
+                    endingSessionPartSpan.end()
                     lastSessionPartLink = endingSessionPartSpan.spanContext?.toOtelSpanContext()?.let {
                         EmbraceLinkData(it, endingState.cachedPartLinkAttrs())
                     }

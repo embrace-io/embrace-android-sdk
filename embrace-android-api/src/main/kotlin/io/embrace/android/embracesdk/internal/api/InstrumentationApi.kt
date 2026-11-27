@@ -1,12 +1,15 @@
 package io.embrace.android.embracesdk.internal.api
 
 import android.app.Activity
+import io.embrace.android.embracesdk.annotation.InternalApi
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 
 /**
  * API to control and customize Embrace instrumentation
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface InstrumentationApi {
     /**
      * Notify the Embrace SDK that app startup has completed and the UI is ready to be used.

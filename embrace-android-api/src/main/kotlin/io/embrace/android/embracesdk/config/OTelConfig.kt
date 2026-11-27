@@ -32,8 +32,9 @@ public interface OTelConfig {
     public fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor)
 
     /**
-     * Sets an attribute on the resource used by the OTel SDK. The value overrides any value set previously or by the
-     * Embrace SDK.
+     * Sets an attribute on the resource used by the OTel SDK. The value keeps its type where OTel has a matching
+     * attribute type (for example String, Boolean, Long, Double, or a List of one of those). Any other value is set as a
+     * String. The value overrides any value set previously or by the Embrace SDK.
      */
-    public fun setResourceAttribute(key: String, value: String)
+    public fun setResourceAttribute(key: String, value: Any)
 }

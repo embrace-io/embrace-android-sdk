@@ -33,6 +33,7 @@ public final class io/embrace/android/embracesdk/Embrace : io/embrace/android/em
 	public fun getDeviceId ()Ljava/lang/String;
 	public static final fun getInstance ()Lio/embrace/android/embracesdk/Embrace;
 	public fun getLastRunEndState ()Lio/embrace/android/embracesdk/LastRunEndState;
+	public fun getOpenTelemetry ()Lio/opentelemetry/kotlin/OpenTelemetry;
 	public fun getOpenTelemetryKotlin ()Lio/opentelemetry/kotlin/OpenTelemetry;
 	public fun getSdkCurrentTimeMs ()J
 	public fun getSpan (Ljava/lang/String;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;

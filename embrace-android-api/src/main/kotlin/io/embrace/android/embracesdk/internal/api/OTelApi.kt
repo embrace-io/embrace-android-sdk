@@ -14,5 +14,11 @@ public interface OTelApi {
      * Returns an [OpenTelemetry] instance that uses the API from opentelemetry-kotlin. This API
      * is currently experimental and is subject to breaking change without warning.
      */
-    public fun getOpenTelemetryKotlin(): OpenTelemetry
+    public fun getOpenTelemetry(): OpenTelemetry
+
+    /**
+     * Returns an [OpenTelemetry] instance that uses the API from opentelemetry-kotlin.
+     */
+    @Deprecated("Use getOpenTelemetry() instead.", ReplaceWith("getOpenTelemetry()"))
+    public fun getOpenTelemetryKotlin(): OpenTelemetry = getOpenTelemetry()
 }

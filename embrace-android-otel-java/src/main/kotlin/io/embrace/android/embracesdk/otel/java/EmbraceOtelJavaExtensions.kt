@@ -62,7 +62,7 @@ public fun OTelConfig.addJavaLogRecordProcessor(logRecordProcessor: OtelJavaLogR
  */
 public fun SdkApi.getJavaOpenTelemetry(): OtelJavaOpenTelemetry =
     guardJavaInterop("create a Java OpenTelemetry instance", fallback = { OpenTelemetry.noop() }) {
-        getOpenTelemetryKotlin().toOtelJavaApi()
+        getOpenTelemetry().toOtelJavaApi()
     }
 
 /**

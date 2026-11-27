@@ -8,6 +8,6 @@ internal class OTelApiDelegate(
     private val otelSdkWrapper: Lazy<OtelSdkWrapper>,
 ) : OTelApi {
 
-    override fun getOpenTelemetryKotlin(): OpenTelemetry =
+    override fun getOpenTelemetry(): OpenTelemetry =
         otelSdkWrapper.value.openTelemetryKotlin
 }

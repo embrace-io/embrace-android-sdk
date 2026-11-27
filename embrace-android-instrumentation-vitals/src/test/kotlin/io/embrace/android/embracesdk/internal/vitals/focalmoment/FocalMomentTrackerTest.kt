@@ -5,6 +5,10 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.vitals.FrameCounts
 import io.embrace.android.embracesdk.internal.vitals.MainThreadProbe
 import io.embrace.android.embracesdk.internal.vitals.counts
@@ -32,14 +36,18 @@ internal class FocalMomentTrackerTest {
 
     private var frameCounts = FrameCounts.ZERO
 
+    // Screen events reach both trackers; only the one a test drives has a moment to interrupt.
+    private val eventBus = EventBus(FakeErrorHandler())
+
     private val tracker = FocalMomentTracker(
         scheduler = scheduler,
         reporter = SmoothnessReporter(emit = emitted::add),
         clock = { 0L },
+        eventBus = eventBus,
         // Inert here: with no navigation signals the screen-load tracker stays idle and ignores frames.
         screenLoadTracker = ScreenLoadTracker(scheduler = scheduler, clock = { 0L }, emit = {}),
         onFrameCounted = { dropped, expectedFrames -> frameCounts += FrameCounts.frame(dropped, expectedFrames) },
-    )
+    ).apply { subscribe() }
 
     private val responsivenessEmitted = mutableListOf<InteractionResponsivenessResult>()
     private val responsivenessReporter = InteractionResponsivenessReporter(
@@ -59,6 +67,7 @@ internal class FocalMomentTrackerTest {
         scheduler = scheduler,
         reporter = SmoothnessReporter(emit = emitted::add),
         clock = { 0L },
+        eventBus = eventBus,
         screenLoadTracker = ScreenLoadTracker(scheduler = scheduler, clock = { 0L }, emit = {}),
         responsivenessReporter = responsivenessReporter,
         probeFactory = { onBlock ->
@@ -70,7 +79,7 @@ internal class FocalMomentTrackerTest {
                 errorHandler = FakeErrorHandler(),
             )
         },
-    )
+    ).apply { subscribe() }
 
     // The tracker reads time from SystemClock.uptimeMillis; Robolectric keeps it paused until advance()
     // moves it, so all vsync times are expressed relative to [start], captured before the clock moves.
@@ -95,7 +104,7 @@ internal class FocalMomentTrackerTest {
         assertFalse(scheduler.scheduled)
 
         // detach flushes, dated from start to last activity (16ms in)
-        tracker.onScreenStop()
+        screenStop()
         val result = emitted.single()
         assertEquals(FocalOutcome.SETTLED, result.outcome)
         assertEquals(16L, result.durationMs)
@@ -115,7 +124,7 @@ internal class FocalMomentTrackerTest {
         settleAfter(400)
         assertFalse(scheduler.scheduled)
 
-        tracker.onScreenStop()
+        screenStop()
         assertEquals(FocalOutcome.SETTLED, emitted.single().outcome)
         assertEquals(16L, emitted.single().durationMs)
     }
@@ -174,12 +183,28 @@ internal class FocalMomentTrackerTest {
         tracker.onInteractionStart(nowMs())
         redraw(vsyncNanos = start + 16.ms) // a frame so the interrupt emits
         advance(40)
-        tracker.onScreenStart()
+        eventBus.emit(ScreenStart.KEY, ScreenStart("next", ScreenSource.ACTIVITY, activityId = 2, timestampMs = 0L))
 
         val result = emitted.single()
         assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
         assertEquals("ends at the last frame, not the interrupt", 16L, result.durationMs)
         assertFalse("startup opens nothing", scheduler.scheduled)
+    }
+
+    @Test
+    fun `a navigation screen change interrupts an open moment, and flushes a held one as settled`() {
+        tracker.onInteractionStart(nowMs())
+        redraw(vsyncNanos = start + 16.ms)
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.NAVIGATION, activityId = 1, timestampMs = 0L, ScreenStop.Reason.NAVIGATED))
+        assertEquals(FocalOutcome.INTERRUPTED, emitted.single().outcome)
+
+        tracker.onInteractionStart(nowMs())
+        tracker.onInteractionEnd()
+        redraw(vsyncNanos = start + 16.ms)
+        settleAfter(150) // held
+        eventBus.emit(ScreenStart.KEY, ScreenStart("detail", ScreenSource.NAVIGATION, activityId = 1, timestampMs = 0L))
+        assertEquals(FocalOutcome.SETTLED, emitted.last().outcome)
+        assertEquals(2, emitted.size)
     }
 
     @Test
@@ -201,7 +226,7 @@ internal class FocalMomentTrackerTest {
         tracker.onInteractionStart(nowMs())
         redraw(vsyncNanos = start + 16.ms) // a frame so the interrupt emits
         advance(30)
-        tracker.onScreenStop()
+        screenStop()
 
         val result = emitted.single()
         assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
@@ -227,7 +252,7 @@ internal class FocalMomentTrackerTest {
 
         // it re-settles, and the flush includes the late frame's jank
         scheduler.runPending()
-        tracker.onScreenStop()
+        screenStop()
 
         val result = emitted.single()
         assertEquals(FocalOutcome.SETTLED, result.outcome)
@@ -252,7 +277,7 @@ internal class FocalMomentTrackerTest {
         settleAfter(200)
         assertFalse("held", scheduler.scheduled)
 
-        tracker.onScreenStop()
+        screenStop()
         val result = emitted.single()
         assertEquals(FocalOutcome.SETTLED, result.outcome)
         // start back-dated 30ms to the dispatch, end at the frame's visible vsync 10ms in: 40ms total
@@ -288,7 +313,7 @@ internal class FocalMomentTrackerTest {
         redraw(vsyncNanos = start, jankNanos = 1000.ms)
         tracker.onInteractionStart(nowMs())
         redraw(vsyncNanos = start + 10.ms, jankNanos = 5.ms)
-        tracker.onScreenStop()
+        screenStop()
 
         // only the in-focal-moment frame (~0.3) contributes; the pre-open 1s frame would have added ~60
         assertTrue("pre-open frame ignored", emitted.single().normalizedDroppedFrames < 1.0)
@@ -298,7 +323,7 @@ internal class FocalMomentTrackerTest {
     fun `jank is forwarded per frame and normalized into the result`() {
         tracker.onInteractionStart(nowMs())
         redraw(vsyncNanos = start + 1.ms, jankNanos = 1000.ms / 60) // one dropped 60fps frame -> 1.0
-        tracker.onScreenStop()
+        screenStop()
 
         assertEquals(1.0, emitted.single().normalizedDroppedFrames, 0.01)
     }
@@ -327,7 +352,7 @@ internal class FocalMomentTrackerTest {
         responsiveTracker.onInteractionEnd()
 
         settleAfter(100) // held at the second tap
-        responsiveTracker.onScreenStop()
+        screenStop()
 
         val result = responsivenessEmitted.single()
         assertEquals(FocalOutcome.SETTLED, result.outcome)
@@ -341,7 +366,7 @@ internal class FocalMomentTrackerTest {
     @Test
     fun `a touch-down stamped after its processing has no dispatch delay and starts at its processing`() {
         responsiveTracker.onInteractionStart(nowMs() + 50) // e.g. an injected event with a future event time
-        responsiveTracker.onScreenStop()
+        screenStop()
 
         val result = responsivenessEmitted.single()
         assertEquals(0L, result.dispatchDelayMs)
@@ -353,13 +378,13 @@ internal class FocalMomentTrackerTest {
     fun `a moment opened by a move has no dispatch delay and spans the focal moment`() {
         // a touch-down's moment first, so its pending dispatch timing must not leak into the next one
         responsiveTracker.onInteractionStart(nowMs())
-        responsiveTracker.onScreenStop()
+        screenStop()
 
         advance(10)
         responsiveTracker.onInteractionMove()
         // a frame whose render was dispatched before the move back-dates the focal moment start
         responsiveTracker.onFrame(vsyncNanos = start + 20.ms, frameDispatchNanos = start - 20.ms, jankNanos = 8.ms, expectedFrames = 1)
-        responsiveTracker.onScreenStop()
+        screenStop()
 
         val smoothness = emitted.single()
         val result = responsivenessEmitted.last()
@@ -376,10 +401,10 @@ internal class FocalMomentTrackerTest {
         responsiveTracker.onInteractionStart(nowMs())
         responsivenessReporter.onBlock(60L)
         responsivenessReporter.onBlock(120L)
-        responsiveTracker.onScreenStop()
+        screenStop()
 
         responsiveTracker.onInteractionStart(nowMs())
-        responsiveTracker.onScreenStop()
+        screenStop()
 
         assertEquals(2, responsivenessEmitted.size)
         val (blocked, unblocked) = responsivenessEmitted
@@ -397,7 +422,7 @@ internal class FocalMomentTrackerTest {
         responsiveTracker.onInteractionStart(nowMs())
         mainHandler.post { blockMainThread(200) } // a 200ms block queued ahead of the probe
         advance(250)
-        responsiveTracker.onScreenStop()
+        screenStop()
 
         val result = responsivenessEmitted.single()
         assertEquals(1, result.blockCount)
@@ -441,7 +466,7 @@ internal class FocalMomentTrackerTest {
         settleAfter(1)
         assertFalse("100ms after the block: settled", scheduler.scheduled)
 
-        responsiveTracker.onScreenStop()
+        screenStop()
         val result = responsivenessEmitted.single()
         assertEquals(FocalOutcome.SETTLED, result.outcome)
         assertEquals(1, result.blockCount)
@@ -465,7 +490,7 @@ internal class FocalMomentTrackerTest {
         settleAfter(99)
         assertTrue("99ms after the block: not settled", scheduler.scheduled)
         settleAfter(1)
-        responsiveTracker.onScreenStop() // flushes the held moment
+        screenStop() // flushes the held moment
 
         val result = responsivenessEmitted.single()
         assertEquals(FocalOutcome.SETTLED, result.outcome)
@@ -478,13 +503,13 @@ internal class FocalMomentTrackerTest {
     @Test
     fun `a block reported after the moment completed is ignored`() {
         responsiveTracker.onInteractionStart(nowMs())
-        responsiveTracker.onScreenStop()
+        screenStop()
 
         blockCallback.onBlock(nowMs(), 80L)
         assertFalse("a completed moment schedules nothing", scheduler.scheduled)
 
         responsiveTracker.onInteractionStart(nowMs())
-        responsiveTracker.onScreenStop()
+        screenStop()
         assertEquals(listOf(0, 0), responsivenessEmitted.map { it.blockCount })
     }
 
@@ -496,6 +521,10 @@ internal class FocalMomentTrackerTest {
         responsiveTracker.close()
         assertEquals(Duration.ZERO, mainLooper.nextScheduledTaskTime)
     }
+
+    /** The current screen stops, as a screen source reports it. */
+    private fun screenStop() =
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.ACTIVITY, activityId = 1, timestampMs = 0L, ScreenStop.Reason.HIDDEN))
 
     private fun nowMs() = SystemClock.uptimeMillis()
 

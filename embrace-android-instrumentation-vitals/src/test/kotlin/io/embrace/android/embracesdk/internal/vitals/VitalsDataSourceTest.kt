@@ -14,6 +14,7 @@ import android.view.FrameMetrics
 import android.view.MotionEvent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
@@ -21,6 +22,9 @@ import io.embrace.android.embracesdk.fakes.FakeSpanToken
 import io.embrace.android.embracesdk.internal.arch.lifecycle.ActivityCreated
 import io.embrace.android.embracesdk.internal.arch.lifecycle.ActivityLifecycle
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.config.resolved.AutoDataCaptureConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
@@ -34,6 +38,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.spyk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,10 +62,14 @@ internal class VitalsDataSourceTest {
         spanLimit: Int,
         responsivenessEnabled: Boolean = false,
         displayManager: DisplayManager? = null,
+        eventBus: EventBus? = null,
     ): Pair<VitalsDataSource, FakeInstrumentationArgs> {
         val application: Application = ApplicationProvider.getApplicationContext()
+        val errorHandler = FakeErrorHandler()
         val args = FakeInstrumentationArgs(
             application,
+            errorHandler = errorHandler,
+            eventBus = eventBus ?: EventBus(errorHandler),
             telemetryService = telemetryService,
             systemServiceSupplier = { name -> if (name == Context.DISPLAY_SERVICE) displayManager else null },
         )
@@ -262,7 +271,7 @@ internal class VitalsDataSourceTest {
         Handler(Looper.getMainLooper()).post { ShadowSystemClock.advanceBy(Duration.ofMillis(200)) } // a 200ms block
         mainLooper.idleFor(Duration.ofMillis(50))
         dataSource.idleVitalsThread()
-        dataSource.stopScreen(activity)
+        dataSource.stopScreen(activity, args.eventBus)
 
         val span = args.responsivenessSpans().single()
         assertEquals(EmbType.Performance.InteractionResponsiveness, span.type)
@@ -283,11 +292,28 @@ internal class VitalsDataSourceTest {
 
         activity.get().touch(MotionEvent.ACTION_MOVE)
         dataSource.idleVitalsThread()
-        dataSource.stopScreen(activity)
+        dataSource.stopScreen(activity, args.eventBus)
 
         val attributes = args.responsivenessSpans().single().attributes
         assertFalse(attributes.containsKey(EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS))
         assertEquals("0", attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
+    }
+
+    @Test
+    fun `a screen change from any source interrupts the open moment, and disabling capture removes the screen handlers`() {
+        val eventBus = spyk(EventBus(FakeErrorHandler()))
+        val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true, eventBus = eventBus)
+        val activity = dataSource.startScreen()
+
+        activity.get().touch(MotionEvent.ACTION_DOWN)
+        dataSource.idleVitalsThread()
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.NAVIGATION, 1, 0L, ScreenStop.Reason.NAVIGATED))
+        dataSource.idleVitalsThread()
+        assertEquals(1, args.responsivenessSpans().size)
+
+        dataSource.onDataCaptureDisabled()
+        verify(exactly = 1) { eventBus.removeHandler(ScreenStart.KEY, any()) }
+        verify(exactly = 1) { eventBus.removeHandler(ScreenStop.KEY, any()) }
     }
 
     @Test
@@ -301,7 +327,7 @@ internal class VitalsDataSourceTest {
         mainLooper.idle()
         assertEquals("the touch scheduled no probe message", nextBeforeTouch, mainLooper.nextScheduledTaskTime)
 
-        dataSource.stopScreen(activity)
+        dataSource.stopScreen(activity, args.eventBus)
         assertTrue(args.responsivenessSpans().isEmpty())
     }
 
@@ -313,7 +339,7 @@ internal class VitalsDataSourceTest {
 
         activity.get().touch(MotionEvent.ACTION_DOWN)
         dataSource.idleVitalsThread()
-        dataSource.stopScreen(activity)
+        dataSource.stopScreen(activity, args.eventBus)
 
         assertEquals(1, args.destination.completedSpans().size)
         assertTrue("dropped at the shared limit", args.responsivenessSpans().isEmpty())
@@ -345,9 +371,13 @@ internal class VitalsDataSourceTest {
         return activity
     }
 
-    /** Pauses [activity], which interrupts any open focal moment, and waits for its results to be emitted. */
-    private fun VitalsDataSource.stopScreen(activity: ActivityController<Activity>) {
+    /**
+     * Pauses [activity] and emits its screen stop on [eventBus], as the screen data source does, which interrupts any open focal
+     * moment; then waits for its results to be emitted.
+     */
+    private fun VitalsDataSource.stopScreen(activity: ActivityController<Activity>, eventBus: EventBus) {
         activity.pause()
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.ACTIVITY, activity.get().hashCode(), 0L, ScreenStop.Reason.HIDDEN))
         idleVitalsThread()
     }
 

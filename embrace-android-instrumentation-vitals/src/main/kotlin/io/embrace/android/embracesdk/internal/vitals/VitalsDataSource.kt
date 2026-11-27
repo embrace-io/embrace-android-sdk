@@ -132,6 +132,7 @@ internal class VitalsDataSource(
                 jankHeuristicMultiplier = cfg.jankHeuristicMultiplier,
             ),
             clock = clock,
+            eventBus = args.eventBus,
             screenLoadTracker = ScreenLoadTracker(
                 scheduler = vitalsScheduler,
                 clock = clock,
@@ -147,6 +148,7 @@ internal class VitalsDataSource(
             onFrameCounted = ::countFrames,
         )
         focalTracker = tracker
+        tracker.subscribe()
 
         val listener = VitalsActivityListener(
             focalCallbacks = tracker,

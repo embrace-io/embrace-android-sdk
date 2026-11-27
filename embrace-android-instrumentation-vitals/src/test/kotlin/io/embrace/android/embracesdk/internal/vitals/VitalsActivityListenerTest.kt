@@ -58,13 +58,12 @@ internal class VitalsActivityListenerTest {
     }
 
     @Test
-    fun `onActivityResumed wraps the window callback and fires onScreenStart`() {
+    fun `onActivityResumed wraps the window callback`() {
         val activity = buildActivity(Activity::class.java).setup().get()
 
         resume(activity)
 
         assertTrue(activity.window.callback is VitalsWindowCallback)
-        assertEquals(1, focalCallbacks.screenStartCount)
         assertTrue(args.errorHandler.errorMessages.isEmpty())
     }
 
@@ -134,16 +133,6 @@ internal class VitalsActivityListenerTest {
     }
 
     @Test
-    fun `onActivityPaused fires onScreenStop`() {
-        val activity = buildActivity(Activity::class.java).setup().get()
-        resume(activity)
-
-        pause(activity)
-
-        assertEquals(1, focalCallbacks.screenStopCount)
-    }
-
-    @Test
     fun `onActivityResumed reports a navigation end for the destination`() {
         val activity = buildActivity(Activity::class.java).setup().get()
 
@@ -201,8 +190,7 @@ internal class VitalsActivityListenerTest {
         pause(activity)
 
         assertTrue(focalCallbacks.navigationStarts.isEmpty())
-        assertEquals(0, focalCallbacks.screenStartCount)
-        assertEquals(0, focalCallbacks.screenStopCount)
+        assertTrue(focalCallbacks.navigationEnds.isEmpty())
     }
 
     private fun create(activity: Activity, savedInstanceState: Bundle?) =

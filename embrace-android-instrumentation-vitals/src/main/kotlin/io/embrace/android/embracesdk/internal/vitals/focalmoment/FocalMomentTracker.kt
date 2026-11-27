@@ -3,9 +3,13 @@ package io.embrace.android.embracesdk.internal.vitals.focalmoment
 import android.os.SystemClock
 import androidx.annotation.MainThread
 import androidx.annotation.WorkerThread
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.FocalInteractionCallbacks
 import io.embrace.android.embracesdk.internal.vitals.MainThreadProbe
 import io.embrace.android.embracesdk.internal.vitals.SettleTracker
@@ -28,6 +32,8 @@ internal class FocalMomentTracker(
     private val scheduler: VitalsScheduler,
     private val reporter: SmoothnessReporter,
     private val clock: Clock,
+    // Screen start and stop events are handled from it once subscribed.
+    private val eventBus: EventBus,
     private val screenLoadTracker: ScreenLoadTracker,
     private val idleThresholdMs: Long = DEFAULT_IDLE_THRESHOLD_MS,
     private val heldIdleThresholdMs: Long = DEFAULT_HELD_IDLE_THRESHOLD_MS,
@@ -45,6 +51,11 @@ internal class FocalMomentTracker(
     private val interactionEndRunnable = Runnable { handleInteractionEnd() }
     private val screenChangeRunnable = Runnable { handleScreenChange() }
     private val closeRunnable = Runnable { handleClose() }
+
+    // A screen from any source starting or stopping interrupts the open focal moment. Called on the emitting (main) thread, so
+    // each only hops onto the Vitals thread.
+    private val screenStartHandler = EventHandler<ScreenStart> { scheduler.post(screenChangeRunnable) }
+    private val screenStopHandler = EventHandler<ScreenStop> { scheduler.post(screenChangeRunnable) }
 
     // The settle baseline (the latest of redraw vsync / move) lives inside [settle]; we feed every activity
     // event to it via notifyActivity rather than holding the per-source timestamps here.
@@ -127,14 +138,6 @@ internal class FocalMomentTracker(
     @MainThread
     override fun onInteractionEnd() =
         scheduler.post(interactionEndRunnable)
-
-    @MainThread
-    override fun onScreenStart() =
-        scheduler.post(screenChangeRunnable)
-
-    @MainThread
-    override fun onScreenStop() =
-        scheduler.post(screenChangeRunnable)
 
     // screen-load signals hop onto the Vitals thread and forward to the screen-load tracker
 
@@ -300,9 +303,22 @@ internal class FocalMomentTracker(
     }
 
     /**
-     * Stops the main-thread probe on the Vitals thread and keeps it stopped, so no probe message outlives the tracker.
+     * Starts handling screen start and stop events.
      */
-    override fun close() = scheduler.post(closeRunnable)
+    fun subscribe() {
+        eventBus.addHandler(ScreenStart.KEY, screenStartHandler)
+        eventBus.addHandler(ScreenStop.KEY, screenStopHandler)
+    }
+
+    /**
+     * Stops handling screen events, then stops the main-thread probe on the Vitals thread and keeps it stopped, so no probe message
+     * outlives the tracker.
+     */
+    override fun close() {
+        eventBus.removeHandler(ScreenStart.KEY, screenStartHandler)
+        eventBus.removeHandler(ScreenStop.KEY, screenStopHandler)
+        scheduler.post(closeRunnable)
+    }
 
     @WorkerThread
     private fun handleClose() {

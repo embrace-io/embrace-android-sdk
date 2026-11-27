@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.clock.normalizeTimestampAsMillis
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanStartAction
 import io.opentelemetry.kotlin.OpenTelemetry
@@ -31,7 +32,7 @@ class SpanServiceImpl(
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        terminationMode: SpanTerminationMode,
+        autoTerminationMode: AutoTerminationMode,
         startAction: (SpanStartAction.() -> Unit)?,
     ): EmbraceSdkSpan {
         return if (name.isNotBlank() && canStartNewSpan(parent, internal, type)) {
@@ -42,7 +43,7 @@ class SpanServiceImpl(
                     internal = internal,
                     private = private,
                     tracer = tracer,
-                    terminationMode = terminationMode,
+                    autoTerminationMode = autoTerminationMode,
                     parentCtx = (parent as? EmbraceSdkSpan)?.createContext(openTelemetry)
                         ?: parentSpanContext?.let { openTelemetry.context.root().storeSpanContext(it) },
                     openTelemetry = openTelemetry,
@@ -76,7 +77,7 @@ class SpanServiceImpl(
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        terminationMode: SpanTerminationMode,
+        autoTerminationMode: AutoTerminationMode,
         parentSpanContext: SpanContext?,
         startAction: (SpanStartAction.() -> Unit)?,
     ): EmbraceSdkSpan {
@@ -87,7 +88,7 @@ class SpanServiceImpl(
             type = type,
             internal = internal,
             private = private,
-            terminationMode = terminationMode,
+            autoTerminationMode = autoTerminationMode,
             startAction = startAction,
         )
         return when {
@@ -104,7 +105,7 @@ class SpanServiceImpl(
         private: Boolean,
         attributes: Map<String, Any>,
         events: List<SpanEvent>,
-        terminationMode: SpanTerminationMode,
+        autoTerminationMode: AutoTerminationMode,
         code: () -> T,
     ): T {
         val returnValue: T
@@ -114,7 +115,7 @@ class SpanServiceImpl(
             type = type,
             internal = internal,
             private = private,
-            terminationMode = terminationMode,
+            autoTerminationMode = autoTerminationMode,
         )
         try {
             if (span.start()) {

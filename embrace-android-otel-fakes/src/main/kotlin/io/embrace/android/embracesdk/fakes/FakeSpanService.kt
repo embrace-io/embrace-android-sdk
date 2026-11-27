@@ -8,8 +8,8 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
-import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
 import io.embrace.android.embracesdk.internal.otel.spans.createContext
+import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanStartAction
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -27,7 +27,7 @@ class FakeSpanService : SpanService {
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        terminationMode: SpanTerminationMode,
+        autoTerminationMode: AutoTerminationMode,
         startAction: (SpanStartAction.() -> Unit)?,
     ): EmbraceSdkSpan = FakeEmbraceSdkSpan(
         name = name,
@@ -38,7 +38,7 @@ class FakeSpanService : SpanService {
         type = type,
         internal = internal,
         private = private,
-        terminationMode = terminationMode
+        autoTerminationMode = autoTerminationMode
     ).apply {
         createdSpans.add(this)
     }
@@ -52,7 +52,7 @@ class FakeSpanService : SpanService {
             type = otelSpanStartArgs.embraceAttributes.filterIsInstance<EmbType>().single(),
             internal = otelSpanStartArgs.internal,
             private = otelSpanStartArgs.embraceAttributes.contains(PrivateSpan),
-            terminationMode = otelSpanStartArgs.terminationMode,
+            autoTerminationMode = otelSpanStartArgs.autoTerminationMode,
             otelSpanStartArgs = otelSpanStartArgs
         ).apply {
             createdSpans.add(this)
@@ -66,7 +66,7 @@ class FakeSpanService : SpanService {
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        terminationMode: SpanTerminationMode,
+        autoTerminationMode: AutoTerminationMode,
         parentSpanContext: SpanContext?,
         startAction: (SpanStartAction.() -> Unit)?,
     ): EmbraceSdkSpan {
@@ -77,7 +77,7 @@ class FakeSpanService : SpanService {
             type = type,
             internal = internal,
             private = private,
-            terminationMode = terminationMode,
+            autoTerminationMode = autoTerminationMode,
             startAction = startAction,
         )
         return when {
@@ -94,7 +94,7 @@ class FakeSpanService : SpanService {
         private: Boolean,
         attributes: Map<String, Any>,
         events: List<SpanEvent>,
-        terminationMode: SpanTerminationMode,
+        autoTerminationMode: AutoTerminationMode,
         code: () -> T,
     ): T {
         return code()

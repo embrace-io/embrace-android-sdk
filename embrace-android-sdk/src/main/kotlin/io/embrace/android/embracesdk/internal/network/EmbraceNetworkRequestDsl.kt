@@ -41,7 +41,7 @@ internal class EmbraceNetworkRequestDsl(
 
     fun build(): EmbraceNetworkRequest = EmbraceNetworkRequest(
         url = url,
-        httpMethod = httpMethod.name,
+        httpMethod = httpMethod.name.uppercase(),
         startTime = startTime,
         endTime = endTime,
         bytesSent = bytesSent,

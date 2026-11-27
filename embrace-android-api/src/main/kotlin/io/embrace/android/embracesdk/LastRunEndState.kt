@@ -7,15 +7,30 @@ public enum class LastRunEndState {
     /**
      * The SDK has not been started yet.
      */
-    INVALID,
+    Invalid,
 
     /**
      * The last run resulted in a crash.
      */
-    CRASH,
+    Crash,
 
     /**
      * The last run did not result in a crash.
      */
-    CLEAN_EXIT,
+    CleanExit,
+    ;
+
+    public companion object {
+        @Deprecated("Use Invalid", ReplaceWith("LastRunEndState.Invalid"))
+        @JvmField
+        public val INVALID: LastRunEndState = Invalid
+
+        @Deprecated("Use Crash", ReplaceWith("LastRunEndState.Crash"))
+        @JvmField
+        public val CRASH: LastRunEndState = Crash
+
+        @Deprecated("Use CleanExit", ReplaceWith("LastRunEndState.CleanExit"))
+        @JvmField
+        public val CLEAN_EXIT: LastRunEndState = CleanExit
+    }
 }

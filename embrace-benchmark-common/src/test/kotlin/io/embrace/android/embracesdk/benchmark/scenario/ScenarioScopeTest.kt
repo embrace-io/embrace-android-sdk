@@ -12,12 +12,12 @@ internal class ScenarioScopeTest {
 
     @Test
     fun `a recorded request is a completed request that took 80ms of scenario time`() {
-        scope.recordRequest("https://api.example.com/v1/cart", HttpMethod.POST, statusCode = 503, bytesReceived = 12)
+        scope.recordRequest("https://api.example.com/v1/cart", HttpMethod.Post, statusCode = 503, bytesReceived = 12)
 
         assertEquals(80, scope.elapsedMs)
         with(scope.embrace.networkRequests.single()) {
             assertEquals("https://api.example.com/v1/cart", url)
-            assertEquals(HttpMethod.POST, httpMethod)
+            assertEquals(HttpMethod.Post, httpMethod)
             assertEquals(START_TIME_MS, startTime)
             assertEquals(START_TIME_MS + 80, endTime)
             assertEquals(512L, bytesSent)
@@ -31,7 +31,7 @@ internal class ScenarioScopeTest {
         scope.recordRequest("https://api.example.com/v1/cart", START_TIME_MS - 250, START_TIME_MS - 30)
 
         with(scope.embrace.networkRequests.single()) {
-            assertEquals(HttpMethod.GET, httpMethod)
+            assertEquals(HttpMethod.Get, httpMethod)
             assertEquals(200, statusCode)
             assertEquals(4_096L, bytesReceived)
         }
@@ -43,7 +43,7 @@ internal class ScenarioScopeTest {
             "https://api.example.com/v1/cart",
             startTimeMs = START_TIME_MS - 250,
             endTimeMs = START_TIME_MS - 30,
-            method = HttpMethod.POST,
+            method = HttpMethod.Post,
             statusCode = 503,
             bytesReceived = 12,
         )
@@ -51,7 +51,7 @@ internal class ScenarioScopeTest {
         assertEquals(0, scope.elapsedMs)
         with(scope.embrace.networkRequests.single()) {
             assertEquals("https://api.example.com/v1/cart", url)
-            assertEquals(HttpMethod.POST, httpMethod)
+            assertEquals(HttpMethod.Post, httpMethod)
             assertEquals(START_TIME_MS - 250, startTime)
             assertEquals(START_TIME_MS - 30, endTime)
             assertEquals(512L, bytesSent)

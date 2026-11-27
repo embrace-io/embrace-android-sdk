@@ -18,12 +18,9 @@ import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.MainThreadProbe
 import io.embrace.android.embracesdk.internal.vitals.TOUCH_EVENTS
 import io.embrace.android.embracesdk.internal.vitals.fake.FakeVitalsScheduler
-import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessReporter
-import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,25 +32,20 @@ import java.time.Duration
 internal class FocalMomentTrackerTest {
     private val scheduler = FakeVitalsScheduler()
 
-    // Every focal moment start and end the trackers emit. Each tracker has its own bus, so a test's touches and screen changes
-    // reach only the tracker it drives.
+    // Every focal moment start, end and block the trackers emit. Each tracker has its own bus, so a test's touches and screen
+    // changes reach only the tracker it drives.
     private val starts = mutableListOf<FocalMomentStart>()
     private val ends = mutableListOf<FocalMomentEnd>()
+    private val blocks = mutableListOf<MainThreadBlock>()
     private val eventBus = recordingBus()
-    private val responsiveBus = recordingBus()
+    private val probingBus = recordingBus()
 
+    // Without a probe, as when interaction responsiveness isn't captured.
     private val tracker = FocalMomentTracker(
         scheduler = scheduler,
         clock = { 0L },
         eventBus = eventBus,
     ).apply { subscribe() }
-
-    private val responsivenessEmitted = mutableListOf<InteractionResponsivenessResult>()
-    private val responsivenessReporter = InteractionResponsivenessReporter(
-        emit = responsivenessEmitted::add,
-        blockThresholdMs = 50L,
-        probeIntervalMs = 16L,
-    )
 
     private val mainLooper = shadowOf(Looper.getMainLooper())
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -61,12 +53,11 @@ internal class FocalMomentTrackerTest {
     // The probe's block callback, so a test can deliver a report at a chosen point in the moment.
     private lateinit var blockCallback: MainThreadProbe.BlockCallback
 
-    // Captures interaction responsiveness too, probing the paused Robolectric main looper.
-    private val responsiveTracker = FocalMomentTracker(
+    // With a probe on the paused Robolectric main looper, as when interaction responsiveness is captured.
+    private val probingTracker = FocalMomentTracker(
         scheduler = scheduler,
         clock = { 0L },
-        eventBus = responsiveBus,
-        responsivenessReporter = responsivenessReporter,
+        eventBus = probingBus,
         probeFactory = { onBlock ->
             blockCallback = onBlock
             MainThreadProbe(
@@ -83,7 +74,7 @@ internal class FocalMomentTrackerTest {
     private val start = SystemClock.uptimeMillis() * 1_000_000L
 
     @Test
-    fun `after release the aftermath settles at the tighter threshold and ends on flush`() {
+    fun `after release the aftermath settles at the tighter threshold and ends at the next signal`() {
         tracker.touchDown(nowMs())
         assertTrue(scheduler.scheduled)
 
@@ -97,10 +88,10 @@ internal class FocalMomentTrackerTest {
 
         // 134ms since last activity: past the tight threshold (a held finger would still wait on 500ms)
         settleAfter(100)
-        assertTrue("held, not ended", ends.isEmpty())
+        assertTrue("settled, not yet ended", ends.isEmpty())
         assertFalse(scheduler.scheduled)
 
-        // detach flushes, dated from start to last activity (16ms in)
+        // a screen stop ends it, dated from start to last activity (16ms in)
         tracker.screenStop()
         val end = ends.single()
         assertEquals(FocalOutcome.SETTLED, end.outcome)
@@ -127,7 +118,7 @@ internal class FocalMomentTrackerTest {
     }
 
     @Test
-    fun `a touch move refreshes liveness and keeps a quiescent held focal moment open`() {
+    fun `a touch move refreshes liveness and keeps a quiet focal moment open while the finger is down`() {
         tracker.touchDown(nowMs())
 
         // a move 400ms in (no redraws) keeps the finger "live"
@@ -145,16 +136,16 @@ internal class FocalMomentTrackerTest {
     }
 
     @Test
-    fun `a move after a settle flushes the buffered result and opens a fresh interaction`() {
+    fun `a move after a settle ends the settled moment and opens a fresh one`() {
         tracker.touchDown(nowMs())
         redraw(vsyncNanos = start + 16.ms)
 
-        // no further activity: the held grace elapses and the focal moment enters held
+        // no further activity: the held grace elapses and the focal moment settles
         settleAfter(600)
         assertFalse(scheduler.scheduled)
-        assertTrue("held, not yet ended", ends.isEmpty())
+        assertTrue("settled, not yet ended", ends.isEmpty())
 
-        // the finger never lifted; resuming the drag flushes the buffered settle and opens a new one
+        // the finger never lifted; resuming the drag ends the settled moment and opens a new one
         tracker.touchMove()
         assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
         assertEquals(16L, ends.single().durationMs)
@@ -171,7 +162,7 @@ internal class FocalMomentTrackerTest {
         settleAfter(99)
         assertTrue(scheduler.scheduled)
 
-        // 100ms: at the tight threshold -> held
+        // 100ms: at the tight threshold -> settled
         settleAfter(1)
         assertFalse(scheduler.scheduled)
     }
@@ -191,7 +182,7 @@ internal class FocalMomentTrackerTest {
     }
 
     @Test
-    fun `a navigation screen change interrupts an open moment, and flushes a held one as settled`() {
+    fun `a navigation screen change interrupts an open moment, and ends a settled one as settled`() {
         tracker.touchDown(nowMs())
         redraw(vsyncNanos = start + 16.ms)
         eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.NAVIGATION, activityId = 1, timestampMs = 0L, ScreenStop.Reason.NAVIGATED))
@@ -200,7 +191,7 @@ internal class FocalMomentTrackerTest {
         tracker.touchDown(nowMs())
         tracker.touchEnd()
         redraw(vsyncNanos = start + 16.ms)
-        settleAfter(150) // held
+        settleAfter(150) // settled
         eventBus.emit(ScreenStart.KEY, ScreenStart("detail", ScreenSource.NAVIGATION, activityId = 1, timestampMs = 0L))
         assertEquals(FocalOutcome.SETTLED, ends.last().outcome)
         assertEquals(2, ends.size)
@@ -242,15 +233,15 @@ internal class FocalMomentTrackerTest {
         // The main thread was blocked building a slow frame; the settle timeout elapses before that
         // frame's metrics are delivered.
         settleAfter(200)
-        assertFalse("held, not ended", scheduler.scheduled)
+        assertFalse("settled, not ended", scheduler.scheduled)
         assertTrue(ends.isEmpty())
 
-        // the slow frame's metrics finally arrive (contiguous vsync) and wake the held tracker
+        // the slow frame's metrics finally arrive (contiguous vsync) and continue the settled moment
         redraw(vsyncNanos = start + 20.ms)
         assertTrue("resumed", scheduler.scheduled)
 
-        // it re-settles, and the flush ends the moment at the late frame
-        scheduler.runPending()
+        // it settles again, and the next signal ends the moment at the late frame
+        settleAfter(0)
         tracker.screenStop()
 
         val end = ends.single()
@@ -264,7 +255,7 @@ internal class FocalMomentTrackerTest {
         tracker.touchDown(eventTime = downMs - 20) // occurred 20ms before it was processed
         tracker.touchEnd()
         redraw(vsyncNanos = start + 16.ms)
-        settleAfter(150) // held
+        settleAfter(150) // settled
         val opened = FocalMomentStart(
             openedUptimeNanos = start,
             openedEpochMs = 0L,
@@ -272,9 +263,9 @@ internal class FocalMomentTrackerTest {
             inputProcessedUptimeMs = downMs,
         )
         assertEquals(listOf(opened), starts)
-        assertTrue("a held moment hasn't ended yet", ends.isEmpty())
+        assertTrue("a settled moment hasn't ended yet", ends.isEmpty())
 
-        tracker.screenStop() // flushes it, settled at the frame
+        tracker.screenStop() // ends it, settled at the frame
         assertEquals(FocalMomentEnd(FocalMomentType.INTERACTION, FocalOutcome.SETTLED, start, 0L, start + 16.ms), ends.single())
 
         tracker.touchMove() // a move opens the next moment
@@ -302,7 +293,7 @@ internal class FocalMomentTrackerTest {
         )
 
         settleAfter(200)
-        assertFalse("held", scheduler.scheduled)
+        assertFalse("settled", scheduler.scheduled)
 
         tracker.screenStop()
         assertEquals("the start event keeps when the moment opened", start, starts.single().openedUptimeNanos)
@@ -315,15 +306,15 @@ internal class FocalMomentTrackerTest {
     }
 
     @Test
-    fun `a frame after a real idle gap ends the held moment at its settle and opens nothing`() {
+    fun `a frame after a real idle gap ends the settled moment at its settle and opens nothing`() {
         tracker.touchDown(nowMs())
         tracker.touchEnd()
         redraw(vsyncNanos = start + 16.ms)
-        settleAfter(120) // past the tight threshold -> held
+        settleAfter(120) // past the tight threshold -> settled
         assertTrue(ends.isEmpty())
         assertFalse(scheduler.scheduled)
 
-        // a redraw long after the gap (e.g. an async repaint with no trigger) flushes the settle
+        // a redraw long after the gap (e.g. an async repaint with no trigger) ends the settled moment
         redraw(vsyncNanos = start + 5000.ms)
 
         val end = ends.single()
@@ -342,194 +333,157 @@ internal class FocalMomentTrackerTest {
     }
 
     @Test
-    fun `the opening touch-down's dispatch delay is reported and a later touch-down does not change it`() {
-        val firstDownMs = nowMs()
-        advance(30) // processed 30ms after it occurred: the focal moment starts here, at epoch 0
-        responsiveTracker.touchDown(firstDownMs)
-        responsiveTracker.touchEnd()
+    fun `a touch-down while a moment is open continues it rather than opening another`() {
+        tracker.touchDown(nowMs())
+        advance(50)
+        tracker.touchDown(nowMs())
+        tracker.touchEnd()
+        settleAfter(100)
+        tracker.screenStop()
 
-        advance(20)
-        val secondDownMs = nowMs()
-        advance(40) // a second tap inside the still-capturing moment, processed 40ms late
-        responsiveTracker.touchDown(secondDownMs)
-        responsiveTracker.touchEnd()
-
-        settleAfter(100) // held at the second tap
-        responsiveTracker.screenStop()
-
-        val result = responsivenessEmitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
-        assertEquals("the opening touch-down's delay, not the later one's", 30L, result.dispatchDelayMs)
-        assertEquals("starts at the touch-down, 30ms before the moment start", -30L, result.startTimeMs)
-        assertEquals("from the touch-down to the last activity", 90L, result.durationMs)
-        assertEquals(50L, result.blockThresholdMs)
-        assertEquals(16L, result.probeIntervalMs)
+        assertEquals(1, starts.size)
+        assertEquals("settles 100ms after the second touch-down", 50L, ends.single().durationMs)
     }
 
     @Test
-    fun `a touch-down stamped after its processing has no dispatch delay and starts at its processing`() {
-        responsiveTracker.touchDown(nowMs() + 50) // e.g. an injected event with a future event time
-        responsiveTracker.screenStop()
+    fun `a busy main thread keeps a quiet moment open, without a probe`() {
+        tracker.touchDown(nowMs())
+        tracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms)
 
-        val result = responsivenessEmitted.single()
-        assertEquals(0L, result.dispatchDelayMs)
-        assertEquals("starts at the processing time: the moment start, epoch 0", 0L, result.startTimeMs)
-        assertEquals("never negative", 0L, result.durationMs)
-    }
-
-    @Test
-    fun `a moment opened by a move has no dispatch delay and spans the focal moment`() {
-        // a touch-down's moment first, so its pending dispatch timing must not leak into the next one
-        responsiveTracker.touchDown(nowMs())
-        responsiveTracker.screenStop()
-
-        advance(10)
-        responsiveTracker.touchMove()
-        // a frame whose render was dispatched before the move back-dates the focal moment start
-        responsiveTracker.onFrame(vsyncNanos = start + 20.ms, frameDispatchNanos = start - 20.ms, jankNanos = 8.ms, expectedFrames = 1)
-        responsiveTracker.screenStop()
-
-        val end = ends.last()
-        val result = responsivenessEmitted.last()
-        assertEquals(2, responsivenessEmitted.size)
-        assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
-        assertNull(result.dispatchDelayMs)
-        assertEquals(-30L, end.startEpochMs)
-        assertEquals(end.startEpochMs, result.startTimeMs)
-        assertEquals(end.durationMs, result.durationMs)
-    }
-
-    @Test
-    fun `every moment emits its own blocks, including a moment with no blocks or frames`() {
-        responsiveTracker.touchDown(nowMs())
-        responsivenessReporter.onBlock(60L)
-        responsivenessReporter.onBlock(120L)
-        responsiveTracker.screenStop()
-
-        responsiveTracker.touchDown(nowMs())
-        responsiveTracker.screenStop()
-
-        assertEquals(2, responsivenessEmitted.size)
-        val (blocked, unblocked) = responsivenessEmitted
-        assertEquals(120L, blocked.longestBlockMs)
-        assertEquals(180L, blocked.totalBlockedMs)
-        assertEquals(2, blocked.blockCount)
-        assertEquals(0L, unblocked.longestBlockMs)
-        assertEquals(0L, unblocked.totalBlockedMs)
-        assertEquals(0, unblocked.blockCount)
-    }
-
-    @Test
-    fun `a main-thread block during a moment is counted in its result`() {
-        responsiveTracker.touchDown(nowMs())
-        mainHandler.post { blockMainThread(200) } // a 200ms block queued ahead of the probe
-        advance(250)
-        responsiveTracker.screenStop()
-
-        val result = responsivenessEmitted.single()
-        assertEquals(1, result.blockCount)
-        assertEquals("late by the block less the probe's pace", 184L, result.longestBlockMs)
-        assertEquals(184L, result.totalBlockedMs)
-        assertEquals("the end stops the probe", Duration.ZERO, mainLooper.nextScheduledTaskTime)
-    }
-
-    @Test
-    fun `the probe stops while the moment is held and restarts when it resumes`() {
-        responsiveTracker.touchDown(nowMs())
-        responsiveTracker.touchEnd()
-        responsiveTracker.onFrame(vsyncNanos = start + 16.ms, frameDispatchNanos = start + 16.ms, jankNanos = 0L, expectedFrames = 1)
-        assertNotEquals("a capturing moment probes", Duration.ZERO, mainLooper.nextScheduledTaskTime)
-
-        settleAfter(120)
-        assertEquals("holding stops the probe", Duration.ZERO, mainLooper.nextScheduledTaskTime)
-
-        // contiguous with the buffered settle: the moment resumes
-        responsiveTracker.onFrame(vsyncNanos = start + 20.ms, frameDispatchNanos = start + 20.ms, jankNanos = 0L, expectedFrames = 1)
-        assertEquals("resuming restarts the probe from now", Duration.ofMillis(nowMs()), mainLooper.nextScheduledTaskTime)
-    }
-
-    @Test
-    fun `a block in progress at the settle check defers the settle until after the block`() {
-        responsiveTracker.touchDown(nowMs())
-        responsiveTracker.touchEnd()
-        responsiveTracker.onFrame(vsyncNanos = start + 16.ms, frameDispatchNanos = start + 16.ms, jankNanos = 0L, expectedFrames = 1)
-
-        // the settle check comes due 150ms into a 400ms main-thread block
+        // the settle comes due 150ms into a 400ms main-thread block
         blockMainThread(150)
         scheduler.runPending()
-        assertNotEquals("not held: the probe still waits to run", Duration.ZERO, mainLooper.nextScheduledTaskTime)
-        assertFalse("the settle waits for the block report", scheduler.scheduled)
+        assertFalse("settling: waiting on the main thread", scheduler.scheduled)
 
         blockMainThread(250)
-        mainLooper.idle() // the block ends; the probe runs and reports it
+        mainLooper.idle() // the block ends and the main-thread check runs, 250ms late
+        assertTrue("the busy main thread continues the moment", scheduler.scheduled)
 
         settleAfter(99)
         assertTrue("99ms after the block: not settled", scheduler.scheduled)
         settleAfter(1)
         assertFalse("100ms after the block: settled", scheduler.scheduled)
 
-        responsiveTracker.screenStop()
-        val result = responsivenessEmitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
-        assertEquals(1, result.blockCount)
-        assertEquals("the whole block: the first probe is due at the moment start", 400L, result.longestBlockMs)
-        assertEquals("ends at the block's end", 400L, result.durationMs)
-        assertEquals("the moment covers the block too", 400L, ends.single().durationMs)
+        tracker.screenStop()
+        assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
+        assertEquals("ends when the main thread caught up", 400L, ends.single().durationMs)
+        assertTrue("no probe, no blocks", blocks.isEmpty())
     }
 
     @Test
-    fun `a block reported after the moment is held resumes it until after the block`() {
-        responsiveTracker.touchDown(nowMs())
-        responsiveTracker.touchEnd()
-        responsiveTracker.onFrame(vsyncNanos = start + 16.ms, frameDispatchNanos = start + 16.ms, jankNanos = 0L, expectedFrames = 1)
-        settleAfter(120) // held at the frame
-        assertEquals(Duration.ZERO, mainLooper.nextScheduledTaskTime)
+    fun `a main thread busy for less than the idle threshold doesn't continue the moment`() {
+        tracker.touchDown(nowMs())
+        tracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms)
 
-        // the probe posted this report just before the settle check held the moment
-        blockCallback.onBlock(nowMs(), 80L)
-        assertNotEquals("resuming restarts the probe", Duration.ZERO, mainLooper.nextScheduledTaskTime)
+        advance(150)
+        scheduler.runPending() // settling
+        blockMainThread(60) // the check waits behind 60ms of main-thread work
+        mainLooper.idle()
+        assertFalse("settled", scheduler.scheduled)
 
-        settleAfter(99)
-        assertTrue("99ms after the block: not settled", scheduler.scheduled)
-        settleAfter(1)
-        responsiveTracker.screenStop() // flushes the held moment
-
-        val result = responsivenessEmitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
-        assertEquals(1, result.blockCount)
-        assertEquals(80L, result.longestBlockMs)
-        assertEquals("ends at the block's end, not the buffered settle", 120L, result.durationMs)
-        assertEquals(120L, ends.single().durationMs)
+        tracker.screenStop()
+        assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
+        assertEquals("ends at the last frame", 16L, ends.single().durationMs)
     }
 
     @Test
-    fun `a block reported after the moment completed is ignored`() {
-        responsiveTracker.touchDown(nowMs())
-        responsiveTracker.screenStop()
+    fun `activity while the main-thread check is in flight continues the moment`() {
+        tracker.touchDown(nowMs())
+        tracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms)
 
-        blockCallback.onBlock(nowMs(), 80L)
-        assertFalse("a completed moment schedules nothing", scheduler.scheduled)
+        advance(150)
+        scheduler.runPending() // settling: the check is on its way to the main thread
+        redraw(vsyncNanos = start + 160.ms) // but a frame arrives first
+        assertTrue("the frame continues the moment", scheduler.scheduled)
 
-        responsiveTracker.touchDown(nowMs())
-        responsiveTracker.screenStop()
-        assertEquals(listOf(0, 0), responsivenessEmitted.map { it.blockCount })
+        mainLooper.idle() // the check comes back to an open moment, and changes nothing
+        assertTrue(scheduler.scheduled)
+        assertTrue(ends.isEmpty())
+
+        settleAfter(120)
+        tracker.screenStop()
+        assertEquals("ends at the frame", 160L, ends.single().durationMs)
+    }
+
+    @Test
+    fun `a main-thread block during a moment is emitted, and the end stops the probe`() {
+        probingTracker.touchDown(nowMs())
+        mainHandler.post { blockMainThread(200) } // a 200ms block queued ahead of the probe
+        advance(250)
+        probingTracker.screenStop()
+
+        assertEquals("late by the block less the probe's pace", listOf(MainThreadBlock(184L)), blocks)
+        assertEquals("the end stops the probe", Duration.ZERO, mainLooper.nextScheduledTaskTime)
+    }
+
+    @Test
+    fun `a block in progress at the settle is emitted, and the moment ends after it`() {
+        probingTracker.touchDown(nowMs())
+        probingTracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms, target = probingTracker)
+
+        // the settle comes due 150ms into a 400ms main-thread block
+        blockMainThread(150)
+        scheduler.runPending()
+        blockMainThread(250)
+        mainLooper.idle() // the block ends: the probe reports it, then the main-thread check runs late
+
+        settleAfter(100)
+        probingTracker.screenStop()
+        assertEquals("the whole block: the first probe is due at the moment start", listOf(MainThreadBlock(400L)), blocks)
+        assertEquals("ends at the block's end", 400L, ends.single().durationMs)
+    }
+
+    @Test
+    fun `the probe stops while the moment is settled and restarts when a late frame continues it`() {
+        probingTracker.touchDown(nowMs())
+        probingTracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms, target = probingTracker)
+        assertNotEquals("an open moment probes", Duration.ZERO, mainLooper.nextScheduledTaskTime)
+
+        settleAfter(120)
+        assertEquals("settling stops the probe", Duration.ZERO, mainLooper.nextScheduledTaskTime)
+
+        // contiguous with the settle: the moment continues
+        redraw(vsyncNanos = start + 20.ms, target = probingTracker)
+        assertEquals("continuing restarts the probe from now", Duration.ofMillis(nowMs()), mainLooper.nextScheduledTaskTime)
+    }
+
+    @Test
+    fun `a block reported once the moment has settled or ended is not emitted`() {
+        probingTracker.touchDown(nowMs())
+        probingTracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms, target = probingTracker)
+        settleAfter(120) // settled at the frame
+
+        blockCallback.onBlock(nowMs(), 80L) // a report already on its way when the moment settled
+        assertFalse("a block doesn't continue a settled moment", scheduler.scheduled)
+        probingTracker.screenStop()
+        blockCallback.onBlock(nowMs(), 80L) // and one after it ended
+
+        assertTrue(blocks.isEmpty())
+        assertEquals(16L, ends.single().durationMs)
     }
 
     @Test
     fun `close stops the probe of an open moment`() {
-        responsiveTracker.touchDown(nowMs())
+        probingTracker.touchDown(nowMs())
         assertNotEquals(Duration.ZERO, mainLooper.nextScheduledTaskTime)
 
-        responsiveTracker.close()
+        probingTracker.close()
         assertEquals(Duration.ZERO, mainLooper.nextScheduledTaskTime)
     }
 
     private fun recordingBus() = EventBus(FakeErrorHandler()).apply {
         addHandler(FocalMomentStart.KEY, EventHandler { starts += it })
         addHandler(FocalMomentEnd.KEY, EventHandler { ends += it })
+        addHandler(MainThreadBlock.KEY, EventHandler { blocks += it })
     }
 
-    private fun FocalMomentTracker.bus() = if (this === tracker) eventBus else responsiveBus
+    private fun FocalMomentTracker.bus() = if (this === tracker) eventBus else probingBus
 
     /** A touch-down that occurred at [eventTime], dispatched now. */
     private fun FocalMomentTracker.touchDown(eventTime: Long) = touch(MotionEvent.ACTION_DOWN, eventTime)
@@ -560,18 +514,22 @@ internal class FocalMomentTrackerTest {
     /** Advances the clock by [millis] without running the main looper, as a blocked main thread would. */
     private fun blockMainThread(millis: Long) = ShadowSystemClock.advanceBy(Duration.ofMillis(millis))
 
-    /** Advances the clock by [millis] and then runs the pending settle check. */
+    /**
+     * Advances the clock by [millis], runs the pending settle check, and then lets a responsive main thread answer any main-thread
+     * check it posted.
+     */
     private fun settleAfter(millis: Long) {
         advance(millis)
         scheduler.runPending()
+        mainLooper.idle()
     }
 
     /**
-     * A frame delivered on the Vitals thread; processed synchronously. [frameDispatchNanos] defaults to
+     * A frame delivered to [target] on the Vitals thread; processed synchronously. [frameDispatchNanos] defaults to
      * the vsync (an instantaneous frame); pass an earlier value to model a frame whose render took time.
      */
-    private fun redraw(vsyncNanos: Long, frameDispatchNanos: Long = vsyncNanos) =
-        tracker.onFrame(vsyncNanos, frameDispatchNanos, jankNanos = 0L, expectedFrames = 1)
+    private fun redraw(vsyncNanos: Long, frameDispatchNanos: Long = vsyncNanos, target: FocalMomentTracker = tracker) =
+        target.onFrame(vsyncNanos, frameDispatchNanos, jankNanos = 0L, expectedFrames = 1)
 
     /** The length of the moment's final window. */
     private val FocalMomentEnd.durationMs: Long get() = (endUptimeNanos - startUptimeNanos) / 1_000_000L

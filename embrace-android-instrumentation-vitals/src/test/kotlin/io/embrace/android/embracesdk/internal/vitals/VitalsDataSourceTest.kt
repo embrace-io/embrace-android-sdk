@@ -268,12 +268,15 @@ internal class VitalsDataSourceTest {
         dataSource.idleVitalsThread() // the focal moment opens
         dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos() + 16.ms)
 
-        // quiet past the idle threshold: the moment settles, its end held back in case a late frame continues it
+        // quiet past the idle threshold: once a responsive main thread answers the check, the moment settles, its end held back in
+        // case a late frame continues it
         ShadowSystemClock.advanceBy(Duration.ofMillis(200))
+        dataSource.idleVitalsThread()
+        mainLooper.idle()
         dataSource.idleVitalsThread()
         assertTrue(args.smoothnessSpans().isEmpty())
 
-        // a frame after the idle gap ends the held moment before smoothness sees it, so it isn't counted
+        // a frame after the idle gap ends the settled moment before smoothness sees it, so it isn't counted
         dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos())
 
         val span = args.smoothnessSpans().single()
@@ -293,9 +296,14 @@ internal class VitalsDataSourceTest {
         activity.get().touch(MotionEvent.ACTION_UP)
         dataSource.idleVitalsThread() // the focal moment opens and starts the probe
 
-        Handler(Looper.getMainLooper()).post { ShadowSystemClock.advanceBy(Duration.ofMillis(200)) } // a 200ms block
-        mainLooper.idleFor(Duration.ofMillis(50))
-        dataSource.idleVitalsThread()
+        // a 250ms block, 100ms into which the quiet moment's settle comes due on the Vitals thread
+        Handler(Looper.getMainLooper()).post {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(100))
+            dataSource.idleVitalsThread()
+            ShadowSystemClock.advanceBy(Duration.ofMillis(150))
+        }
+        mainLooper.idle()
+        dataSource.idleVitalsThread() // the block is reported, and the late main-thread check keeps the moment open
         dataSource.stopScreen(activity, args.eventBus)
 
         val span = args.responsivenessSpans().single()
@@ -304,8 +312,9 @@ internal class VitalsDataSourceTest {
         assertEquals("interrupted", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_OUTCOME])
         assertEquals("30", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS])
         assertEquals("1", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
-        assertEquals("184", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
-        assertEquals("184", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
+        // late by the block less the probe's pace
+        assertEquals("234", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
+        assertEquals("234", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
         assertEquals("50", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS])
         assertEquals("16", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_PROBE_INTERVAL_MS])
     }

@@ -21,7 +21,7 @@ import io.embrace.android.embracesdk.internal.arch.state.ProcessStateListener
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
-import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessReporter
+import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessCapture
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadRelay
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadResult
@@ -97,6 +97,9 @@ internal class VitalsDataSource(
     @Volatile
     private var smoothnessCapture: SmoothnessCapture? = null
 
+    @Volatile
+    private var responsivenessCapture: InteractionResponsivenessCapture? = null
+
     // held so the app-state listener can forward backgrounding into the screen load
     @Volatile
     private var screenLoadRelay: ScreenLoadRelay? = null
@@ -140,11 +143,21 @@ internal class VitalsDataSource(
             eventBus = args.eventBus,
             idleThresholdMs = cfg.smoothnessIdleThresholdMs,
             heldIdleThresholdMs = cfg.smoothnessHeldIdleThresholdMs,
-            responsivenessReporter = if (responsivenessEnabled) createResponsivenessReporter(blockThresholdMs) else null,
             probeFactory = if (responsivenessEnabled) createProbeFactory(blockThresholdMs) else null,
         )
         focalTracker = tracker
         tracker.subscribe()
+
+        if (responsivenessEnabled) {
+            val responsiveness = InteractionResponsivenessCapture(
+                eventBus = args.eventBus,
+                emit = ::emitInteractionResponsivenessResult,
+                blockThresholdMs = blockThresholdMs,
+                probeIntervalMs = MainThreadProbe.DEFAULT_PACE_MS,
+            )
+            responsivenessCapture = responsiveness
+            responsiveness.subscribe()
+        }
 
         val smoothness = SmoothnessCapture(
             eventBus = args.eventBus,
@@ -194,12 +207,14 @@ internal class VitalsDataSource(
         args.systemService<DisplayManager>(Context.DISPLAY_SERVICE)?.unregisterDisplayListener(displayListener)
         screenLoadRelay?.close()
         smoothnessCapture?.close()
+        responsivenessCapture?.close()
         // posted ahead of the scheduler stopping, so it runs after any touch already queued for the Vitals thread
         focalTracker?.close()
         vitalsScheduler?.stop()
         vitalsScheduler = null
         focalTracker = null
         smoothnessCapture = null
+        responsivenessCapture = null
         screenLoadRelay = null
     }
 
@@ -248,12 +263,6 @@ internal class VitalsDataSource(
             )
         }
     }
-
-    private fun createResponsivenessReporter(blockThresholdMs: Long) = InteractionResponsivenessReporter(
-        emit = ::emitInteractionResponsivenessResult,
-        blockThresholdMs = blockThresholdMs,
-        probeIntervalMs = MainThreadProbe.DEFAULT_PACE_MS,
-    )
 
     private fun createProbeFactory(blockThresholdMs: Long): (MainThreadProbe.BlockCallback) -> MainThreadProbe = { onBlock ->
         MainThreadProbe(

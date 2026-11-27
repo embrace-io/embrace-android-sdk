@@ -17,13 +17,13 @@ public interface LoggingApi {
      *
      * @param message    the message to remotely log
      * @param severity   the severity level of the log message
-     * @param properties the properties to attach to the log message
+     * @param attributes the attributes to attach to the log message
      * @param action     sets the log's optional properties, such as an exception or custom stacktrace
      */
     public fun logMessage(
         message: String,
         severity: Severity = Severity.Info,
-        properties: Map<String, Any> = emptyMap(),
+        attributes: Map<String, Any> = emptyMap(),
         action: (LogDsl.() -> Unit)? = null,
     )
 

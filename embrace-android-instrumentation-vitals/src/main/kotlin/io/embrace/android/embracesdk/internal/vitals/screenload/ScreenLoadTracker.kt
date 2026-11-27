@@ -80,18 +80,16 @@ internal class ScreenLoadTracker(
     fun onNavigationStart(screenName: String? = null, eventTime: Long = uptimeMillis()) {
         when (state) {
             State.Idle -> openLoad(eventTime)
-            State.Candidate -> {
-                if (eventTime <= startUptimeMs + navigationTimeoutMs) {
-                    state = State.Confirmed
-                    navStartMs = eventTime
-                    // the candidate is now a real load, so start the clock on it reporting
-                    scheduleTimeout()
-                } else {
-                    // the previous "tap" event is too far in the past to be considered part of the screen load
-                    // so we move the "start time" to now
-                    openLoad(eventTime)
-                }
+            State.Candidate if eventTime <= startUptimeMs + navigationTimeoutMs -> {
+                state = State.Confirmed
+                navStartMs = eventTime
+                // the candidate is now a real load, so start the clock on it reporting
+                scheduleTimeout()
             }
+
+            // the previous "tap" event is too far in the past to be considered part of the screen load
+            // so we move the "start time" to now
+            State.Candidate -> openLoad(eventTime)
 
             State.Confirmed -> {}
             State.Settling -> {

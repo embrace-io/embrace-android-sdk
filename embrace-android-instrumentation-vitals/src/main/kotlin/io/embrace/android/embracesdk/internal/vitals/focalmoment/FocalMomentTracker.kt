@@ -20,13 +20,11 @@ import io.embrace.android.embracesdk.internal.vitals.SettleTracker
 import io.embrace.android.embracesdk.internal.vitals.TOUCH_EVENTS
 import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessReporter
-import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessReporter
-import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessResult
 
 /**
- * Tracks the smoothness of a focal moment — framerate quality while the user is actively engaged. A
- * focal moment opens on a touch-down and ends when the interaction goes quiet (no redraw, no touch) for
- * the idle threshold; each frame's jank is fed to [reporter], which emits a [SmoothnessResult] on close.
+ * Tracks focal moments: the windows while the user is actively engaged. A focal moment opens on a touch-down and ends when the
+ * interaction goes quiet (no redraw, no touch) for the idle threshold, or is interrupted by a screen change. Each start and end
+ * is emitted as a [FocalMomentStart] / [FocalMomentEnd] event, which captures such as smoothness observe.
  *
  * The whole state machine runs on the Vitals handler thread: [onFrame] is delivered there, the settle
  * timeout elapses there, and the main-thread touch and screen events hop onto it via `scheduler.post`, so
@@ -34,7 +32,6 @@ import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessResult
  */
 internal class FocalMomentTracker(
     private val scheduler: VitalsScheduler,
-    private val reporter: SmoothnessReporter,
     private val clock: Clock,
     // Touch and screen events are handled from it once subscribed; focal moment start and end events are emitted on it, on the
     // Vitals thread.
@@ -105,7 +102,7 @@ internal class FocalMomentTracker(
     @WorkerThread
     override fun onFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, expectedFrames: Int) {
         if (capturing) {
-            recordFrame(frameDispatchNanos, jankNanos)
+            backdateStart(frameDispatchNanos)
             settle.notifyActivity(vsyncNanos.nanosToMillis())
         } else if (held) {
             if (vsyncNanos - bufferedEndNanos < idleThresholdMs.millisToNanos()) {
@@ -113,10 +110,10 @@ internal class FocalMomentTracker(
                 held = false
                 capturing = true
                 startProbe()
-                recordFrame(frameDispatchNanos, jankNanos)
+                backdateStart(frameDispatchNanos)
                 settle.notifyActivity(vsyncNanos.nanosToMillis())
             } else {
-                // Idle gap before this frame: emit the buffered settle and discard the orphan frame.
+                // Idle gap before this frame: end the held moment at its buffered settle, before any capture sees this orphan frame.
                 flushHeld()
             }
         }
@@ -165,7 +162,6 @@ internal class FocalMomentTracker(
         held = false
         interacting = true
         capturing = true
-        reporter.onFocalMomentStart()
         // read once, so the start event and the responsiveness timing agree even if a later touch-down overwrites them
         val inputEventMs = if (openedByDown) pendingDownEventMs else FocalMomentStart.NO_INPUT
         val inputProcessedMs = if (openedByDown) pendingDownProcessedMs else FocalMomentStart.NO_INPUT
@@ -214,7 +210,7 @@ internal class FocalMomentTracker(
     }
 
     @WorkerThread
-    private fun recordFrame(frameDispatchNanos: Long, jankNanos: Long) {
+    private fun backdateStart(frameDispatchNanos: Long) {
         // A jank frame is counted in full, so the moment must also cover the render that produced it. We
         // back-date the start to when the engine dispatched the frame's work, if that predates the
         // moment, shifting the reported start epoch by the same amount so the end stays put.
@@ -222,8 +218,6 @@ internal class FocalMomentTracker(
             focalMomentStartEpochMs -= (focalMomentStartNanos - frameDispatchNanos).nanosToMillis()
             focalMomentStartNanos = frameDispatchNanos
         }
-
-        reporter.onFocalMomentFrame(jankNanos)
     }
 
     /**
@@ -246,7 +240,7 @@ internal class FocalMomentTracker(
     private fun currentThresholdMs(): Long = if (interacting) heldIdleThresholdMs else idleThresholdMs
 
     /**
-     * Emits a buffered settled result if one is pending.
+     * Ends a held focal moment at its buffered settle, if one is pending.
      */
     @WorkerThread
     private fun flushHeld() {
@@ -268,8 +262,6 @@ internal class FocalMomentTracker(
             FocalMomentEnd.KEY,
             FocalMomentEnd(FocalMomentType.INTERACTION, outcome, focalMomentStartNanos, focalMomentStartEpochMs, endNanos),
         )
-        val durationMs = (endNanos - focalMomentStartNanos).nanosToMillis()
-        reporter.onFocalMomentEnd(outcome, focalMomentStartEpochMs, durationMs)
         if (responsivenessReporter != null) {
             val startNanos = if (downStartMs == NO_DOWN_EVENT) focalMomentStartNanos else downStartMs.millisToNanos()
             responsivenessReporter.onFocalMomentEnd(

@@ -20,8 +20,6 @@ import io.embrace.android.embracesdk.internal.vitals.TOUCH_EVENTS
 import io.embrace.android.embracesdk.internal.vitals.fake.FakeVitalsScheduler
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessReporter
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
-import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessReporter
-import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -36,7 +34,6 @@ import java.time.Duration
 @RunWith(AndroidJUnit4::class)
 internal class FocalMomentTrackerTest {
     private val scheduler = FakeVitalsScheduler()
-    private val emitted = mutableListOf<SmoothnessResult>()
 
     // Every focal moment start and end the trackers emit. Each tracker has its own bus, so a test's touches and screen changes
     // reach only the tracker it drives.
@@ -47,7 +44,6 @@ internal class FocalMomentTrackerTest {
 
     private val tracker = FocalMomentTracker(
         scheduler = scheduler,
-        reporter = SmoothnessReporter(emit = emitted::add),
         clock = { 0L },
         eventBus = eventBus,
     ).apply { subscribe() }
@@ -65,10 +61,9 @@ internal class FocalMomentTrackerTest {
     // The probe's block callback, so a test can deliver a report at a chosen point in the moment.
     private lateinit var blockCallback: MainThreadProbe.BlockCallback
 
-    // Captures interaction responsiveness too, probing the paused Robolectric main looper; its smoothness results share [emitted].
+    // Captures interaction responsiveness too, probing the paused Robolectric main looper.
     private val responsiveTracker = FocalMomentTracker(
         scheduler = scheduler,
-        reporter = SmoothnessReporter(emit = emitted::add),
         clock = { 0L },
         eventBus = responsiveBus,
         responsivenessReporter = responsivenessReporter,
@@ -88,28 +83,28 @@ internal class FocalMomentTrackerTest {
     private val start = SystemClock.uptimeMillis() * 1_000_000L
 
     @Test
-    fun `after release the aftermath settles at the tighter threshold and emits on flush`() {
+    fun `after release the aftermath settles at the tighter threshold and ends on flush`() {
         tracker.touchDown(nowMs())
         assertTrue(scheduler.scheduled)
 
-        redraw(vsyncNanos = start + 16.ms, jankNanos = 4.ms)
+        redraw(vsyncNanos = start + 16.ms)
         tracker.touchEnd() // finger up -> 100ms threshold
 
         // 34ms since last activity: under the tight threshold, not settled
         settleAfter(50)
-        assertTrue("not settled yet", emitted.isEmpty())
+        assertTrue("not settled yet", ends.isEmpty())
         assertTrue(scheduler.scheduled)
 
         // 134ms since last activity: past the tight threshold (a held finger would still wait on 500ms)
         settleAfter(100)
-        assertTrue("held, not emitted", emitted.isEmpty())
+        assertTrue("held, not ended", ends.isEmpty())
         assertFalse(scheduler.scheduled)
 
         // detach flushes, dated from start to last activity (16ms in)
         tracker.screenStop()
-        val result = emitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
-        assertEquals(16L, result.durationMs)
+        val end = ends.single()
+        assertEquals(FocalOutcome.SETTLED, end.outcome)
+        assertEquals(16L, end.durationMs)
     }
 
     @Test
@@ -120,15 +115,15 @@ internal class FocalMomentTrackerTest {
         // 134ms since activity: past the tight threshold but the finger is still down, so not settled
         settleAfter(150)
         assertTrue("held finger uses the longer grace", scheduler.scheduled)
-        assertTrue(emitted.isEmpty())
+        assertTrue(ends.isEmpty())
 
         // 534ms since activity: past the held grace
         settleAfter(400)
         assertFalse(scheduler.scheduled)
 
         tracker.screenStop()
-        assertEquals(FocalOutcome.SETTLED, emitted.single().outcome)
-        assertEquals(16L, emitted.single().durationMs)
+        assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
+        assertEquals(16L, ends.single().durationMs)
     }
 
     @Test
@@ -142,7 +137,7 @@ internal class FocalMomentTrackerTest {
         // without the move this would have settled by 500ms; the move pushed the baseline out
         settleAfter(100) // now 500ms; 100ms since the move
         assertTrue("not settled: the move refreshed liveness", scheduler.scheduled)
-        assertTrue(emitted.isEmpty())
+        assertTrue(ends.isEmpty())
 
         // settles 500ms after the move
         settleAfter(400) // now 900ms; 500ms since the move
@@ -152,18 +147,19 @@ internal class FocalMomentTrackerTest {
     @Test
     fun `a move after a settle flushes the buffered result and opens a fresh interaction`() {
         tracker.touchDown(nowMs())
-        redraw(vsyncNanos = start + 16.ms, jankNanos = 4.ms) // a frame so the flush emits
+        redraw(vsyncNanos = start + 16.ms)
 
         // no further activity: the held grace elapses and the focal moment enters held
         settleAfter(600)
         assertFalse(scheduler.scheduled)
-        assertTrue("held, not yet emitted", emitted.isEmpty())
+        assertTrue("held, not yet ended", ends.isEmpty())
 
         // the finger never lifted; resuming the drag flushes the buffered settle and opens a new one
         tracker.touchMove()
-        assertEquals(FocalOutcome.SETTLED, emitted.single().outcome)
-        assertEquals(16L, emitted.single().durationMs)
-        assertTrue("a fresh interaction opened", scheduler.scheduled)
+        assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
+        assertEquals(16L, ends.single().durationMs)
+        assertEquals("a fresh interaction opened", 2, starts.size)
+        assertTrue(scheduler.scheduled)
     }
 
     @Test
@@ -183,14 +179,15 @@ internal class FocalMomentTrackerTest {
     @Test
     fun `a new screen interrupts the interaction immediately without opening a new focal moment`() {
         tracker.touchDown(nowMs())
-        redraw(vsyncNanos = start + 16.ms) // a frame so the interrupt emits
+        redraw(vsyncNanos = start + 16.ms)
         advance(40)
         eventBus.emit(ScreenStart.KEY, ScreenStart("next", ScreenSource.ACTIVITY, activityId = 2, timestampMs = 0L))
 
-        val result = emitted.single()
-        assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
-        assertEquals("ends at the last frame, not the interrupt", 16L, result.durationMs)
-        assertFalse("startup opens nothing", scheduler.scheduled)
+        val end = ends.single()
+        assertEquals(FocalOutcome.INTERRUPTED, end.outcome)
+        assertEquals("ends at the last frame, not the interrupt", 16L, end.durationMs)
+        assertEquals("startup opens nothing", 1, starts.size)
+        assertFalse(scheduler.scheduled)
     }
 
     @Test
@@ -198,15 +195,15 @@ internal class FocalMomentTrackerTest {
         tracker.touchDown(nowMs())
         redraw(vsyncNanos = start + 16.ms)
         eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.NAVIGATION, activityId = 1, timestampMs = 0L, ScreenStop.Reason.NAVIGATED))
-        assertEquals(FocalOutcome.INTERRUPTED, emitted.single().outcome)
+        assertEquals(FocalOutcome.INTERRUPTED, ends.single().outcome)
 
         tracker.touchDown(nowMs())
         tracker.touchEnd()
         redraw(vsyncNanos = start + 16.ms)
         settleAfter(150) // held
         eventBus.emit(ScreenStart.KEY, ScreenStart("detail", ScreenSource.NAVIGATION, activityId = 1, timestampMs = 0L))
-        assertEquals(FocalOutcome.SETTLED, emitted.last().outcome)
-        assertEquals(2, emitted.size)
+        assertEquals(FocalOutcome.SETTLED, ends.last().outcome)
+        assertEquals(2, ends.size)
     }
 
     @Test
@@ -219,25 +216,25 @@ internal class FocalMomentTrackerTest {
             t += 16.ms
         }
 
-        assertTrue("an active interaction has no cap", emitted.isEmpty())
+        assertTrue("an active interaction has no cap", ends.isEmpty())
         assertTrue(scheduler.scheduled)
     }
 
     @Test
     fun `pause interrupts an open interaction immediately`() {
         tracker.touchDown(nowMs())
-        redraw(vsyncNanos = start + 16.ms) // a frame so the interrupt emits
+        redraw(vsyncNanos = start + 16.ms)
         advance(30)
         tracker.screenStop()
 
-        val result = emitted.single()
-        assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
-        assertEquals("ends at the last frame, not the interrupt", 16L, result.durationMs)
+        val end = ends.single()
+        assertEquals(FocalOutcome.INTERRUPTED, end.outcome)
+        assertEquals("ends at the last frame, not the interrupt", 16L, end.durationMs)
         assertFalse(scheduler.scheduled)
     }
 
     @Test
-    fun `a slow frame delivered after the settle is still counted, not dropped`() {
+    fun `a slow frame delivered after the settle resumes the moment, which then ends at that frame`() {
         tracker.touchDown(nowMs())
         tracker.touchEnd() // finger up -> tight threshold
         redraw(vsyncNanos = start + 16.ms) // last known frame
@@ -245,21 +242,20 @@ internal class FocalMomentTrackerTest {
         // The main thread was blocked building a slow frame; the settle timeout elapses before that
         // frame's metrics are delivered.
         settleAfter(200)
-        assertFalse("held, not emitted", scheduler.scheduled)
-        assertTrue(emitted.isEmpty())
+        assertFalse("held, not ended", scheduler.scheduled)
+        assertTrue(ends.isEmpty())
 
         // the slow frame's metrics finally arrive (contiguous vsync) and wake the held tracker
-        redraw(vsyncNanos = start + 20.ms, jankNanos = 8.ms)
+        redraw(vsyncNanos = start + 20.ms)
         assertTrue("resumed", scheduler.scheduled)
 
-        // it re-settles, and the flush includes the late frame's jank
+        // it re-settles, and the flush ends the moment at the late frame
         scheduler.runPending()
         tracker.screenStop()
 
-        val result = emitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
-        assertEquals(20L, result.durationMs)
-        assertTrue("the late slow frame's jank must be counted", result.normalizedDroppedFrames > 0.0)
+        val end = ends.single()
+        assertEquals(FocalOutcome.SETTLED, end.outcome)
+        assertEquals(20L, end.durationMs)
     }
 
     @Test
@@ -293,29 +289,15 @@ internal class FocalMomentTrackerTest {
     }
 
     @Test
-    fun `the end event carries the start back-dated to an in-flight frame's render dispatch`() {
-        tracker.touchDown(nowMs())
-        redraw(vsyncNanos = start + 10.ms, frameDispatchNanos = start - 30.ms)
-        tracker.screenStop()
-
-        assertEquals(start, starts.single().openedUptimeNanos)
-        val end = ends.single()
-        assertEquals(start - 30.ms, end.startUptimeNanos)
-        assertEquals("the start epoch shifts back by the same 30ms", -30L, end.startEpochMs)
-        assertEquals(start + 10.ms, end.endUptimeNanos)
-    }
-
-    @Test
     fun `an in-flight frame back-dates the start to its render dispatch, but ends at its visible vsync`() {
         tracker.touchDown(nowMs()) // focal moment opens here, at start (the touch-down)
         tracker.touchEnd() // finger up -> tight threshold
 
         // A frame already being rendered when the user touched: its render was dispatched 30ms before the
-        // touch-down and it became visible 10ms after. Its jank is counted in full, so the moment must
+        // touch-down and it became visible 10ms after. It's part of the moment in full, so the moment must
         // cover the whole render — back-dated to the dispatch — while ending at the visible vsync.
         redraw(
             vsyncNanos = start + 10.ms, // becomes visible 10ms in
-            jankNanos = 8.ms,
             frameDispatchNanos = start - 30.ms, // render dispatched 30ms before the touch
         )
 
@@ -323,54 +305,40 @@ internal class FocalMomentTrackerTest {
         assertFalse("held", scheduler.scheduled)
 
         tracker.screenStop()
-        val result = emitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
-        // start back-dated 30ms to the dispatch, end at the frame's visible vsync 10ms in: 40ms total
-        assertEquals("duration spans the render dispatch through the frame's visibility", 40L, result.durationMs)
+        assertEquals("the start event keeps when the moment opened", start, starts.single().openedUptimeNanos)
+        val end = ends.single()
+        assertEquals(FocalOutcome.SETTLED, end.outcome)
+        assertEquals("the window starts at the render dispatch", start - 30.ms, end.startUptimeNanos)
+        assertEquals("and ends at the frame's visible vsync", start + 10.ms, end.endUptimeNanos)
         // the start epoch shifts back by the same 30ms (clock is fixed at 0), so the end (10ms) stays put
-        assertEquals(-30L, result.startTimeMs)
-        assertEquals("end time is the visible vsync, unaffected by the back-date", 10L, result.startTimeMs + result.durationMs)
-        assertTrue("the in-flight frame's jank is counted", result.normalizedDroppedFrames > 0.0)
+        assertEquals(-30L, end.startEpochMs)
     }
 
     @Test
-    fun `a frame after a real idle gap flushes the buffered settle and discards the orphan frame`() {
+    fun `a frame after a real idle gap ends the held moment at its settle and opens nothing`() {
         tracker.touchDown(nowMs())
         tracker.touchEnd()
         redraw(vsyncNanos = start + 16.ms)
         settleAfter(120) // past the tight threshold -> held
-        assertTrue(emitted.isEmpty())
+        assertTrue(ends.isEmpty())
         assertFalse(scheduler.scheduled)
 
         // a redraw long after the gap (e.g. an async repaint with no trigger) flushes the settle
-        redraw(vsyncNanos = start + 5000.ms, jankNanos = 4.ms)
+        redraw(vsyncNanos = start + 5000.ms)
 
-        val result = emitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
-        assertEquals(16L, result.durationMs)
-        assertEquals("orphan frame is part of no focal moment", 0.0, result.normalizedDroppedFrames, 0.0)
+        val end = ends.single()
+        assertEquals(FocalOutcome.SETTLED, end.outcome)
+        assertEquals(16L, end.durationMs)
+        assertEquals("the orphan frame opens no moment", 1, starts.size)
         assertFalse(scheduler.scheduled)
     }
 
     @Test
-    fun `frames delivered before a focal moment opens are ignored`() {
-        // a large-jank frame before any focal moment: must be dropped, not counted
-        redraw(vsyncNanos = start, jankNanos = 1000.ms)
-        tracker.touchDown(nowMs())
-        redraw(vsyncNanos = start + 10.ms, jankNanos = 5.ms)
-        tracker.screenStop()
+    fun `frames delivered outside a focal moment open nothing`() {
+        redraw(vsyncNanos = start)
 
-        // only the in-focal-moment frame (~0.3) contributes; the pre-open 1s frame would have added ~60
-        assertTrue("pre-open frame ignored", emitted.single().normalizedDroppedFrames < 1.0)
-    }
-
-    @Test
-    fun `jank is forwarded per frame and normalized into the result`() {
-        tracker.touchDown(nowMs())
-        redraw(vsyncNanos = start + 1.ms, jankNanos = 1000.ms / 60) // one dropped 60fps frame -> 1.0
-        tracker.screenStop()
-
-        assertEquals(1.0, emitted.single().normalizedDroppedFrames, 0.01)
+        assertTrue(starts.isEmpty())
+        assertFalse(scheduler.scheduled)
     }
 
     @Test
@@ -421,14 +389,14 @@ internal class FocalMomentTrackerTest {
         responsiveTracker.onFrame(vsyncNanos = start + 20.ms, frameDispatchNanos = start - 20.ms, jankNanos = 8.ms, expectedFrames = 1)
         responsiveTracker.screenStop()
 
-        val smoothness = emitted.single()
+        val end = ends.last()
         val result = responsivenessEmitted.last()
         assertEquals(2, responsivenessEmitted.size)
         assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
         assertNull(result.dispatchDelayMs)
-        assertEquals(-30L, smoothness.startTimeMs)
-        assertEquals(smoothness.startTimeMs, result.startTimeMs)
-        assertEquals(smoothness.durationMs, result.durationMs)
+        assertEquals(-30L, end.startEpochMs)
+        assertEquals(end.startEpochMs, result.startTimeMs)
+        assertEquals(end.durationMs, result.durationMs)
     }
 
     @Test
@@ -449,7 +417,6 @@ internal class FocalMomentTrackerTest {
         assertEquals(0L, unblocked.longestBlockMs)
         assertEquals(0L, unblocked.totalBlockedMs)
         assertEquals(0, unblocked.blockCount)
-        assertTrue("smoothness skips moments with no frames", emitted.isEmpty())
     }
 
     @Test
@@ -507,7 +474,7 @@ internal class FocalMomentTrackerTest {
         assertEquals(1, result.blockCount)
         assertEquals("the whole block: the first probe is due at the moment start", 400L, result.longestBlockMs)
         assertEquals("ends at the block's end", 400L, result.durationMs)
-        assertEquals("smoothness covers the block too", 400L, emitted.single().durationMs)
+        assertEquals("the moment covers the block too", 400L, ends.single().durationMs)
     }
 
     @Test
@@ -532,7 +499,7 @@ internal class FocalMomentTrackerTest {
         assertEquals(1, result.blockCount)
         assertEquals(80L, result.longestBlockMs)
         assertEquals("ends at the block's end, not the buffered settle", 120L, result.durationMs)
-        assertEquals(120L, emitted.single().durationMs)
+        assertEquals(120L, ends.single().durationMs)
     }
 
     @Test
@@ -603,14 +570,11 @@ internal class FocalMomentTrackerTest {
      * A frame delivered on the Vitals thread; processed synchronously. [frameDispatchNanos] defaults to
      * the vsync (an instantaneous frame); pass an earlier value to model a frame whose render took time.
      */
-    private fun redraw(
-        vsyncNanos: Long,
-        jankNanos: Long = 0L,
-        frameDispatchNanos: Long = vsyncNanos,
-        expectedFrames: Int = 1,
-    ) {
-        tracker.onFrame(vsyncNanos, frameDispatchNanos, jankNanos, expectedFrames)
-    }
+    private fun redraw(vsyncNanos: Long, frameDispatchNanos: Long = vsyncNanos) =
+        tracker.onFrame(vsyncNanos, frameDispatchNanos, jankNanos = 0L, expectedFrames = 1)
+
+    /** The length of the moment's final window. */
+    private val FocalMomentEnd.durationMs: Long get() = (endUptimeNanos - startUptimeNanos) / 1_000_000L
 
     /** Milliseconds expressed in the nanosecond base the tracker works in. */
     private val Int.ms: Long get() = this * 1_000_000L

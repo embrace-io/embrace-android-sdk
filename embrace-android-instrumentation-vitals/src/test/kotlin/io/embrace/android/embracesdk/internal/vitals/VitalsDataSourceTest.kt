@@ -33,6 +33,7 @@ import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
 import io.embrace.android.embracesdk.semconv.EmbInteractionResponsivenessAttributes
+import io.embrace.android.embracesdk.semconv.EmbSmoothnessAttributes
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -258,6 +259,30 @@ internal class VitalsDataSourceTest {
     }
 
     @Test
+    fun `a frame reaches the focal moment tracker before smoothness, so a frame after a settled moment isn't counted in it`() {
+        val (dataSource, args) = createDataSource(spanLimit = 10)
+        val activity = dataSource.startScreen()
+
+        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_UP)
+        dataSource.idleVitalsThread() // the focal moment opens
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos() + 16.ms)
+
+        // quiet past the idle threshold: the moment settles, its end held back in case a late frame continues it
+        ShadowSystemClock.advanceBy(Duration.ofMillis(200))
+        dataSource.idleVitalsThread()
+        assertTrue(args.smoothnessSpans().isEmpty())
+
+        // a frame after the idle gap ends the held moment before smoothness sees it, so it isn't counted
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos())
+
+        val span = args.smoothnessSpans().single()
+        assertEquals("1", span.attributes[EmbSmoothnessAttributes.SMOOTHNESS_FRAME_COUNT])
+        assertEquals("settled", span.attributes[EmbSmoothnessAttributes.SMOOTHNESS_OUTCOME])
+        dataSource.onDataCaptureDisabled()
+    }
+
+    @Test
     fun `a blocked touch emits an interaction-responsiveness span when enabled`() {
         val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
         val activity = dataSource.startScreen()
@@ -394,6 +419,26 @@ internal class VitalsDataSourceTest {
         val frame = FrameMetricsBuilder().setMetric(FrameMetrics.DRAW_DURATION, durationMs * 1_000_000L).build()
         shadowOf(window).reportOnFrameMetricsAvailable(frame)
     }
+
+    /**
+     * Delivers one on-time frame, which became visible at [vsyncNanos], to [activity]'s frame-metrics listeners on the Vitals
+     * thread, where the platform delivers them, and waits for it to be handled.
+     */
+    private fun VitalsDataSource.renderFrameOnVitalsThread(activity: Activity, vsyncNanos: Long) {
+        val frame = FrameMetricsBuilder()
+            .setMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP, vsyncNanos)
+            .setMetric(FrameMetrics.VSYNC_TIMESTAMP, vsyncNanos)
+            .build()
+        checkNotNull(vitalsScheduler).handler.post { shadowOf(activity.window).reportOnFrameMetricsAvailable(frame) }
+        idleVitalsThread()
+    }
+
+    private fun nowNanos() = SystemClock.uptimeMillis() * 1_000_000L
+
+    private val Int.ms: Long get() = this * 1_000_000L
+
+    private fun FakeInstrumentationArgs.smoothnessSpans(): List<FakeSpanToken> =
+        destination.completedSpans().filter { it.name == "smoothness" }
 
     private fun FakeInstrumentationArgs.responsivenessSpans(): List<FakeSpanToken> =
         destination.completedSpans().filter { it.name == "interaction-responsiveness" }

@@ -1,4 +1,4 @@
-package io.embrace.android.embracesdk.internal.vitals.smoothness
+package io.embrace.android.embracesdk.internal.vitals.focalmoment
 
 import android.os.SystemClock
 import androidx.annotation.MainThread
@@ -12,6 +12,8 @@ import io.embrace.android.embracesdk.internal.vitals.SettleTracker
 import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessReporter
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadTracker
+import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessReporter
+import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessResult
 
 /**
  * Tracks the smoothness of a focal moment — framerate quality while the user is actively engaged. A

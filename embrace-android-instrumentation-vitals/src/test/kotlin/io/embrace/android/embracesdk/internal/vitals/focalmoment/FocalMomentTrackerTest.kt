@@ -1,4 +1,4 @@
-package io.embrace.android.embracesdk.internal.vitals.smoothness
+package io.embrace.android.embracesdk.internal.vitals.focalmoment
 
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +12,8 @@ import io.embrace.android.embracesdk.internal.vitals.fake.FakeVitalsScheduler
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessReporter
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadTracker
+import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessReporter
+import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

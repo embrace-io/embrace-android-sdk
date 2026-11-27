@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.vitals.smoothness
 
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

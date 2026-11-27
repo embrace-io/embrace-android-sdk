@@ -1,4 +1,4 @@
-package io.embrace.android.embracesdk.internal.vitals.smoothness
+package io.embrace.android.embracesdk.internal.vitals.focalmoment
 
 /**
  * How a smoothness focal moment ended.

@@ -1,7 +1,7 @@
 package io.embrace.android.embracesdk.internal.vitals.responsiveness
 
 import androidx.annotation.WorkerThread
-import io.embrace.android.embracesdk.internal.vitals.smoothness.FocalOutcome
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalOutcome
 
 /**
  * Accumulates the main-thread blocks seen over a focal moment and emits an [InteractionResponsivenessResult] for every moment.

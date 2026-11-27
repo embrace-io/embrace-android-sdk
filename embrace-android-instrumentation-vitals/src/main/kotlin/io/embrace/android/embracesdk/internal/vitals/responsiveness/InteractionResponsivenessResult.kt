@@ -1,6 +1,6 @@
 package io.embrace.android.embracesdk.internal.vitals.responsiveness
 
-import io.embrace.android.embracesdk.internal.vitals.smoothness.FocalOutcome
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalOutcome
 
 /**
  * The interaction responsiveness outcome of a focal moment.

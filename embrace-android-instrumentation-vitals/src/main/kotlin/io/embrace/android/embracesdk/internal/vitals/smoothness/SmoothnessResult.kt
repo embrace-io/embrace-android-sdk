@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.internal.vitals.smoothness
 
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalOutcome
+
 /**
  * The smoothness outcome of a focal moment. [normalizedDroppedFrames] is expressed in 60fps reference
  * frames, so it is refresh-rate independent (one dropped frame is 0.5 at 120Hz, 2.0 at 30Hz).

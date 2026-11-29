@@ -13,7 +13,14 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY"
+
+        // gives a run an instrumented test package of its own, so nothing else on the machine can replace it
+        project.findProperty("embrace.benchmarkTestApplicationId")?.toString()?.let { testApplicationId = it }
     }
+
+    // fixtures the state benchmarks share between the instrumented benchmarks and the JVM size tests
+    sourceSets.getByName("androidTest").kotlin.directories.add("src/stateFixtures/kotlin")
+    sourceSets.getByName("test").kotlin.directories.add("src/stateFixtures/kotlin")
 
     testBuildType = "release"
 
@@ -71,4 +78,12 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(project(":embrace-test-common"))
     testImplementation(project(":embrace-android-otel-fakes"))
+}
+
+// Robolectric arrives through the fakes the JVM tests share, and on a device its permission granter replaces the real one
+// that the benchmark rule asks to grant permissions, so the instrumented package leaves it out.
+configurations.configureEach {
+    if (name.contains("AndroidTest", ignoreCase = true) && name.endsWith("RuntimeClasspath")) {
+        exclude(group = "org.robolectric")
+    }
 }

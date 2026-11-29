@@ -6,6 +6,10 @@ import io.embrace.android.embracesdk.internal.arch.destination.TelemetryDestinat
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.NormalizedIntervalClock
 import io.embrace.android.embracesdk.internal.config.behavior.BehaviorThresholdCheck
+import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConfigImpl
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
+import io.embrace.android.embracesdk.internal.otel.state.OtelStateCapture
 import io.embrace.android.embracesdk.internal.config.instrumented.InstrumentedConfigImpl
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.InstrumentedConfig
 import io.embrace.android.embracesdk.internal.config.remote.OtelKotlinSdkConfig
@@ -39,6 +43,22 @@ import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
 internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
+    /**
+     * The limits spans and events are held to. A benchmark that needs a span to take more events than the default allows passes its own.
+     */
+    otelLimits: OtelLimitsConfig = OtelLimitsConfigImpl,
+    /**
+     * What the app added to the OpenTelemetry pipeline, such as a log exporter.
+     */
+    externalOtelConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    /**
+     * Attributes every log carries, as the SDK adds the current value of each state in the way that records a span for each state.
+     */
+    eventMetadata: () -> Map<String, String> = { emptyMap() },
+    /**
+     * What the pipeline does with recorded state, or null where state is not recorded that way.
+     */
+    stateCapture: OtelStateCapture? = null,
 ) {
 
     private val initServices = TestInitServices(clock)
@@ -63,6 +83,9 @@ internal class TelemetryDestinationHarness(
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
+                externalOtelConfig = externalOtelConfig,
+                eventMetadataProvider = eventMetadata,
+                stateCaptureProvider = { stateCapture },
             ),
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,
@@ -73,6 +96,7 @@ internal class TelemetryDestinationHarness(
     private val dataValidator = DataValidator(
         bypassValidation = configService::isOnlyUsingOtelExporters,
         telemetryService = initServices.telemetryService,
+        otelLimitsConfig = otelLimits,
     )
 
     val currentSessionPartSpan: CurrentSessionPartSpan = createCurrentSessionPartSpan(
@@ -151,7 +175,7 @@ internal class TelemetryDestinationHarness(
         val instrumentedConfig: InstrumentedConfig = InstrumentedConfigImpl
     }
 
-    private object NoopInternalTelemetryService : InternalTelemetryService {
+    internal object NoopInternalTelemetryService : InternalTelemetryService {
         override fun onPublicApiCalled(name: String) {
         }
 

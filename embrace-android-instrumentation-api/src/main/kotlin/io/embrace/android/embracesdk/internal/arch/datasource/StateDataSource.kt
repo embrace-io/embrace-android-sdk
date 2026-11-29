@@ -8,6 +8,11 @@ import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.state.StateChannels
+import io.embrace.android.embracesdk.internal.state.StateCount
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.state.StateValue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -23,7 +28,8 @@ abstract class StateDataSource<T : Any>(
     private val args: InstrumentationArgs,
     private val stateTypeFactory: (initialValue: T) -> SchemaType.State<T>,
     defaultValue: T,
-    maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+    private val maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+    private val declaredKeys: List<String> = emptyList(),
 ) : SessionPartEndListener, SessionPartChangeListener, DataSourceImpl(
     args = args,
     limitStrategy = UpToLimitStrategy { maxTransitions },
@@ -63,6 +69,25 @@ abstract class StateDataSource<T : Any>(
     private var partEnding = false
 
     /**
+     * Whether state is recorded through the recorder rather than per-state spans. Fixed when the SDK starts. In recorder mode this
+     * data source creates no span and applies no transition limit of its own.
+     */
+    private val reportsToRecorder: Boolean = args.stateCapture.enabled
+
+    private val stateName: String = stateTypeFactory(defaultValue).stateName
+
+    /**
+     * In recorder mode, held for the whole of a report so that the last update emitted always matches the value held.
+     */
+    private val reportLock = Any()
+
+    /** The declaration this data source made. Guarded by [reportLock]. */
+    private var declaration: StateDeclaration? = null
+
+    /** The current value in the form the recorder compares. Guarded by [reportLock]. */
+    private var heldValue: StateValue? = null
+
+    /**
      * Notify that the state has changed at the given time to the given value, with the given number of transitions dropped by the
      * instrumentation since the last time this data source was notified of a state change.
      */
@@ -72,6 +97,10 @@ abstract class StateDataSource<T : Any>(
         transitionAttributes: Map<String, String> = emptyMap(),
         droppedTransitions: Int = 0,
     ) {
+        if (reportsToRecorder) {
+            report(newState, newState.toStateValue(), transitionTimeMs, transitionAttributes, droppedTransitions)
+            return
+        }
         if (!stateCaptureActive.get()) {
             startStateCapture()
         }
@@ -130,6 +159,9 @@ abstract class StateDataSource<T : Any>(
      * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable.
      */
     fun currentStateAttributes(): Map<String, Any> {
+        if (reportsToRecorder) {
+            return emptyMap()
+        }
         val value = currentState.get()
         return buildMap {
             put(stateAttributeKey, value)
@@ -149,15 +181,95 @@ abstract class StateDataSource<T : Any>(
      */
     protected open fun outgoingValueAttributes(value: T): Map<String, String> = emptyMap()
 
+    /**
+     * Converts a value reported by a hosted SDK as [text] to the typed value, or `null` if there is no typed equivalent.
+     */
+    protected open fun hostedValue(text: String): T? = null
+
     @CallSuper
     override fun onDataCaptureEnabled() {
+        if (reportsToRecorder) {
+            synchronized(reportLock) { declareLocked() }
+            return
+        }
         if (captureStateOnCreation) {
             startStateCapture()
         }
     }
 
+    /**
+     * Declares the state and emits its initial value, once. Must be called under [reportLock]. The declaration is always emitted
+     * before the first update.
+     */
+    private fun declareLocked(): StateDeclaration {
+        declaration?.let { return it }
+        val created = StateDeclaration.create(
+            name = stateName,
+            limit = maxTransitions,
+            keys = declaredKeys,
+            hostedReceiver = ::onHostedReport,
+        )
+        declaration = created
+        args.eventBus.emit(StateChannels.DECLARATIONS, created)
+        val initial = currentState.get()
+        val initialValue = initial.toStateValue()
+        heldValue = initialValue
+        args.eventBus.emit(StateChannels.UPDATES, StateUpdate(created, initialValue, clock.now()))
+        return created
+    }
+
+    /**
+     * Emits an update if the value changed or there are dropped transitions to report. Reports with an out-of-range time are refused.
+     */
+    private fun report(
+        typed: T?,
+        value: StateValue,
+        timeMs: Long,
+        transitionAttributes: Map<String, String>,
+        droppedTransitions: Int,
+    ) {
+        var refusedForTime = false
+        synchronized(reportLock) {
+            val declared = declareLocked()
+            if (timeMs < args.stateCapture.processStartMs || timeMs > clock.now()) {
+                refusedForTime = true
+                return@synchronized
+            }
+            val isChange = value != heldValue
+            if (!isChange && droppedTransitions <= 0) {
+                return@synchronized
+            }
+            val attributes = if (isChange && droppedTransitions <= 0) {
+                val outgoing = outgoingValueAttributes(currentState.get())
+                if (outgoing.isEmpty()) transitionAttributes else outgoing + transitionAttributes
+            } else {
+                emptyMap()
+            }
+            if (isChange) {
+                heldValue = value
+                if (typed != null) {
+                    currentState.set(typed)
+                }
+            }
+            args.eventBus.emit(
+                StateChannels.UPDATES,
+                StateUpdate(declared, value, timeMs, attributes, droppedTransitions.coerceAtLeast(0)),
+            )
+        }
+        if (refusedForTime) {
+            args.stateCapture.counter.count(StateCount.TIME_REFUSED)
+        }
+    }
+
+    private fun onHostedReport(text: String, timeMs: Long) {
+        report(hostedValue(text), StateValue.of(text), timeMs, emptyMap(), 0)
+    }
+
     @CallSuper
     override fun onPreSessionEnd() {
+        if (reportsToRecorder) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = true
             partStateToken.getAndSet(null)
@@ -168,6 +280,9 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPostSessionChange() {
+        if (reportsToRecorder) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = false
             createSessionStateSpan(currentState.get())
@@ -223,3 +338,5 @@ abstract class StateDataSource<T : Any>(
  * should be encoded in the data.
  */
 private const val DEFAULT_MAX_TRANSITIONS = 100
+
+internal fun Any.toStateValue(): StateValue = StateValue.of(toString(), SchemaType.State.valueType(this) != null)

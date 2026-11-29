@@ -88,12 +88,17 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.otel.state.StateExportConfig
+import io.embrace.android.embracesdk.internal.otel.state.StateRendering
+import io.embrace.android.embracesdk.internal.otel.state.StateReplayEmitter
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycleRelay
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
 import io.embrace.android.embracesdk.internal.spans.TracingApiDelegate
+import io.embrace.android.embracesdk.internal.state.StateChannels
+import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.storage.EmbraceStorageService
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.StatFsAvailabilityChecker
@@ -162,6 +167,38 @@ internal fun createRealSdkInstance(
     val workerThreadPool = init("worker-thread-pool") { configLoadServices.workerThreadPool }
     val configService = init("config-service") { configLoadServices.configService }
 
+    // read the app state capture switch once at startup so the per-state span mode and the recorder mode are never both active
+    val stateCapture = init("state-capture-settings") {
+        createStateCaptureSettings(configService, clock, sdkStartTimeMs, versionChecker, telemetryService)
+    }
+    val externalOtelConfig = preStartServices.externalOtelConfig
+    val stateRendering = StateRendering.resolve(
+        configured = configService.config.appState.rendering,
+        hasLogReceiver = externalOtelConfig.getLogExporters().isNotEmpty() || externalOtelConfig.getLogRecordProcessors().isNotEmpty(),
+        hasSpanReceiver = externalOtelConfig.getSpanExporters().isNotEmpty() || externalOtelConfig.getSpanProcessors().isNotEmpty(),
+    )
+    val stateAppHasLogReceiver =
+        externalOtelConfig.getLogExporters().isNotEmpty() || externalOtelConfig.getLogRecordProcessors().isNotEmpty()
+    lateinit var stateOtelSupplier: () -> OtelSdkWrapper
+    lateinit var stateProcessIdSupplier: () -> String
+    // only replay state when the app has a log processor or exporter
+    val stateReplay: StateReplayEmitter? = if (stateCapture.enabled && stateAppHasLogReceiver && stateRendering != null) {
+        StateReplayEmitter(
+            worker = workerThreadPool.backgroundWorker(Worker.Background.StateReplayWorker),
+            otelSupplier = { stateOtelSupplier() },
+            clock = clock,
+            processIdentifierSupplier = { stateProcessIdSupplier() },
+            rendering = stateRendering,
+        )
+    } else {
+        null
+    }
+    val stateRecorder: StateRecorder? = if (stateCapture.enabled) {
+        StateRecorder(clock = clock, counter = stateCapture.counter, replay = stateReplay)
+    } else {
+        null
+    }
+
     val otelSignalContext = init("otel-signal-context") {
         OtelSignalContext(
             sessionIdsProvider = { sessionIdsProvider },
@@ -200,6 +237,9 @@ internal fun createRealSdkInstance(
                     sessionIdsProvider = otelSignalContext::getSessionIdsProvider,
                     userIdProvider = otelSignalContext::getUserId,
                     eventMetadataProvider = otelSignalContext::getEventMetadata,
+                    stateExportProvider = {
+                        stateRecorder?.let { StateExportConfig(it, stateRendering, stateAppHasLogReceiver) }
+                    },
                 )
             }
         }
@@ -218,6 +258,9 @@ internal fun createRealSdkInstance(
             }
         }
     }
+
+    stateOtelSupplier = { otelSdkWrapper.value }
+    stateProcessIdSupplier = { otelSdkConfig.value.processIdentifier }
 
     val dataValidator = init("data-validator") {
         DataValidator(
@@ -268,6 +311,7 @@ internal fun createRealSdkInstance(
             redactionFunction = createRedactionFunction(sensitiveKeysBehavior),
             telemetryService = telemetryService,
             errorHandler = errorHandler,
+            stateSource = stateRecorder,
         )
     }
 
@@ -296,7 +340,15 @@ internal fun createRealSdkInstance(
     val ordinalStore: OrdinalStore by configLoadServices.ordinalStore
 
     val eventBus: EventBus by lazy {
-        EmbTrace.trace("event-bus-init") { overrides?.eventBus.resolve { EventBus(errorHandler) } }
+        EmbTrace.trace("event-bus-init") {
+            overrides?.eventBus.resolve { EventBus(errorHandler) }.also { bus ->
+                // register the recorder listener before any data source starts capture
+                stateRecorder?.let { recorder ->
+                    bus.addHandler(StateChannels.DECLARATIONS, recorder.declarationHandler)
+                    bus.addHandler(StateChannels.UPDATES, recorder.updateHandler)
+                }
+            }
+        }
     }
 
     val activityLifecycleRelay = ActivityLifecycleRelay(appContext as Application, eventBus, errorHandler)
@@ -349,6 +401,7 @@ internal fun createRealSdkInstance(
             spanService = spanService.value,
             loggerSupplier = { otelSdkWrapper.value.sdkLogger },
             currentSessionPartSpan = currentSessionPartSpan,
+            observedTimeIsWhenLogged = stateCapture.enabled,
         )
     }
 
@@ -418,6 +471,7 @@ internal fun createRealSdkInstance(
             crashMarkerFileProvider = crashMarkerFile::value,
             sdkStorage = sdkStorage,
             eventBus = eventBus,
+            stateCapture = stateCapture,
             networkSpanParents = object : NetworkSpanParents {
                 override fun currentParent(): NetworkSpanParent? =
                     if (networkSpanParentService.isInitialized()) {
@@ -759,6 +813,7 @@ internal fun createRealSdkInstance(
                 },
                 restoreDecisionProvider = { sessionOrchestrator.userSessionRestoreDecision },
                 processIdProvider = processIdProvider,
+                stateCapture = stateCapture,
             )
         } else {
             null
@@ -802,6 +857,9 @@ internal fun createRealSdkInstance(
                 sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.SessionPersistenceWorker),
                 sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 sessionPartReader = sessionPartReader,
+                stateRecorder = stateRecorder,
+                stateCounter = stateCapture.counter,
+                onStateJournalProgress = { stateReplay?.onJournalProgress() },
             )
         }
     }
@@ -900,6 +958,9 @@ internal fun createRealSdkInstance(
                 hostedSdkVersionInfo = hostedSdkVersionInfo,
                 errorHandler = errorHandler,
                 telemetryService = telemetryService,
+                clock = clock,
+                stateRecorder = stateRecorder,
+                stateCounter = stateCapture.counter,
             ),
             viewTrackingApiDelegate = ViewTrackingApiDelegate(
                 registry = instrumentationRegistry,

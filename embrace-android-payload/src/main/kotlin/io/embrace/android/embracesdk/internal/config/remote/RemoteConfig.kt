@@ -197,4 +197,10 @@ data class RemoteConfig(
      */
     @SerialName("pct_web_view_leak_detection_enabled")
     val pctWebViewLeakDetectionEnabled: Float? = null,
+
+    /**
+     * Percentage of devices that record app state through the recorder instead of per-state spans. Read once at SDK startup.
+     */
+    @SerialName("pct_app_state_enabled")
+    val pctAppStateEnabled: Float? = null,
 )

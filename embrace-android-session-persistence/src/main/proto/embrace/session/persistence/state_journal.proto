@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package embrace.session.persistence;
+
+option java_package = "io.embrace.android.embracesdk.internal.session.persistence";
+
+// One record of a session part's state journal (state_journal.pb). The file is append-only: each record is written as its
+// length in bytes (a varint) followed by the encoded record. The first record is a header with the journal's format version,
+// which is independent of the version of the part's other files.
+message StateJournalRecord {
+  oneof kind {
+    StateJournalHeader header = 1;
+    StateJournalOpen open = 2;
+    StateJournalChange change = 3;
+    StateJournalLimit limit = 4;
+    StateJournalClose close = 5;
+    StateJournalStop stop = 6;
+  }
+}
+
+message StateJournalHeader {
+  uint32 format_version = 1;
+}
+
+message StateJournalValue {
+  string name = 1;
+  string text = 2;
+  bool system = 3;
+}
+
+message StateJournalCount {
+  string name = 1;
+  uint32 count = 2;
+}
+
+message StateJournalAttribute {
+  string key = 1;
+  string value = 2;
+}
+
+// The state at the start of a part: every state's value after the last change made before the part, that change's sequence
+// number, the part's start time, and each state's count of changes made while no session part was active.
+message StateJournalOpen {
+  int64 seq = 1;
+  int64 start_ms = 2;
+  repeated StateJournalValue values = 3;
+  repeated StateJournalCount not_in_session = 4;
+}
+
+// A state change made during the part.
+message StateJournalChange {
+  int64 seq = 1;
+  int64 time_ms = 2;
+  StateJournalValue value = 3;
+  repeated StateJournalAttribute attributes = 4;
+}
+
+// The first change in the part that was refused because a limit was reached. global is true for the global limit, in which
+// case name is empty.
+message StateJournalLimit {
+  bool global = 1;
+  string name = 2;
+  uint32 limit = 3;
+  int64 seq = 4;
+  int64 time_ms = 5;
+}
+
+message StateJournalStateClose {
+  string name = 1;
+  uint32 count = 2;
+  bool limit_reached = 3;
+  uint32 limit = 4;
+  StateJournalValue final_value = 5;
+  bool has_final_seq = 6;
+  int64 final_seq = 7;
+}
+
+// The summary written when a part ends.
+message StateJournalClose {
+  int64 last_seq = 1;
+  uint32 dropped_changes = 2;
+  repeated StateJournalStateClose states = 3;
+  bool global_limit_reached = 4;
+  uint32 global_limit = 5;
+}
+
+// The writer gave up on this journal. It is always the last record.
+message StateJournalStop {
+}

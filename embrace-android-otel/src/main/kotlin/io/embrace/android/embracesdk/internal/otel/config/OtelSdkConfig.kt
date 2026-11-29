@@ -13,6 +13,9 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.StateExportConfig
+import io.embrace.android.embracesdk.internal.otel.state.StateRendering
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanDecoration
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
@@ -40,7 +43,23 @@ class OtelSdkConfig(
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    private val stateExportProvider: () -> StateExportConfig? = { null },
 ) : AutoCloseable {
+
+    /**
+     * How app state is rendered. Read once, when the OpenTelemetry pipeline is built.
+     */
+    val stateExport: StateExportConfig? by lazy { stateExportProvider() }
+
+    /**
+     * Verbose-rendering decoration. Only created when the app has a span processor or exporter to receive it.
+     */
+    private val stateDecoration: StateSpanDecoration? by lazy {
+        stateExport?.takeIf {
+            it.rendering == StateRendering.VERBOSE &&
+                (externalConfig.getSpanExporters().isNotEmpty() || externalConfig.getSpanProcessors().isNotEmpty())
+        }?.let { StateSpanDecoration(it.stateSource) }
+    }
 
     val resourceAction: AttributesMutator.() -> Unit
         get() = {
@@ -56,6 +75,11 @@ class OtelSdkConfig(
             setStringAttribute(DeviceAttributes.DEVICE_MODEL_NAME, systemInfo.deviceModel)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_NAME, sdkName)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_VERSION, sdkVersion)
+
+            // with app state capture on, app-supplied exporters also get the process identifier in the Resource
+            if (stateExport != null) {
+                setStringAttribute(EMB_PROCESS_IDENTIFIER, processIdentifier)
+            }
 
             externalConfig.getResourceAttributes().forEach {
                 setStringAttribute(it.key, it.value)
@@ -97,6 +121,7 @@ class OtelSdkConfig(
             externalExporters = externalConfig.getSpanExporters().map(::PrivateTelemetryFilteringSpanExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
+            stateDecoration = stateDecoration,
         )
     }
     val spanProcessor: SpanProcessor by lazy {
@@ -105,6 +130,7 @@ class OtelSdkConfig(
             userIdProvider,
             processIdentifier,
             spanExporter,
+            stateDecoration,
         )
     }
 
@@ -122,14 +148,21 @@ class OtelSdkConfig(
             uuidSource,
             eventMetadataProvider,
             logRecordExporter,
+            stateExport,
         )
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        externalConfig.getSpanProcessors().map { PrivateTelemetryFilteringSpanProcessor(it, exportCheck) }
+        val decoration = stateDecoration
+        val wrapped = externalConfig.getSpanProcessors().map {
+            PrivateTelemetryFilteringSpanProcessor(decoration?.wrap(it) ?: it, exportCheck)
+        }
+        if (decoration != null) wrapped + decoration.releaseProcessor() else wrapped
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {
         externalConfig.getLogRecordProcessors().map { PrivateTelemetryFilteringLogRecordProcessor(it, exportCheck) }
     }
 }
+
+private const val EMB_PROCESS_IDENTIFIER = "emb.process_identifier"

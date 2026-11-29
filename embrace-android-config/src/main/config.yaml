@@ -38,3 +38,16 @@ LogConfig:
       type: Int
       sdk: logConfig?.logErrorLimit
       parent_type: LogRemoteConfig
+AppStateConfig:
+  app_state_enabled:
+    property: enabled
+    default: false
+    remote:
+      type: Pct
+      sdk: pctAppStateEnabled
+  rendering:
+    property: rendering
+    default: ""
+    local:
+      type: String
+      json: sdk_config.app_state.rendering

@@ -21,6 +21,8 @@ import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Link
+import io.embrace.android.embracesdk.internal.state.StateNames
+import io.embrace.android.embracesdk.internal.state.StateSource
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.truncatedStacktraceText
@@ -48,6 +50,7 @@ class EmbraceSpanFactoryImpl(
     redactionFunction: ((key: String, value: String) -> String)? = null,
     telemetryService: InternalTelemetryService,
     errorHandler: ErrorHandler,
+    stateSource: StateSource? = null,
 ) : EmbraceSpanFactory {
 
     private val deps = SpanDependencies(
@@ -58,6 +61,7 @@ class EmbraceSpanFactoryImpl(
         redactionFunction = redactionFunction,
         telemetryService = telemetryService,
         errorHandler = errorHandler,
+        stateSource = stateSource,
     )
 
     override fun create(otelSpanStartArgs: OtelSpanStartArgs): EmbraceSdkSpan = EmbraceSpanImpl(
@@ -78,7 +82,13 @@ private class SpanDependencies(
     val redactionFunction: ((key: String, value: String) -> String)?,
     val telemetryService: InternalTelemetryService,
     val errorHandler: ErrorHandler,
+    val stateSource: StateSource?,
 )
+
+/**
+ * Start number for a span with no state link: its start is older than the retained history, or app state capture is off.
+ */
+private const val NOT_LINKED = -1L
 
 private const val SPAN_LINK_TELEMETRY_TYPE = "span_link"
 private const val SPAN_EVENT_TELEMETRY_TYPE = "span_event"
@@ -119,6 +129,12 @@ private class EmbraceSpanImpl(
 
     @Volatile
     private var discarded: Boolean = false
+
+    /**
+     * The snapshot number in effect at this span's start: 0 if no state had a value yet, or [NOT_LINKED].
+     */
+    @Volatile
+    private var stateStartSeq: Long = NOT_LINKED
 
     override val terminationMode: SpanTerminationMode = otelSpanStartArgs.terminationMode
 
@@ -254,10 +270,36 @@ private class EmbraceSpanImpl(
             }
 
             spanStartTimeMs = attemptedStartTimeMs
+            linkStart(newSpan, attemptedStartTimeMs)
         }
 
         notifyChanged()
         true
+    }
+
+    /**
+     * Writes the snapshot number in effect at the span's start time. A span that starts before the first change gets no number.
+     * One that starts before the retained history is not linked at all.
+     */
+    private fun linkStart(newSpan: Span, startTimeMs: Long) {
+        val snapshot = deps.stateSource?.snapshotAt(startTimeMs) ?: return
+        stateStartSeq = snapshot.seq
+        if (snapshot.seq > 0) {
+            systemAttributes[StateNames.SEQ] = snapshot.seq
+            newSpan.setLongAttribute(StateNames.SEQ, snapshot.seq)
+        }
+    }
+
+    /**
+     * Writes the end number of a linked span if it is still writable and differs from the start number (is higher).
+     */
+    private fun linkEnd(endTimeMs: Long) {
+        val startSeq = stateStartSeq
+        if (startSeq == NOT_LINKED) return
+        val snapshot = deps.stateSource?.snapshotAt(endTimeMs) ?: return
+        if (snapshot.seq > startSeq) {
+            systemAttributes[StateNames.END_SEQ] = snapshot.seq
+        }
     }
 
     override fun stop(errorCode: ErrorCode?, endTimeMs: Long?): Boolean =
@@ -296,6 +338,7 @@ private class EmbraceSpanImpl(
                     spanToStop.setEmbraceAttribute(ErrorCodeAttribute.Failure)
                 }
 
+                linkEnd(attemptedEndTimeMs)
                 populateAttributes(spanToStop)
                 populateEvents(spanToStop)
                 populateLinks(spanToStop)
@@ -727,7 +770,14 @@ private class EmbraceSpanImpl(
      * string values rather than the type they are stored as.
      */
     private fun AttributesMutator.setPayloadStringAttributes(attributes: Map<String, Any>) {
-        attributes.forEach { (key, value) -> setStringAttribute(key, value.toPayloadString().orEmpty()) }
+        attributes.forEach { (key, value) ->
+            // numbers are integers for app-supplied exporters and strings in Embrace's payload
+            if (value is Long && (key == StateNames.SEQ || key == StateNames.END_SEQ)) {
+                setLongAttribute(key, value)
+            } else {
+                setStringAttribute(key, value.toPayloadString().orEmpty())
+            }
+        }
     }
 
     private fun populateAttributes(spanToStop: Span) {

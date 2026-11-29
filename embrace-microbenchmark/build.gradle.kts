@@ -12,7 +12,10 @@ android {
     defaultConfig {
         minSdk = 26
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
-        testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY"
+        // Emulators and low batteries are tolerated by default so that benchmarks can run on a build machine. To keep results from a real
+        // device, pass -Pembrace.benchmark.suppressErrors= (empty) so the library refuses to measure under those conditions.
+        testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] =
+            providers.gradleProperty("embrace.benchmark.suppressErrors").getOrElse("EMULATOR,LOW-BATTERY")
     }
 
     testBuildType = "release"
@@ -47,6 +50,12 @@ tasks.named("check") {
     setDependsOn(dependsOn.filterNot { it is TaskProvider<*> && it.name == "lint" })
 }
 
+// The fakes used by the benchmarks pull in Robolectric for JVM tests. On a device it crashes the AndroidX test runner before the first
+// benchmark and bloats the test APK, so it is excluded from the device test runtime classpath.
+configurations.matching { it.name.endsWith("AndroidTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.robolectric")
+}
+
 dependencies {
     implementation(libs.opentelemetry.kotlin.api)
     implementation(libs.opentelemetry.kotlin.compat)
@@ -67,6 +76,8 @@ dependencies {
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.benchmark.junit4)
     androidTestImplementation(project(":embrace-android-otel-fakes"))
+    androidTestImplementation(project(":embrace-android-instrumentation-api-fakes"))
+    androidTestImplementation(project(":embrace-android-instrumentation-schema"))
 
     testImplementation(libs.junit)
     testImplementation(project(":embrace-test-common"))

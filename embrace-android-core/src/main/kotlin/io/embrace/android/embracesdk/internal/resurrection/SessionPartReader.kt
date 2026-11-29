@@ -17,6 +17,8 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalReadout
+import io.embrace.android.embracesdk.internal.session.persistence.buildChangeLogSpan
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import java.io.File
@@ -176,9 +178,10 @@ class SessionPartReader(
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 performingResurrection = performingResurrection,
                 lastWrittenMs = part.lastWrittenMs,
+                stateJournal = part.stateJournal,
             ) ?: return true
             val task = intakeService.take(
-                intake = deliverable.envelope,
+                intake = deliverable.envelope.withChangeLog(part.stateJournal),
                 metadata = directory.createMetadata(deliverable.processIdentifier),
                 onStored = { directoryStore.delete(directory) },
             )
@@ -274,6 +277,7 @@ class SessionPartReader(
         isLastPartOfUserSession: Boolean,
         performingResurrection: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalReadout?,
     ): Deliverable? {
         val recordedProcessIdentifier = envelope.findProcessIdentifier()
         val processIdentifier = recordedProcessIdentifier ?: processIdProvider()
@@ -283,7 +287,7 @@ class SessionPartReader(
             recordedProcessIdentifier != processIdProvider()
         }
         return if (isDead) {
-            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs)?.let {
+            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs, stateJournal)?.let {
                 Deliverable(it.envelope, processIdentifier, it.afterStored)
             }
         } else {
@@ -301,6 +305,7 @@ class SessionPartReader(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalReadout?,
     ): MultiFileDeadPartResurrector.ResurrectedPart? {
         val resurrected = errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, null) {
             deadPartResurrector.resurrect(
@@ -309,6 +314,7 @@ class SessionPartReader(
                 processIdentifier = processIdentifier,
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 lastWrittenMs = lastWrittenMs,
+                stateJournal = stateJournal,
             )
         }
         if (resurrected == null) {
@@ -327,6 +333,20 @@ class SessionPartReader(
         userSessionId = userSessionId,
         sessionPartId = sessionPartId,
     )
+
+    /**
+     * Adds a change log span built from the part's state journal. Parts without a readable journal are delivered unchanged.
+     */
+    private fun Envelope<SessionPartPayload>.withChangeLog(
+        stateJournal: StateJournalReadout?,
+    ): Envelope<SessionPartPayload> {
+        val readout = stateJournal ?: return this
+        val sessionSpan = getSessionPartSpan() ?: return this
+        val changeLog = errorHandler.guardSdkCode(SdkErrorType.SessionReconstructionFail, null) {
+            buildChangeLogSpan(readout, sessionSpan)
+        } ?: return this
+        return copy(data = data.copy(spans = data.spans.orEmpty() + changeLog))
+    }
 
     private fun Envelope<SessionPartPayload>.findProcessIdentifier(): String? =
         getSessionPartSpan()?.attributes?.findAttributeValue(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER)

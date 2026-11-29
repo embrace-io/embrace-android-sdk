@@ -1,0 +1,673 @@
+package io.embrace.android.embracesdk.internal.state
+
+import io.embrace.android.embracesdk.fakes.FakeClock
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.lang.ref.WeakReference
+import java.util.Collections
+
+internal class StateRecorderTest {
+
+    private lateinit var clock: FakeClock
+    private lateinit var counts: MutableList<StateCount>
+    private lateinit var replay: FakeStateReplay
+    private lateinit var recorder: StateRecorder
+    private lateinit var journal: FakeStateJournal
+
+    @Before
+    fun setUp() {
+        clock = FakeClock(START_MS)
+        counts = Collections.synchronizedList(mutableListOf())
+        replay = FakeStateReplay()
+        recorder = StateRecorder(clock, { counts.add(it) }, replay)
+        journal = FakeStateJournal()
+    }
+
+    private fun declare(name: String = "a", limit: Int = 100, keys: List<String> = emptyList()): StateDeclaration {
+        val declaration = StateDeclaration.create(name, limit, keys)
+        recorder.onDeclaration(declaration)
+        return declaration
+    }
+
+    private fun report(
+        declaration: StateDeclaration,
+        text: String,
+        timeMs: Long = clock.now(),
+        attributes: Map<String, String> = emptyMap(),
+        dropped: Int = 0,
+        system: Boolean = false,
+    ) {
+        recorder.onUpdate(StateUpdate(declaration, StateValue.of(text, system), timeMs, attributes, dropped))
+    }
+
+    // numbering and snapshots
+
+    @Test
+    fun `the first value of a state is a change and takes the first number`() {
+        val a = declare("a")
+        assertEquals(0L, recorder.current().seq)
+        report(a, "one")
+        assertEquals(1L, recorder.current().seq)
+        assertEquals("one", recorder.current().valueOf("a")?.text)
+    }
+
+    @Test
+    fun `every change of every state takes the next number and a repeat takes none`() {
+        val a = declare("a")
+        val b = declare("b")
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        report(b, "1")
+        report(a, "1")
+        report(a, "2")
+        report(b, "2")
+        assertEquals(listOf(1L, 2L, 3L, 4L), journal.changes.map { it.seq })
+        assertEquals(listOf("a", "b", "a", "b"), journal.changes.map { it.name })
+        assertEquals(4L, recorder.current().seq)
+        assertEquals(listOf(StateCount.GUARD_REPEAT), counts)
+    }
+
+    @Test
+    fun `a change carries the reporter's time separately from its number`() {
+        val a = declare("a")
+        recorder.beginJournal(journal, START_MS)
+        clock.setCurrentTime(START_MS + 5000)
+        report(a, "1", timeMs = START_MS + 4000)
+        report(a, "2", timeMs = START_MS + 1000)
+        assertEquals(listOf(1L, 2L), journal.changes.map { it.seq })
+        assertEquals(listOf(START_MS + 4000, START_MS + 1000), journal.changes.map { it.timeMs })
+    }
+
+    @Test
+    fun `a time is resolved using the recorder's clock and the window keeps only the newest 64 snapshots`() {
+        val a = declare("a")
+        repeat(100) {
+            clock.setCurrentTime(START_MS + it)
+            report(a, "v$it", timeMs = START_MS)
+        }
+        // changes 1 to 100 were made at START_MS + 0 to 99; the window keeps numbers 37 to 100
+        assertEquals(100L, recorder.snapshotAt(START_MS + 99)?.seq)
+        assertEquals(100L, recorder.snapshotAt(START_MS + 5000)?.seq)
+        assertEquals(37L, recorder.snapshotAt(START_MS + 36)?.seq)
+        assertEquals(38L, recorder.snapshotAt(START_MS + 37)?.seq)
+        assertNull(recorder.snapshotAt(START_MS + 35))
+        assertEquals(100L, recorder.current().seq)
+    }
+
+    @Test
+    fun `before the window is full a time before the first change resolves to no values`() {
+        val a = declare("a")
+        clock.setCurrentTime(START_MS + 10)
+        report(a, "x")
+        val before = recorder.snapshotAt(START_MS + 9)
+        assertNotNull(before)
+        assertTrue(before?.isEmpty() == true)
+        assertEquals(1L, recorder.snapshotAt(START_MS + 10)?.seq)
+    }
+
+    @Test
+    fun `a snapshot is not modified by later changes`() {
+        val a = declare("a")
+        report(a, "1")
+        val held = recorder.current()
+        report(a, "2")
+        assertEquals("1", held.valueOf("a")?.text)
+        assertEquals(1L, held.seq)
+    }
+
+    @Test
+    fun `values that differ only after 2000 characters are equal`() {
+        val a = declare("a")
+        val base = "x".repeat(StateValue.MAX_VALUE_LENGTH)
+        report(a, base + "one")
+        report(a, base + "two")
+        assertEquals(1L, recorder.current().seq)
+        assertEquals(listOf(StateCount.GUARD_REPEAT), counts)
+        assertEquals(StateValue.MAX_VALUE_LENGTH, recorder.current().valueOf("a")?.text?.length)
+    }
+
+    @Test
+    fun `the same text generated by the sdk and given by the app are different values`() {
+        val a = declare("a")
+        report(a, "v")
+        report(a, "v", system = true)
+        assertEquals(2L, recorder.current().seq)
+        assertTrue(recorder.current().valueOf("a")?.system == true)
+        assertEquals("a~v", recorder.current().packed)
+        assertEquals(StateNames.SYSTEM, recorder.current().plain[StateNames.VALUE_TYPE_PREFIX + "a"])
+    }
+
+    // refused declarations and updates
+
+    @Test
+    fun `an update for an undeclared name is discarded and counted`() {
+        val stranger = StateDeclaration.create("stranger", 10)
+        recorder.beginJournal(journal, START_MS)
+        report(stranger, "v")
+        assertEquals(0L, recorder.current().seq)
+        assertTrue(journal.changes.isEmpty())
+        assertEquals(listOf(StateCount.UNDECLARED_UPDATE), counts)
+    }
+
+    @Test
+    fun `an update carrying a declaration other than the accepted one is discarded and counted`() {
+        val accepted = declare("a")
+        val impostor = StateDeclaration.create("a", 10)
+        report(impostor, "v")
+        assertEquals(0L, recorder.current().seq)
+        assertEquals(listOf(StateCount.UNDECLARED_UPDATE), counts)
+        report(accepted, "v")
+        assertEquals(1L, recorder.current().seq)
+    }
+
+    @Test
+    fun `a second declaration of a taken name is refused and counted`() {
+        val first = declare("a", limit = 5)
+        recorder.onDeclaration(StateDeclaration.create("a", limit = 9))
+        assertEquals(listOf(StateCount.DECLARATION_REFUSED), counts)
+        report(first, "v")
+        assertEquals(1L, recorder.current().seq)
+    }
+
+    @Test
+    fun `an invalid name is refused and counted`() {
+        val invalid = listOf("", "Upper", "under_score", "dot.ted", "space s", "a".repeat(101))
+        invalid.forEach { recorder.onDeclaration(StateDeclaration.create(it, 5)) }
+        assertEquals(invalid.size, counts.count { it == StateCount.DECLARATION_REFUSED })
+        recorder.onDeclaration(StateDeclaration.create("a".repeat(100), 5))
+        recorder.onDeclaration(StateDeclaration.create("ok-name-1", 5))
+        assertEquals(invalid.size, counts.size)
+    }
+
+    // attributes
+
+    @Test
+    fun `only declared attribute keys are kept on a change`() {
+        val a = declare("a", keys = listOf("kept", "also"))
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1", attributes = mapOf("kept" to "yes", "other" to "no", "emb.app.state.x" to "no"))
+        assertEquals(mapOf("kept" to "yes"), journal.changes.single().attributes)
+    }
+
+    @Test
+    fun `a declaration keeps at most seven keys and none under a reserved prefix`() {
+        val keys = listOf(
+            "emb.app.state.one", "emb.state.two", "emb.app.state", "emb.state",
+            "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9", "k1",
+        )
+        val declaration = StateDeclaration.create("a", 10, keys)
+        assertEquals(listOf("k1", "k2", "k3", "k4", "k5", "k6", "k7"), declaration.keys)
+        assertTrue(StateDeclaration.isReservedKey("emb.app.state.anything"))
+        assertTrue(StateDeclaration.isReservedKey("emb.state.anything"))
+        assertFalse(StateDeclaration.isReservedKey("emb.application"))
+    }
+
+    @Test
+    fun `a long attribute key and value are truncated`() {
+        val longKey = "k".repeat(MAX_ATTRIBUTE_KEY_LENGTH + 200)
+        val a = declare("a", keys = listOf(longKey))
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1", attributes = mapOf(longKey to "v".repeat(StateValue.MAX_VALUE_LENGTH + 100)))
+        val attributes = journal.changes.single().attributes
+        val (key, value) = attributes.entries.single()
+        assertEquals(MAX_ATTRIBUTE_KEY_LENGTH, key.length)
+        assertTrue(key.endsWith("..."))
+        assertEquals(StateValue.MAX_VALUE_LENGTH, value.length)
+        assertTrue(value.endsWith("..."))
+    }
+
+    // limits
+
+    @Test
+    fun `a change past a state's limit keeps its number and replaces the value`() {
+        val a = declare("a", limit = 3)
+        recorder.beginJournal(journal, START_MS)
+        repeat(6) { report(a, "v${it + 1}") }
+        assertEquals(listOf(1L, 2L, 3L), journal.changes.map { it.seq })
+        assertEquals(6L, recorder.current().seq)
+        assertEquals("v6", recorder.current().valueOf("a")?.text)
+        assertEquals(3, counts.count { it == StateCount.STATE_LIMIT })
+    }
+
+    @Test
+    fun `the first change refused by a state's limit in a part writes one limit record`() {
+        val a = declare("a", limit = 2)
+        recorder.beginJournal(journal, START_MS)
+        repeat(5) { report(a, "v${it + 1}") }
+        val limit = journal.limits.single()
+        assertEquals("a", limit.name)
+        assertEquals(2, limit.limit)
+        assertEquals(3L, limit.seq)
+        val records = journal.records
+        assertTrue(records.indexOf(limit) > records.indexOf(journal.changes.last()))
+    }
+
+    @Test
+    fun `each part has its own change tally and limit record`() {
+        val a = declare("a", limit = 1)
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        report(a, "2")
+        val second = FakeStateJournal(id = 1, log = journal.log)
+        recorder.switchJournal(second, START_MS + 1)
+        report(a, "3")
+        report(a, "4")
+        assertEquals(1, second.changes.size)
+        assertEquals(3L, second.changes.single().seq)
+        assertEquals(1, second.limits.size)
+        assertEquals(4L, second.limits.single().seq)
+    }
+
+    @Test
+    fun `the close record carries each state's count, limit, final value and number, and the part's total`() {
+        val a = declare("a", limit = 2)
+        val b = declare("b", limit = 100)
+        recorder.beginJournal(journal, START_MS)
+        report(a, "a1")
+        report(b, "b1")
+        report(a, "a2")
+        report(a, "a3")
+        report(a, "a4")
+        report(b, "b2")
+        recorder.endJournal()
+        val close = journal.closes.single()
+        assertEquals(6L, close.lastSeq)
+        assertEquals(2, close.droppedChanges)
+        assertNull(close.globalLimit)
+        val state = close.states.single()
+        assertEquals("a", state.name)
+        assertEquals(2, state.count)
+        assertEquals(2, state.limit)
+        assertEquals("a4", state.finalValue.text)
+        assertEquals(5L, state.finalSeq)
+        assertSame(close, journal.records.last())
+    }
+
+    @Test
+    fun `the global limit applies across states and the close record carries it`() {
+        recorder = StateRecorder(clock, { counts.add(it) }, replay, globalLimit = 4)
+        val a = declare("a")
+        val b = declare("b")
+        val c = declare("c")
+        recorder.beginJournal(journal, START_MS)
+        report(c, "c1")
+        report(a, "a1")
+        report(b, "b1")
+        report(a, "a2")
+        report(b, "b2")
+        report(a, "a3")
+        recorder.endJournal()
+
+        assertEquals(listOf(1L, 2L, 3L, 4L), journal.changes.map { it.seq })
+        val limit = journal.limits.single()
+        assertNull(limit.name)
+        assertEquals(4, limit.limit)
+        assertEquals(5L, limit.seq)
+        assertEquals(2, counts.count { it == StateCount.GLOBAL_LIMIT })
+        val close = journal.closes.single()
+        assertEquals(4, close.globalLimit)
+        assertEquals(2, close.droppedChanges)
+        assertEquals(listOf("a", "b"), close.states.map { it.name })
+        assertEquals(listOf(6L, 5L), close.states.map { it.finalSeq })
+        assertTrue(close.states.all { it.limit == null && it.count == 1 })
+        assertEquals(6L, recorder.current().seq)
+    }
+
+    @Test
+    fun `a state's own limit is checked before the global one`() {
+        recorder = StateRecorder(clock, { counts.add(it) }, replay, globalLimit = 2)
+        val a = declare("a", limit = 1)
+        val b = declare("b")
+        recorder.beginJournal(journal, START_MS)
+        report(a, "a1")
+        report(a, "a2")
+        report(b, "b1")
+        report(b, "b2")
+        assertEquals(listOf(StateCount.STATE_LIMIT, StateCount.GLOBAL_LIMIT), counts)
+        assertEquals(listOf("a", null), journal.limits.map { it.name })
+        assertEquals(listOf(1L, 3L), journal.changes.map { it.seq })
+    }
+
+    @Test
+    fun `a refused change is not passed to the replay and a limit record takes no number`() {
+        val a = declare("a", limit = 1)
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        report(a, "2")
+        assertEquals(listOf(1L), replay.changes.map { it.change.seq })
+        assertEquals(2L, recorder.current().seq)
+    }
+
+    @Test
+    fun `reported drops are counted for the state in the close record and are not refused changes`() {
+        val a = declare("a")
+        val b = declare("b")
+        report(b, "before")
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        report(b, "before", dropped = 3)
+        report(a, "1", dropped = 1)
+        recorder.endJournal()
+        val close = journal.closes.single()
+        assertEquals(0, close.droppedChanges)
+        assertEquals(1, journal.changes.size)
+        val (stateB, stateA) = close.states.sortedBy { it.name }.reversed()
+        assertEquals(3, stateB.count)
+        assertNull(stateB.limit)
+        assertEquals("before", stateB.finalValue.text)
+        assertNull(stateB.finalSeq)
+        assertEquals(1, stateA.count)
+        assertEquals(2L, stateA.finalSeq)
+    }
+
+    @Test
+    fun `an update with drops that repeats the value takes no number and is not counted as a repeat`() {
+        val a = declare("a")
+        report(a, "1")
+        report(a, "1", dropped = 2)
+        assertEquals(1L, recorder.current().seq)
+        assertTrue(counts.isEmpty())
+        report(a, "1")
+        assertEquals(listOf(StateCount.GUARD_REPEAT), counts)
+    }
+
+    @Test
+    fun `drops reported with no journal open are counted when the next journal closes`() {
+        val a = declare("a")
+        report(a, "1", dropped = 4)
+        recorder.beginJournal(journal, START_MS)
+        recorder.endJournal()
+        assertEquals(4, journal.closes.single().states.single().count)
+    }
+
+    // changes with no journal, opens, closes and chaining
+
+    @Test
+    fun `changes made with no journal are counted per state and reported in the next journal's open record`() {
+        val a = declare("a")
+        val b = declare("b")
+        report(a, "1")
+        report(a, "2")
+        report(b, "1")
+        report(a, "3")
+        recorder.beginJournal(journal, START_MS + 10)
+        val open = journal.opens.single()
+        assertEquals(4L, open.seq)
+        assertEquals(START_MS + 10, open.startMs)
+        assertEquals(listOf("a" to "3", "b" to "1"), open.values.map { it.first to it.second.text })
+        assertEquals(mapOf("a" to 3, "b" to 1), open.notInSessionCounts)
+        assertTrue(journal.changes.isEmpty())
+        assertSame(journal.records.first(), open)
+    }
+
+    @Test
+    fun `a part opened before any state has a value starts at zero with no values`() {
+        recorder.beginJournal(journal, START_MS)
+        val open = journal.opens.single()
+        assertEquals(0L, open.seq)
+        assertTrue(open.values.isEmpty())
+        assertTrue(open.notInSessionCounts.isEmpty())
+        assertTrue(replay.opens.isEmpty())
+        recorder.endJournal()
+        val close = journal.closes.single()
+        assertEquals(0L, close.lastSeq)
+        assertTrue(close.states.isEmpty())
+    }
+
+    @Test
+    fun `an open record with values is passed to the replay with the same ticket`() {
+        val a = declare("a")
+        report(a, "1")
+        recorder.beginJournal(journal, START_MS)
+        val (ticket, snapshot) = replay.opens.single()
+        assertSame(journal.opens.single(), ticket.record)
+        assertEquals(1L, snapshot.seq)
+    }
+
+    @Test
+    fun `journals chain so a part's opening number less its counts equals the previous close's last number`() {
+        val a = declare("a")
+        val b = declare("b")
+        report(a, "pre")
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        report(b, "1")
+        recorder.endJournal()
+        report(a, "2")
+        report(a, "3")
+        report(b, "2")
+        val second = FakeStateJournal(id = 1, log = journal.log)
+        recorder.beginJournal(second, START_MS + 100)
+
+        val firstOpen = journal.opens.single()
+        assertEquals(1L, firstOpen.seq)
+        assertEquals(mapOf("a" to 1), firstOpen.notInSessionCounts)
+        val secondOpen = second.opens.single()
+        assertEquals(mapOf("a" to 2, "b" to 1), secondOpen.notInSessionCounts)
+        assertEquals(journal.closes.single().lastSeq, secondOpen.seq - secondOpen.notInSessionCounts.values.sum())
+        assertEquals(6L, secondOpen.seq)
+    }
+
+    @Test
+    fun `counts are not carried into a second journal once they were reported`() {
+        val a = declare("a")
+        report(a, "1")
+        recorder.beginJournal(journal, START_MS)
+        val next = FakeStateJournal(id = 1, log = journal.log)
+        recorder.switchJournal(next, START_MS + 1)
+        assertEquals(mapOf("a" to 1), journal.opens.single().notInSessionCounts)
+        assertTrue(next.opens.single().notInSessionCounts.isEmpty())
+    }
+
+    @Test
+    fun `a switch closes one journal and opens the next in one step`() {
+        val a = declare("a")
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        val next = FakeStateJournal(id = 1, log = journal.log)
+        recorder.switchJournal(next, START_MS + 1)
+        val kinds = journal.log.map { it.first to it.second::class.java.simpleName }
+        assertEquals(
+            listOf(0 to "Open", 0 to "Change", 0 to "Close", 1 to "Open"),
+            kinds,
+        )
+        assertEquals(journal.closes.single().lastSeq, next.opens.single().seq)
+        report(a, "2")
+        assertEquals(listOf(2L), next.changes.map { it.seq })
+        assertTrue(counts.isEmpty())
+    }
+
+    @Test
+    fun `opening a journal while one is open closes the first and counts an overlap`() {
+        val a = declare("a")
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        val next = FakeStateJournal(id = 1, log = journal.log)
+        recorder.beginJournal(next, START_MS + 1)
+        assertEquals(1, journal.closes.size)
+        assertEquals(listOf(StateCount.PART_OVERLAP), counts)
+        assertEquals(1L, next.opens.single().seq)
+    }
+
+    @Test
+    fun `ending with no journal open does nothing`() {
+        recorder.endJournal()
+        assertTrue(counts.isEmpty())
+    }
+
+    @Test
+    fun `changes after the journal ends are counted and not kept`() {
+        val a = declare("a")
+        recorder.beginJournal(journal, START_MS)
+        recorder.endJournal()
+        report(a, "1")
+        assertTrue(journal.changes.isEmpty())
+        val next = FakeStateJournal(id = 1, log = journal.log)
+        recorder.beginJournal(next, START_MS + 1)
+        assertEquals(mapOf("a" to 1), next.opens.single().notInSessionCounts)
+    }
+
+    @Test
+    fun `a journal stopped by the writer gets nothing more but changes still take numbers`() {
+        val a = declare("a")
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        journal.stopped = true
+        report(a, "2")
+        recorder.endJournal()
+        assertEquals(listOf(1L), journal.changes.map { it.seq })
+        assertTrue(journal.closes.isEmpty())
+        assertEquals(2L, recorder.current().seq)
+    }
+
+    // replay
+
+    @Test
+    fun `the replay receives each recorded change with the previous value and the new snapshot`() {
+        val a = declare("a")
+        recorder.beginJournal(journal, START_MS)
+        report(a, "1")
+        report(a, "2")
+        val (first, second) = replay.changes
+        assertNull(first.previous)
+        assertEquals("1", second.previous?.text)
+        assertEquals(2L, second.snapshot.seq)
+        assertSame(journal.changes[1], second.change)
+    }
+
+    @Test
+    fun `a change the replay omits is counted`() {
+        val a = declare("a")
+        recorder.beginJournal(journal, START_MS)
+        replay.emitsChanges = false
+        report(a, "1")
+        assertEquals(listOf(StateCount.EVENT_LEFT_OUT), counts)
+        assertEquals(1, journal.changes.size)
+    }
+
+    @Test
+    fun `a change with no journal open is not passed to the replay`() {
+        val a = declare("a")
+        report(a, "1")
+        assertTrue(replay.changes.isEmpty())
+    }
+
+    // hosted reports
+
+    @Test
+    fun `the hosted receiver of a declared state is found by name`() {
+        val received = mutableListOf<Pair<String, Long>>()
+        val receiver = HostedStateReceiver { value, timeMs -> received.add(value to timeMs) }
+        recorder.onDeclaration(StateDeclaration.create("hosted", 5, hostedReceiver = receiver))
+        assertSame(receiver, recorder.hostedReceiverFor("hosted"))
+        assertNull(recorder.hostedReceiverFor("missing"))
+        recorder.hostedReceiverFor("hosted")?.onHostedReport("v", 7L)
+        assertEquals(listOf("v" to 7L), received)
+    }
+
+    // cost of a report and memory use
+
+    @Test
+    fun `reporting with a queue-only journal completes and calls only the journal and the replay`() {
+        lateinit var watched: StateRecorder
+        val lockOf = {
+            StateRecorder::class.java.getDeclaredField("lock").apply { isAccessible = true }.get(watched)
+        }
+        val heldDuring = Collections.synchronizedList(mutableListOf<Pair<String, Boolean>>())
+        val watchedJournal = object : StateJournal {
+            override val stopped: Boolean = false
+            override fun append(record: JournalRecord): JournalTicket {
+                heldDuring.add("append" to Thread.holdsLock(lockOf()))
+                return JournalTicket(record)
+            }
+        }
+        val watchedReplay = object : StateReplay {
+            override fun onPartOpen(ticket: JournalTicket, startMs: Long, snapshot: StateSnapshot) {
+                heldDuring.add("open" to Thread.holdsLock(lockOf()))
+            }
+
+            override fun onChange(
+                ticket: JournalTicket,
+                change: JournalRecord.Change,
+                previous: StateValue?,
+                snapshot: StateSnapshot,
+            ): Boolean {
+                heldDuring.add("change" to Thread.holdsLock(lockOf()))
+                return false
+            }
+        }
+        val counterHeld = Collections.synchronizedList(mutableListOf<Boolean>())
+        watched = StateRecorder(clock, { counterHeld.add(Thread.holdsLock(lockOf())) }, watchedReplay)
+        val a = StateDeclaration.create("a", 1)
+        watched.onDeclaration(a)
+        watched.onUpdate(StateUpdate(a, StateValue.of("0"), clock.now()))
+        watched.beginJournal(watchedJournal, START_MS)
+        watched.onUpdate(StateUpdate(a, StateValue.of("1"), clock.now()))
+        watched.onUpdate(StateUpdate(a, StateValue.of("2"), clock.now()))
+        watched.onUpdate(StateUpdate(a, StateValue.of("2"), clock.now()))
+        watched.endJournal()
+        assertEquals(3L, watched.current().seq)
+        // a change the replay omitted, one refused by the state limit and a repeat: all counted outside the lock
+        assertEquals(3, counterHeld.size)
+        assertTrue(counterHeld.none { it })
+        assertTrue(heldDuring.map { it.first }.toSet().containsAll(listOf("append", "open", "change")))
+    }
+
+    @Test
+    fun `the window never holds more than 64 and only a count is kept for changes made with no journal`() {
+        val names = (0 until 5).map { declare("state-$it") }
+        repeat(2000) { i -> report(names[i % 5], "v$i") }
+        val notInSession = StateRecorder::class.java.getDeclaredField("notInSession")
+            .apply { isAccessible = true }.get(recorder) as Map<*, *>
+        assertEquals(5, notInSession.size)
+        val window = StateRecorder::class.java.getDeclaredField("window").apply { isAccessible = true }.get(recorder)
+        val entries = window.javaClass.getDeclaredField("entries").apply { isAccessible = true }.get(window) as Array<*>
+        assertEquals(StateRecorder.WINDOW_SIZE, entries.size)
+        recorder.beginJournal(journal, START_MS)
+        assertEquals(2000, journal.opens.single().notInSessionCounts.values.sum())
+        val after = StateRecorder::class.java.getDeclaredField("notInSession")
+            .apply { isAccessible = true }.get(recorder) as Map<*, *>
+        assertTrue(after.isEmpty())
+    }
+
+    @Test
+    fun `the recorder does not retain a part's changes once the journal has them`() {
+        var firstChange: WeakReference<JournalRecord.Change>? = null
+        val forgetful = object : StateJournal {
+            override val stopped: Boolean = false
+            override fun append(record: JournalRecord): JournalTicket {
+                if (record is JournalRecord.Change && firstChange == null) {
+                    firstChange = WeakReference(record)
+                }
+                return JournalTicket(JournalRecord.Stop)
+            }
+        }
+        val quiet = StateRecorder(clock, StateCounter.NONE, null)
+        val declaration = StateDeclaration.create("a", 100_000)
+        quiet.onDeclaration(declaration)
+        quiet.beginJournal(forgetful, START_MS)
+        repeat(1000) { quiet.onUpdate(StateUpdate(declaration, StateValue.of("v$it"), clock.now())) }
+        var cleared = false
+        repeat(GC_ATTEMPTS) {
+            if (!cleared) {
+                System.gc()
+                Thread.sleep(GC_WAIT_MS)
+                cleared = firstChange?.get() == null
+            }
+        }
+        assertNotNull(firstChange)
+        assertTrue("the recorder kept a change after handing it to the journal", cleared)
+    }
+
+    private companion object {
+        const val START_MS = 1_000_000L
+        const val GC_ATTEMPTS = 20
+        const val GC_WAIT_MS = 50L
+    }
+}

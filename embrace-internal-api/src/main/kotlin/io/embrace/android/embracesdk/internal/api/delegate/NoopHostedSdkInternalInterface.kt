@@ -20,6 +20,10 @@ internal object NoopHostedSdkInternalInterface :
 
     override fun setHostedPlatformVersion(version: String?) {}
 
+    override fun reportState(name: String, value: String, timeMs: Long) {}
+
+    override fun getSdkCurrentTimeMs(): Long = System.currentTimeMillis()
+
     override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) {}
 
     override fun setJavaScriptPatchNumber(number: String?) {}

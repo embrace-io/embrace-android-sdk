@@ -31,4 +31,15 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * Reports that the state [name] took [value] at [timeMs]. Reports for unknown state names are discarded. [timeMs] should come
+     * from [getSdkCurrentTimeMs]: times before process start or in the future are refused.
+     */
+    fun reportState(name: String, value: String, timeMs: Long)
+
+    /**
+     * The current time in milliseconds since the epoch, from the SDK's clock.
+     */
+    fun getSdkCurrentTimeMs(): Long
 }

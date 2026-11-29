@@ -10,10 +10,12 @@ import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
  */
 class TestStateDataSource(
     args: InstrumentationArgs,
+    declaredKeys: List<String> = emptyList(),
 ) : StateDataSource<Any>(
     args = args,
     stateTypeFactory = ::TestState,
     defaultValue = "UNKNOWN",
+    declaredKeys = declaredKeys,
 )
 
 class TestState(initialValue: Any) : State<Any>(initialValue, "test")

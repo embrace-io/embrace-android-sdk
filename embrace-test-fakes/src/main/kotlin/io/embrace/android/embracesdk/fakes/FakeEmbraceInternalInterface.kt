@@ -19,4 +19,9 @@ class FakeEmbraceInternalInterface(
 
     override fun setHostedPlatformVersion(version: String?) {
     }
+
+    override fun reportState(name: String, value: String, timeMs: Long) {
+    }
+
+    override fun getSdkCurrentTimeMs(): Long = 0
 }

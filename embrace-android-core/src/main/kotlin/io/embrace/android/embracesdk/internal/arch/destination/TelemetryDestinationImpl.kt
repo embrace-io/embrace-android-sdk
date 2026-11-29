@@ -33,6 +33,7 @@ class TelemetryDestinationImpl(
     private val spanService: SpanService,
     private val loggerSupplier: Provider<Logger>,
     private val currentSessionPartSpan: CurrentSessionPartSpan,
+    private val observedTimeIsWhenLogged: Boolean = false,
 ) : TelemetryDestination {
 
     override var sessionUpdateAction: (() -> Unit)? = null
@@ -52,10 +53,16 @@ class TelemetryDestinationImpl(
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
+        // with the state recorder, observed time is when the log is logged, not the timestamp it was given
+        val observedNanos = if (observedTimeIsWhenLogged && timestampMs != null) {
+            TimeUnit.MILLISECONDS.toNanos(clock.now())
+        } else {
+            logTimeNanos
+        }
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            observedTimestamp = observedNanos,
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

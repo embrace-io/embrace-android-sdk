@@ -37,6 +37,9 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalFile
+import io.embrace.android.embracesdk.internal.state.JournalRecord
+import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import org.junit.Assert.assertEquals
@@ -650,13 +653,62 @@ internal class SessionPartReaderTest {
         }
     }
 
+    @Test
+    fun `a persisted part with a journal is delivered with a change log when journals are enabled`() {
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        writeJournal(partDirectory, JournalRecord.Open(0, 1_000, emptyList(), emptyMap()), change(1), close(1))
+        createReader(readStateJournal = true).readPersistedSessionParts()
+
+        val spans = checkNotNull(intakeService.getIntakes<SessionPartPayload>().single().envelope.data.spans)
+        val changeLog = spans.single { it.name == "emb-states" }
+        assertEquals(1, changeLog.events?.size)
+        assertEquals(Span.Status.UNSET, changeLog.status)
+        assertDeleted(partDirectory)
+    }
+
+    @Test
+    fun `a persisted part with a journal is delivered without a change log when journals are disabled`() {
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        writeJournal(partDirectory, JournalRecord.Open(0, 1_000, emptyList(), emptyMap()), change(1), close(1))
+        createReader(readStateJournal = false).readPersistedSessionParts()
+
+        val spans = checkNotNull(intakeService.getIntakes<SessionPartPayload>().single().envelope.data.spans)
+        assertEquals(emptyList<Span>(), spans.filter { it.name == "emb-states" })
+        assertDeleted(partDirectory)
+        assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+    }
+
+    @Test
+    fun `a dead part with an unclosed journal is delivered with an incomplete change log`() {
+        terminateUserSession()
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        writeJournal(partDirectory, JournalRecord.Open(0, 1_000, emptyList(), emptyMap()), change(1))
+        createReader(readStateJournal = true).readPersistedSessionParts(performingResurrection = true)
+
+        val spans = checkNotNull(intakeService.intakeList.single().envelope.data as SessionPartPayload).spans.orEmpty()
+        val changeLog = spans.single { it.name == "emb-states" }
+        assertEquals(Span.Status.ERROR, changeLog.status)
+        assertEquals("true", changeLog.attributes?.findAttributeValue("emb.app.state.truncated"))
+    }
+
+    private fun change(seq: Long) = JournalRecord.Change(seq, 2_000, "foreground", StateValue.of("yes"), emptyMap())
+
+    private fun close(lastSeq: Long) = JournalRecord.Close(lastSeq, 0, emptyList(), null)
+
+    private fun writeJournal(directory: SessionPartDirectory, vararg records: JournalRecord) {
+        val journal = StateJournalFile(File(sessionsDir, directory.dirName))
+        records.forEach { check(journal.append(it)) }
+        journal.close()
+    }
+
     private fun createReader(
         intakeService: IntakeService = this.intakeService,
         enabled: Boolean = true,
+        readStateJournal: Boolean = false,
     ) = SessionPartReader(
         sessionsDir = lazy { sessionsDir },
         directoryStore = directoryStore,
-        reconstructionService = SessionReconstructionService(lazy { sessionsDir }, errorHandler),
+        reconstructionService = SessionReconstructionService(lazy { sessionsDir }, errorHandler, readStateJournal),
         intakeService = intakeService,
         writeTracker = writeTracker,
         deadPartResurrector = MultiFileDeadPartResurrector(

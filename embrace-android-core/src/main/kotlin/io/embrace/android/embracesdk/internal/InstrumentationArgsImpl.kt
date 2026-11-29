@@ -23,6 +23,7 @@ import io.embrace.android.embracesdk.internal.network.parent.NetworkSpanParents
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
+import io.embrace.android.embracesdk.internal.state.StateCaptureSettings
 import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -62,6 +63,7 @@ internal class InstrumentationArgsImpl(
     override val sdkStorage: SdkStorage,
     override val eventBus: EventBus,
     override val networkSpanParents: NetworkSpanParents,
+    override val stateCapture: StateCaptureSettings = StateCaptureSettings.DISABLED,
 ) : InstrumentationArgs {
 
     override val crashMarkerFile: File by lazy { crashMarkerFileProvider() }

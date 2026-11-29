@@ -40,6 +40,8 @@ internal class EmbraceInternalInterfaceImplTest {
             hostedSdkVersionInfo = unimplemented(),
             errorHandler = FakeErrorHandler(),
             telemetryService = FakeInternalTelemetryService(),
+            clock = FakeClock(),
+            stateRecorder = null,
         )
     }
 

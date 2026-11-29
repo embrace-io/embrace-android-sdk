@@ -441,6 +441,7 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                sessionPartWriter?.onBoundaryComplete()
                 userSessionEvents.deliverPending()
             }
         }

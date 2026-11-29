@@ -6,6 +6,14 @@ import io.embrace.android.embracesdk.internal.arch.navigation.CurrentScreen
 import io.embrace.android.embracesdk.internal.arch.navigation.NavigationSignal
 import io.embrace.android.embracesdk.internal.arch.navigation.ScreenAttributesSource
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.NavigationState.Screen
+import io.embrace.android.embracesdk.internal.state.JournalRecord
+import io.embrace.android.embracesdk.internal.state.JournalTicket
+import io.embrace.android.embracesdk.internal.state.StateCaptureSettings
+import io.embrace.android.embracesdk.internal.state.StateChannels
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateJournal
+import io.embrace.android.embracesdk.internal.state.StateRecorder
+import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -184,6 +192,54 @@ internal class NavigationStateDataSourceTest {
         args.eventBus.startActivity(activity)
         args.eventBus.resumeActivity(activity)
         assertTrue(signals.isEmpty())
+    }
+
+    @Test
+    fun `in recorder mode the screen state declares its limit and frame count keys and attaches frame counts when leaving a screen`() {
+        val recorderArgs =
+            FakeInstrumentationArgs(stateCapture = StateCaptureSettings(enabled = true, processStartMs = 0))
+        val declarations = mutableListOf<StateDeclaration>()
+        val recorder = StateRecorder(recorderArgs.clock)
+        recorderArgs.eventBus.addHandler(StateChannels.DECLARATIONS) { declarations.add(it) }
+        recorderArgs.eventBus.addHandler(StateChannels.DECLARATIONS, recorder.declarationHandler)
+        recorderArgs.eventBus.addHandler(StateChannels.UPDATES, recorder.updateHandler)
+        val records = mutableListOf<JournalRecord>()
+        recorder.beginJournal(
+            object : StateJournal {
+                override val stopped: Boolean = false
+                override fun append(
+                    record: JournalRecord,
+                ): JournalTicket = JournalTicket(record).also { records.add(record) }
+            },
+            recorderArgs.clock.now(),
+        )
+        recorderArgs.navigationTrackingService.addScreenAttributesSource { sink ->
+            sink(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, "3")
+            sink(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, "60")
+            sink("screen.undeclared", "x")
+        }
+        NavigationStateDataSource(recorderArgs).onDataCaptureEnabled()
+        recorderArgs.eventBus.emitState(CurrentScreen.KEY, CurrentScreen(Screen.Named("home"), recorderArgs.clock.tick()))
+        recorderArgs.eventBus.emitState(CurrentScreen.KEY, CurrentScreen(Screen.Named("settings"), recorderArgs.clock.tick()))
+
+        val declaration = declarations.single()
+        assertEquals("screen-automatic", declaration.name)
+        assertEquals(1000, declaration.limit)
+        assertEquals(
+            listOf(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES),
+            declaration.keys,
+        )
+        assertTrue(recorderArgs.destination.createdStateTokens.isEmpty())
+
+        val changes = records.filterIsInstance<JournalRecord.Change>()
+        assertEquals(listOf("Initializing", "home", "settings"), changes.map { it.value.text })
+        assertTrue(changes[0].value.system)
+        // leaving the initial value attaches nothing; leaving an app screen attaches only the declared frame count keys
+        assertEquals(emptyMap<String, String>(), changes[1].attributes)
+        assertEquals(
+            mapOf(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES to "3", EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES to "60"),
+            changes[2].attributes,
+        )
     }
 
     private class CountingScreenAttributesSource : ScreenAttributesSource {

@@ -22,7 +22,11 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalFile
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.StateCount
+import io.embrace.android.embracesdk.internal.state.StateCounter
+import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
@@ -51,6 +55,9 @@ class SessionPartWriterImpl(
         SessionPartDirectoryStore(sessionsDir, worker, clock, errorHandler),
     private val writeTracker: SessionPartWriteTracker = SessionPartWriteTracker(),
     private val onWritesComplete: () -> Unit = {},
+    private val stateRecorder: StateRecorder? = null,
+    private val stateCounter: StateCounter = StateCounter.NONE,
+    private val onStateJournalProgress: () -> Unit = {},
 ) : SessionPartWriter {
 
     internal companion object {
@@ -87,6 +94,12 @@ class SessionPartWriterImpl(
     private val bufferLock = Any()
     private val carriedOverSpans = ArrayDeque<Span>()
 
+    /**
+     * The part that just ended, held until we know whether the same transition starts another part. Its journal is still open:
+     * the next part's start switches journals in one step, or [onBoundaryComplete] closes it. Guarded by [bufferLock].
+     */
+    private var endedAwaitingNext: PartWriters? = null
+
     override fun onSessionPartStarted(timestamp: Long, userSessionId: String, sessionPartId: String) {
         if (!acceptingWrites()) {
             return
@@ -110,7 +123,24 @@ class SessionPartWriterImpl(
                 current?.let { orphan ->
                     current = null
                     reportMissedEnd("Session part started before the previous one ended")
+                    if (orphan.journal != null) {
+                        stateRecorder?.endJournal()
+                        stateCounter.count(StateCount.PART_OVERLAP)
+                    }
                     finish(orphan, crashing = false)
+                }
+                // switch journals in one step so no state change falls between the two parts
+                val ended = endedAwaitingNext
+                endedAwaitingNext = null
+                writers.journal?.let { journal ->
+                    if (ended != null) {
+                        stateRecorder?.switchJournal(journal, timestamp)
+                    } else {
+                        stateRecorder?.beginJournal(journal, timestamp)
+                    }
+                }
+                if (ended != null) {
+                    finish(ended, crashing = false)
                 }
                 // Change what `current` is and queue the metadata write for the new session part, then the spans to be carried over
                 current = writers
@@ -146,10 +176,32 @@ class SessionPartWriterImpl(
                     return
                 }
                 current = null
+                if (!crashing && stateRecorder != null) {
+                    // keep the journal open until we know whether another part follows
+                    endedAwaitingNext?.let(::endAwaited)
+                    endedAwaitingNext = ref
+                    return
+                }
+                stateRecorder?.endJournal()
                 ref
             }
             finish(writers, crashing)
         }
+    }
+
+    override fun onBoundaryComplete() {
+        synchronized(bufferLock) {
+            endedAwaitingNext?.let(::endAwaited)
+            endedAwaitingNext = null
+        }
+    }
+
+    /**
+     * Ends the journal of a part that no part followed, and finishes the part. Called under [bufferLock].
+     */
+    private fun endAwaited(writers: PartWriters) {
+        stateRecorder?.endJournal()
+        finish(writers, crashing = false)
     }
 
     private fun finish(writers: PartWriters, crashing: Boolean) {
@@ -224,6 +276,13 @@ class SessionPartWriterImpl(
             return
         }
         EmbTrace.trace("mf-flush-writes") {
+            synchronized(bufferLock) {
+                endedAwaitingNext?.let {
+                    stateRecorder?.endJournal()
+                    it.flushPendingWrites()
+                }
+                endedAwaitingNext = null
+            }
             processTerminating = true
 
             // flush then wait for pending writes
@@ -234,7 +293,13 @@ class SessionPartWriterImpl(
 
     override fun close() {
         closed = true
-        val writers = synchronized(bufferLock) { current.also { current = null } } ?: return
+        onBoundaryComplete()
+        val writers = synchronized(bufferLock) {
+            current.also {
+                if (it != null) stateRecorder?.endJournal()
+                current = null
+            }
+        } ?: return
         writers.flushPendingWrites()
         if (!processTerminating) {
             worker.submit { writers.seal() }
@@ -388,6 +453,18 @@ class SessionPartWriterImpl(
             errorHandler = errorHandler,
         )
 
+        /**
+         * This part's state journal, present only when a state recorder is used.
+         */
+        val journal: PartStateJournal? = stateRecorder?.let {
+            PartStateJournal(
+                file = StateJournalFile { File(sessionsDir.value, directory.dirName) },
+                worker = worker,
+                counter = stateCounter,
+                onProgress = onStateJournalProgress,
+            )
+        }
+
         val completedSpans = CompletedSpansWriter(target, errorHandler)
         val spanSnapshots = SpanSnapshotsWriter(target, errorHandler)
 
@@ -447,6 +524,7 @@ class SessionPartWriterImpl(
          * This must run on the [worker] so that it cannot overlap a write still queued for the part.
          */
         fun seal() {
+            journal?.seal()
             sealed = true
             completedSpans.close()
             spanSnapshots.close()

@@ -21,6 +21,9 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.getUserSessionProperties
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalReadout
+import io.embrace.android.embracesdk.internal.state.StateNames
+import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
@@ -55,6 +58,7 @@ class SessionPartResurrector(
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long? = null,
         sendNativeCrash: (send: () -> Unit) -> Unit = { send -> send() },
+        stateJournal: StateJournalReadout? = null,
     ): Envelope<SessionPartPayload>? {
         val deadSessionPartSpan = deadPart.getSessionPartSpan()
         val sessionPartId = deadSessionPartSpan?.resolveSessionPartIdForCrashMatch()
@@ -85,6 +89,7 @@ class SessionPartResurrector(
                                     EmbCommonAttributes.EMB_EXPERIMENTS,
                                 ),
                             )?.let(::putAll)
+                            stateJournal?.let { putAll(deadProcessStamp(it)) }
                         },
                     )
 
@@ -100,6 +105,7 @@ class SessionPartResurrector(
             userSessionTerminationReason = userSessionTerminationReason,
             isBackgroundOnly = isBackgroundOnly,
             lastWrittenMs = lastWrittenMs,
+            stateJournal = stateJournal,
         )
     }
 
@@ -112,6 +118,7 @@ class SessionPartResurrector(
         userSessionTerminationReason: String?,
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalReadout?,
     ): Envelope<SessionPartPayload>? {
         val completedSpanIds = data.spans?.map { it.spanId }?.toSet() ?: emptySet()
         val snapshots = data.spanSnapshots
@@ -129,7 +136,7 @@ class SessionPartResurrector(
         // span times.
         val estimatedEndTimeMs = lastWrittenMs ?: estimateEndTimeMs(persistedSpans, snapshots.orEmpty())
         val failedSpans = snapshots
-            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())) }
+            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())).withDeadEndSeq(stateJournal) }
             ?: emptyList()
         val completedSpans = persistedSpans + failedSpans
         val sessionPartSpan = completedSpans.singleOrNull { it.hasEmbraceAttribute(EmbType.Ux.Session) } ?: return null
@@ -223,4 +230,43 @@ class SessionPartResurrector(
      */
     private fun Span.resolveSessionPartIdForCrashMatch(): String? =
         attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID)
+}
+
+/**
+ * Gives a span the dead process left running an end sequence number: the highest one in the part's state journal. Skipped when
+ * there is no journal, or when the span's own start number is already that high (nothing changed while it ran).
+ */
+internal fun Span.withDeadEndSeq(stateJournal: StateJournalReadout?): Span {
+    val highest = stateJournal?.highestSeq ?: return this
+    if (highest <= 0) return this
+    val start = attributes?.firstOrNull { it.key == StateNames.SEQ }?.data?.toLongOrNull()
+    if (start != null && start >= highest) return this
+    return copy(attributes = (attributes ?: emptyList()) + Attribute(StateNames.END_SEQ, highest.toString()))
+}
+
+/**
+ * Attributes for a native crash log describing the dead process's state, from the dead part's journal: the last recorded value of
+ * each state plus the highest sequence number. A state is marked stale when its last recorded value may not be its true last
+ * value: it hit its own limit, the part hit the global limit, or the journal stopped. Returns nothing if the journal's opening
+ * record cannot be read.
+ */
+internal fun deadProcessStamp(readout: StateJournalReadout): Map<String, String> {
+    val open = readout.open ?: return emptyMap()
+    val values = LinkedHashMap<String, StateValue>()
+    open.values.forEach { (name, value) -> values[name] = value }
+    readout.changes.forEach { values[it.name] = it.value }
+    if (values.isEmpty()) return emptyMap()
+
+    val allStale = readout.stopped || readout.limits.any { it.name == null }
+    val staleNames = readout.limits.mapNotNullTo(HashSet()) { it.name }
+    return buildMap {
+        put(StateNames.SEQ, readout.highestSeq.toString())
+        values.forEach { (name, value) ->
+            put(StateNames.VALUE_PREFIX + name, value.text)
+            if (value.system) put(StateNames.VALUE_TYPE_PREFIX + name, StateNames.SYSTEM)
+        }
+        values.keys.forEach { name ->
+            if (allStale || name in staleNames) put(StateNames.STALE_PREFIX + name, "true")
+        }
+    }
 }

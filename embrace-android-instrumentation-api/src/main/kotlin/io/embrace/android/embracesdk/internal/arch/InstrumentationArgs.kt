@@ -16,6 +16,7 @@ import io.embrace.android.embracesdk.internal.network.http.HttpRequestInfoModifi
 import io.embrace.android.embracesdk.internal.network.parent.NetworkSpanParents
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
+import io.embrace.android.embracesdk.internal.state.StateCaptureSettings
 import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -122,6 +123,11 @@ interface InstrumentationArgs {
      * Used to distribute events between instrumentation without tight coupling between the instrumentation modules.
      */
     val eventBus: EventBus
+
+    /**
+     * Settings for app state capture. Fixed when the SDK starts.
+     */
+    val stateCapture: StateCaptureSettings
 
     /**
      * Retrieves a background worker matching the given name.

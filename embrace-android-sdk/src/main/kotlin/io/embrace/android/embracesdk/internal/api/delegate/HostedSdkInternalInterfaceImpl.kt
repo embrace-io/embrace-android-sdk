@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.ReactNativeCrash.embAndroidReactNativeCrashJsException
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.capture.metadata.RnBundleIdTracker
+import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersionInfo
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
@@ -22,6 +23,9 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.internal.payload.JsException
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.state.StateCount
+import io.embrace.android.embracesdk.internal.state.StateCounter
+import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.encodeToUTF8String
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
@@ -38,6 +42,9 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
+    private val clock: Clock,
+    private val stateRecorder: StateRecorder?,
+    private val stateCounter: StateCounter = StateCounter.NONE,
 ) : EmbraceInternalInterface,
     ReactNativeInternalInterface,
     UnityInternalInterface,
@@ -55,6 +62,24 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun addEnvelopeResource(key: String, value: String) = record("add_envelope_resource") {
         resourceSource.add(key, value)
+    }
+
+    /**
+     * Passes the report to the data source that declared the state, which validates it like its own changes. A report for a name
+     * that no data source declared is discarded and counted.
+     */
+    override fun reportState(name: String, value: String, timeMs: Long) = record("report_state") {
+        val recorder = stateRecorder ?: return@record
+        val receiver = recorder.hostedReceiverFor(name)
+        if (receiver == null) {
+            stateCounter.count(StateCount.UNDECLARED_UPDATE)
+        } else {
+            receiver.onHostedReport(value, timeMs)
+        }
+    }
+
+    override fun getSdkCurrentTimeMs(): Long = errorHandler.guardSdkCode(SdkErrorType.InternalInterfaceFail, 0L) {
+        clock.now()
     }
 
     override fun setHostedSdkVersion(version: String?) = record("set_hosted_sdk_version") {

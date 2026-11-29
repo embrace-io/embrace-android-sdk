@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatch
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
 import io.embrace.android.embracesdk.internal.otel.sdk.StoreDataResult
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbracePayload
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanDecoration
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.tracing.data.SpanData
 import io.opentelemetry.kotlin.tracing.export.SpanExporter
@@ -16,6 +17,7 @@ internal class DefaultSpanExporter(
     private val externalExporters: List<SpanExporter>,
     private val exportCheck: () -> Boolean,
     private val externalExportDispatcher: ExternalExportDispatcher,
+    private val stateDecoration: StateSpanDecoration? = null,
 ) : SpanExporter, InlineExporter<SpanData> {
 
     override fun exportInline(telemetry: List<SpanData>): OperationResultCode {
@@ -25,7 +27,9 @@ internal class DefaultSpanExporter(
         val result = spanRepository.storeCompletedOtelSpans(telemetry.map(SpanData::toEmbracePayload))
 
         if (result == StoreDataResult.SUCCESS && externalExporters.isNotEmpty()) {
-            externalExportDispatcher.dispatch(externalExporters) { it.export(telemetry) }
+            // compute the verbose-rendering values before the span is released, and add them only to the copy passed on
+            val handed = stateDecoration?.let { decoration -> telemetry.map(decoration::decorate) } ?: telemetry
+            externalExportDispatcher.dispatch(externalExporters) { it.export(handed) }
         }
 
         return when (result) {

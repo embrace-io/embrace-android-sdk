@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.getLastLog
+import io.embrace.android.embracesdk.internal.state.AppStateKeys
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
 import io.embrace.android.embracesdk.fakes.FakeOtelJavaLogRecordExporter
@@ -280,10 +281,16 @@ internal class ExternalOtelJavaLoggerTest(
         assertEquals(expectedOtelJavaLogRecordData.spanContext.traceId, traceId ?: OtelJavaSpanContext.getInvalid().traceId)
         assertEquals(expectedOtelJavaLogRecordData.severity?.severityNumber, severityNumber)
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
-        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap()
+        // the observed time is added to Embrace's copy of the log
+        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap() +
+            (AppStateKeys.OBSERVED_TIME to expectedOtelJavaLogRecordData.observedTimestampEpochNanos.toString())
         checkNotNull(attributes).forEach { attr ->
             assertEquals(expectedAttributes[attr.key], attr.data)
         }
+        assertEquals(
+            expectedOtelJavaLogRecordData.observedTimestampEpochNanos.toString(),
+            attributes?.single { it.key == AppStateKeys.OBSERVED_TIME }?.data,
+        )
     }
 
     internal companion object {

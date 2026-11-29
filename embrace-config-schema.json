@@ -260,6 +260,17 @@
           },
           "minProperties": 1
         },
+        "app_state": {
+          "type": "object",
+          "properties": {
+            "rendering": {
+              "description": "How recorded state is rendered for the app's own exporters. One of association or verbose.",
+              "type": "string",
+              "enum": ["association", "verbose"]
+            }
+          },
+          "minProperties": 1
+        },
         "app_framework": {
           "type": "string",
           "description": "Project's app framework, one of react_native, unity, flutter or native."

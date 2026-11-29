@@ -14,6 +14,9 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
+import io.embrace.android.embracesdk.internal.payload.Attribute
+import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.state.AppStateKeys
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -142,7 +145,7 @@ internal class ExternalLoggerTest(
                         attributes[EmbCommonAttributes.EMB_EXPERIMENTS],
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayload(), getSingleLogEnvelope().getLastLog())
+                assertEquals(exportedOTelLog.toEmbracePayloadLoggedAt(observedTime), getSingleLogEnvelope().getLastLog())
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -212,7 +215,7 @@ internal class ExternalLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayload(), getSingleLogEnvelope().getLastLog())
+                assertEquals(exportedOTelLog.toEmbracePayloadLoggedAt(observedTime), getSingleLogEnvelope().getLastLog())
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -365,3 +368,11 @@ internal class ExternalLoggerTest(
         fun modes(): List<Array<Any>> = OtelSdkMode.parameters()
     }
 }
+
+/**
+ * The copy Embrace's payload stores of a log given a time other than [loggedAtNanos], the moment it was logged.
+ */
+private fun LogRecordData.toEmbracePayloadLoggedAt(loggedAtNanos: Long): Log = toEmbracePayload().let {
+    it.copy(attributes = it.attributes.orEmpty() + Attribute(AppStateKeys.OBSERVED_TIME, loggedAtNanos.toString()))
+}
+

@@ -26,6 +26,9 @@ internal class ForwardingInternalInterface(
     override fun setHostedPlatformVersion(version: String?) =
         target().internalInterface.setHostedPlatformVersion(version)
 
+    override fun reportStateValue(stateName: String, value: String, timestampMs: Long) =
+        target().internalInterface.reportStateValue(stateName, value, timestampMs)
+
     override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) =
         target().reactNativeInternalInterface.logUnhandledJsException(name, message, type, stacktrace)
 

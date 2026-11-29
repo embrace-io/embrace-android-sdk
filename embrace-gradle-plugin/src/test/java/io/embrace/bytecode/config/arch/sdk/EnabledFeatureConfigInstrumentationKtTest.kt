@@ -2,6 +2,7 @@ package io.embrace.bytecode.config.arch.sdk
 
 import io.embrace.bytecode.config.model.AppExitInfoLocalConfig
 import io.embrace.bytecode.config.model.AppLocalConfig
+import io.embrace.bytecode.config.model.AppStateLocalConfig
 import io.embrace.bytecode.config.model.AutomaticDataCaptureLocalConfig
 import io.embrace.bytecode.config.model.BackgroundActivityLocalConfig
 import io.embrace.bytecode.config.model.ComposeLocalConfig
@@ -47,6 +48,7 @@ class EnabledFeatureConfigInstrumentationKtTest {
             "()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/WebViewFragmentCapture;",
             "REDACT",
         ),
+        ConfigMethod("getAppStateRendering", "()Ljava/lang/String;", "verbose"),
         ConfigMethod("isFcmPiiDataCaptureEnabled", "()Z", true),
         ConfigMethod("isRequestContentLengthCaptureEnabled", "()Z", true),
         ConfigMethod("isOkHttpResponseBodySizeCaptureEnabled", "()Z", true),
@@ -86,6 +88,9 @@ class EnabledFeatureConfigInstrumentationKtTest {
                         ),
                         appExitInfoConfig = AppExitInfoLocalConfig(
                             aeiCaptureEnabled = true,
+                        ),
+                        appState = AppStateLocalConfig(
+                            rendering = AppStateLocalConfig.Rendering.VERBOSE,
                         ),
                         automaticDataCaptureConfig = AutomaticDataCaptureLocalConfig(
                             powerSaveModeServiceEnabled = true,

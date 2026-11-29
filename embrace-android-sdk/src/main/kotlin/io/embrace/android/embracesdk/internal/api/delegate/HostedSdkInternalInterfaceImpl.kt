@@ -38,6 +38,7 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
+    private val stateReportHandler: ((stateName: String, value: String, timestampMs: Long) -> Unit)? = null,
 ) : EmbraceInternalInterface,
     ReactNativeInternalInterface,
     UnityInternalInterface,
@@ -63,6 +64,14 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun setHostedPlatformVersion(version: String?) = record("set_hosted_platform_version") {
         updateHostedPlatformVersion(version)
+    }
+
+    override fun reportStateValue(stateName: String, value: String, timestampMs: Long) {
+        // no handler means the feature is off: ignore the report without recording an API call
+        val handler = stateReportHandler ?: return
+        record("report_state_value") {
+            handler(stateName, value, timestampMs)
+        }
     }
 
     override fun logUnhandledJsException(

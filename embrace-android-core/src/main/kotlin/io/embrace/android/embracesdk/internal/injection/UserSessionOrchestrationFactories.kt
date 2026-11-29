@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.startup.StartupClassifier
 import io.embrace.android.embracesdk.internal.arch.state.ProcessStateTracker
 import io.embrace.android.embracesdk.internal.capture.metadata.MetadataService
 import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropertiesService
+import io.embrace.android.embracesdk.internal.capture.state.StateJournals
 import io.embrace.android.embracesdk.internal.capture.user.UserService
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.config.ConfigService
@@ -60,6 +61,7 @@ fun createSessionPartReader(
     nativeCrashServiceProvider: () -> NativeCrashService?,
     restoreDecisionProvider: () -> UserSessionRestoreDecision?,
     processIdProvider: () -> String,
+    appStateCapture: AppStateCapture? = null,
 ): SessionPartReader {
     val sessionsDir = EmbTrace.trace("sessions-dir-init") {
         storage.lazyFile(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
@@ -73,7 +75,8 @@ fun createSessionPartReader(
     return SessionPartReader(
         sessionsDir = sessionsDir,
         directoryStore = sessionPartDirectoryStore,
-        reconstructionService = SessionReconstructionService(sessionsDir, errorHandler),
+        // a launch with state recording off reads no journal an earlier launch left
+        reconstructionService = SessionReconstructionService(sessionsDir, errorHandler) { appStateCapture != null },
         intakeService = intakeService,
         writeTracker = sessionPartWriteTracker,
         deadPartResurrector = MultiFileDeadPartResurrector(
@@ -84,6 +87,7 @@ fun createSessionPartReader(
         processIdProvider = processIdProvider,
         configService = configService,
         errorHandler = errorHandler,
+        stateDelivery = appStateCapture?.delivery,
     )
 }
 
@@ -123,6 +127,7 @@ fun createSessionOrchestrator(
     sessionPersistenceWorker: BackgroundWorker,
     sessionReadWorker: BackgroundWorker,
     sessionPartReader: SessionPartReader?,
+    stateJournals: StateJournals? = null,
 ): SessionOrchestrator {
     val payloadMessageCollator = PayloadMessageCollatorImpl(
         sessionPartEnvelopeSource,
@@ -167,6 +172,7 @@ fun createSessionOrchestrator(
             onWritesComplete = {
                 sessionReadWorker.submit { reader.readPersistedSessionParts() }
             },
+            stateJournals = stateJournals,
         ).also { writer ->
             userService.addUserInfoListener(writer::onMetadataChanged)
             spanRepository.addCompletedOtelSpansListener(writer::onSpanCompleted)

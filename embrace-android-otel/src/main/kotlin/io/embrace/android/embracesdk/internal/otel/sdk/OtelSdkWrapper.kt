@@ -90,7 +90,8 @@ class OtelSdkWrapper(
                 }
                 export {
                     val processors = listOf(ErrorReportingSpanProcessor(configuration.spanProcessor, errorHandler)) +
-                        configuration.externalSpanProcessors
+                        configuration.externalSpanProcessors +
+                        configuration.stateReleaseProcessors
                     compositeSpanProcessor(*processors.toTypedArray())
                 }
             },

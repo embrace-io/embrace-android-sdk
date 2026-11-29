@@ -74,6 +74,14 @@ internal class ConfigServiceImplTest {
         }
     }
 
+    @Test
+    fun `state v2 rollout reported only under a partial rollout`() {
+        mapOf(1f to false, 50f to true, 100f to false).forEach { (pct, expected) ->
+            val service = createService(persisted = RemoteConfig(pctStateV2Enabled = pct))
+            assertEquals("pct=$pct", expected, "ast" in service.enabledPctRollouts)
+        }
+    }
+
     /**
      * Create a new instance of the [ConfigServiceImpl]
      */

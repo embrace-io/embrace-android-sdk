@@ -5,6 +5,9 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
+import io.embrace.android.embracesdk.internal.otel.state.StateContextKeys
+import io.embrace.android.embracesdk.internal.state.AppStateKeys
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.tracing.Span
@@ -49,13 +52,32 @@ class OtelSpanStartArgs(
         }
     }
 
-    fun startSpan(startTimeMs: Long): Span {
+    /**
+     * Starts the span. Where [stateStart] holds a change, the span carries its number from the moment it starts, before any
+     * processor sees it, and where [carryStateStart] is set an app's processors find [stateStart] in the context the span
+     * starts in.
+     */
+    fun startSpan(startTimeMs: Long, stateStart: StateSnapshot? = null, carryStateStart: Boolean = false): Span {
+        val startSeq = stateStart?.seq ?: 0L
+        val action: (SpanCreationAction.() -> Unit)? = if (startSeq > 0) {
+            {
+                spanCreationAction?.invoke(this)
+                setLongAttribute(AppStateKeys.SEQ, startSeq)
+            }
+        } else {
+            spanCreationAction
+        }
+        val context = if (carryStateStart && stateStart != null) {
+            parentContext.set(StateContextKeys.SPAN_START, stateStart)
+        } else {
+            parentContext
+        }
         return tracer.startSpan(
             name = initialSpanName,
-            parentContext = parentContext,
+            parentContext = context,
             spanKind = spanKind ?: SpanKind.INTERNAL,
             startTimestamp = startTimeMs.millisToNanos(),
-            action = spanCreationAction,
+            action = action,
         )
     }
 

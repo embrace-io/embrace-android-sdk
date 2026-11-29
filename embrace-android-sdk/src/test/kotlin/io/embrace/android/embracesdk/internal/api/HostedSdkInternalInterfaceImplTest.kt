@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -52,6 +53,33 @@ internal class HostedSdkInternalInterfaceImplTest {
             listOf("add_envelope_resource", "set_hosted_platform_version", "set_hosted_sdk_version"),
             telemetryService.apiCalls,
         )
+    }
+
+    @Test
+    fun `with recorded state off a state report does nothing and is not counted`() {
+        impl.reportStateValue("name", "value", 1L)
+        assertTrue(telemetryService.apiCalls.isEmpty())
+        assertEquals(0, errorHandler.sdkErrorMessages.size)
+    }
+
+    @Test
+    fun `state reports reach the handler`() {
+        val reports = mutableListOf<Triple<String, String, Long>>()
+        val handlingImpl = HostedSdkInternalInterfaceImpl(
+            logsApi = unimplemented(),
+            configService = FakeConfigService(),
+            resourceSource = FakeEnvelopeResourceSource(),
+            instrumentationRegistry = unimplemented(),
+            serializer = unimplemented(),
+            rnBundleIdTracker = lazy { error("rn bundle id tracker failure") },
+            hostedSdkVersionInfo = hostedSdkVersionInfo,
+            errorHandler = errorHandler,
+            telemetryService = telemetryService,
+            stateReportHandler = { name, value, timestampMs -> reports.add(Triple(name, value, timestampMs)) },
+        )
+        handlingImpl.reportStateValue("name", "value", 5L)
+        assertEquals(listOf(Triple("name", "value", 5L)), reports)
+        assertEquals(listOf("report_state_value"), telemetryService.apiCalls)
     }
 
     @Suppress("DEPRECATION")

@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.resurrection
 
+import io.embrace.android.embracesdk.internal.capture.state.StateDelivery
 import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
@@ -13,6 +14,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
+import io.embrace.android.embracesdk.internal.session.persistence.DecodedSessionPart
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
@@ -60,6 +62,7 @@ class SessionPartReader(
     private val processIdProvider: () -> String,
     private val configService: ConfigService,
     private val errorHandler: ErrorHandler,
+    private val stateDelivery: StateDelivery? = null,
 ) {
     /**
      * The session parts whose intake attempt has failed at least once.
@@ -177,12 +180,13 @@ class SessionPartReader(
                 performingResurrection = performingResurrection,
                 lastWrittenMs = part.lastWrittenMs,
             ) ?: return true
+            val (envelope, afterStored) = withState(deliverable, part)
             val task = intakeService.take(
-                intake = deliverable.envelope,
+                intake = envelope,
                 metadata = directory.createMetadata(deliverable.processIdentifier),
                 onStored = { directoryStore.delete(directory) },
             )
-            PendingIntake(task, deliverable.afterStored)
+            PendingIntake(task, afterStored)
         }
 
         val result = try {
@@ -284,11 +288,31 @@ class SessionPartReader(
         }
         return if (isDead) {
             resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs)?.let {
-                Deliverable(it.envelope, processIdentifier, it.afterStored)
+                Deliverable(it.envelope, processIdentifier, it.afterStored, isDead = true)
             }
         } else {
             Deliverable(envelope, processIdentifier)
         }
+    }
+
+    /**
+     * What [deliverable] is delivered as once what its part's state journal holds is added, and what to do once it is
+     * stored, which for a dead part sends its native crash stamped from that journal.
+     */
+    private fun withState(
+        deliverable: Deliverable,
+        part: DecodedSessionPart,
+    ): Pair<Envelope<SessionPartPayload>, () -> Unit> {
+        val states = stateDelivery ?: return deliverable.envelope to deliverable.afterStored
+        val leftRunning = if (deliverable.isDead) {
+            part.envelope.data.spanSnapshots.orEmpty().mapNotNullTo(HashSet()) { it.spanId }
+        } else {
+            null
+        }
+        val delivered = errorHandler.guardSdkCode(SdkErrorType.StateJournalReadFail, null) {
+            states.apply(deliverable.envelope, part.stateJournal, leftRunning)
+        } ?: return deliverable.envelope to deliverable.afterStored
+        return delivered.envelope to { states.sendWithStamp(delivered, deliverable.afterStored) }
     }
 
     /**
@@ -349,6 +373,7 @@ class SessionPartReader(
         val envelope: Envelope<SessionPartPayload>,
         val processIdentifier: String,
         val afterStored: () -> Unit = {},
+        val isDead: Boolean = false,
     )
 
     private companion object {

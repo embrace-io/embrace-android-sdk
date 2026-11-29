@@ -441,6 +441,9 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                // the part that ended keeps its state journal open across the change, so that it closes in the same
+                // step as the next part's opens, or here, where no part followed
+                sessionPartWriter?.onSessionPartChangeComplete()
                 userSessionEvents.deliverPending()
             }
         }

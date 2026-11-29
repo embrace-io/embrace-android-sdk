@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.internal.config.remote.KillSwitchRemoteConf
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,8 @@ internal class AutoDataCaptureConfigTest {
             assertTrue(uiLoadTracingTraceAll)
             assertFalse(endStartupWithAppReadyEnabled)
             assertTrue(stateCaptureEnabled)
+            assertFalse(stateV2Enabled)
+            assertNull(appStateRendering)
             assertFalse(networkCallbackConnectivityServiceEnabled)
             assertTrue(navigationStateCaptureEnabled)
             assertFalse(smoothnessCaptureEnabled)
@@ -100,6 +103,12 @@ internal class AutoDataCaptureConfigTest {
     }
 
     @Test
+    fun `app state rendering is read from local config`() {
+        assertEquals("verbose", resolve(FakeEnabledFeatureConfig(appStateRendering = "verbose")).appStateRendering)
+        assertNull(resolve(FakeEnabledFeatureConfig()).appStateRendering)
+    }
+
+    @Test
     fun `remote pct of 100 enables all rollouts`() {
         assertEquals(List(ROLLOUT_COUNT) { true }, resolveRollouts(100f, unreadBucket))
     }
@@ -126,6 +135,7 @@ internal class AutoDataCaptureConfigTest {
             {
               "data": {"pct_thermal_status_enabled": $pct},
               "pct_state_enabled_v2": $pct,
+              "pct_state_v2_enabled": $pct,
               "pct_network_callback_connectivity_service_enabled": $pct,
               "pct_screen_tracking_enabled": $pct,
               "pct_smoothness_enabled": $pct,
@@ -142,6 +152,7 @@ internal class AutoDataCaptureConfigTest {
             listOf(
                 thermalStatusCaptureEnabled,
                 stateCaptureEnabled,
+                stateV2Enabled,
                 networkCallbackConnectivityServiceEnabled,
                 navigationStateCaptureEnabled,
                 smoothnessCaptureEnabled,
@@ -169,6 +180,8 @@ internal class AutoDataCaptureConfigTest {
         uiLoadTracingTraceAll,
         endStartupWithAppReadyEnabled,
         stateCaptureEnabled,
+        stateV2Enabled,
+        appStateRendering,
         networkCallbackConnectivityServiceEnabled,
         navigationStateCaptureEnabled,
         smoothnessCaptureEnabled,
@@ -181,6 +194,6 @@ internal class AutoDataCaptureConfigTest {
     )
 
     private companion object {
-        const val ROLLOUT_COUNT = 11
+        const val ROLLOUT_COUNT = 12
     }
 }

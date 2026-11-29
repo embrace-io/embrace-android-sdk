@@ -87,6 +87,24 @@ internal class EmbracePayloadAssertionInterface(
 
     internal fun getSingleLogEnvelope() = getLogEnvelopes(1).single()
 
+    /**
+     * Returns the logs of every delivered log payload that match [filter], waiting until [expectedCount] of them have been
+     * delivered, however many payloads they were batched into.
+     */
+    internal fun getDeliveredLogs(expectedCount: Int, filter: (Log) -> Boolean = { true }): List<Log> {
+        val supplier = {
+            checkNotNull(deliveryDecoder).getLogEnvelopes().flatMap { it.data.logs.orEmpty() }.filter(filter)
+        }
+        return returnIfConditionMet(
+            waitTimeMs = WAIT_TIME_MS,
+            checkIntervalMs = 1,
+            desiredValueSupplier = supplier,
+            dataProvider = supplier,
+            condition = { it.size == expectedCount },
+            errorMessageSupplier = { "Timeout. Expected $expectedCount delivered logs, but got ${supplier().size}." },
+        )
+    }
+
     private fun retrieveLogEnvelopes(
         expectedSize: Int,
         logsOrderedByTimestamp: Boolean,

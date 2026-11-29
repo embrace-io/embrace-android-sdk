@@ -18,6 +18,7 @@ internal class NoopHostedSdkInternalInterfaceTest {
             addEnvelopeResource("key", "value")
             setHostedSdkVersion("version")
             setHostedPlatformVersion("version")
+            reportStateValue("name", "value", 1L)
             logUnhandledJsException("name", "message", "type", "stacktrace")
             setJavaScriptPatchNumber("number")
             setJavaScriptBundleUrl(Application(), "url")

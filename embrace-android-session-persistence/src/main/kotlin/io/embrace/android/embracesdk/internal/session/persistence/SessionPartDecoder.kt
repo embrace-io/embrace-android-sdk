@@ -7,6 +7,8 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalReadResult
+import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalReader
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import okio.BufferedSource
 import java.io.IOException
@@ -16,6 +18,7 @@ import java.io.IOException
  */
 class SessionPartDecoder(
     private val errorHandler: ErrorHandler,
+    private val readStateJournal: () -> Boolean = { false },
 ) {
 
     /**
@@ -60,8 +63,29 @@ class SessionPartDecoder(
         )
         val lastWrittenMs =
             maxOf(metadataProto.written_at_ms, completedSpansFile.lastWrittenMs, spanSnapshotsFile.lastWrittenMs)
-        return DecodedSessionPart(envelope, lastWrittenMs.takeIf { it > 0 })
+        val journal = if (readStateJournal()) readJournal(source) else null
+        return DecodedSessionPart(envelope, lastWrittenMs.takeIf { it > 0 }, journal)
     }
+
+    /**
+     * Reads the part's state journal. A journal whose read fails is left unread.
+     */
+    private fun readJournal(source: SessionPartSource): JournalReadResult =
+        SystemTrace.trace(SessionPartFile.STATE_JOURNAL.traceSection) {
+            if (!source.exists(SessionPartFile.STATE_JOURNAL)) {
+                return@trace JournalReadResult.Absent
+            }
+            if (source.sizeBytes(SessionPartFile.STATE_JOURNAL) > MAX_PART_FILE_BYTES) {
+                return@trace JournalReadResult.Unread("oversized")
+            }
+            val bytes = try {
+                source.open(SessionPartFile.STATE_JOURNAL)?.use { it.readByteArray() }
+            } catch (exc: Exception) {
+                errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, exc)
+                return@trace JournalReadResult.Unread("read failed")
+            }
+            StateJournalReader.read(bytes)
+        }
 
     /**
      * Removes spans that share a span ID with another span in the payload.

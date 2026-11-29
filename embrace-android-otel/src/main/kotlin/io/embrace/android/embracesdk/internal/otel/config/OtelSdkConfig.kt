@@ -13,9 +13,13 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.OtelStateCapture
+import io.embrace.android.embracesdk.internal.otel.state.StateDecoratingSpanProcessor
+import io.embrace.android.embracesdk.internal.otel.state.StateReleasingSpanProcessor
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.semconv.AndroidAttributes
@@ -40,7 +44,13 @@ class OtelSdkConfig(
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    private val stateCaptureProvider: () -> OtelStateCapture? = { null },
 ) : AutoCloseable {
+
+    /**
+     * What the pipeline does with recorded state, settled once, as the SDK starts.
+     */
+    val stateCapture: OtelStateCapture? by lazy(stateCaptureProvider)
 
     val resourceAction: AttributesMutator.() -> Unit
         get() = {
@@ -56,6 +66,11 @@ class OtelSdkConfig(
             setStringAttribute(DeviceAttributes.DEVICE_MODEL_NAME, systemInfo.deviceModel)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_NAME, sdkName)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_VERSION, sdkVersion)
+
+            // the process identifier ties what an app's exporters get to one app instance, while state is recorded
+            if (stateCapture != null) {
+                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
+            }
 
             externalConfig.getResourceAttributes().forEach {
                 setStringAttribute(it.key, it.value)
@@ -97,6 +112,7 @@ class OtelSdkConfig(
             externalExporters = externalConfig.getSpanExporters().map(::PrivateTelemetryFilteringSpanExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
+            stateCapture = stateCapture,
         )
     }
     val spanProcessor: SpanProcessor by lazy {
@@ -122,11 +138,23 @@ class OtelSdkConfig(
             uuidSource,
             eventMetadataProvider,
             logRecordExporter,
+            stateCapture,
         )
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        externalConfig.getSpanProcessors().map { PrivateTelemetryFilteringSpanProcessor(it, exportCheck) }
+        val capture = stateCapture?.takeIf { it.verboseSpans }
+        externalConfig.getSpanProcessors().map {
+            val processor = if (capture != null) StateDecoratingSpanProcessor(it, capture) else it
+            PrivateTelemetryFilteringSpanProcessor(processor, exportCheck)
+        }
+    }
+
+    /**
+     * Runs after every other processor, to let go of what was kept of a span for the verbose rendering.
+     */
+    val stateReleaseProcessors: List<SpanProcessor> by lazy {
+        listOfNotNull(stateCapture?.takeIf { it.verboseSpans }?.let(::StateReleasingSpanProcessor))
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {

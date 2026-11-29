@@ -14,9 +14,10 @@ import java.io.IOException
 class SessionReconstructionService(
     private val sessionsDir: Lazy<File>,
     private val errorHandler: ErrorHandler,
+    readStateJournal: () -> Boolean = { false },
 ) {
 
-    private val decoder = SessionPartDecoder(errorHandler)
+    private val decoder = SessionPartDecoder(errorHandler, readStateJournal)
 
     /**
      * Reconstructs the envelope for the given session part, along with when its files were last

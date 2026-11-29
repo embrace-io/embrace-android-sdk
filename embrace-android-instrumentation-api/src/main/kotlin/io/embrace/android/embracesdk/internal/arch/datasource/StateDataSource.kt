@@ -22,8 +22,9 @@ import java.util.concurrent.atomic.AtomicReference
 abstract class StateDataSource<T : Any>(
     private val args: InstrumentationArgs,
     private val stateTypeFactory: (initialValue: T) -> SchemaType.State<T>,
-    defaultValue: T,
-    maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+    private val defaultValue: T,
+    private val maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+    private val declaredAttributeKeys: List<String> = emptyList(),
 ) : SessionPartEndListener, SessionPartChangeListener, DataSourceImpl(
     args = args,
     limitStrategy = UpToLimitStrategy { maxTransitions },
@@ -46,6 +47,29 @@ abstract class StateDataSource<T : Any>(
     private val partStateToken: AtomicReference<SessionPartStateToken<T>?> = AtomicReference()
     private val unrecordedTransitions = AtomicReference(noUnrecordedTransitions)
     private val stateCaptureActive = AtomicBoolean(false)
+
+    /**
+     * Set as capture starts when state is recorded by the recorder, in which case this data source holds no span and does
+     * nothing at a session part boundary.
+     */
+    @Volatile
+    private var reporter: StateReporter<T>? = null
+
+    /**
+     * The value a hosted SDK's report of [value] stands for, or null if this state takes no hosted report.
+     */
+    protected open fun hostedValue(value: String): T? = null
+
+    /**
+     * Whether this state takes reports from a hosted SDK.
+     */
+    protected open val takesHostedReports: Boolean = false
+
+    /**
+     * Whether this data source reports to the recorder rather than recording a span for each state.
+     */
+    protected val reportsToRecorder: Boolean
+        get() = reporter != null
 
     /**
      * Held while state capture begins and while a part change takes or starts the part's state span. The first capture can
@@ -72,6 +96,10 @@ abstract class StateDataSource<T : Any>(
         transitionAttributes: Map<String, String> = emptyMap(),
         droppedTransitions: Int = 0,
     ) {
+        reporter?.let {
+            it.report(newState, transitionTimeMs, transitionAttributes, droppedTransitions)
+            return
+        }
         if (!stateCaptureActive.get()) {
             startStateCapture()
         }
@@ -124,7 +152,7 @@ abstract class StateDataSource<T : Any>(
     /**
      * Return the current state value
      */
-    fun getCurrentStateValue(): T = currentState.get()
+    fun getCurrentStateValue(): T = reporter?.current ?: currentState.get()
 
     /**
      * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable.
@@ -151,9 +179,36 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onDataCaptureEnabled() {
+        val mode = args.eventBus.currentState(StateRecordingMode.KEY)
+        if (mode != null) {
+            val stateName = stateTypeFactory(defaultValue).stateName
+            val declaration = StateDeclaration(
+                name = stateName,
+                changeLimit = maxTransitions,
+                attributeKeys = declaredAttributeKeys,
+                hostedReports = if (takesHostedReports) HostedStateReceiver(::onHostedReport) else null,
+            )
+            StateReporter(
+                eventBus = args.eventBus,
+                declaration = declaration,
+                mode = mode,
+                clock = clock,
+                telemetryService = telemetryService,
+                leavingAttributes = ::outgoingValueAttributes,
+            ).also {
+                reporter = it
+                it.start(defaultValue)
+            }
+            return
+        }
         if (captureStateOnCreation) {
             startStateCapture()
         }
+    }
+
+    private fun onHostedReport(value: String, timeMs: Long) {
+        val state = hostedValue(value) ?: return
+        reporter?.report(state, timeMs, emptyMap(), 0)
     }
 
     @CallSuper

@@ -45,7 +45,9 @@ class TelemetryDestinationImpl(
         isPrivate: Boolean,
         timestampMs: Long?,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        // observed time is the wall-clock time of logging; the log timestamp may be supplied by the caller
+        val loggedAtMs = clock.now()
+        val logTimeMs = timestampMs ?: loggedAtMs
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
@@ -55,7 +57,7 @@ class TelemetryDestinationImpl(
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            observedTimestamp = TimeUnit.MILLISECONDS.toNanos(loggedAtMs),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

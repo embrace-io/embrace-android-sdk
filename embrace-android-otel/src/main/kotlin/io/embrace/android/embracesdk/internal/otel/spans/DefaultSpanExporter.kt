@@ -16,6 +16,7 @@ internal class DefaultSpanExporter(
     private val externalExporters: List<SpanExporter>,
     private val exportCheck: () -> Boolean,
     private val externalExportDispatcher: ExternalExportDispatcher,
+    private val externalDecorator: ((SpanData) -> SpanData)? = null,
 ) : SpanExporter, InlineExporter<SpanData> {
 
     override fun exportInline(telemetry: List<SpanData>): OperationResultCode {
@@ -25,7 +26,9 @@ internal class DefaultSpanExporter(
         val result = spanRepository.storeCompletedOtelSpans(telemetry.map(SpanData::toEmbracePayload))
 
         if (result == StoreDataResult.SUCCESS && externalExporters.isNotEmpty()) {
-            externalExportDispatcher.dispatch(externalExporters) { it.export(telemetry) }
+            // store the undecorated span for the Embrace payload; only the copy given to app exporters is decorated
+            val handed = if (externalDecorator != null) telemetry.map(externalDecorator) else telemetry
+            externalExportDispatcher.dispatch(externalExporters) { it.export(handed) }
         }
 
         return when (result) {

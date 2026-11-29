@@ -31,4 +31,18 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * The current time by the Android SDK's own clock, in milliseconds since the epoch. A hosted SDK takes the time it
+     * passes to [reportState] from here, because timestamps from other clocks may be rejected.
+     */
+    fun getSdkCurrentTimeMs(): Long
+
+    /**
+     * Reports that the state named [name], which the Android SDK defines, took [value] at [timeMs] by the clock
+     * [getSdkCurrentTimeMs] reads. The hosted layer can see things the Android SDK cannot, such as the screen a hosted
+     * framework is showing. Reporting a name the Android SDK has no state for is a no-op, since a report alone does not
+     * create a state. When both layers report, the most recent value wins.
+     */
+    fun reportState(name: String, value: String, timeMs: Long)
 }

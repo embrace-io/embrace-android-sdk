@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.api
 
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -39,6 +40,7 @@ internal class HostedSdkInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = telemetryService,
+            clock = FakeClock(),
         )
     }
 
@@ -101,6 +103,7 @@ internal class HostedSdkInternalInterfaceImplTest {
             hostedSdkVersionInfo = unimplemented(),
             errorHandler = errorHandler,
             telemetryService = telemetryService,
+            clock = FakeClock(),
         )
         assertFalse(throwingImpl.isNetworkSpanForwardingEnabled())
         assertEquals(1, errorHandler.sdkErrorMessages.size)

@@ -35,6 +35,13 @@ interface InstrumentationRegistry : SessionPartEndListener, SessionPartChangeLis
     fun getCurrentStates(): Map<String, Any>
 
     /**
+     * Forwards a state report from a layer hosted on the SDK (state [name] became [value] at [timeMs]) to the data
+     * source that defines the state, which processes it like one of its own reports. Returns false and does nothing if
+     * no data source defines [name]; a report alone cannot create a state.
+     */
+    fun reportHostedState(name: String, value: String, timeMs: Long): Boolean
+
+    /**
      * Permanently disables data capture for every registered data source. Data sources created after this
      * call (e.g. by async instrumentation init) are disabled immediately rather than registered.
      */

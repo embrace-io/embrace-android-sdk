@@ -3,6 +3,9 @@ package io.embrace.android.embracesdk.internal
 import android.app.Application
 import android.content.Context
 import android.content.pm.PackageInfo
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.SessionPartChangeListener
 import io.embrace.android.embracesdk.internal.arch.SessionPartEndListener
@@ -65,6 +68,18 @@ internal class InstrumentationArgsImpl(
 ) : InstrumentationArgs {
 
     override val crashMarkerFile: File by lazy { crashMarkerFileProvider() }
+
+    private val createdAtMs: Long = clock.now()
+
+    override val processStartTimeMs: Long by lazy {
+        if (versionChecker.isAtLeast(Build.VERSION_CODES.N)) {
+            val sinceProcessStartMs = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+            clock.now() - sinceProcessStartMs.coerceAtLeast(0L)
+        } else {
+            // the platform does not say when the process started, so the earliest moment this clock can vouch for stands in
+            createdAtMs
+        }
+    }
 
     override val deliveredAeiStore: DeliveredAeiStore by lazy { deliveredAeiStoreProvider() }
 

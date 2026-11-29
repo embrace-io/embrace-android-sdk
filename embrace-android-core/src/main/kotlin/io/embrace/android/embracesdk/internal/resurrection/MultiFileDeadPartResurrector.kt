@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.state.DeadPartState
 import io.embrace.android.embracesdk.internal.utils.Provider
 
 /**
@@ -23,6 +24,12 @@ class MultiFileDeadPartResurrector(
     private val resurrector: SessionPartResurrector,
     private val nativeCrashServiceProvider: Provider<NativeCrashService?>,
     private val restoreDecisionProvider: Provider<UserSessionRestoreDecision?>,
+
+    /**
+     * Gives the log about a native crash in a session part the state that part's dead process recorded, or withdraws it
+     * when given null.
+     */
+    private val stampNativeCrash: (sessionPartId: String, deadState: DeadPartState?) -> Unit = { _, _ -> },
 ) {
 
     /**
@@ -37,6 +44,7 @@ class MultiFileDeadPartResurrector(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        deadState: DeadPartState? = null,
     ): ResurrectedPart? {
         val restoreDecision = restoreDecisionProvider()?.takeIf { it.userSessionId == directory.userSessionId }
         val terminationReason = if (isLastPartOfUserSession) {
@@ -58,6 +66,8 @@ class MultiFileDeadPartResurrector(
             isBackgroundOnly = restoreDecision?.backgroundOnly == true,
             lastWrittenMs = lastWrittenMs,
             sendNativeCrash = { send -> sendNativeCrash = send },
+            deadState = deadState,
+            stampNativeCrash = stampNativeCrash,
         ) ?: return null
         return ResurrectedPart(envelope) { sendNativeCrash?.invoke() }
     }

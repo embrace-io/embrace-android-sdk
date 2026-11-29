@@ -24,6 +24,9 @@ class FakeSessionPartWriter : SessionPartWriter {
         completedSessions.add(session)
     }
 
+    override fun onSessionPartTransitionSettled() {
+    }
+
     override fun onMetadataChanged() {
         metadataChangeCount++
     }

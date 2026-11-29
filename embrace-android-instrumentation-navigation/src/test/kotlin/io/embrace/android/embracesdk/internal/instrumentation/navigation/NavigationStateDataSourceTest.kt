@@ -1,11 +1,18 @@
 package io.embrace.android.embracesdk.internal.instrumentation.navigation
 
 import android.app.Activity
+import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
+import io.embrace.android.embracesdk.internal.arch.datasource.StateDeclaration
+import io.embrace.android.embracesdk.internal.arch.datasource.StateUpdate
 import io.embrace.android.embracesdk.internal.arch.navigation.CurrentScreen
 import io.embrace.android.embracesdk.internal.arch.navigation.NavigationSignal
 import io.embrace.android.embracesdk.internal.arch.navigation.ScreenAttributesSource
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.NavigationState.Screen
+import io.embrace.android.embracesdk.internal.config.resolved.AppStateConfig
+import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
+import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.state.StateValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -15,6 +22,9 @@ import org.junit.Test
 internal class NavigationStateDataSourceTest {
     private lateinit var dataSource: NavigationStateDataSource
     private lateinit var args: FakeInstrumentationArgs
+    private lateinit var journaledArgs: FakeInstrumentationArgs
+    private val declarations = mutableListOf<StateDeclaration>()
+    private val updates = mutableListOf<StateUpdate>()
 
     @Before
     fun setUp() {
@@ -22,6 +32,16 @@ internal class NavigationStateDataSourceTest {
             sessionPartIdSupplier = { "session-part-id" },
         )
         dataSource = NavigationStateDataSource(args).apply { onDataCaptureEnabled() }
+        journaledArgs = FakeInstrumentationArgs(
+            configService = FakeConfigService(
+                config = EmbraceConfig(
+                    appState = { AppStateConfig(enabled = { true }) },
+                    persistence = { PersistenceConfig(multiFileEnabled = { true }) },
+                ),
+            ),
+        )
+        journaledArgs.eventBus.addHandler(StateDeclaration.KEY) { declarations.add(it) }
+        journaledArgs.eventBus.addHandler(StateUpdate.KEY) { updates.add(it) }
     }
 
     @Test
@@ -155,6 +175,84 @@ internal class NavigationStateDataSourceTest {
 
     private fun showScreen(screen: Screen) {
         args.eventBus.emitState(CurrentScreen.KEY, CurrentScreen(screen, args.clock.tick()))
+    }
+
+    private fun showJournaledScreen(screen: Screen) {
+        journaledArgs.eventBus.emitState(CurrentScreen.KEY, CurrentScreen(screen, journaledArgs.clock.tick()))
+    }
+
+    @Test
+    fun `journaled screen state is declared with its limit and the keys of the screen being left`() {
+        NavigationStateDataSource(journaledArgs).onDataCaptureEnabled()
+
+        val declaration = declarations.single()
+        assertEquals("screen-automatic", declaration.name)
+        assertEquals(1000, declaration.maxChangesInPart)
+        assertEquals(listOf("smoothness.dropped_frames", "smoothness.expected_frames"), declaration.attributeKeys)
+    }
+
+    @Test
+    fun `journaled screen state starts as a generated initializing value`() {
+        NavigationStateDataSource(journaledArgs).onDataCaptureEnabled()
+
+        val first = updates.single()
+        assertEquals(StateValue("Initializing", generated = true), first.value)
+        assertTrue(first.value.generated)
+        assertTrue(journaledArgs.destination.createdStateTokens.isEmpty())
+    }
+
+    @Test
+    fun `journaled change away from an app screen carries that screen's frame counts under the declared keys`() {
+        journaledArgs.navigationTrackingService.addScreenAttributesSource { sink ->
+            sink("smoothness.dropped_frames", "4")
+            sink("smoothness.expected_frames", "120")
+        }
+        NavigationStateDataSource(journaledArgs).onDataCaptureEnabled()
+
+        showJournaledScreen(Screen.Named("home"))
+        showJournaledScreen(Screen.Named("settings"))
+
+        assertEquals(
+            mapOf("smoothness.dropped_frames" to "4", "smoothness.expected_frames" to "120"),
+            updates.last().attributes,
+        )
+    }
+
+    /**
+     * Pins a known shortfall: screen names are not validated against a set of templates, so a name containing an id
+     * is recorded as a distinct value. This test fails once such names are rejected or normalized to a template.
+     */
+    @Test
+    fun `journaled screen state takes a screen name that holds an id as it is given`() {
+        NavigationStateDataSource(journaledArgs).onDataCaptureEnabled()
+
+        showJournaledScreen(Screen.Named("order/8f14e45f-ceea-467f-a0e6-5c1b2f1d3a77"))
+
+        assertEquals("order/8f14e45f-ceea-467f-a0e6-5c1b2f1d3a77", updates.last().value.text)
+    }
+
+    @Test
+    fun `journaled change away from an app screen carries the screen attributes and one away from a generated value carries none`() {
+        val source = CountingScreenAttributesSource()
+        journaledArgs.navigationTrackingService.addScreenAttributesSource(source)
+        NavigationStateDataSource(journaledArgs).onDataCaptureEnabled()
+
+        showJournaledScreen(Screen.Named("home"))
+        showJournaledScreen(Screen.Named("settings"))
+        showJournaledScreen(Screen.Backgrounded)
+        showJournaledScreen(Screen.Named("home"))
+
+        assertEquals(
+            listOf("Initializing", "home", "settings", "Backgrounded", "home"),
+            updates.map { it.value.text },
+        )
+        assertEquals(
+            listOf(emptyMap(), emptyMap(), mapOf("screen.visit" to "2"), mapOf("screen.visit" to "3"), emptyMap()),
+            updates.map { it.attributes },
+        )
+        assertEquals(listOf(true, false, false, true, false), updates.map { it.value.generated })
+        // leaving the two generated values collects too, to discard what had accrued
+        assertEquals(4, source.collectCount)
     }
 
     @Test

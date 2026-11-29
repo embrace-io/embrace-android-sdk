@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package embrace.session.persistence;
+
+option java_package = "io.embrace.android.embracesdk.internal.session.persistence";
+
+// One session part's state journal, held in state_journal.pb.
+//
+// Records are appended in the order the recorder made them and are never rewritten. The file opens
+// with a format_version record, which is written once. A file that stops mid-record was cut short
+// by the process dying, and every record written in full before it stands.
+message StateJournalProto {
+  uint32 format_version = 1;
+  repeated StateJournalEntryProto entries = 2;
+}
+
+message StateJournalEntryProto {
+  oneof entry {
+    StateOpeningProto opening = 1;
+    StateChangeProto change = 2;
+    StateLimitReachedProto limit_reached = 3;
+    StateCloseProto close = 4;
+    StateStopProto stop = 5;
+  }
+}
+
+// The first entry of a journal: the state values in effect when the part began.
+message StateOpeningProto {
+  // Sequence number of the most recent change before the part began, or 0 if no state had a value yet.
+  int64 seq = 1;
+  int64 start_time_ms = 2;
+  // Values of all states at seq, ordered by when each state first received a value.
+  repeated StateValueProto values = 3;
+  // Per state, the changes recorded while no session part was open since the previous journal (omitted when zero).
+  repeated StateCountProto not_in_session_counts = 4;
+}
+
+message StateValueProto {
+  string name = 1;
+  string value = 2;
+  // True if the SDK produced the value itself, so it is not mistaken for an app-supplied one.
+  bool generated = 3;
+}
+
+message StateCountProto {
+  string name = 1;
+  uint32 count = 2;
+}
+
+// A single state change recorded while the part was running.
+message StateChangeProto {
+  // Fixed width so every change record has the same encoded size, independent of the sequence number.
+  fixed64 seq = 1;
+  // Timestamp of the change, as supplied by the reporter.
+  int64 time_ms = 2;
+  string name = 3;
+  string value = 4;
+  bool generated = 5;
+  repeated StateAttributeProto attributes = 6;
+}
+
+message StateAttributeProto {
+  string key = 1;
+  string value = 2;
+}
+
+// Written when a limit first rejects a change in the part, ahead of any change listed after it.
+message StateLimitReachedProto {
+  // The state whose own limit was hit. Absent when it was the limit shared across all states.
+  optional string name = 1;
+  uint32 limit = 2;
+  // Sequence number and time of the rejected change.
+  int64 refused_seq = 3;
+  int64 refused_time_ms = 4;
+}
+
+// The last entry of a journal, written only if the part ends in the same process that began it.
+message StateCloseProto {
+  // Sequence number of the final change, whether or not it was listed.
+  int64 last_seq = 1;
+  // Total changes across all states that were numbered but dropped from the journal by a limit.
+  uint32 refused_changes = 2;
+  // The limit shared across all states, set if it rejected a change.
+  optional uint32 global_limit = 3;
+  repeated StateCloseEntryProto states = 4;
+}
+
+// Close details for one state that had changes missing from the journal.
+message StateCloseEntryProto {
+  string name = 1;
+  // Changes of this state rejected by a limit.
+  uint32 refused = 2;
+  // Changes the state's instrumentation reported discarding before submitting them; they got no sequence number.
+  uint32 reported_drops = 3;
+  // The state's own limit, set if it rejected a change.
+  optional uint32 own_limit = 4;
+  // Final value of the state when the part ended, with the sequence number of its latest change inside the part.
+  // Present only if a change of this state was rejected.
+  optional string final_value = 5;
+  bool final_generated = 6;
+  int64 last_seq = 7;
+}
+
+// Marks that the writer abandoned this journal. Always the final entry.
+message StateStopProto {}

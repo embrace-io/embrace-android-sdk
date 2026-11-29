@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeIntakeService
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeNativeCrashService
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
@@ -37,6 +38,12 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
+import io.embrace.android.embracesdk.internal.state.StateAttributes
+import io.embrace.android.embracesdk.internal.state.StateJournalDelivery
+import io.embrace.android.embracesdk.internal.state.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
+import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import org.junit.Assert.assertEquals
@@ -650,9 +657,66 @@ internal class SessionPartReaderTest {
         }
     }
 
+    @Test
+    fun `a part with a state journal is delivered with exactly one change log span`() {
+        val span = sessionSpan(processIdentifier = PROCESS_ID, sessionPartId = partDirectory.sessionPartId)
+        persist(partDirectory, span = span, stateJournal = journalRecords())
+        createReader(stateJournalDelivery = stateJournalDelivery()).readPersistedSessionParts()
+
+        val spans = deliveredSpans()
+        val changeLog = spans.changeLogs().single()
+        assertEquals(listOf("emb-state-a"), changeLog.events?.map { it.name })
+        assertEquals(span, spans.single { it.spanId == span.spanId })
+        assertDeleted(partDirectory)
+        assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+    }
+
+    @Test
+    fun `a dead part with a state journal gets its change log and the last sequence number on its running spans`() {
+        val sessionSnapshot = sessionSpan(sessionPartId = partDirectory.sessionPartId).copy(endTimeNanos = null)
+        val completedWork = sessionSpan().copy(
+            spanId = "aaaaaaaaaaaaaaa3",
+            name = "work",
+            attributes = listOf(Attribute(key = "emb.type", data = "perf")),
+        )
+        persist(partDirectory, span = completedWork, snapshots = listOf(sessionSnapshot), stateJournal = journalRecords())
+        createReader(stateJournalDelivery = stateJournalDelivery()).readPersistedSessionParts(performingResurrection = true)
+
+        val spans = deliveredSpans()
+        assertEquals(1, spans.changeLogs().size)
+        val sessionPartSpan = checkNotNull(
+            intakeService.getIntakes<SessionPartPayload>().single().envelope.getSessionPartSpan(),
+        )
+        assertEquals("2", sessionPartSpan.attributes?.findAttributeValue(StateAttributes.END_SEQ))
+        assertDeleted(partDirectory)
+    }
+
+    @Test
+    fun `a part with no state journal is delivered as it was`() {
+        val span = sessionSpan(processIdentifier = PROCESS_ID, sessionPartId = partDirectory.sessionPartId)
+        persist(partDirectory, span = span)
+        createReader(stateJournalDelivery = stateJournalDelivery()).readPersistedSessionParts()
+
+        assertEquals(listOf(span), deliveredSpans())
+        assertDeleted(partDirectory)
+    }
+
+    @Test
+    fun `a state journal is ignored and removed with its part where this launch does not journal state`() {
+        val span = sessionSpan(processIdentifier = PROCESS_ID, sessionPartId = partDirectory.sessionPartId)
+        persist(partDirectory, span = span, stateJournal = journalRecords())
+        createReader(stateJournalDelivery = null).readPersistedSessionParts()
+
+        assertEquals(listOf(span), deliveredSpans())
+        assertEquals(emptyList<Span>(), deliveredSpans().changeLogs())
+        assertDeleted(partDirectory)
+        assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+    }
+
     private fun createReader(
         intakeService: IntakeService = this.intakeService,
         enabled: Boolean = true,
+        stateJournalDelivery: StateJournalDelivery? = null,
     ) = SessionPartReader(
         sessionsDir = lazy { sessionsDir },
         directoryStore = directoryStore,
@@ -669,7 +733,10 @@ internal class SessionPartReaderTest {
             config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { enabled }) }),
         ),
         errorHandler = errorHandler,
+        stateJournalDelivery = stateJournalDelivery,
     )
+
+    private fun stateJournalDelivery() = StateJournalDelivery(FakeInternalTelemetryService(), errorHandler)
 
     /**
      * Persists [partDirectory] and [laterPartDirectory], the later one first so that the reader has to
@@ -685,6 +752,7 @@ internal class SessionPartReaderTest {
         span: Span = sessionSpan(),
         snapshots: List<Span> = emptyList(),
         writtenAtMs: Long? = null,
+        stateJournal: List<StateJournalRecord>? = null,
     ) {
         create(directory)
 
@@ -703,7 +771,24 @@ internal class SessionPartReaderTest {
         if (snapshots.isNotEmpty()) {
             SpanSnapshotsWriter(target, errorHandler).write(snapshots)
         }
+        if (stateJournal != null) {
+            StateJournalWriter(target, errorHandler).apply {
+                write(stateJournal)
+                close()
+            }
+        }
     }
+
+    private fun journalRecords() = listOf(
+        StateJournalRecord.Opening(StateSnapshot.of(1L, listOf("a" to StateValue("one"))), 1_000L, emptyMap()),
+        StateJournalRecord.Change(2L, 1_001L, "a", StateValue("two"), emptyMap()),
+        StateJournalRecord.Close(lastSeq = 2L, refusedChanges = 0, globalLimit = null, states = emptyList()),
+    )
+
+    private fun deliveredSpans(): List<Span> =
+        checkNotNull(intakeService.getIntakes<SessionPartPayload>().single().envelope.data.spans)
+
+    private fun List<Span>.changeLogs(): List<Span> = filter { it.name == StateAttributes.CHANGE_LOG_SPAN_NAME }
 
     /**
      * Creates the directory via the store, then drains the worker so the work has completed.

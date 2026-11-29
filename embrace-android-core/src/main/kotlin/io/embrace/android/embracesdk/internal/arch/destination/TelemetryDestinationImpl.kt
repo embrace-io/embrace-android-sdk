@@ -33,6 +33,12 @@ class TelemetryDestinationImpl(
     private val spanService: SpanService,
     private val loggerSupplier: Provider<Logger>,
     private val currentSessionPartSpan: CurrentSessionPartSpan,
+
+    /**
+     * If true, a log's observed time is always the current clock reading instead of any timestamp supplied by the caller.
+     * State capture needs this, since a log's state stamp is taken when the log is created and must match its time.
+     */
+    private val observedTimeIsNow: Boolean = false,
 ) : TelemetryDestination {
 
     override var sessionUpdateAction: (() -> Unit)? = null
@@ -45,7 +51,8 @@ class TelemetryDestinationImpl(
         isPrivate: Boolean,
         timestampMs: Long?,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        val nowMs = if (timestampMs == null || observedTimeIsNow) clock.now() else timestampMs
+        val logTimeMs = timestampMs ?: nowMs
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
@@ -55,7 +62,7 @@ class TelemetryDestinationImpl(
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            observedTimestamp = if (observedTimeIsNow) TimeUnit.MILLISECONDS.toNanos(nowMs) else logTimeNanos,
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

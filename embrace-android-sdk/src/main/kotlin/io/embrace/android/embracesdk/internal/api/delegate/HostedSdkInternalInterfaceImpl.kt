@@ -12,7 +12,9 @@ import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.ReactNativeCrash.embAndroidReactNativeCrashJsException
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.capture.metadata.RnBundleIdTracker
+import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.config.ConfigService
+import io.embrace.android.embracesdk.internal.config.resolved.isAppStateEnabled
 import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersionInfo
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
 import io.embrace.android.embracesdk.internal.instrumentation.crash.jvm.JvmCrashDataSource
@@ -22,6 +24,8 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.internal.payload.JsException
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.state.StateRecorder
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.encodeToUTF8String
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
@@ -38,6 +42,7 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
+    private val clock: Clock,
 ) : EmbraceInternalInterface,
     ReactNativeInternalInterface,
     UnityInternalInterface,
@@ -63,6 +68,16 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun setHostedPlatformVersion(version: String?) = record("set_hosted_platform_version") {
         updateHostedPlatformVersion(version)
+    }
+
+    override fun getSdkCurrentTimeMs(): Long =
+        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, System.currentTimeMillis(), clock::now)
+
+    override fun reportState(name: String, value: String, timeMs: Long) = record("report_state") {
+        if (configService.config.isAppStateEnabled() && !instrumentationRegistry.reportHostedState(name, value, timeMs)) {
+            // no data source defines a state of that name, so the report is discarded as an update of one would be
+            telemetryService.trackAppliedLimit(StateRecorder.UNDECLARED_UPDATE, AppliedLimitType.DROP)
+        }
     }
 
     override fun logUnhandledJsException(

@@ -104,6 +104,16 @@ class InstrumentationRegistryImpl(
         }
     }
 
+    override fun reportHostedState(name: String, value: String, timeMs: Long): Boolean {
+        for (dataSource in dataSources) {
+            if (dataSource is StateDataSource<*> && dataSource.stateName == name) {
+                dataSource.onHostedReport(value, timeMs)
+                return true
+            }
+        }
+        return false
+    }
+
     override fun getCurrentStates(): Map<String, Any> {
         val stateAttributes = mutableMapOf<String, Any>()
 

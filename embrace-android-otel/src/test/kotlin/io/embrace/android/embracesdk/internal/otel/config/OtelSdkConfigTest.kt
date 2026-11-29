@@ -14,6 +14,9 @@ import io.embrace.android.embracesdk.internal.SystemInfo
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.StateAssociation
+import io.embrace.android.embracesdk.internal.state.StateWindow
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.semconv.AndroidAttributes
 import io.opentelemetry.kotlin.semconv.DeviceAttributes
@@ -21,6 +24,7 @@ import io.opentelemetry.kotlin.semconv.OsAttributes
 import io.opentelemetry.kotlin.semconv.ServiceAttributes
 import io.opentelemetry.kotlin.semconv.TelemetryAttributes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 internal class OtelSdkConfigTest {
@@ -90,6 +94,30 @@ internal class OtelSdkConfigTest {
     }
 
     @Test
+    fun `resource names the process where state is associated and the app has receivers`() {
+        val withExporter =
+            config(ExternalOtelConfig().apply { addSpanExporter(FakeSpanExporter()) }, stateAssociation())
+        val withProcessor =
+            config(ExternalOtelConfig().apply { addLogRecordProcessor(FakeLogRecordProcessor()) }, stateAssociation())
+
+        listOf(withExporter, withProcessor).forEach {
+            val attrs = FakeAttributesMutator().apply(it.resourceAction).attributes
+            assertEquals("fake-process-id", attrs[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER])
+        }
+    }
+
+    @Test
+    fun `resource does not name the process without state association or without receivers`() {
+        val withoutAssociation = config(ExternalOtelConfig().apply { addSpanExporter(FakeSpanExporter()) })
+        val withoutReceivers = config(ExternalOtelConfig(), stateAssociation())
+
+        listOf(withoutAssociation, withoutReceivers).forEach {
+            val attrs = FakeAttributesMutator().apply(it.resourceAction).attributes
+            assertFalse(attrs.containsKey(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER))
+        }
+    }
+
+    @Test
     fun `close shuts down external exporters and processors`() {
         val spanExporter = FakeSpanExporter()
         val logExporter = FakeLogRecordExporter()
@@ -110,7 +138,14 @@ internal class OtelSdkConfigTest {
         assertEquals(1, logProcessor.shutdownCount)
     }
 
-    private fun config(externalConfig: ExternalOtelConfig) = OtelSdkConfig(
+    private fun stateAssociation() = StateAssociation(
+        snapshots = StateWindow(),
+        appReceivesLogs = true,
+        appReceivesSpans = true,
+        verbose = false,
+    )
+
+    private fun config(externalConfig: ExternalOtelConfig, stateAssociation: StateAssociation? = null) = OtelSdkConfig(
         spanRepository = SpanRepository(FakeErrorHandler()),
         logSink = LogSinkImpl(FakeErrorHandler()),
         sdkName = "sdk",
@@ -121,5 +156,7 @@ internal class OtelSdkConfigTest {
         uuidSource = TestUuidSource(),
         externalExportDispatcher = immediateExportDispatcher(),
         externalConfig = externalConfig,
+        processIdentifierProvider = { "fake-process-id" },
+        stateAssociation = stateAssociation,
     )
 }

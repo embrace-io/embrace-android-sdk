@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.api
 
 import android.content.Context
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -58,6 +59,7 @@ internal class ReactNativeInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = FakeInternalTelemetryService(),
+            clock = FakeClock(),
         )
     }
 
@@ -107,6 +109,7 @@ internal class ReactNativeInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = FakeInternalTelemetryService(),
+            clock = FakeClock(),
         )
 
         impl.setJavaScriptBundleUrl(context, "index.android.bundle")

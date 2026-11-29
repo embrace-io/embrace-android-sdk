@@ -21,6 +21,8 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.getUserSessionProperties
+import io.embrace.android.embracesdk.internal.state.DeadPartState
+import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
@@ -55,6 +57,8 @@ class SessionPartResurrector(
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long? = null,
         sendNativeCrash: (send: () -> Unit) -> Unit = { send -> send() },
+        deadState: DeadPartState? = null,
+        stampNativeCrash: (sessionPartId: String, deadState: DeadPartState?) -> Unit = { _, _ -> },
     ): Envelope<SessionPartPayload>? {
         val deadSessionPartSpan = deadPart.getSessionPartSpan()
         val sessionPartId = deadSessionPartSpan?.resolveSessionPartIdForCrashMatch()
@@ -74,6 +78,8 @@ class SessionPartResurrector(
                         metadata = deadPart.metadata ?: EnvelopeMetadata(),
                     )
 
+                    // use the state the dead process recorded for the crash log, not the current process's
+                    stampNativeCrash(crash.sessionPartId, deadState)
                     nativeCrashService.sendNativeCrash(
                         nativeCrash = crash,
                         userSessionProperties = deadPart.getUserSessionProperties(),
@@ -88,6 +94,7 @@ class SessionPartResurrector(
                         },
                     )
 
+                    stampNativeCrash(crash.sessionPartId, null)
                     onNativeCrashProcessed(crash)
                 }
             }
@@ -100,6 +107,7 @@ class SessionPartResurrector(
             userSessionTerminationReason = userSessionTerminationReason,
             isBackgroundOnly = isBackgroundOnly,
             lastWrittenMs = lastWrittenMs,
+            stateEndSeq = deadState?.highestSeq,
         )
     }
 
@@ -112,6 +120,7 @@ class SessionPartResurrector(
         userSessionTerminationReason: String?,
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long?,
+        stateEndSeq: Long?,
     ): Envelope<SessionPartPayload>? {
         val completedSpanIds = data.spans?.map { it.spanId }?.toSet() ?: emptySet()
         val snapshots = data.spanSnapshots
@@ -129,7 +138,7 @@ class SessionPartResurrector(
         // span times.
         val estimatedEndTimeMs = lastWrittenMs ?: estimateEndTimeMs(persistedSpans, snapshots.orEmpty())
         val failedSpans = snapshots
-            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())) }
+            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())).withStateEndSeq(stateEndSeq) }
             ?: emptyList()
         val completedSpans = persistedSpans + failedSpans
         val sessionPartSpan = completedSpans.singleOrNull { it.hasEmbraceAttribute(EmbType.Ux.Session) } ?: return null
@@ -179,6 +188,22 @@ class SessionPartResurrector(
     }
 
     private fun Span.startTimeMs(): Long = (startTimeNanos ?: 0L).nanosToMillis()
+
+    /**
+     * Sets [endSeq], the highest sequence number in the dead process's journal, as the end sequence number of a span that
+     * was still open, regardless of whether it has a start sequence number. If the span's start sequence number is
+     * already at or past [endSeq], no end is set: nothing changed while it was open.
+     */
+    private fun Span.withStateEndSeq(endSeq: Long?): Span {
+        if (endSeq == null || endSeq <= 0L) {
+            return this
+        }
+        val startSeq = attributes?.findAttributeValue(StateAttributes.SEQ)?.toLongOrNull()
+        if (startSeq != null && startSeq >= endSeq) {
+            return this
+        }
+        return copy(attributes = (attributes ?: emptyList()) + Attribute(StateAttributes.END_SEQ, endSeq.toString()))
+    }
 
     /**
      * Attribute marking this session part as belonging to a background-only user session.

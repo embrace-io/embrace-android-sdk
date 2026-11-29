@@ -5,6 +5,9 @@ package io.embrace.android.embracesdk.internal.otel.logs
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
+import io.embrace.android.embracesdk.internal.otel.state.LogStateStamper
+import io.embrace.android.embracesdk.internal.otel.state.SplitLogRecordExporter
+import io.embrace.android.embracesdk.internal.otel.state.isForAppReceiversOnly
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
@@ -18,11 +21,17 @@ import io.opentelemetry.kotlin.semconv.LogAttributes
 
 /**
  * A [LogRecordProcessor] that adds the attributes Embrace requires on every log record, then exports it.
+ *
+ * Where state is journaled, [stateStamper] exports each log in its place, giving Embrace's payload and the app's own
+ * receivers each their form of the state the log was made under, and [appReceiversExporter] takes the records that are
+ * made only for the app's own receivers.
  */
 internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
     private val logRecordExporter: InlineExporter<LogRecordData>,
+    private val stateStamper: LogStateStamper? = null,
+    private val appReceiversExporter: SplitLogRecordExporter? = null,
 ) : LogRecordProcessor {
 
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
@@ -32,6 +41,13 @@ internal class EmbraceLogRecordProcessor(
 
         if (!attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
             log.setStringAttribute(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
+        }
+
+        if (appReceiversExporter != null && context.isForAppReceiversOnly()) {
+            // this log exists only for the app's consumers: besides the usual record id it has no SDK additions, and
+            // it is not stored in Embrace's payload
+            appReceiversExporter.exportToAppExporters(log)
+            return
         }
 
         if (!attributes.ignoreCurrentProcessMetadata()) {
@@ -58,7 +74,11 @@ internal class EmbraceLogRecordProcessor(
 
         // exported on the calling thread: a crash log has to reach the sink before crash teardown
         // persists the payload and the process dies. See [InlineExporter].
-        logRecordExporter.exportInline(listOf(log))
+        if (stateStamper != null) {
+            stateStamper.export(log, attributes)
+        } else {
+            logRecordExporter.exportInline(listOf(log))
+        }
     }
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success

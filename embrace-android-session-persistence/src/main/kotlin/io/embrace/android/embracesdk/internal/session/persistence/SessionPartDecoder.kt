@@ -21,7 +21,7 @@ class SessionPartDecoder(
     /**
      * Decodes the session part [source] holds, or null if it cannot be read.
      */
-    fun decode(source: SessionPartSource): DecodedSessionPart? {
+    fun decode(source: SessionPartSource, withStateJournal: Boolean = false): DecodedSessionPart? {
         val metadataProto = readPartFile(
             source,
             SessionPartFile.METADATA,
@@ -60,8 +60,32 @@ class SessionPartDecoder(
         )
         val lastWrittenMs =
             maxOf(metadataProto.written_at_ms, completedSpansFile.lastWrittenMs, spanSnapshotsFile.lastWrittenMs)
-        return DecodedSessionPart(envelope, lastWrittenMs.takeIf { it > 0 })
+        val stateJournal = if (withStateJournal) readStateJournalFile(source) else null
+        return DecodedSessionPart(envelope, lastWrittenMs.takeIf { it > 0 }, stateJournal)
     }
+
+    /**
+     * Reads the part's state journal. An unreadable journal does not fail decoding of the part: the problem is reported
+     * and the part is delivered without the state data.
+     */
+    private fun readStateJournalFile(source: SessionPartSource): StateJournalRead =
+        SystemTrace.trace(SessionPartFile.STATE_JOURNAL.traceSection) {
+            if (!source.exists(SessionPartFile.STATE_JOURNAL)) {
+                return@trace StateJournalRead.Absent
+            }
+            val read = errorHandler.guardSdkCode(SdkErrorType.StateJournalReadFail, null) {
+                openOrThrow(source, SessionPartFile.STATE_JOURNAL).use { readStateJournal(it) }
+            } ?: StateJournalRead.Unread(STATE_JOURNAL_UNREADABLE_MSG)
+            when (read) {
+                is StateJournalRead.Read -> read.corruption?.let {
+                    errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, it)
+                }
+                is StateJournalRead.Unread ->
+                    errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, IOException(read.reason))
+                StateJournalRead.Absent -> Unit
+            }
+            read
+        }
 
     /**
      * Removes spans that share a span ID with another span in the payload.

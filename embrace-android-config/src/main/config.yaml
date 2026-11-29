@@ -9,6 +9,20 @@ PersistenceConfig:
     remote:
       type: Pct
       sdk: pctMultiFilePersistenceEnabled
+AppStateConfig:
+  app_state_enabled:
+    property: enabled
+    default: false
+    remote:
+      type: Pct
+      sdk: pctAppStateEnabled
+  app_state_rendering:
+    property: rendering
+    default: ""
+    max_length: 32
+    local:
+      type: String
+      json: sdk_config.app_state.rendering
 LogConfig:
   max_length:
     property: maxMessageLength

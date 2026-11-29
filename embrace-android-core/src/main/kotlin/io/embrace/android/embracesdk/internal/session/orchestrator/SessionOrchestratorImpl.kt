@@ -441,6 +441,8 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                // a part that ended with none following it can only now be closed for good
+                sessionPartWriter?.onSessionPartTransitionSettled()
                 userSessionEvents.deliverPending()
             }
         }

@@ -26,6 +26,11 @@ import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.getUserSessionProperties
+import io.embrace.android.embracesdk.internal.state.DeadPartState
+import io.embrace.android.embracesdk.internal.state.StateAttributes
+import io.embrace.android.embracesdk.internal.state.StateJournalContents
+import io.embrace.android.embracesdk.internal.state.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import org.junit.Assert.assertEquals
@@ -276,12 +281,92 @@ internal class SessionPartResurrectorTest {
         assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
     }
 
+    @Test
+    fun `a running span gets the last sequence number of the dead part as its end number unless it started at or after it`() {
+        val deadPart = incompleteEnvelope()
+        val snapshots = checkNotNull(deadPart.data.spanSnapshots)
+        val session = snapshots.single { it.hasEmbraceAttribute(EmbType.Ux.Session) }
+            .withAttribute(StateAttributes.SEQ, "7")
+        val other = snapshots.single { !it.hasEmbraceAttribute(EmbType.Ux.Session) }
+        val withStartNumbers = deadPart.copy(
+            data = deadPart.data.copy(
+                spanSnapshots = listOf(
+                    session,
+                    other.copy(spanId = "no-start-number"),
+                    other.copy(spanId = "starts-at-end").withAttribute(StateAttributes.SEQ, "12"),
+                    other.copy(spanId = "starts-after-end").withAttribute(StateAttributes.SEQ, "15"),
+                ),
+            ),
+        )
+
+        val resurrected = checkNotNull(resurrect(withStartNumbers, deadState = deadPartState(highestSeq = 12L)))
+
+        val endNumbers = checkNotNull(resurrected.data.spans).associate { span ->
+            span.spanId to span.attributes?.findAttributeValue(StateAttributes.END_SEQ)
+        }
+        assertEquals(session.spanId, checkNotNull(resurrected.getSessionPartSpan()).spanId)
+        assertEquals("12", endNumbers[session.spanId])
+        assertEquals("12", endNumbers["no-start-number"])
+        assertNull(endNumbers["starts-at-end"])
+        assertNull(endNumbers["starts-after-end"])
+    }
+
+    @Test
+    fun `no span gets an end number when no state was recorded for the dead part`() {
+        val resurrected = checkNotNull(resurrect(incompleteEnvelope()))
+
+        checkNotNull(resurrected.data.spans).forEach { span ->
+            assertNull(span.attributes?.findAttributeValue(StateAttributes.END_SEQ))
+        }
+    }
+
+    @Test
+    fun `the log about a native crash is stamped with the dead state just before it is sent and cleared afterwards`() {
+        val deadState = deadPartState(highestSeq = 12L)
+        val stamps = mutableListOf<Triple<String, DeadPartState?, Int>>()
+        val deadPart = incompleteEnvelope(sessionPartId = FAKE_SESSION_PART_ID)
+
+        resurrect(
+            deadPart,
+            crash = nativeCrashData(FAKE_SESSION_PART_ID),
+            deadState = deadState,
+            stampNativeCrash = { sessionPartId, state ->
+                stamps.add(Triple(sessionPartId, state, nativeCrashService.nativeCrashesSent.size))
+            },
+        )
+
+        assertEquals(
+            listOf(
+                Triple(FAKE_SESSION_PART_ID, deadState, 0),
+                Triple<String, DeadPartState?, Int>(FAKE_SESSION_PART_ID, null, 1),
+            ),
+            stamps,
+        )
+    }
+
+    @Test
+    fun `a part with no native crash to send is never stamped`() {
+        val stamps = mutableListOf<String>()
+        val deadPart = incompleteEnvelope(sessionPartId = FAKE_SESSION_PART_ID)
+
+        resurrect(
+            deadPart,
+            crash = nativeCrashData(FAKE_SESSION_PART_ID_2),
+            deadState = deadPartState(highestSeq = 12L),
+            stampNativeCrash = { sessionPartId, _ -> stamps.add(sessionPartId) },
+        )
+
+        assertEquals(emptyList<String>(), stamps)
+    }
+
     private fun resurrect(
         deadPart: Envelope<SessionPartPayload>,
         crash: NativeCrashData? = null,
         userSessionTerminationReason: String? = null,
         isBackgroundOnly: Boolean = false,
         lastWrittenMs: Long? = null,
+        deadState: DeadPartState? = null,
+        stampNativeCrash: (sessionPartId: String, deadState: DeadPartState?) -> Unit = { _, _ -> },
     ): Envelope<SessionPartPayload>? {
         val processed = mutableListOf<NativeCrashData>()
         val resurrected = resurrector.resurrect(
@@ -293,6 +378,8 @@ internal class SessionPartResurrectorTest {
             userSessionTerminationReason = userSessionTerminationReason,
             isBackgroundOnly = isBackgroundOnly,
             lastWrittenMs = lastWrittenMs,
+            deadState = deadState,
+            stampNativeCrash = stampNativeCrash,
         )
         assertEquals(listOfNotNull(crash.takeIf { nativeCrashService.nativeCrashesSent.isNotEmpty() }), processed)
         return resurrected
@@ -309,6 +396,18 @@ internal class SessionPartResurrectorTest {
         resource = resource,
         metadata = metadata,
     )
+
+    private fun deadPartState(highestSeq: Long) = DeadPartState(
+        StateJournalContents(
+            opening = StateJournalRecord.Opening(StateSnapshot.of(highestSeq, emptyList()), 0L, emptyMap()),
+            changes = emptyList(),
+            limits = emptyList(),
+            close = null,
+            stopped = false,
+        ),
+    )
+
+    private fun Span.withAttribute(key: String, value: String) = copy(attributes = (attributes ?: emptyList()) + Attribute(key, value))
 
     private fun nativeCrashData(sessionPartId: String) = NativeCrashData(
         nativeCrashId = "native-crash-id",

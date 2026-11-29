@@ -181,6 +181,14 @@ data class RemoteConfig(
     val pctMultiFilePersistenceEnabled: Float? = null,
 
     /**
+     * Percentage of devices that give state changes sequence numbers and write them to a per-session-part journal
+     * instead of recording one span per state. Takes effect only when both state capture and multi-file persistence
+     * are enabled.
+     */
+    @SerialName("pct_app_state_enabled")
+    val pctAppStateEnabled: Float? = null,
+
+    /**
      * Percentage of devices for which activity leak detection is captured.
      */
     @SerialName("pct_activity_leak_detection_enabled")

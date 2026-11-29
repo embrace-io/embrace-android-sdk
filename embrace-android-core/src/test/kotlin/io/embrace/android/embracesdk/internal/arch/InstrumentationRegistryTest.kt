@@ -12,7 +12,12 @@ import io.embrace.android.embracesdk.fakes.TestInstrumentationProvider
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.fakes.TestStateValue
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSource
+import io.embrace.android.embracesdk.internal.arch.datasource.StateUpdate
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
+import io.embrace.android.embracesdk.internal.config.resolved.AppStateConfig
+import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
+import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import org.junit.Assert.assertEquals
@@ -325,4 +330,43 @@ internal class InstrumentationRegistryTest {
             mayContinue.await(1, TimeUnit.SECONDS)
         }
     }
+
+    @Test
+    fun `a hosted state report reaches the data source whose state has that name`() {
+        val args = journaledArgs()
+        val updates = mutableListOf<StateUpdate>()
+        args.eventBus.addHandler(StateUpdate.KEY) { updates.add(it) }
+        registry.add { TestStateDataSource(args) }
+        val timeMs = args.clock.now()
+
+        assertTrue(registry.reportHostedState("test", "hosted-value", timeMs))
+
+        val update = updates.last()
+        assertEquals("test", update.name)
+        assertEquals(StateValue("hosted-value"), update.value)
+        assertEquals(timeMs, update.timeMs)
+    }
+
+    @Test
+    fun `a hosted state report for a name no state data source has is refused`() {
+        val args = journaledArgs()
+        val updates = mutableListOf<StateUpdate>()
+        args.eventBus.addHandler(StateUpdate.KEY) { updates.add(it) }
+        assertFalse(registry.reportHostedState("test", "hosted-value", args.clock.now()))
+
+        registry.add { TestStateDataSource(args) }
+        val updatesBefore = updates.size
+
+        assertFalse(registry.reportHostedState("unknown-state", "hosted-value", args.clock.now()))
+        assertEquals(updatesBefore, updates.size)
+    }
+
+    private fun journaledArgs() = FakeInstrumentationArgs(
+        configService = FakeConfigService(
+            config = EmbraceConfig(
+                appState = { AppStateConfig(enabled = { true }) },
+                persistence = { PersistenceConfig(multiFileEnabled = { true }) },
+            ),
+        ),
+    )
 }

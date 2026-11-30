@@ -165,7 +165,7 @@ internal class StateV2PayloadTest {
     }
 
     @Test
-    fun `the first foreground part of a process starts from zero and lists every initial value as a change`() {
+    fun `with background activity captured the first part of a process starts from zero and lists each first value as a change`() {
         testRule.runTest(
             instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(bgActivityCapture = true)),
             persistedRemoteConfig = stateV2RemoteConfig(),

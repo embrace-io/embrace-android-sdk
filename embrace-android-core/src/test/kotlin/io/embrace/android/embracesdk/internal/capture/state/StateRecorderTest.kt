@@ -70,7 +70,7 @@ internal class StateRecorderTest {
         report(network, "wifi")
         report(network, "wifi")
         assertEquals(1L, recorder.current().sequence)
-        assertEquals(listOf(StateCounts.UNEXPECTED_REPEAT), counted())
+        assertEquals(listOf("state_repeat"), counted())
     }
 
     @Test
@@ -91,7 +91,7 @@ internal class StateRecorderTest {
         val malformed = StateDeclaration("Net.Work", 100)
         recorder.onDeclaration(second)
         recorder.onDeclaration(malformed)
-        assertEquals(listOf(StateCounts.DECLARATION_REFUSED, StateCounts.DECLARATION_REFUSED), counted())
+        assertEquals(listOf("state_declaration", "state_declaration"), counted())
 
         // the first declaration's limit still applies, and neither refused declaration can report
         val sink = RecordingSink()

@@ -194,6 +194,31 @@ internal class ExternalOtelJavaLoggerTest(
         )
     }
 
+    @Test
+    fun `a record made with the java otel logging API with no timestamp set is stored without a handling time`() {
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            preSdkStartAction = {
+                setupExporter()
+            },
+            testCaseAction = {
+                initializeOTel()
+                recordSession {
+                    otelLogger
+                        .logRecordBuilder()
+                        .setBody("no timestamp set")
+                        .emit()
+                    clock.tick(2000L)
+                }
+            },
+            assertAction = {
+                val stored = getSingleLogEnvelope().getLastLog()
+                assertEquals("no timestamp set", stored.body)
+                assertTrue(checkNotNull(stored.attributes).none { it.key == "emb.observed_time_unix_nano" })
+            }
+        )
+    }
+
     private fun EmbracePreSdkStartInterface.setupExporter() {
         embrace.addJavaLogRecordExporter(logExporter)
     }

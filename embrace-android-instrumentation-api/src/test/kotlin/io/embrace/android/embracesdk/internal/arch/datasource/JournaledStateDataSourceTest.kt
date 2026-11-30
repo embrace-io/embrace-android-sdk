@@ -71,7 +71,7 @@ internal class JournaledStateDataSourceTest {
     }
 
     @Test
-    fun `an early report, ahead of capture starting, is thrown away and tallied as one for an unknown state`() {
+    fun `nothing comes of a report made while capture is not yet on, apart from one more undeclared-update tally`() {
         dataSource.onStateChange(AppValue("Home"), NOW_MS)
         dataSource.onStateChange(AppValue("Settings"), NOW_MS, droppedTransitions = 3)
         assertEquals(emptyList<String>(), busOrder)

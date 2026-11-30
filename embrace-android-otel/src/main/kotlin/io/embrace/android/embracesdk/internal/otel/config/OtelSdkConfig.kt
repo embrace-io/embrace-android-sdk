@@ -123,8 +123,7 @@ class OtelSdkConfig(
             }
 
             if (stateAssociation != null) {
-                // what ties a state event to the rest of the process's telemetry. It goes on after whatever the app set, so
-                // that an attribute of the same name from the app cannot stand in for it
+                // state events are matched to other telemetry through this, so it is set last and wins over any app value
                 setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
             }
         }

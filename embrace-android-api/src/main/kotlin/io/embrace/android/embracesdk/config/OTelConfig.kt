@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.config
 
+import io.embrace.android.embracesdk.annotation.InternalApi
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.tracing.export.SpanExporter
@@ -8,6 +9,8 @@ import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 /**
  * Configures the OpenTelemetry SDK that Embrace builds when it starts.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 @SdkConfigDsl
 public interface OTelConfig {
 

@@ -1,8 +1,12 @@
 package io.embrace.android.embracesdk.context
 
+import io.embrace.android.embracesdk.annotation.InternalApi
+
 /**
  * The state of a span that is propagated along a distributed trace: a trace ID, a span ID, trace flags and trace state.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface SpanContext {
 
     /**

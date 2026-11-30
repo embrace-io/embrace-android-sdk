@@ -1,8 +1,12 @@
 package io.embrace.android.embracesdk.context
 
+import io.embrace.android.embracesdk.annotation.InternalApi
+
 /**
  * Details about a trace.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface TraceFlags {
 
     /**

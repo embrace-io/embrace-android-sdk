@@ -1,8 +1,12 @@
 package io.embrace.android.embracesdk.context
 
+import io.embrace.android.embracesdk.annotation.InternalApi
+
 /**
  * Immutable vendor-specific key-value pairs that describe a trace.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface TraceState {
 
     /**

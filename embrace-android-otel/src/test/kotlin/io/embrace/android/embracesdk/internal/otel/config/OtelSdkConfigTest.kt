@@ -14,6 +14,11 @@ import io.embrace.android.embracesdk.internal.SystemInfo
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.StateAssociation
+import io.embrace.android.embracesdk.internal.otel.state.StateRendering
+import io.embrace.android.embracesdk.internal.state.DeadProcessStateStamps
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
+import io.embrace.android.embracesdk.internal.state.StateSnapshotSource
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.semconv.AndroidAttributes
 import io.opentelemetry.kotlin.semconv.DeviceAttributes
@@ -21,6 +26,9 @@ import io.opentelemetry.kotlin.semconv.OsAttributes
 import io.opentelemetry.kotlin.semconv.ServiceAttributes
 import io.opentelemetry.kotlin.semconv.TelemetryAttributes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 internal class OtelSdkConfigTest {
@@ -110,7 +118,45 @@ internal class OtelSdkConfigTest {
         assertEquals(1, logProcessor.shutdownCount)
     }
 
-    private fun config(externalConfig: ExternalOtelConfig) = OtelSdkConfig(
+    @Test
+    fun `how app state is shown to an app depends on what the app registered`() {
+        val association = StateAssociation(NoStates, DeadProcessStateStamps(), null)
+
+        // with nothing registered there is nobody to show anything to, so nothing is prepared
+        with(config(ExternalOtelConfig(), association)) {
+            assertNull(stateRendering)
+            assertFalse(stateEventsWanted)
+            assertEquals(0, externalSpanProcessors.size)
+        }
+        with(config(ExternalOtelConfig().apply { addSpanExporter(FakeSpanExporter()) }, association)) {
+            assertEquals(StateRendering.VERBOSE, stateRendering)
+            assertFalse(stateEventsWanted)
+        }
+        with(config(ExternalOtelConfig().apply { addLogExporter(FakeLogRecordExporter()) }, association)) {
+            assertEquals(StateRendering.ASSOCIATION, stateRendering)
+            assertTrue(stateEventsWanted)
+        }
+
+        // what the app asked for wins over what would be picked for it
+        val asked = StateAssociation(NoStates, DeadProcessStateStamps(), StateRendering.ASSOCIATION)
+        with(config(ExternalOtelConfig().apply { addSpanExporter(FakeSpanExporter()) }, asked)) {
+            assertEquals(StateRendering.ASSOCIATION, stateRendering)
+        }
+
+        // and with the newer state model off none of it applies
+        with(config(ExternalOtelConfig().apply { addLogExporter(FakeLogRecordExporter()) }, null)) {
+            assertNull(stateRendering)
+            assertFalse(stateEventsWanted)
+        }
+    }
+
+    private object NoStates : StateSnapshotSource {
+        override fun current(): StateSnapshot = StateSnapshot.EMPTY
+        override fun at(timeMs: Long): StateSnapshot = StateSnapshot.EMPTY
+        override fun numbered(sequence: Long): StateSnapshot? = null
+    }
+
+    private fun config(externalConfig: ExternalOtelConfig, stateAssociation: StateAssociation? = null) = OtelSdkConfig(
         spanRepository = SpanRepository(FakeErrorHandler()),
         logSink = LogSinkImpl(FakeErrorHandler()),
         sdkName = "sdk",
@@ -121,5 +167,6 @@ internal class OtelSdkConfigTest {
         uuidSource = TestUuidSource(),
         externalExportDispatcher = immediateExportDispatcher(),
         externalConfig = externalConfig,
+        stateAssociation = stateAssociation,
     )
 }

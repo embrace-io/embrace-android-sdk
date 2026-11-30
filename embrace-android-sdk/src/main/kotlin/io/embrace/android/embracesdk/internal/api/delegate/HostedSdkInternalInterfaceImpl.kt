@@ -67,14 +67,14 @@ internal class HostedSdkInternalInterfaceImpl(
         updateHostedPlatformVersion(version)
     }
 
-    override fun reportState(name: String, value: String, timeMs: Long) {
+    override fun reportState(name: String, value: String, timestampMs: Long) {
         if (!configService.stateV2Enabled) {
             return
         }
         record("report_state") {
             // the report is judged by the data source that owns the state. One that reaches no such data source is counted
             // like any other update for a state that does not exist
-            val taken = instrumentationRegistry.findStateDataSource(name)?.onHostedReport(value, timeMs) == true
+            val taken = instrumentationRegistry.findStateDataSource(name)?.onHostedReport(value, timestampMs) == true
             if (!taken) {
                 telemetryService.trackAppliedLimit(StateCounts.UNDECLARED_UPDATE, AppliedLimitType.DROP)
             }

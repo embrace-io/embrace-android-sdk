@@ -211,7 +211,7 @@ class StateRecorder(
                 ),
             )
         }
-        return if (byOwnLimit) StateCounts.stateLimit(state.keys.name) else StateCounts.GLOBAL_LIMIT
+        return if (byOwnLimit) StateCounts.STATE_LIMIT else StateCounts.GLOBAL_LIMIT
     }
 
     /**

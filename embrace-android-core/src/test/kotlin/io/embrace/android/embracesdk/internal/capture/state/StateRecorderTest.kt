@@ -221,7 +221,7 @@ internal class StateRecorderTest {
         val limitAt = sink.records.indexOfFirst { it.second === limit }
         val nextListedAt = sink.records.indexOfFirst { (it.second as? StateJournalRecord.Change)?.sequence == 7L }
         assertTrue(limitAt < nextListedAt)
-        assertEquals(List(3) { StateCounts.stateLimit("small") }, counted())
+        assertEquals(List(3) { StateCounts.STATE_LIMIT }, counted())
 
         recorder.closeJournal()
         val close = sink.close()
@@ -258,7 +258,7 @@ internal class StateRecorderTest {
         assertEquals(listOf("small" to 3L, null to 6L), sink.limits().map { it.name to it.sequence })
         assertEquals(4, sink.limits().last().limit)
         assertEquals(
-            listOf(StateCounts.stateLimit("small"), StateCounts.GLOBAL_LIMIT, StateCounts.GLOBAL_LIMIT),
+            listOf(StateCounts.STATE_LIMIT, StateCounts.GLOBAL_LIMIT, StateCounts.GLOBAL_LIMIT),
             counted(),
         )
 

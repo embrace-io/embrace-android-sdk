@@ -33,9 +33,9 @@ interface EmbraceInternalInterface {
     fun setHostedPlatformVersion(version: String?)
 
     /**
-     * Reports that the app state called [name] took the value [value] at [timeMs], in milliseconds since the epoch as read from
+     * Reports that the app state called [name] took the value [value] at [timestampMs], in milliseconds since the epoch as read from
      * the SDK clock via `getSdkCurrentTimeMs()`. Only a state that the SDK itself tracks, and that takes reports from a hosted SDK,
      * can be reported into: anything else is ignored.
      */
-    fun reportState(name: String, value: String, timeMs: Long)
+    fun reportState(name: String, value: String, timestampMs: Long)
 }

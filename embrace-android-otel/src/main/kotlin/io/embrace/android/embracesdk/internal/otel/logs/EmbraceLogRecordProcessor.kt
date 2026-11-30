@@ -45,6 +45,8 @@ internal class EmbraceLogRecordProcessor(
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
 
     override fun onEmit(log: ReadWriteLogRecord, context: Context) {
+        // read before anything can return early, so that what the log call noted for this record never outlives it
+        val timedBySdk = SdkTimedLog.take()
         val attributes = log.attributes
 
         if (!attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
@@ -81,16 +83,16 @@ internal class EmbraceLogRecordProcessor(
 
         // exported on the calling thread: a crash log has to reach the sink before crash teardown
         // persists the payload and the process dies. See [InlineExporter].
-        export(log)
+        export(log, timedBySdk)
     }
 
-    private fun export(log: ReadWriteLogRecord) {
+    private fun export(log: ReadWriteLogRecord, timedBySdk: Boolean) {
         val exporter = stampingExporter
         if (exporter == null) {
             logRecordExporter.exportInline(listOf(log))
             return
         }
-        val loggedAtNanos = loggedAtIfNotItsOwnTime(log)
+        val loggedAtNanos = handledAtIfCallerTimed(log, timedBySdk)
         val stamper = stateStamper
         if (stamper == null) {
             if (loggedAtNanos == null) {
@@ -115,22 +117,16 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * The SDK clock's reading as [log] is handled here, if the time the log carries is another one. A record keeps the time of
-     * what it describes, so this is the only thing that says when it was written, and it is read here, not taken from the
-     * record, which an app can fill in as it likes.
-     *
-     * A record whose two times agree, and that was made no more than a tick of the clock ago, was not given a time: it carries
-     * the reading its maker took, and the clock has only just moved past it.
+     * The SDK clock's reading as [log] is handled here, if a caller supplied the time the log carries: the SDK's own log call
+     * was passed one, or the record came through the OpenTelemetry API with its time set. Nothing is compared with a clock to
+     * decide that, so the clock is only read for a record that needs the reading written on it.
      */
-    private fun loggedAtIfNotItsOwnTime(log: ReadWriteLogRecord): Long? {
-        val clock = sdkClock ?: return null
-        val givenMs = (log.timestamp ?: return null) / NANOS_IN_MILLI
-        val loggedAtMs = clock.now()
-        if (givenMs == loggedAtMs) {
+    private fun handledAtIfCallerTimed(log: ReadWriteLogRecord, timedBySdk: Boolean): Long? {
+        if (timedBySdk || (log.timestamp ?: 0L) <= 0L) {
             return null
         }
-        val madeAtMs = log.observedTimestamp?.let { it / NANOS_IN_MILLI }
-        return if (madeAtMs == givenMs && loggedAtMs - givenMs == 1L) null else loggedAtMs * NANOS_IN_MILLI
+        val clock = sdkClock ?: return null
+        return clock.now() * NANOS_IN_MILLI
     }
 
     private fun observedTimeAttribute(loggedAtNanos: Long) =

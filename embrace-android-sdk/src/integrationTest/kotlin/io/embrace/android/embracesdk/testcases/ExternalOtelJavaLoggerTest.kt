@@ -281,9 +281,13 @@ internal class ExternalOtelJavaLoggerTest(
         assertEquals(expectedOtelJavaLogRecordData.severity?.severityNumber, severityNumber)
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
         val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap()
-        checkNotNull(attributes).forEach { attr ->
+        val (loggedAt, shared) = checkNotNull(attributes).partition { it.key == "emb.observed_time_unix_nano" }
+        shared.forEach { attr ->
             assertEquals(expectedAttributes[attr.key], attr.data)
         }
+
+        // the caller set the record's timestamp, so the stored copy, and only it, also carries the SDK clock reading at handling
+        assertEquals(expectedOtelJavaLogRecordData.timestampEpochNanos.toString(), loggedAt.single().data)
     }
 
     internal companion object {

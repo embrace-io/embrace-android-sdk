@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.otel.logs.SdkTimedLog
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
@@ -45,31 +46,43 @@ class TelemetryDestinationImpl(
         isPrivate: Boolean,
         timestampMs: Long?,
     ) {
-        // a log keeps the time it was given, and the record says when it was made if that is another time
+        // a log keeps the time its caller supplied. With none supplied the SDK fills in the present, and tells its log
+        // processor so, since the record itself cannot show the difference
         val nowMs = clock.now()
         val logTimeMs = timestampMs ?: nowMs
+        val timedHere = timestampMs == null
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
-        loggerSupplier().emit(
-            body = message,
-            timestamp = logTimeNanos,
-            observedTimestamp = TimeUnit.MILLISECONDS.toNanos(nowMs),
-            severityNumber = severityNumber,
-            severityText = getSeverityText(severityNumber),
-        ) {
-            if (isPrivate) {
-                setStringAttribute(PrivateSpan.key, PrivateSpan.value)
-            }
-
-            with(schemaType) {
-                setStringAttribute(telemetryType.key, telemetryType.value)
-                attributes().forEach {
-                    setStringAttribute(it.key, it.value.toPayloadString().orEmpty())
+        if (timedHere) {
+            SdkTimedLog.announce()
+        }
+        try {
+            loggerSupplier().emit(
+                body = message,
+                timestamp = logTimeNanos,
+                observedTimestamp = TimeUnit.MILLISECONDS.toNanos(nowMs),
+                severityNumber = severityNumber,
+                severityText = getSeverityText(severityNumber),
+            ) {
+                if (isPrivate) {
+                    setStringAttribute(PrivateSpan.key, PrivateSpan.value)
                 }
+
+                with(schemaType) {
+                    setStringAttribute(telemetryType.key, telemetryType.value)
+                    attributes().forEach {
+                        setStringAttribute(it.key, it.value.toPayloadString().orEmpty())
+                    }
+                }
+            }
+        } finally {
+            if (timedHere) {
+                // normally the processor has picked the note up by now. If the record never reached it, the note goes here
+                SdkTimedLog.take()
             }
         }
 

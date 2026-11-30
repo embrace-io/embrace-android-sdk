@@ -7,12 +7,17 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeClock.Companion.DEFAULT_FAKE_CURRENT_TIME
 import io.embrace.android.embracesdk.fakes.FakeCurrentSessionPartSpan
 import io.embrace.android.embracesdk.fakes.FakeEmbraceSdkSpan
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecord
 import io.embrace.android.embracesdk.fakes.FakeOpenTelemetryLogger
+import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.fakes.FakeSpanService
 import io.embrace.android.embracesdk.fakes.TestState
 import io.embrace.android.embracesdk.fakes.TestStateValue
+import io.embrace.android.embracesdk.fakes.TestUuidSource
+import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.getTraceIdFromTraceparent
+import io.embrace.android.embracesdk.internal.SystemInfo
 import io.embrace.android.embracesdk.internal.arch.attrs.asPair
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEventImpl
@@ -23,11 +28,20 @@ import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.Log
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
+import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
+import io.embrace.android.embracesdk.internal.injection.createOtelSdkConfig
+import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
+import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
+import io.opentelemetry.kotlin.attributes.AttributesMutator
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.logging.Logger
+import io.opentelemetry.kotlin.logging.SeverityNumber
+import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.tracing.StatusCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -468,5 +482,90 @@ internal class TelemetryDestinationImplTest {
     private companion object {
         const val REMOTE_TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
         const val REMOTE_SPAN_ID = "b7ad6b7169203331"
+        const val HANDLED_AT = "emb.observed_time_unix_nano"
+    }
+
+    @Test
+    fun `only a log whose caller supplied a time says when it was handled, whatever the clock does in between`() {
+        val logSink = LogSinkImpl(FakeErrorHandler())
+        val handlingClock = CountingClock(clock)
+        val processor = createOtelSdkConfig(
+            spanRepository = SpanRepository(FakeErrorHandler()),
+            logSink = logSink,
+            instrumentedConfig = FakeInstrumentedConfig(),
+            systemInfo = SystemInfo(),
+            uuidSource = TestUuidSource(),
+            errorHandler = FakeErrorHandler(),
+            sdkClock = handlingClock,
+        ).logRecordProcessor
+        val logger = SlowLogger(processor, clock)
+        val destination = TelemetryDestinationImpl(clock, spanService, { logger }, currentSessionPartSpan)
+
+        // no time supplied, and the clock has moved on by the time the record is handled
+        logger.delayMs = 5
+        destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "untimed")
+        assertEquals(0, handlingClock.reads)
+
+        // a time supplied that is the very moment the record is handled
+        logger.delayMs = 0
+        destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "timed now", timestampMs = clock.now())
+
+        // a time supplied from the past
+        logger.delayMs = 5
+        val past = clock.now() - 60_000
+        destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "timed earlier", timestampMs = past)
+        val handledAt = clock.now()
+
+        val stored = logSink.logsForNextBatch().associateBy { it.body }
+        fun handledAtOf(
+            body: String,
+        ) = stored.getValue(body).attributes.orEmpty().singleOrNull { it.key == HANDLED_AT }?.data
+        assertNull(handledAtOf("untimed"))
+        assertEquals((handledAt - 5).millisToNanos().toString(), handledAtOf("timed now"))
+        assertEquals(handledAt.millisToNanos().toString(), handledAtOf("timed earlier"))
+        assertEquals(past.millisToNanos(), stored.getValue("timed earlier").timeUnixNano)
+    }
+
+    /**
+     * Hands each record to [processor] the way the real logger does, after letting [delayMs] pass on the clock.
+     */
+    private class SlowLogger(private val processor: LogRecordProcessor, private val clock: FakeClock) : Logger {
+        private val rootContext: Context = FakeEmbraceSdkSpan(name = "any").parentContext
+        var delayMs = 0L
+
+        override fun enabled(context: Context?, severityNumber: SeverityNumber?, eventName: String?): Boolean = true
+
+        override fun emit(
+            body: Any?,
+            eventName: String?,
+            timestamp: Long?,
+            observedTimestamp: Long?,
+            context: Context?,
+            severityNumber: SeverityNumber?,
+            severityText: String?,
+            exception: Throwable?,
+            attributes: (AttributesMutator.() -> Unit)?,
+        ) {
+            val record = FakeReadWriteLogRecord(
+                body = body,
+                timestamp = timestamp,
+                observedTimestamp = observedTimestamp,
+                severityNumber = severityNumber,
+                severityText = severityText,
+            )
+            attributes?.invoke(record)
+            clock.tick(delayMs)
+            processor.onEmit(record, context ?: rootContext)
+        }
+    }
+
+    private class CountingClock(private val delegate: Clock) : Clock {
+        var reads = 0
+            private set
+
+        override fun now(): Long {
+            reads++
+            return delegate.now()
+        }
     }
 }

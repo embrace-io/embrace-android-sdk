@@ -569,11 +569,15 @@ internal class StateV2PayloadTest {
                         timestamp = (loggedAt - 3_600_000) * 1_000_000,
                         observedTimestamp = (loggedAt - 3_600_000) * 1_000_000,
                     )
+                    // supplying the present moment is still supplying a time
                     logger.emit(
-                        body = "made earlier and timed now",
+                        body = "timed at the present moment",
                         timestamp = loggedAt * 1_000_000,
                         observedTimestamp = (loggedAt - 5) * 1_000_000,
                     )
+                    // and a record whose time nobody set has none to explain
+                    logger.emit(body = "no time set")
+                    embrace.logMessage("through the SDK's own call", Severity.INFO)
                 }
             },
             assertAction = {
@@ -585,7 +589,10 @@ internal class StateV2PayloadTest {
                 assertNotNull(given.attr(PACKED))
                 val old = logs.single { it.body == "both times an hour old" }
                 assertEquals((loggedAt * 1_000_000).toString(), old.attr(OBSERVED_TIME))
-                assertNull(logs.single { it.body == "made earlier and timed now" }.attr(OBSERVED_TIME))
+                val present = logs.single { it.body == "timed at the present moment" }
+                assertEquals((loggedAt * 1_000_000).toString(), present.attr(OBSERVED_TIME))
+                assertNull(logs.single { it.body == "no time set" }.attr(OBSERVED_TIME))
+                assertNull(logs.single { it.body == "through the SDK's own call" }.attr(OBSERVED_TIME))
             },
         )
     }

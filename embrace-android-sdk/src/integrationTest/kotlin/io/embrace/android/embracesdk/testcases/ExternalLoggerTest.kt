@@ -14,6 +14,8 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
+import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -142,7 +144,7 @@ internal class ExternalLoggerTest(
                         attributes[EmbCommonAttributes.EMB_EXPERIMENTS],
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayload(), getSingleLogEnvelope().getLastLog())
+                assertEquals(exportedOTelLog.toEmbracePayload().loggedAt(logTime), getSingleLogEnvelope().getLastLog())
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -212,7 +214,7 @@ internal class ExternalLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayload(), getSingleLogEnvelope().getLastLog())
+                assertEquals(exportedOTelLog.toEmbracePayload().loggedAt(logTime), getSingleLogEnvelope().getLastLog())
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -364,4 +366,10 @@ internal class ExternalLoggerTest(
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun modes(): List<Array<Any>> = OtelSdkMode.parameters()
     }
+
+    /**
+     * The stored copy of a record whose caller set its timestamp also carries the SDK clock reading taken as it was handled.
+     */
+    private fun Log.loggedAt(timeNanos: Long): Log =
+        copy(attributes = attributes.orEmpty() + Attribute("emb.observed_time_unix_nano", timeNanos.toString()))
 }

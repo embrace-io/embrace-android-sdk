@@ -5,6 +5,10 @@ import android.view.MotionEvent
 import androidx.annotation.WorkerThread
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentType
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
@@ -32,7 +36,8 @@ internal class FocalMomentTracker(
     private val scheduler: VitalsScheduler,
     private val reporter: SmoothnessReporter,
     private val clock: Clock,
-    // Touch and screen events are handled from it once subscribed.
+    // Touch and screen events are handled from it once subscribed; focal moment start and end events are emitted on it, on the
+    // Vitals thread.
     private val eventBus: EventBus,
     private val idleThresholdMs: Long = DEFAULT_IDLE_THRESHOLD_MS,
     private val heldIdleThresholdMs: Long = DEFAULT_HELD_IDLE_THRESHOLD_MS,
@@ -161,17 +166,27 @@ internal class FocalMomentTracker(
         interacting = true
         capturing = true
         reporter.onFocalMomentStart()
+        // read once, so the start event and the responsiveness timing agree even if a later touch-down overwrites them
+        val inputEventMs = if (openedByDown) pendingDownEventMs else FocalMomentStart.NO_INPUT
+        val inputProcessedMs = if (openedByDown) pendingDownProcessedMs else FocalMomentStart.NO_INPUT
         if (responsivenessReporter != null) {
             if (openedByDown) {
-                val eventMs = pendingDownEventMs
-                val processedMs = pendingDownProcessedMs
-                downStartMs = minOf(eventMs, processedMs)
-                responsivenessReporter.onFocalMomentStart((processedMs - eventMs).coerceAtLeast(0L))
+                downStartMs = minOf(inputEventMs, inputProcessedMs)
+                responsivenessReporter.onFocalMomentStart(maxOf(inputProcessedMs - inputEventMs, 0L))
             } else {
                 downStartMs = NO_DOWN_EVENT
                 responsivenessReporter.onFocalMomentStart(null)
             }
         }
+        eventBus.emit(
+            FocalMomentStart.KEY,
+            FocalMomentStart(
+                openedUptimeNanos = focalMomentStartNanos,
+                openedEpochMs = focalMomentStartEpochMs,
+                inputEventUptimeMs = inputEventMs,
+                inputProcessedUptimeMs = inputProcessedMs,
+            ),
+        )
         // Started on the Vitals thread, not at the touch-down's processing time, so hop latency is never reported as a block.
         startProbe()
         settle.notifyActivity(nowMs)
@@ -249,6 +264,10 @@ internal class FocalMomentTracker(
         held = false
         settle.cancel()
         probe?.stop()
+        eventBus.emit(
+            FocalMomentEnd.KEY,
+            FocalMomentEnd(FocalMomentType.INTERACTION, outcome, focalMomentStartNanos, focalMomentStartEpochMs, endNanos),
+        )
         val durationMs = (endNanos - focalMomentStartNanos).nanosToMillis()
         reporter.onFocalMomentEnd(outcome, focalMomentStartEpochMs, durationMs)
         if (responsivenessReporter != null) {

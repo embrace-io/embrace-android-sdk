@@ -9,7 +9,12 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentType
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.MainThreadProbe
 import io.embrace.android.embracesdk.internal.vitals.TOUCH_EVENTS
 import io.embrace.android.embracesdk.internal.vitals.fake.FakeVitalsScheduler
@@ -33,9 +38,12 @@ internal class FocalMomentTrackerTest {
     private val scheduler = FakeVitalsScheduler()
     private val emitted = mutableListOf<SmoothnessResult>()
 
-    // Each tracker has its own bus, so a test's touches and screen changes reach only the tracker it drives.
-    private val eventBus = EventBus(FakeErrorHandler())
-    private val responsiveBus = EventBus(FakeErrorHandler())
+    // Every focal moment start and end the trackers emit. Each tracker has its own bus, so a test's touches and screen changes
+    // reach only the tracker it drives.
+    private val starts = mutableListOf<FocalMomentStart>()
+    private val ends = mutableListOf<FocalMomentEnd>()
+    private val eventBus = recordingBus()
+    private val responsiveBus = recordingBus()
 
     private val tracker = FocalMomentTracker(
         scheduler = scheduler,
@@ -252,6 +260,49 @@ internal class FocalMomentTrackerTest {
         assertEquals(FocalOutcome.SETTLED, result.outcome)
         assertEquals(20L, result.durationMs)
         assertTrue("the late slow frame's jank must be counted", result.normalizedDroppedFrames > 0.0)
+    }
+
+    @Test
+    fun `each focal moment emits one start and one end, with the input that opened it and how it ended`() {
+        val downMs = nowMs()
+        tracker.touchDown(eventTime = downMs - 20) // occurred 20ms before it was processed
+        tracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms)
+        settleAfter(150) // held
+        val opened = FocalMomentStart(
+            openedUptimeNanos = start,
+            openedEpochMs = 0L,
+            inputEventUptimeMs = downMs - 20,
+            inputProcessedUptimeMs = downMs,
+        )
+        assertEquals(listOf(opened), starts)
+        assertTrue("a held moment hasn't ended yet", ends.isEmpty())
+
+        tracker.screenStop() // flushes it, settled at the frame
+        assertEquals(FocalMomentEnd(FocalMomentType.INTERACTION, FocalOutcome.SETTLED, start, 0L, start + 16.ms), ends.single())
+
+        tracker.touchMove() // a move opens the next moment
+        redraw(vsyncNanos = start + 170.ms)
+        tracker.screenStop() // and a screen change interrupts it at its last activity
+        assertFalse("a move carries no input timing", starts.last().hasInput)
+        assertEquals(FocalMomentStart.NO_INPUT, starts.last().inputEventUptimeMs)
+        assertEquals(FocalOutcome.INTERRUPTED, ends.last().outcome)
+        assertEquals(start + 170.ms, ends.last().endUptimeNanos)
+        assertEquals(2, starts.size)
+        assertEquals(2, ends.size)
+    }
+
+    @Test
+    fun `the end event carries the start back-dated to an in-flight frame's render dispatch`() {
+        tracker.touchDown(nowMs())
+        redraw(vsyncNanos = start + 10.ms, frameDispatchNanos = start - 30.ms)
+        tracker.screenStop()
+
+        assertEquals(start, starts.single().openedUptimeNanos)
+        val end = ends.single()
+        assertEquals(start - 30.ms, end.startUptimeNanos)
+        assertEquals("the start epoch shifts back by the same 30ms", -30L, end.startEpochMs)
+        assertEquals(start + 10.ms, end.endUptimeNanos)
     }
 
     @Test
@@ -504,6 +555,11 @@ internal class FocalMomentTrackerTest {
 
         responsiveTracker.close()
         assertEquals(Duration.ZERO, mainLooper.nextScheduledTaskTime)
+    }
+
+    private fun recordingBus() = EventBus(FakeErrorHandler()).apply {
+        addHandler(FocalMomentStart.KEY, EventHandler { starts += it })
+        addHandler(FocalMomentEnd.KEY, EventHandler { ends += it })
     }
 
     private fun FocalMomentTracker.bus() = if (this === tracker) eventBus else responsiveBus

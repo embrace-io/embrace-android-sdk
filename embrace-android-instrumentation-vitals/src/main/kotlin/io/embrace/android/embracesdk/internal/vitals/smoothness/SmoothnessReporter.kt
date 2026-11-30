@@ -1,8 +1,8 @@
 package io.embrace.android.embracesdk.internal.vitals.smoothness
 
 import androidx.annotation.WorkerThread
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
-import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalOutcome
 
 /**
  * Accumulates each frame's jank over a focal moment, normalized to a 60fps reference frame, and emits a

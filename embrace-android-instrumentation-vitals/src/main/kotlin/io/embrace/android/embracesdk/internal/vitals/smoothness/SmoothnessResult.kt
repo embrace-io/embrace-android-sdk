@@ -1,6 +1,6 @@
 package io.embrace.android.embracesdk.internal.vitals.smoothness
 
-import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalOutcome
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 
 /**
  * The smoothness outcome of a focal moment. [normalizedDroppedFrames] is expressed in 60fps reference

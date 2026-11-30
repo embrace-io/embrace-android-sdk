@@ -244,6 +244,10 @@ internal class StateV2ExportTest {
                     reportTestState("c")
                     whileEnding = { repeat(MANY_CHANGES) { keyed.onStateChange("e$it", clock.now()) } }
                     busy?.stop()
+
+                    // a last one is never ended at all
+                    embrace.startSpan("kept, never ended")
+                    repeat(MANY_CHANGES) { keyed.onStateChange("n$it", clock.now()) }
                 }
             },
             assertAction = {
@@ -267,6 +271,12 @@ internal class StateV2ExportTest {
                 assertEquals(changeLog.changeNumber("test", "c"), busy[END_SEQ])
                 assertEquals("b", busy["emb.app.state.value.test"])
                 assertEquals("c", busy["emb.app.state.end_value.test"])
+
+                // start values remain readable on the kept object even though this span has no end
+                val running = kept.getValue("kept, never ended").attributes
+                assertEquals("c", running["emb.app.state.value.test"])
+                assertNull(running[END_SEQ])
+                assertTrue(running.keys.none { it.startsWith("emb.app.state.end_value.") })
             },
         )
     }
@@ -669,6 +679,14 @@ internal class StateV2ExportTest {
     @Test
     fun `with every state value shown on its spans an app's span processor still cannot write under the reserved prefix`() {
         assertProcessorCannotWriteUnderReservedPrefix(AppStateRendering.VERBOSE)
+    }
+
+    @Test
+    fun `whatever an app puts under the logged-at key is missing from the payload and untouched at the app's own exporter`() {
+        testRule.assertAppValueUnderLoggedAtKeyIsNotStored(stateV2RemoteConfig(), logExporter) { stored ->
+            // the log is stamped as any other
+            assertNotNull(stored.attr(PACKED))
+        }
     }
 
     private fun assertProcessorCannotWriteUnderReservedPrefix(rendering: AppStateRendering) {

@@ -49,10 +49,9 @@ internal class DefaultLogRecordExporter(
         }
         val mapped = log.toEmbracePayload()
         val own = mapped.attributes.orEmpty()
-        // what the SDK writes itself replaces anything the app put under the same key
-        val writesLoggedAt = payloadOnly.isNotEmpty() && payloadOnly[0].key == StateAttributes.OBSERVED_TIME
-        val kept = if (own.any { isReplaced(it.key.orEmpty(), dropReserved, writesLoggedAt) }) {
-            own.filterNot { isReplaced(it.key.orEmpty(), dropReserved, writesLoggedAt) }
+        // nothing an app put under the reserved stem is stored
+        val kept = if (dropReserved && own.any { StateAttributes.isUnderStem(it.key.orEmpty()) }) {
+            own.filterNot { StateAttributes.isUnderStem(it.key.orEmpty()) }
         } else {
             own
         }
@@ -87,7 +86,4 @@ internal class DefaultLogRecordExporter(
     }
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
-
-    private fun isReplaced(key: String, dropReserved: Boolean, writesLoggedAt: Boolean): Boolean =
-        (dropReserved && StateAttributes.isUnderStem(key)) || (writesLoggedAt && key == StateAttributes.OBSERVED_TIME)
 }

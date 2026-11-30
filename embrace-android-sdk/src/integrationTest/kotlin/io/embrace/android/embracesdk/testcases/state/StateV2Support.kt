@@ -1,5 +1,8 @@
 package io.embrace.android.embracesdk.testcases.state
 
+import io.embrace.android.embracesdk.Severity
+import io.embrace.android.embracesdk.assertions.getLogs
+import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.fakes.testSdkStorage
 import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
@@ -15,6 +18,8 @@ import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 /**
  * Remote config under which the newer state model runs, given the Kotlin OpenTelemetry SDK. [pctStateV2] is its own switch.
@@ -65,6 +70,54 @@ internal data class MadeUpValue(val text: String) : SystemStateValue {
  */
 internal fun EmbraceActionInterface.reportTestState(value: Any, droppedChanges: Int = 0, timeMs: Long = clock.now()) {
     findDataSource<TestStateDataSource>().onStateChange(value, timeMs, droppedTransitions = droppedChanges)
+}
+
+/**
+ * Has an app put a value of its own under the key the SDK uses for when a log was handled, once on a log nobody gave a time
+ * and once on a log the app gave a time, and checks what is stored and what the app's own exporter is handed. [alsoAssert] is
+ * given the stored copy of the first of the two logs.
+ */
+internal fun SdkIntegrationTestRule.assertAppValueUnderLoggedAtKeyIsNotStored(
+    config: RemoteConfig,
+    logExporter: FakeLogRecordExporter,
+    alsoAssert: (Log) -> Unit,
+) {
+    val loggedAt = "emb.observed_time_unix_nano"
+    var handledAt = 0L
+    runTest(
+        persistedRemoteConfig = config,
+        preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+        testCaseAction = {
+            recordSession {
+                embrace.logMessage("nobody gave a time", Severity.INFO, mapOf(loggedAt to "from the app", "kept" to "yes"))
+                clock.tick(3_000)
+                handledAt = clock.now()
+                services.otelSdkWrapper.sdkLogger.emit(
+                    body = "the app gave a time",
+                    timestamp = (handledAt - 2_000) * 1_000_000,
+                ) {
+                    setStringAttribute(loggedAt, "from the app")
+                }
+            }
+        },
+        assertAction = {
+            val logs = getSingleLogEnvelope().getLogs { true }
+            val untimed = logs.single { it.body == "nobody gave a time" }
+            assertTrue(untimed.attributes.orEmpty().none { it.key == loggedAt })
+            assertEquals("yes", untimed.attr("kept"))
+            alsoAssert(untimed)
+
+            // where the SDK has a reading of its own to store, that is the only value under the key
+            val timed = logs.single { it.body == "the app gave a time" }
+            val stored = timed.attributes.orEmpty().filter { it.key == loggedAt }.map { it.data }
+            assertEquals(listOf((handledAt * 1_000_000).toString()), stored)
+
+            // the app's own exporter sees its value untouched
+            listOf("nobody gave a time", "the app gave a time").forEach { body ->
+                assertEquals("from the app", logExporter.exportedLogs.single { it.body == body }.attributes[loggedAt])
+            }
+        },
+    )
 }
 
 internal fun Envelope<SessionPartPayload>.changeLogOrNull(): Span? = data.spans?.singleOrNull { it.name == "emb-states" }

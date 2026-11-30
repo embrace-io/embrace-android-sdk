@@ -125,6 +125,13 @@ internal class StateV2SwitchTest {
         )
     }
 
+    @Test
+    fun `with the newer state model off, whatever an app puts under the logged-at key is missing from the payload too`() {
+        testRule.assertAppValueUnderLoggedAtKeyIsNotStored(stateV2RemoteConfig(pctStateV2 = 0f), logExporter) {
+            assertFalse(testRule.services.configService.stateV2Enabled)
+        }
+    }
+
     private fun assertOlderModelRunsAlone(config: RemoteConfig) {
         var loggedAt = 0L
         testRule.runTest(

@@ -419,6 +419,8 @@ internal class StateV2PayloadTest {
                         "emb.state.custom" to "forged",
                         "undeclared" to "x",
                         "k1" to "w".repeat(2500),
+                        // the second spelling of the over-long key, which the state declared after the first
+                        KeyedStateDataSource.OVERLONG_KEY_TWIN to "long",
                     )
                     findDataSource<KeyedStateDataSource>().onStateChange("real", clock.now(), supplied)
                 }
@@ -426,10 +428,14 @@ internal class StateV2PayloadTest {
             assertAction = {
                 val event = getSingleSessionEnvelope().changeLog().changeTo(KeyedStateDataSource.STATE_NAME, "real")
                 val keys = checkNotNull(event.attributes).mapNotNull { it.key }
-                assertEquals(listOf(SEQ, NEW_VALUE) + (1..7).map { "k$it" }, keys)
+
+                // the two over-long keys are one key once shortened, so together they take one of the seven places
+                val shortened = KeyedStateDataSource.OVERLONG_KEY.take(997) + "..."
+                assertEquals(listOf(SEQ, NEW_VALUE, shortened) + (1..6).map { "k$it" }, keys)
+                assertEquals("long", event.attr(shortened))
                 assertEquals("real", event.attr(NEW_VALUE))
                 assertEquals("w".repeat(1997) + "...", event.attr("k1"))
-                assertEquals("v7", event.attr("k7"))
+                assertEquals("v6", event.attr("k6"))
             },
         )
     }
@@ -832,6 +838,36 @@ internal class StateV2PayloadTest {
                 // what was reported while the worker was held was on the log made then
                 val log = getSingleLogEnvelope().getLogs { it.body == "while held" }.single()
                 assertEquals("held-49", unpackStates(checkNotNull(log.attr(PACKED)))["test"])
+            },
+        )
+    }
+
+    @Test
+    fun `unusable text from the hosted side is counted separately and leaves the state as it was`() {
+        val name = KeyedStateDataSource.STATE_NAME
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            testCaseAction = {
+                recordSession {
+                    val now = embrace.getSdkCurrentTimeMs()
+                    EmbraceInternalApi.internalInterface.reportState(name, "usable", now)
+                    EmbraceInternalApi.internalInterface.reportState(name, KeyedStateDataSource.UNUSABLE_HOSTED_TEXT, now)
+                    // a time after the present on top of it: the text is still what it is turned down for
+                    EmbraceInternalApi.internalInterface.reportState(name, KeyedStateDataSource.UNUSABLE_HOSTED_TEXT, now + 1)
+                    embrace.logMessage("after the reports", Severity.INFO)
+                }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                val listed = checkNotNull(part.changeLog().events).filter { it.stateName() == name }.map { it.attr(NEW_VALUE) }
+                assertEquals("usable", listed.last())
+                assertTrue(listed.none { it == KeyedStateDataSource.UNUSABLE_HOSTED_TEXT })
+                assertEquals("2", part.counted("state_hosted_value"))
+                assertNull(part.counted("state_undeclared_update"))
+                assertNull(part.counted("state_change_time"))
+
+                val log = getSingleLogEnvelope().getLogs { it.body == "after the reports" }.single()
+                assertEquals("usable", unpackStates(checkNotNull(log.attr(PACKED)))[name])
             },
         )
     }

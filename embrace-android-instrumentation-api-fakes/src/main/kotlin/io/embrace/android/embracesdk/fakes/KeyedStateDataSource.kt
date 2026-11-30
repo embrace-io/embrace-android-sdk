@@ -20,17 +20,31 @@ class KeyedStateDataSource(
     maxTransitions = MAX_CHANGES,
     changeAttributeKeys = DECLARED_KEYS,
 ) {
-    override fun hostedValue(text: String): Any = text
+    override val takesHostedReports: Boolean = true
+
+    override fun hostedValue(text: String): Any? = text.takeUnless { it == UNUSABLE_HOSTED_TEXT }
 
     companion object {
         const val STATE_NAME: String = "test-keyed"
         const val MAX_CHANGES: Int = 20_000
 
         /**
-         * More keys than a state may keep, with two the SDK reserves and one repeated among them.
+         * The one text a hosted report may carry that this state cannot make a value of.
+         */
+        const val UNUSABLE_HOSTED_TEXT: String = "unusable"
+
+        /**
+         * A key far longer than a key may be, and a second one that is the same up to well past that length.
+         */
+        val OVERLONG_KEY: String = "long-".repeat(300) + "first"
+        val OVERLONG_KEY_TWIN: String = "long-".repeat(300) + "second"
+
+        /**
+         * More keys than a state may keep, with two the SDK reserves, one repeated and two over-long ones among them.
          */
         val DECLARED_KEYS: List<String> =
-            listOf("emb.app.state.new_value", "emb.state.custom", "k1", "k1") + (2..9).map { "k$it" }
+            listOf("emb.app.state.new_value", "emb.state.custom", OVERLONG_KEY, OVERLONG_KEY_TWIN, "k1", "k1") +
+                (2..9).map { "k$it" }
     }
 }
 

@@ -87,7 +87,10 @@ abstract class StateDataSource<T : Any>(
      */
     protected val journaled: Boolean = args.configService.stateV2Enabled
 
-    private val declaration = StateDeclaration(stateName, maxTransitions, changeAttributeKeys)
+    /**
+     * What this data source declares its state as. Whether it is the declaration that stands is for whoever records states to say.
+     */
+    internal val declaration = StateDeclaration(stateName, maxTransitions, changeAttributeKeys)
 
     /**
      * Held for the whole of a report under the newer state model, from reading the value held to the update having been handled,
@@ -196,24 +199,36 @@ abstract class StateDataSource<T : Any>(
     protected open fun outgoingValueAttributes(value: T): Map<String, String> = emptyMap()
 
     /**
-     * The value of this state that [text], reported by a hosted SDK, stands for, or null if this state takes no such reports.
+     * Whether this state takes values reported by a hosted SDK.
+     */
+    protected open val takesHostedReports: Boolean = false
+
+    /**
+     * The value of this state that [text], reported by a hosted SDK, stands for, or null if no value can be made of that text.
+     * Only asked of a state that takes hosted reports.
      */
     protected open fun hostedValue(text: String): T? = null
 
     /**
      * Takes a value reported by a hosted SDK at [timeMs] on the SDK clock, and judges it exactly as a report of this data
-     * source's own. Returns false if this state takes no hosted reports or has not been declared yet.
+     * source's own. Returns false if this state takes no hosted reports or has not been declared yet. A text that no value can
+     * be made of is this state's own to turn down: it is counted here and true is returned.
      */
     fun onHostedReport(text: String, timeMs: Long): Boolean {
-        if (!journaled) {
+        if (!journaled || !takesHostedReports) {
             return false
         }
-        val value = hostedValue(text) ?: return false
+        val value = hostedValue(text)
         synchronized(reportLock) {
             if (!declared) {
                 return false
             }
-            report(value, timeMs, emptyMap(), 0)
+            // an unusable text takes precedence over a bad time when counting
+            if (value == null) {
+                telemetryService.trackAppliedLimit(StateCounts.HOSTED_VALUE, AppliedLimitType.DROP)
+            } else {
+                report(value, timeMs, emptyMap(), 0)
+            }
         }
         return true
     }

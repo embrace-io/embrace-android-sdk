@@ -115,6 +115,11 @@ class StateRecorder(
     }
 
     /**
+     * The declaration that was accepted for the state called [name], if any was.
+     */
+    fun standingDeclaration(name: String): StateDeclaration? = synchronized(lock) { declared[name]?.declaration }
+
+    /**
      * Records [update] if it gives its state a value it does not already have.
      */
     fun onUpdate(update: StateUpdate) {

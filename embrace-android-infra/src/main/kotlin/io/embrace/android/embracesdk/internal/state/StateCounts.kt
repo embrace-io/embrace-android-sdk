@@ -13,4 +13,5 @@ object StateCounts {
     const val JOURNAL_STOPPED: String = "state_journal_stopped"
     const val JOURNAL_UNREAD: String = "state_journal_unread"
     const val UNEXPECTED_REPEAT: String = "state_repeat"
+    const val HOSTED_VALUE: String = "state_hosted_value"
 }

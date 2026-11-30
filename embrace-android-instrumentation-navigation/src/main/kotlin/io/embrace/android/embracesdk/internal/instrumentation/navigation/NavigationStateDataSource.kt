@@ -31,6 +31,8 @@ class NavigationStateDataSource(
     /**
      * A hosted SDK knows the screen where the native layer cannot see it, so its reports are taken as the app's own names.
      */
+    override val takesHostedReports: Boolean = true
+
     override fun hostedValue(text: String): Screen = Screen.Named(text)
 
     override fun onDataCaptureEnabled() {

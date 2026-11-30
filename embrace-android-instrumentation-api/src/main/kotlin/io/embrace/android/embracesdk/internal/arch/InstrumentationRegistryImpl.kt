@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
 import io.embrace.android.embracesdk.internal.worker.Worker
 import kotlin.reflect.KClass
 import kotlin.reflect.safeCast
@@ -118,9 +119,9 @@ class InstrumentationRegistryImpl(
         return stateAttributes
     }
 
-    override fun findStateDataSource(stateName: String): StateDataSource<*>? {
+    override fun findStateDataSource(declaration: StateDeclaration): StateDataSource<*>? {
         for (dataSource in dataSources) {
-            if (dataSource is StateDataSource<*> && dataSource.stateName == stateName) {
+            if (dataSource is StateDataSource<*> && dataSource.declaration === declaration) {
                 return dataSource
             }
         }

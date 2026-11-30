@@ -233,6 +233,22 @@ internal class JournaledStateDataSourceTest {
         assertEquals(threads * perThread + 1, updates.size)
     }
 
+    @Test
+    fun `unusable hosted text has a counter of its own, which also wins over an out-of-range time`() {
+        dataSource.onDataCaptureEnabled()
+        dataSource.onStateChange(AppValue("Native"), NOW_MS)
+        val emitted = updates.size
+
+        // the state does take hosted reports, so the report is its own to turn down
+        assertTrue(dataSource.onHostedReport(UNUSABLE_TEXT, NOW_MS))
+        // with a time that is also out of range, the text is still what the report is turned down for
+        assertTrue(dataSource.onHostedReport(UNUSABLE_TEXT, NOW_MS + 1))
+
+        assertEquals(emitted, updates.size)
+        assertEquals(AppValue("Native"), dataSource.getCurrentStateValue())
+        assertEquals(List(2) { "state_hosted_value" }, counted())
+    }
+
     private fun counted(): List<String> = (args.telemetryService as FakeInternalTelemetryService).appliedLimits.map {
         it.first
     }
@@ -258,7 +274,9 @@ internal class JournaledStateDataSourceTest {
     ) {
         val collectedFor = ArrayList<String>()
 
-        override fun hostedValue(text: String): Any = AppValue(text)
+        override val takesHostedReports: Boolean = true
+
+        override fun hostedValue(text: String): Any? = if (text == UNUSABLE_TEXT) null else AppValue(text)
 
         override fun outgoingValueAttributes(value: Any): Map<String, String> {
             collectedFor.add(value.toString())
@@ -273,6 +291,7 @@ internal class JournaledStateDataSourceTest {
     )
 
     private companion object {
+        const val UNUSABLE_TEXT = "not a screen"
         const val PROCESS_START_MS = 1_000_000L
         const val NOW_MS = 1_500_000L
     }

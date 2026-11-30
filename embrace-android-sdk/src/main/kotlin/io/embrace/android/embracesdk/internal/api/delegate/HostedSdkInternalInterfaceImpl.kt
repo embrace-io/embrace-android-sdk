@@ -23,6 +23,7 @@ import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.internal.payload.JsException
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.state.StateCounts
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.encodeToUTF8String
@@ -40,6 +41,11 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
+
+    /**
+     * The declaration accepted for the state of a given name, if the newer state model runs and one was.
+     */
+    private val standingStateDeclaration: (String) -> StateDeclaration?,
 ) : EmbraceInternalInterface,
     ReactNativeInternalInterface,
     UnityInternalInterface,
@@ -72,9 +78,11 @@ internal class HostedSdkInternalInterfaceImpl(
             return
         }
         record("report_state") {
-            // the report is judged by the data source that owns the state. One that reaches no such data source is counted
-            // like any other update for a state that does not exist
-            val taken = instrumentationRegistry.findStateDataSource(name)?.onHostedReport(value, timestampMs) == true
+            // the report is judged by the data source whose declaration of the state was accepted, which need not be the
+            // first one registered under that name. One that reaches no such data source is counted like any other update
+            // for a state that does not exist
+            val owner = standingStateDeclaration(name)?.let(instrumentationRegistry::findStateDataSource)
+            val taken = owner?.onHostedReport(value, timestampMs) == true
             if (!taken) {
                 telemetryService.trackAppliedLimit(StateCounts.UNDECLARED_UPDATE, AppliedLimitType.DROP)
             }

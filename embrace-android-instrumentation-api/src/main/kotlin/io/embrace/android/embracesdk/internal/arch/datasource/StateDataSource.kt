@@ -248,7 +248,11 @@ abstract class StateDataSource<T : Any>(
 
     private fun report(newState: T, timeMs: Long, attributes: Map<String, String>, droppedChanges: Int) {
         synchronized(reportLock) {
-            declare()
+            if (!declared) {
+                // the state does not exist until capture has started and declared it, so there is nothing to report into yet
+                telemetryService.trackAppliedLimit(StateCounts.UNDECLARED_UPDATE, AppliedLimitType.DROP)
+                return
+            }
             val now = clock.now()
             if (timeMs < args.processStartTimeMs || timeMs > now) {
                 // a time the SDK clock could not have produced. Nothing of the report is taken but its count of dropped changes,

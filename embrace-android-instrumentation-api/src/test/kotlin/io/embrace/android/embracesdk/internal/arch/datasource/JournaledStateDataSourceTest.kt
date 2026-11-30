@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
 import io.embrace.android.embracesdk.internal.state.StateCounts
 import io.embrace.android.embracesdk.internal.state.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -70,11 +71,20 @@ internal class JournaledStateDataSourceTest {
     }
 
     @Test
-    fun `a report that arrives before capture starts still follows the declaration and the default`() {
+    fun `an early report, ahead of capture starting, is thrown away and tallied as one for an unknown state`() {
         dataSource.onStateChange(AppValue("Home"), NOW_MS)
+        dataSource.onStateChange(AppValue("Settings"), NOW_MS, droppedTransitions = 3)
+        assertEquals(emptyList<String>(), busOrder)
+        assertFalse(dataSource.onHostedReport("Hosted", NOW_MS))
+        assertEquals(
+            List(2) { "state_undeclared_update" to AppliedLimitType.DROP },
+            (args.telemetryService as FakeInternalTelemetryService).appliedLimits,
+        )
+
+        // capture then starts from the default, as if nothing had been reported
         dataSource.onDataCaptureEnabled()
-        assertEquals(listOf("declaration", "update", "update"), busOrder)
-        assertEquals(listOf("Starting", "Home"), updates.map { it.value })
+        assertEquals(listOf("declaration", "update"), busOrder)
+        assertEquals(listOf("Starting"), updates.map { it.value })
     }
 
     @Test
@@ -179,6 +189,14 @@ internal class JournaledStateDataSourceTest {
         // a hosted value is the app's own even when it reads like one the SDK makes up
         assertTrue(dataSource.onHostedReport("Starting", NOW_MS))
         assertFalse(updates.last().generated)
+
+        // a hosted report dated after the present is this state's to turn down: it is taken, tallied as a bad time, and changes
+        // nothing
+        val telemetry = args.telemetryService as FakeInternalTelemetryService
+        val emitted = updates.size
+        assertTrue(dataSource.onHostedReport("Later", NOW_MS + 1))
+        assertEquals(emitted, updates.size)
+        assertEquals(listOf("state_change_time" to AppliedLimitType.DROP), telemetry.appliedLimits)
     }
 
     @Test

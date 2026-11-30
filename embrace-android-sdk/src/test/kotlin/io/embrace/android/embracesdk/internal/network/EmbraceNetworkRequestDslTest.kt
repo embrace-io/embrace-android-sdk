@@ -22,7 +22,7 @@ internal class EmbraceNetworkRequestDslTest {
 
     @Test
     fun `a request with only required properties leaves the rest null`() {
-        val request = EmbraceNetworkRequestDsl(URL, HttpMethod.GET, START_TIME, END_TIME).build()
+        val request = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).build()
         assertEquals(URL, request.url)
         assertEquals("GET", request.httpMethod)
         assertEquals(START_TIME, request.startTime)
@@ -40,7 +40,7 @@ internal class EmbraceNetworkRequestDslTest {
     @Test
     fun `a completed request keeps every property set`() {
         val captureData = NetworkCaptureData(null, null, null, null, null)
-        val request = EmbraceNetworkRequestDsl(URL, HttpMethod.PATCH, START_TIME, END_TIME).apply {
+        val request = EmbraceNetworkRequestDsl(URL, HttpMethod.Patch, START_TIME, END_TIME).apply {
             traceId = TRACE_ID
             w3cTraceparent = traceParent
             networkCaptureData = captureData
@@ -63,7 +63,7 @@ internal class EmbraceNetworkRequestDslTest {
 
     @Test
     fun `only the last of completed and incomplete is kept`() {
-        val incomplete = EmbraceNetworkRequestDsl(URL, HttpMethod.GET, START_TIME, END_TIME).apply {
+        val incomplete = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).apply {
             completed {
                 statusCode = RESPONSE_CODE
                 bytesSent = BYTES_SENT
@@ -80,7 +80,7 @@ internal class EmbraceNetworkRequestDslTest {
         assertNull(incomplete.bytesSent)
         assertNull(incomplete.bytesReceived)
 
-        val completed = EmbraceNetworkRequestDsl(URL, HttpMethod.GET, START_TIME, END_TIME).apply {
+        val completed = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).apply {
             incomplete {
                 errorType = ERR_TYPE
                 errorMessage = ERR_MSG
@@ -96,7 +96,7 @@ internal class EmbraceNetworkRequestDslTest {
 
     @Test
     fun testHttpMethodFromString() {
-        assertEquals(HttpMethod.PATCH, HttpMethod.fromString("patch"))
-        assertEquals(HttpMethod.GET, HttpMethod.fromString("PROPFIND"))
+        assertEquals(HttpMethod.Patch, HttpMethod.fromString("patch"))
+        assertEquals(HttpMethod.Get, HttpMethod.fromString("PROPFIND"))
     }
 }

@@ -45,7 +45,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record basic completed GET request`() {
-        assertSingleNetworkRequestInSession(HttpMethod.GET) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get) {
             completed {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
@@ -56,7 +56,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record completed GET request with long URL`() {
-        assertSingleNetworkRequestInSession(HttpMethod.GET, url = LONG_URL) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get, url = LONG_URL) {
             completed {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
@@ -67,7 +67,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record completed POST request with traceId`() {
-        assertSingleNetworkRequestInSession(HttpMethod.POST) {
+        assertSingleNetworkRequestInSession(HttpMethod.Post) {
             completed {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
@@ -79,7 +79,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record completed request that failed with captured response`() {
-        assertSingleNetworkRequestInSession(HttpMethod.GET) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get) {
             completed {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
@@ -92,7 +92,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record completed request with traceparent`() {
-        assertSingleNetworkRequestInSession(HttpMethod.GET) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get) {
             completed {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
@@ -106,7 +106,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record completed request through the deprecated API`() {
-        assertSingleNetworkRequestInSession(HttpMethod.POST, deprecatedApi = true) {
+        assertSingleNetworkRequestInSession(HttpMethod.Post, deprecatedApi = true) {
             completed {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
@@ -120,7 +120,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record basic incomplete request`() {
-        assertSingleNetworkRequestInSession(HttpMethod.GET, completed = false) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false) {
             incomplete {
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
@@ -130,7 +130,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record incomplete POST request with trace ID`() {
-        assertSingleNetworkRequestInSession(HttpMethod.POST, completed = false) {
+        assertSingleNetworkRequestInSession(HttpMethod.Post, completed = false) {
             incomplete {
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
@@ -141,7 +141,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record incomplete request with network capture`() {
-        assertSingleNetworkRequestInSession(HttpMethod.GET, completed = false) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false) {
             incomplete {
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
@@ -153,7 +153,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record incomplete request with traceparent`() {
-        assertSingleNetworkRequestInSession(HttpMethod.GET, completed = false) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false) {
             incomplete {
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
@@ -166,7 +166,7 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record incomplete request through the deprecated API`() {
-        assertSingleNetworkRequestInSession(HttpMethod.GET, completed = false, deprecatedApi = true) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false, deprecatedApi = true) {
             incomplete {
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
@@ -195,7 +195,7 @@ internal class NetworkRequestApiTest(
             testCaseAction = {
                 recordSession {
                     clock.tick(5)
-                    embrace.recordNetworkRequest(DISABLED_URL, HttpMethod.GET, START_TIME, END_TIME) {
+                    embrace.recordNetworkRequest(DISABLED_URL, HttpMethod.Get, START_TIME, END_TIME) {
                         completed {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
@@ -203,14 +203,14 @@ internal class NetworkRequestApiTest(
                         }
                     }
                     clock.tick(5)
-                    embrace.recordNetworkRequest(DISABLED_URL, HttpMethod.GET, START_TIME + 1, END_TIME) {
+                    embrace.recordNetworkRequest(DISABLED_URL, HttpMethod.Get, START_TIME + 1, END_TIME) {
                         incomplete {
                             errorType = NullPointerException::class.toString()
                             errorMessage = "Dang nothing there"
                         }
                     }
                     clock.tick(5)
-                    embrace.recordNetworkRequest(URL, HttpMethod.GET, START_TIME + 2, END_TIME) {
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME + 2, END_TIME) {
                         completed {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
@@ -238,7 +238,7 @@ internal class NetworkRequestApiTest(
                     clock.tick(5)
 
                     repeat(2) {
-                        embrace.recordNetworkRequest(URL, HttpMethod.GET, START_TIME, END_TIME) {
+                        embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
                             completed {
                                 bytesSent = BYTES_SENT
                                 bytesReceived = BYTES_RECEIVED
@@ -283,7 +283,7 @@ internal class NetworkRequestApiTest(
             testCaseAction = {
                 recordSession {
                     repeat(2) {
-                        embrace.recordNetworkRequest(URL, HttpMethod.GET, START_TIME + it, END_TIME) {
+                        embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME + it, END_TIME) {
                             completed {
                                 bytesSent = BYTES_SENT
                                 bytesReceived = BYTES_RECEIVED
@@ -318,7 +318,7 @@ internal class NetworkRequestApiTest(
             ),
             testCaseAction = {
                 recordSession {
-                    embrace.recordNetworkRequest(URL, HttpMethod.GET, START_TIME, END_TIME) {
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
                         completed {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
@@ -375,7 +375,7 @@ internal class NetworkRequestApiTest(
                         info.httpMethod = "POST"
                     }
                     clock.tick(5)
-                    embrace.recordNetworkRequest(URL, HttpMethod.GET, START_TIME, END_TIME) {
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
                         completed {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
@@ -406,7 +406,7 @@ internal class NetworkRequestApiTest(
                     embrace.addHttpRequestInfoModifier(modifier)
                     embrace.removeHttpRequestInfoModifier(modifier)
                     clock.tick(5)
-                    embrace.recordNetworkRequest(URL, HttpMethod.GET, START_TIME, END_TIME) {
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
                         completed {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
@@ -444,7 +444,7 @@ internal class NetworkRequestApiTest(
                         info.url = MODIFIED_URL
                         info.httpMethod = "POST"
                     }
-                    embrace.recordNetworkRequest(URL, HttpMethod.GET, START_TIME, END_TIME) {
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
                         completed {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED

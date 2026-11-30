@@ -125,8 +125,8 @@ internal class MultiFilePersistencePayloadParityTest(
             },
             testCaseAction = {
                 recordSession {
-                    embrace.addUserSessionProperty("permanent", "value", PropertyScope.PERMANENT)
-                    embrace.addUserSessionProperty("temporary", "value", PropertyScope.USER_SESSION)
+                    embrace.addUserSessionProperty("permanent", "value", PropertyScope.Permanent)
+                    embrace.addUserSessionProperty("temporary", "value", PropertyScope.UserSession)
                 }
             },
             assertAction = {
@@ -166,7 +166,7 @@ internal class MultiFilePersistencePayloadParityTest(
             persistedRemoteConfig = remoteConfig(),
             testCaseAction = {
                 recordSession {
-                    embrace.recordNetworkRequest("https://embrace.io", HttpMethod.GET, clock.now(), clock.now() + 100) {
+                    embrace.recordNetworkRequest("https://embrace.io", HttpMethod.Get, clock.now(), clock.now() + 100) {
                         completed {
                             bytesSent = 100
                             bytesReceived = 1000

@@ -15,7 +15,11 @@ embrace {
 
 android {
     namespace = "io.embrace.android.exampleapp"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
     ndkVersion = "29.0.14206865"
 
     defaultConfig {

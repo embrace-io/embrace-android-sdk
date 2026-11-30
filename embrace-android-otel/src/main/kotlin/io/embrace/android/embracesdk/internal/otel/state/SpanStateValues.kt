@@ -52,11 +52,6 @@ internal class SpanStateValues(private val snapshots: StateSnapshotSource) {
      * nothing when the span has no sequence numbers.
      */
     fun valuesOf(span: SpanData): Map<String, Any> = viewOf(span).shownWith(span.attributes)
-
-    /**
-     * How many spans have values held for them. For tests.
-     */
-    internal fun heldCount(): Int = running.size
 }
 
 /**
@@ -78,6 +73,15 @@ internal class SpanStateView(
         end?.let { return it }
         val number = attributes[StateAttributes.END_SEQ] as? Long ?: return null
         return snapshots.numbered(number)?.also { end = it }
+    }
+
+    /**
+     * Fixes the values [span] ended under, unless that has been done, in which case the span is not read at all.
+     */
+    fun settleEndOf(span: SpanData) {
+        if (end == null) {
+            settleEnd(span.attributes)
+        }
     }
 
     /**

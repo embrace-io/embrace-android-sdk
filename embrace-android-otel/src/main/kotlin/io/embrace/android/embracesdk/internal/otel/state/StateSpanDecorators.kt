@@ -27,7 +27,14 @@ internal class StateSpanProcessor(
     }
 
     override fun onEnd(span: ReadableSpan) {
-        delegate.onEnd(if (values == null) span else StateShowingSpan(span, values.viewOf(span)))
+        if (values == null) {
+            delegate.onEnd(span)
+            return
+        }
+        // fixed before the app's code runs, so that it holds however long that code takes and whether or not it looks
+        val view = values.viewOf(span)
+        view.settleEndOf(span)
+        delegate.onEnd(StateShowingSpan(span, view))
     }
 }
 

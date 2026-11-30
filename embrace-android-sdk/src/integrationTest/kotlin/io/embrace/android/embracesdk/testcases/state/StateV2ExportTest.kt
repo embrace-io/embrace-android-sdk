@@ -210,7 +210,15 @@ internal class StateV2ExportTest {
     @Test
     fun `a span object a processor kept from the start callback still shows start and end values long after the end`() {
         val kept = ConcurrentHashMap<String, ReadWriteSpan>()
-        val processor = FakeSpanProcessor(onStartAction = { span -> kept[span.name] = span })
+        var whileEnding: () -> Unit = {}
+        val processor = FakeSpanProcessor(
+            onStartAction = { span -> kept[span.name] = span },
+            onEndAction = { span ->
+                if (span.name == "kept, busy end") {
+                    whileEnding()
+                }
+            },
+        )
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             registerLogExporter = false,
@@ -230,6 +238,12 @@ internal class StateV2ExportTest {
                     // far more changes afterwards than the SDK keeps sets of recent values
                     val keyed = findDataSource<KeyedStateDataSource>()
                     repeat(MANY_CHANGES) { keyed.onStateChange("k$it", clock.now()) }
+
+                    // and for one more span that many changes happen inside the app's own end callback, which never looks
+                    val busy = embrace.startSpan("kept, busy end")
+                    reportTestState("c")
+                    whileEnding = { repeat(MANY_CHANGES) { keyed.onStateChange("e$it", clock.now()) } }
+                    busy?.stop()
                 }
             },
             assertAction = {
@@ -248,6 +262,11 @@ internal class StateV2ExportTest {
                 assertEquals(changeLog.changeNumber("test", "b"), early[END_SEQ])
                 assertEquals("b", early["emb.app.state.end_value.test"])
                 assertTrue(early.keys.none { it.startsWith("emb.app.state.value.") })
+
+                val busy = kept.getValue("kept, busy end").attributes
+                assertEquals(changeLog.changeNumber("test", "c"), busy[END_SEQ])
+                assertEquals("b", busy["emb.app.state.value.test"])
+                assertEquals("c", busy["emb.app.state.end_value.test"])
             },
         )
     }

@@ -39,7 +39,7 @@ internal class LeakDetectionDataSourceTest {
 
         dataSource.onPreSessionEnd()
 
-        val encoded = args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_SUSPECTS]
+        val encoded = args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_SUSPECTS] as? String
         assertTrue(
             "expected the part_session group key, object type and class name; the exact cycle count isn't asserted here" +
                 " since it depends on the real GC-cycle counter - see LeakSuspectEncoderTest for that math",

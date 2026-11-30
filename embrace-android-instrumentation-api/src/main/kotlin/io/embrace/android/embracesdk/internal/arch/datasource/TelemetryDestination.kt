@@ -29,7 +29,7 @@ interface TelemetryDestination {
     /**
      * Add the given key-value pair as an Attribute to the session part span
      */
-    fun addSessionPartAttribute(key: String, value: String)
+    fun addSessionPartAttribute(key: String, value: Any)
 
     /**
      * Remove the attribute with the given key

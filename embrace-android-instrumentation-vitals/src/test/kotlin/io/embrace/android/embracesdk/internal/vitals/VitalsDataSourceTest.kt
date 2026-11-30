@@ -368,8 +368,8 @@ internal class VitalsDataSourceTest {
     private fun FakeInstrumentationArgs.responsivenessSpans(): List<FakeSpanToken> =
         destination.completedSpans().filter { it.name == "interaction-responsiveness" }
 
-    private fun FakeInstrumentationArgs.collectScreenAttributes(): Map<String, String> {
-        val attributes = mutableMapOf<String, String>()
+    private fun FakeInstrumentationArgs.collectScreenAttributes(): Map<String, Any> {
+        val attributes = mutableMapOf<String, Any>()
         navigationTrackingService.collectScreenAttributes(attributes::set)
         return attributes
     }

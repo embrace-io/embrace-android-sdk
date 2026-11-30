@@ -79,24 +79,37 @@ internal class SpanStartActionTest(
         val linked = spanService.startSpan(name = "linked", internal = false)
         val span = spanService.startSpan(name = "test", internal = false, startAction = {
             addAttribute("key", "value")
+            addAttribute("count", 3L)
+            addAttribute("flag", true)
             addAttribute("password", "hunter2")
-            addEvent("event")
-            addLink(linked, mapOf("link-key" to "link-value"))
+            addEvent("event", attributes = mapOf("event-count" to 7L))
+            addLink(linked, mapOf("link-key" to "link-value", "link-flag" to true))
         })
         assertTrue(span.isRecording)
 
         val attrs = sampledAttributes.last()
         assertEquals("value", attrs["key"])
+        assertEquals(3L, attrs["count"])
+        assertEquals(true, attrs["flag"])
         assertEquals("****", attrs["password"])
         val link = sampledLinks.last().single()
         assertEquals(linked.spanId, link.spanContext.spanId)
         assertEquals("link-value", link.attributes["link-key"])
+        assertEquals(true, link.attributes["link-flag"])
+
+        val payloadAttrs = checkNotNull(span.snapshot()?.attributes).associate { it.key to it.data }
+        assertEquals("3", payloadAttrs["count"])
+        assertEquals("true", payloadAttrs["flag"])
 
         assertTrue(span.end())
         val exported = endedSpans.single { it.name == "test" }
         assertEquals("value", exported.attributes["key"])
+        assertEquals(3L, exported.attributes["count"])
+        assertEquals(true, exported.attributes["flag"])
         assertEquals(1, exported.links.size)
-        assertEquals("event", exported.events.single().name)
+        val event = exported.events.single()
+        assertEquals("event", event.name)
+        assertEquals(7L, event.attributes["event-count"])
     }
 
     @Test

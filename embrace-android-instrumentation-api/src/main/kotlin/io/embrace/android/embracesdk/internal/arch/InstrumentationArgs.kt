@@ -168,7 +168,8 @@ interface InstrumentationArgs {
     val processIdentifier: String
 
     /**
-     * When the current process started, in milliseconds since the epoch on the SDK clock.
+     * When the current process started, in milliseconds since the epoch on the SDK clock. Where the newer app state model is
+     * off, or the platform cannot say, it is when the SDK started.
      */
     val processStartTimeMs: Long
 

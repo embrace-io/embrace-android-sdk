@@ -68,13 +68,14 @@ internal class InstrumentationArgsImpl(
     sdkStartTimeMs: Long,
 ) : InstrumentationArgs {
 
-    // the platform only reports when the process started from API 24. Before that, the SDK starting is the earliest moment known
-    override val processStartTimeMs: Long = if (versionChecker.isAtLeast(Build.VERSION_CODES.N)) {
-        // when the process itself started, not when its start was asked for, and never after the SDK was already running
-        minOf(clock.now() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()), sdkStartTimeMs)
-    } else {
-        sdkStartTimeMs
-    }
+    // only the newer state model reads this, so nothing is asked of the platform without it. The platform's figure exists from
+    // API 24, and is capped at the SDK's own start
+    override val processStartTimeMs: Long =
+        if (configService.stateV2Enabled && versionChecker.isAtLeast(Build.VERSION_CODES.N)) {
+            minOf(clock.now() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()), sdkStartTimeMs)
+        } else {
+            sdkStartTimeMs
+        }
 
     override val crashMarkerFile: File by lazy { crashMarkerFileProvider() }
 

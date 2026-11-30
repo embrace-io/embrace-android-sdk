@@ -516,6 +516,11 @@ internal class TelemetryDestinationImplTest {
         destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "timed earlier", timestampMs = past)
         val handledAt = clock.now()
 
+        // on the record itself, the time is the caller's and the observed time is the moment the log call was made
+        val earlier = logger.records.single { it.body == "timed earlier" }
+        assertEquals(past.millisToNanos(), earlier.timestamp)
+        assertEquals((handledAt - 5).millisToNanos(), earlier.observedTimestamp)
+
         val stored = logSink.logsForNextBatch().associateBy { it.body }
         fun handledAtOf(
             body: String,
@@ -531,6 +536,7 @@ internal class TelemetryDestinationImplTest {
      */
     private class SlowLogger(private val processor: LogRecordProcessor, private val clock: FakeClock) : Logger {
         private val rootContext: Context = FakeEmbraceSdkSpan(name = "any").parentContext
+        val records = ArrayList<FakeReadWriteLogRecord>()
         var delayMs = 0L
 
         override fun enabled(context: Context?, severityNumber: SeverityNumber?, eventName: String?): Boolean = true
@@ -554,6 +560,7 @@ internal class TelemetryDestinationImplTest {
                 severityText = severityText,
             )
             attributes?.invoke(record)
+            records.add(record)
             clock.tick(delayMs)
             processor.onEmit(record, context ?: rootContext)
         }

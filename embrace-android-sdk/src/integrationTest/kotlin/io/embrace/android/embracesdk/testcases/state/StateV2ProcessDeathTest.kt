@@ -208,6 +208,12 @@ internal class StateV2ProcessDeathTest {
                 assertEquals(true, exported.attributes["emb.app.state.stale.test"])
                 assertFalse(exported.attributes.containsKey(PACKED))
 
+                // the crash's own time is on the record and the moment this launch wrote it is beside it: in the record's second
+                // time field for the app, and in an attribute for the payload, which has only the one time
+                assertTrue(checkNotNull(exported.observedTimestamp) > checkNotNull(exported.timestamp))
+                assertEquals(exported.observedTimestamp.toString(), crashLog.attr("emb.observed_time_unix_nano"))
+                assertEquals(exported.timestamp, crashLog.timeUnixNano)
+
                 // logs of the current process are unaffected by the earlier process's values
                 val own = logs.single { it.body == "new process" }
                 assertEquals("of the new process", unpackStates(checkNotNull(own.attr(PACKED)))["test"])

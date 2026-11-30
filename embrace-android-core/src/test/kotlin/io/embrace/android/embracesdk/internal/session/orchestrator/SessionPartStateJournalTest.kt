@@ -202,6 +202,12 @@ internal class SessionPartStateJournalTest {
             assertEquals(listOf("state_journal_stopped" to AppliedLimitType.DROP), telemetryService.appliedLimits)
             // nothing reaches whoever reports, and the value is still the one every reader gets
             assertEquals("and again after worker $index stopped", recorder.current().valueOf("screen")?.text)
+
+            // with no worker left nothing more can be written, not even the entry that says a journal stopped, so the file
+            // holds what it held and nothing after it
+            val entries = journalOf("part-$index".padEnd(32, '0'))
+            assertEquals("opening:", entries.first().substringBefore(":") + ":")
+            assertTrue(entries.toString(), entries.none { it == "stop" || it.startsWith("change:") })
         }
     }
 

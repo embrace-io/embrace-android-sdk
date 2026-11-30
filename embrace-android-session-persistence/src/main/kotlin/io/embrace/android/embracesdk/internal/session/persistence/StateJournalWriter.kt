@@ -103,13 +103,14 @@ class StateJournalWriter(
         val wholeEntriesEnd = journal.size
         try {
             journal.append(if (header.isEmpty()) frame else header + frame)
-        } catch (exc: IOException) {
+        } catch (exc: Throwable) {
+            // whatever kind of failure it was, part of the entry may have landed, so the file is cut back to the last entry
+            // that is whole before it is marked
             target.reportWriteFailure(exc, ::trackFailure)
-            // part of the entry may have landed, so the file is cut back to the last entry that is whole before it is marked
             val cutBack = try {
                 journal.cutBackTo(wholeEntriesEnd)
                 true
-            } catch (cutFailure: IOException) {
+            } catch (cutFailure: Throwable) {
                 false
             }
             stop(markOnDisk = cutBack && wholeEntriesEnd > 0L)
@@ -122,7 +123,7 @@ class StateJournalWriter(
         if (markOnDisk) {
             try {
                 file?.append(STATE_JOURNAL_STOP_FRAME)
-            } catch (exc: IOException) {
+            } catch (exc: Throwable) {
                 // the journal then looks like one that a dying process cut short
             }
         }

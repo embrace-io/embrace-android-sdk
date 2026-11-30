@@ -255,6 +255,15 @@ internal class StateJournalTest {
 
     @Test
     fun `after a partial write the file is truncated to its last complete entry and then gets the stop marker`() {
+        assertPartialWriteIsCutBackAndMarked(IOException("disk full"))
+    }
+
+    @Test
+    fun `a partial write that fails with something other than an I-O error is cut back and marked just the same`() {
+        assertPartialWriteIsCutBackAndMarked(IllegalStateException("not an I/O error"))
+    }
+
+    private fun assertPartialWriteIsCutBackAndMarked(failure: Throwable) {
         val writer = writer()
         var failNext = false
         writer.fileOpener = { file, _ ->
@@ -265,7 +274,7 @@ internal class StateJournalTest {
                     if (failNext) {
                         failNext = false
                         out.write(bytes, 0, bytes.size / 2)
-                        throw IOException("disk full")
+                        throw failure
                     }
                     out.write(bytes)
                     size += bytes.size

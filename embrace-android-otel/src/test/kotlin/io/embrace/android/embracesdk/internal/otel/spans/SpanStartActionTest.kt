@@ -92,7 +92,7 @@ internal class SpanStartActionTest(
         assertEquals(linked.spanId, link.spanContext.spanId)
         assertEquals("link-value", link.attributes["link-key"])
 
-        assertTrue(span.stop())
+        assertTrue(span.end())
         val exported = endedSpans.single { it.name == "test" }
         assertEquals("value", exported.attributes["key"])
         assertEquals(1, exported.links.size)
@@ -119,7 +119,7 @@ internal class SpanStartActionTest(
         assertTrue(sampledAttributes.last().keys.none { it == "key" })
         assertTrue(sampledLinks.last().isEmpty())
 
-        assertTrue(span.stop())
+        assertTrue(span.end())
         val exported = endedSpans.single { it.name == "test" }
         assertTrue(exported.attributes.keys.none { it == "key" })
         assertTrue(exported.links.isEmpty())

@@ -474,6 +474,28 @@ internal class StateRecorderTest {
         assertFalse(sink.progress.stopped)
     }
 
+    @Test
+    fun `over-long attribute keys that share their first thousand characters take a single place among a state's keys`() {
+        val first = "k".repeat(1100) + "-first"
+        val second = "k".repeat(1100) + "-second"
+        val cut = "k".repeat(997) + "..."
+
+        // the second spelling is a repeat of the first, so it takes none of the seven places and the sixth short key still fits
+        val state = StateDeclaration("cut-keys", 10, listOf(first, second) + (1..7).map { "k$it" })
+        recorder.onDeclaration(state)
+        val sink = RecordingSink()
+        recorder.openJournal(sink, START_MS)
+
+        // on a change too: of two keys that cut to the same text the one that comes first is kept
+        val offered = linkedMapOf(second to "from-second", first to "from-first", "k6" to "six", "k7" to "seven")
+        recorder.onUpdate(StateUpdate(state, "a", false, clock.now(), offered))
+        assertEquals(mapOf(cut to "from-second", "k6" to "six"), sink.changes().last().attributes)
+
+        // and a key given already cut is the same key
+        recorder.onUpdate(StateUpdate(state, "b", false, clock.now(), mapOf(cut to "as-written")))
+        assertEquals(mapOf(cut to "as-written"), sink.changes().last().attributes)
+    }
+
     private fun report(declaration: StateDeclaration, value: String, generated: Boolean = false, dropped: Int = 0) {
         recorder.onUpdate(StateUpdate(declaration, value, generated, clock.now(), droppedChanges = dropped))
     }

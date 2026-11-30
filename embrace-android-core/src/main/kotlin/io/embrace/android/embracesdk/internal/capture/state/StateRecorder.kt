@@ -353,7 +353,7 @@ class StateRecorder(
         val declaration: StateDeclaration,
         val keys: StateKeys,
         val limit: Int,
-        val attributeKeys: List<AttributeKey>,
+        val attributeKeys: List<String>,
     ) {
         var notInSession = 0
         var listed = 0
@@ -374,35 +374,50 @@ class StateRecorder(
             if (attributes.isEmpty() || attributeKeys.isEmpty()) {
                 return emptyMap()
             }
+            // a key is matched in the form it is written in, so where one is too long they are all cut before the lookup
+            val anyTooLong = attributes.keys.any { it.length > MAX_STATE_ATTRIBUTE_KEY_LENGTH }
+            val given = if (anyTooLong) attributes.withKeysCut() else attributes
             var kept: LinkedHashMap<String, String>? = null
             for (key in attributeKeys) {
-                val value = attributes[key.declared] ?: continue
+                val value = given[key] ?: continue
                 val map = kept ?: LinkedHashMap<String, String>().also { kept = it }
-                map[key.written] = cutStateText(value)
+                map[key] = cutStateText(value)
             }
             return kept ?: emptyMap()
+        }
+
+        /**
+         * These attributes with every key cut to the longest key allowed. Of keys that are the same once cut, the first stays.
+         */
+        private fun Map<String, String>.withKeysCut(): Map<String, String> {
+            val cut = LinkedHashMap<String, String>(size)
+            for ((key, value) in this) {
+                val written = cutStateText(key, MAX_STATE_ATTRIBUTE_KEY_LENGTH)
+                if (!cut.containsKey(written)) {
+                    cut[written] = value
+                }
+            }
+            return cut
         }
     }
 
     /**
-     * An attribute key as its state declared it, and as it is written once cut to the longest key allowed.
+     * The keys a state may put on its changes, each cut to the longest key allowed and then compared, so that a key which only
+     * repeats an earlier one once cut takes no place of its own.
      */
-    private class AttributeKey(val declared: String) {
-        val written: String = cutStateText(declared, MAX_STATE_ATTRIBUTE_KEY_LENGTH)
-    }
-
-    private fun List<String>.usableAttributeKeys(): List<AttributeKey> {
+    private fun List<String>.usableAttributeKeys(): List<String> {
         if (isEmpty()) {
             return emptyList()
         }
-        val kept = ArrayList<AttributeKey>(MAX_STATE_ATTRIBUTE_KEYS)
+        val kept = ArrayList<String>(MAX_STATE_ATTRIBUTE_KEYS)
         val seen = HashSet<String>()
         for (key in this) {
             if (kept.size == MAX_STATE_ATTRIBUTE_KEYS) {
                 break
             }
-            if (!StateAttributes.isReserved(key) && seen.add(key)) {
-                kept.add(AttributeKey(key))
+            val written = cutStateText(key, MAX_STATE_ATTRIBUTE_KEY_LENGTH)
+            if (!StateAttributes.isReserved(written) && seen.add(written)) {
+                kept.add(written)
             }
         }
         return kept

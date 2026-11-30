@@ -8,6 +8,8 @@ import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.instrumentation.crash.ndk.NativeCrashDataSource
+import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
@@ -76,6 +78,49 @@ internal class StateV2SwitchTest {
                 val log = getSingleLogEnvelope().getLogs { it.body == "a log" }.single()
                 assertTrue(log.attributes.orEmpty().none { it.key?.startsWith("emb.state.") == true })
                 assertNothingOfTheNewerModel()
+            },
+        )
+    }
+
+    @Test
+    fun `with the newer state model off a log the SDK backdates still records both of its times`() {
+        var crashedAt = 0L
+        var sentAt = 0L
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(pctStateV2 = 0f),
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                recordSession {
+                    sentAt = clock.now()
+                    crashedAt = sentAt - 5_000
+                    findDataSource<NativeCrashDataSource>().sendNativeCrash(
+                        nativeCrash = NativeCrashData(
+                            nativeCrashId = "an-earlier-crash",
+                            sessionPartId = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+                            userSessionId = "2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e",
+                            timestamp = crashedAt,
+                            crash = null,
+                            symbols = null,
+                        ),
+                        userSessionProperties = emptyMap(),
+                        metadata = emptyMap(),
+                    )
+                }
+            },
+            assertAction = {
+                assertFalse(testRule.services.configService.stateV2Enabled)
+                val crashType = EmbType.System.NativeCrash.value
+
+                // in the payload the log keeps the time of the crash, and one attribute holds the moment it was written
+                val stored = getSingleLogEnvelope().getLogs { it.attr("emb.type") == crashType }.single()
+                assertEquals(crashedAt * 1_000_000, stored.timeUnixNano)
+                assertEquals((sentAt * 1_000_000).toString(), stored.attr(LOGGED_AT))
+
+                // the app's exporter gets the two in the record's own two time fields, and not the attribute
+                val exported = logExporter.exportedLogs.single { it.attributes["emb.type"] == crashType }
+                assertEquals(crashedAt * 1_000_000, exported.timestamp)
+                assertEquals(sentAt * 1_000_000, exported.observedTimestamp)
+                assertFalse(exported.attributes.containsKey(LOGGED_AT))
             },
         )
     }

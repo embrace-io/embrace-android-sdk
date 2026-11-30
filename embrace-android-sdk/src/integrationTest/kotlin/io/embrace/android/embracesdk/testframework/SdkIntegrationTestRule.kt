@@ -141,6 +141,7 @@ internal class SdkIntegrationTestRule(
         serverResponseConfigJson: String? = null,
         serverResponseConfigEtag: String = "server_etag_value",
         expectSdkToStart: Boolean = startSdk,
+        registerLogExporter: Boolean = true,
         expectedSdkState: SdkState = if (expectSdkToStart) SdkState.ENABLED else SdkState.DISABLED,
         setupAction: EmbraceSetupInterface.() -> Unit = {},
         preSdkStartAction: EmbracePreSdkStartInterface.() -> Unit = {},
@@ -193,7 +194,9 @@ internal class SdkIntegrationTestRule(
             preSdkStartAction(preSdkStart)
             //TODO: Filtered span and log exporters should be migrated to Kotlin.
             sdkStateHolder.api.addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
-            sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            if (registerLogExporter) {
+                sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            }
 
             // persist config here before the SDK starts up: the SDK reads it during start()
             persistConfig(persistedConfig)
@@ -229,7 +232,7 @@ internal class SdkIntegrationTestRule(
         otelExportAssertion(otelAssertion)
     }
 
-    private fun drainExternalExports() {
+    fun drainExternalExports() {
         val otelSdkConfig = services.otelSdkConfigOrNull ?: return
         runBlocking {
             otelSdkConfig.spanProcessor.forceFlush()

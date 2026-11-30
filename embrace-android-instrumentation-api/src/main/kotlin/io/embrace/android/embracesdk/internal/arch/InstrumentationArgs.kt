@@ -168,6 +168,11 @@ interface InstrumentationArgs {
     val processIdentifier: String
 
     /**
+     * When the current process started, in milliseconds since the epoch on the SDK clock.
+     */
+    val processStartTimeMs: Long
+
+    /**
      * Retrieves a snapshot of the current user session properties
      */
     fun userSessionProperties(): Map<String, String>

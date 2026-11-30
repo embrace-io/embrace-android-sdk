@@ -21,6 +21,8 @@ import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Link
+import io.embrace.android.embracesdk.internal.state.StateAttributes
+import io.embrace.android.embracesdk.internal.state.StateSnapshotSource
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.truncatedStacktraceText
@@ -48,6 +50,16 @@ class EmbraceSpanFactoryImpl(
     redactionFunction: ((key: String, value: String) -> String)? = null,
     telemetryService: InternalTelemetryService,
     errorHandler: ErrorHandler,
+
+    /**
+     * Supplies the app state snapshots that spans are placed among, where the newer state model is on.
+     */
+    stateSnapshots: StateSnapshotSource? = null,
+
+    /**
+     * Invoked with a discarded span's ID, since no end callback will follow for it.
+     */
+    discardCallback: ((spanId: String) -> Unit)? = null,
 ) : EmbraceSpanFactory {
 
     private val deps = SpanDependencies(
@@ -58,6 +70,8 @@ class EmbraceSpanFactoryImpl(
         redactionFunction = redactionFunction,
         telemetryService = telemetryService,
         errorHandler = errorHandler,
+        stateSnapshots = stateSnapshots,
+        discardCallback = discardCallback,
     )
 
     override fun create(otelSpanStartArgs: OtelSpanStartArgs): EmbraceSdkSpan = EmbraceSpanImpl(
@@ -78,6 +92,8 @@ private class SpanDependencies(
     val redactionFunction: ((key: String, value: String) -> String)?,
     val telemetryService: InternalTelemetryService,
     val errorHandler: ErrorHandler,
+    val stateSnapshots: StateSnapshotSource?,
+    val discardCallback: ((spanId: String) -> Unit)?,
 )
 
 private const val SPAN_LINK_TELEMETRY_TYPE = "span_link"
@@ -87,6 +103,12 @@ private const val SPAN_EVENT_TELEMETRY_TYPE = "span_event"
  * Sentinel for a start/end time that has not been recorded.
  */
 private const val UNSET_TIME = 0L
+
+/**
+ * Sentinel for "no position in the state sequence": the span is not started, the newer state model is off, or the start
+ * time is older than the retained history. Zero is different: it marks a span begun while every state was still unset.
+ */
+private const val NOT_PLACED = -1L
 
 /**
  * Initial capacity for the lazily created event/link collections that aims
@@ -119,6 +141,13 @@ private class EmbraceSpanImpl(
 
     @Volatile
     private var discarded: Boolean = false
+
+    /**
+     * The number of the last app state change before this span started, kept so that the span can tell as it stops whether any
+     * state changed while it ran.
+     */
+    @Volatile
+    private var stateStartSequence: Long = NOT_PLACED
 
     override val terminationMode: SpanTerminationMode = otelSpanStartArgs.terminationMode
 
@@ -227,10 +256,14 @@ private class EmbraceSpanImpl(
 
         synchronized(startedSpan) {
             val args = startArgs ?: return@guard false
-            val newSpan = args.startSpan(attemptedStartTimeMs)
+
+            // one read places the span among the state changes by its own start time, which need not be now
+            val startedUnder = deps.stateSnapshots?.at(attemptedStartTimeMs)?.sequence ?: NOT_PLACED
+            val newSpan = args.startSpan(attemptedStartTimeMs, startedUnder)
             if (newSpan.isRecording()) {
                 startedSpan.set(newSpan)
                 startArgs = null
+                stateStartSequence = startedUnder
             } else {
                 return@guard false
             }
@@ -299,6 +332,7 @@ private class EmbraceSpanImpl(
                 populateAttributes(spanToStop)
                 populateEvents(spanToStop)
                 populateLinks(spanToStop)
+                linkStateAtEnd(spanToStop, attemptedEndTimeMs)
 
                 spanToStop.end(attemptedEndTimeMs.millisToNanos())
 
@@ -325,9 +359,26 @@ private class EmbraceSpanImpl(
             discarded = true
             releaseRetainedData()
         }
+        spanId?.let { deps.discardCallback?.invoke(it) }
         deps.spanRepository.untrackEmbraceSpan(this)
         notifyChanged()
         true
+    }
+
+    /**
+     * On stop, records the state sequence number in force at [endTimeMs], provided it is higher than the one recorded at
+     * start. This must run before the underlying span becomes read-only. Spans without a start position are skipped, as are
+     * end times older than the retained history.
+     */
+    private fun linkStateAtEnd(spanToStop: Span, endTimeMs: Long) {
+        val startedUnder = stateStartSequence
+        if (startedUnder == NOT_PLACED) {
+            return
+        }
+        val endedUnder = deps.stateSnapshots?.at(endTimeMs)?.sequence ?: return
+        if (endedUnder > startedUnder) {
+            spanToStop.setLongAttribute(StateAttributes.END_SEQ, endedUnder)
+        }
     }
 
     /**
@@ -412,6 +463,11 @@ private class EmbraceSpanImpl(
         // Reserved attribute that can't be set by customers.
         // In the future, this should be expanded to more reserved attributes.
         if (key == EmbCommonAttributes.EMB_EXPERIMENTS) {
+            return@guard false
+        }
+
+        // with the newer state model on, everything under its stem is written by the SDK alone
+        if (deps.stateSnapshots != null && StateAttributes.isUnderStem(key)) {
             return@guard false
         }
 
@@ -611,8 +667,13 @@ private class EmbraceSpanImpl(
     private fun redactCustomLinks(customLinks: List<EmbraceLinkData>): List<EmbraceLinkData> =
         customLinks.map { it.copy(attributes = it.attributes.redactIfSensitive()) }
 
-    private fun getAttributesPayload(): List<Attribute> =
-        systemAttributes.toEmbracePayload() + customAttributes.redactIfSensitive().toEmbracePayload()
+    private fun getAttributesPayload(): List<Attribute> {
+        val attributes = systemAttributes.toEmbracePayload() + customAttributes.redactIfSensitive().toEmbracePayload()
+
+        // the number is written straight onto the span, so a snapshot of one still running has to be given it here
+        val startedUnder = stateStartSequence
+        return if (startedUnder > 0L) attributes + Attribute(StateAttributes.SEQ, startedUnder.toString()) else attributes
+    }
 
     private fun canSnapshot(): Boolean = spanId != null && spanStartTimeMs > UNSET_TIME
 

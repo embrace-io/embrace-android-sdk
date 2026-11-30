@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.arch
 
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSource
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSourceFactory
+import io.embrace.android.embracesdk.internal.arch.datasource.StateDataSource
 import kotlin.reflect.KClass
 
 /**
@@ -33,6 +34,11 @@ interface InstrumentationRegistry : SessionPartEndListener, SessionPartChangeLis
      * Return a [Map] of states and their current values
      */
     fun getCurrentStates(): Map<String, Any>
+
+    /**
+     * Finds the data source that reports the state called [stateName], if one has been registered.
+     */
+    fun findStateDataSource(stateName: String): StateDataSource<*>?
 
     /**
      * Permanently disables data capture for every registered data source. Data sources created after this

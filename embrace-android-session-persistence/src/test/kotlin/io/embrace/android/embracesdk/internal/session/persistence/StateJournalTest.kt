@@ -1,0 +1,407 @@
+package io.embrace.android.embracesdk.internal.session.persistence
+
+import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.internal.state.NamedStateCount
+import io.embrace.android.embracesdk.internal.state.NamedStateValue
+import io.embrace.android.embracesdk.internal.state.StateJournalProgress
+import io.embrace.android.embracesdk.internal.state.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.StateTally
+import io.embrace.android.embracesdk.internal.state.StateValue
+import okio.Buffer
+import okio.buffer
+import okio.source
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+
+internal class StateJournalTest {
+
+    @get:Rule
+    val tempFolder: TemporaryFolder = TemporaryFolder()
+
+    private lateinit var sessionsDir: File
+    private lateinit var errorHandler: FakeErrorHandler
+    private lateinit var progress: StateJournalProgress
+    private var progressCalls = 0
+    private var stopCalls = 0
+
+    private val directory = SessionPartDirectory(
+        timestamp = 1726739283136L,
+        uuid = "c2610cd1-389f-422a-bfbc-25312c7a599a",
+        userSessionId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        sessionPartId = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    )
+
+    @Before
+    fun setUp() {
+        sessionsDir = tempFolder.newFolder("sessions")
+        File(sessionsDir, directory.dirName).mkdirs()
+        errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        progress = StateJournalProgress()
+        progressCalls = 0
+        stopCalls = 0
+    }
+
+    @Test
+    fun `a journal that was ended reads back as it was written`() {
+        val writer = writer()
+        val records = listOf(
+            opening,
+            change(41, "screen-automatic", "CartActivity", attributes),
+            limitReached,
+            change(44, "network", "none"),
+            close,
+        )
+        records.forEachIndexed(writer::write)
+        writer.close()
+
+        val contents = read().contents()
+        assertEquals(40L, contents.opening.sequence)
+        assertEquals(START_MS, contents.opening.startTimeMs)
+        assertEquals(
+            listOf("network" to StateValue("wifi"), "screen-automatic" to StateValue("Initializing", true)),
+            contents.opening.values.map { it.name to it.value },
+        )
+        assertEquals(listOf("network" to 3), contents.opening.notInSessionCounts.map { it.name to it.count })
+        assertEquals(listOf(41L, 44L), contents.changes.map { it.sequence })
+        assertEquals(attributes, contents.changes.first().attributes)
+        assertEquals(attributes.keys.toList(), contents.changes.first().attributes.keys.toList())
+        assertEquals(START_MS + 41, contents.changes.first().timeMs)
+        assertEquals(StateValue("none"), contents.changes.last().value)
+        val limit = contents.limits.single()
+        assertEquals(listOf<Any?>("network", 2, 43L, START_MS + 43), listOf(limit.name, limit.limit, limit.sequence, limit.timeMs))
+        val ended = contents.close!!
+        assertEquals(listOf<Any?>(45L, 2, 10_000), listOf(ended.lastSequence, ended.refusedChanges, ended.globalLimit))
+        val tally = ended.states.single()
+        assertEquals(
+            listOf<Any?>("network", 2, 1, 2, StateValue("lte", true), 45L),
+            listOf(tally.name, tally.refusedChanges, tally.reportedDrops, tally.limit, tally.finalValue, tally.finalSequence),
+        )
+        assertFalse(contents.stoppedWhileRunning)
+        assertEquals(45L, contents.highestSequence)
+        assertEquals(4, progress.writtenOrdinal)
+        assertEquals(5, progressCalls)
+        assertFalse(progress.stopped)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `an entry is only ever added to the end and its size does not depend on what came before`() {
+        val writer = writer()
+        writer.write(0, opening)
+        var before = journalFile().readBytes()
+        val sizes = ArrayList<Int>()
+        for (i in 1..1000) {
+            writer.write(i, change(40L + i, "network", "wifi"))
+            val after = journalFile().readBytes()
+            assertArrayEquals(before, after.copyOf(before.size))
+            sizes.add(after.size - before.size)
+            before = after
+        }
+        // the only thing that can grow is the width of the number
+        assertTrue(sizes.last() - sizes.first() in 0..9)
+        assertEquals(sizes.sorted(), sizes)
+        assertEquals(1000, read().contents().changes.size)
+    }
+
+    @Test
+    fun `a file cut anywhere reads as the entries that are whole`() {
+        val writer = writer()
+        val records =
+            listOf(opening, change(41, "network", "none"), change(42, "network", "wifi"), change(43, "network", "lte"))
+        val wholeAt = ArrayList<Long>()
+        records.forEachIndexed { index, record ->
+            writer.write(index, record)
+            wholeAt.add(journalFile().length())
+        }
+        val whole = journalFile().readBytes()
+
+        for (length in 0..whole.size) {
+            val cut = File(tempFolder.root, "cut-$length").apply { writeBytes(whole.copyOf(length)) }
+            val result = cut.source().buffer().use { readStateJournal(it) }
+            val entriesWhole = wholeAt.count { it <= length }
+            if (entriesWhole == 0) {
+                assertSame("at $length", StateJournalRead.Absent, result)
+            } else {
+                val contents = result.contents()
+                assertNull("at $length", (result as StateJournalRead.Readable).corruption)
+                assertEquals("at $length", (41L until 41L + entriesWhole - 1).toList(), contents.changes.map { it.sequence })
+                assertNull(contents.close)
+                assertFalse(contents.stoppedWhileRunning)
+                assertEquals(40L + entriesWhole - 1, contents.highestSequence)
+            }
+        }
+    }
+
+    @Test
+    fun `a missing or empty file or one holding only its version is no journal`() {
+        assertSame(StateJournalRead.Absent, decoder().decodeJournal())
+        journalFile().writeBytes(ByteArray(0))
+        assertSame(StateJournalRead.Absent, decoder().decodeJournal())
+        journalFile().writeBytes(STATE_JOURNAL_VERSION_HEADER)
+        assertSame(StateJournalRead.Absent, decoder().decodeJournal())
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `a journal of another version or with no version or not starting with an opening is unusable`() {
+        val otherVersion =
+            StateJournalProto.ADAPTER.encode(StateJournalProto(format_version = STATE_JOURNAL_FORMAT_VERSION + 1))
+        val unversioned = frameOf(opening.toEntry())
+        val wrongStart = STATE_JOURNAL_VERSION_HEADER + frameOf(change(1, "network", "wifi").toEntry())
+        val garbageStart = STATE_JOURNAL_VERSION_HEADER + frame(byteArrayOf(0x0A, 0x7F, 0x01))
+        listOf(otherVersion + frameOf(opening.toEntry()), unversioned, wrongStart, garbageStart).forEach { bytes ->
+            journalFile().writeBytes(bytes)
+            assertTrue(decoder().decodeJournal() is StateJournalRead.Unusable)
+        }
+        assertEquals(4, errorHandler.sdkErrorMessages.size)
+    }
+
+    @Test
+    fun `reading stops at an entry that is whole and cannot be decoded`() {
+        val good = STATE_JOURNAL_VERSION_HEADER + frameOf(opening.toEntry()) + frameOf(change(41, "network", "none").toEntry())
+        val tooLong = Buffer().writeByte(0x12).writeByte(0xFF).writeByte(0xFF).writeByte(0xFF).writeByte(0x7F).readByteArray()
+        listOf(frame(byteArrayOf(0x0A, 0x7F, 0x01)), tooLong).forEach { bad ->
+            journalFile().writeBytes(good + bad + frameOf(change(42, "network", "wifi").toEntry()))
+            val result = decoder().decodeJournal() as StateJournalRead.Readable
+            assertNotNull(result.corruption)
+            assertEquals(listOf(41L), result.contents.changes.map { it.sequence })
+            assertTrue(result.contents.stoppedWhileRunning)
+            assertNull(result.contents.close)
+        }
+        assertEquals(2, errorHandler.sdkErrorMessages.size)
+    }
+
+    @Test
+    fun `a change whose number does not go up cuts the journal there`() {
+        val bytes = STATE_JOURNAL_VERSION_HEADER +
+            frameOf(opening.toEntry()) +
+            frameOf(change(41, "network", "none").toEntry()) +
+            frameOf(change(41, "network", "wifi").toEntry()) +
+            frameOf(change(42, "network", "lte").toEntry()) +
+            frameOf(close.toEntry())
+        journalFile().writeBytes(bytes)
+        val contents = decoder().decodeJournal().contents()
+        assertEquals(listOf(41L), contents.changes.map { it.sequence })
+        assertNull(contents.close)
+        assertTrue(contents.stoppedWhileRunning)
+
+        // a first change numbered at or below where the journal opened is out of order too
+        journalFile().writeBytes(
+            STATE_JOURNAL_VERSION_HEADER + frameOf(opening.toEntry()) + frameOf(change(40, "network", "x").toEntry()),
+        )
+        assertTrue(decoder().decodeJournal().contents().stoppedWhileRunning)
+    }
+
+    @Test
+    fun `an entry too large to write stops the journal and marks it`() {
+        val writer = writer(maxRecordBytes = 200)
+        writer.write(0, opening)
+        writer.write(1, change(41, "network", "a"))
+        writer.write(2, change(42, "network", "b".repeat(500)))
+        val sizeAfterStop = journalFile().length()
+        writer.write(3, change(43, "network", "c"))
+
+        assertTrue(progress.stopped)
+        assertEquals(1, stopCalls)
+        assertEquals(1, progress.writtenOrdinal)
+        assertEquals(sizeAfterStop, journalFile().length())
+        val contents = read().contents()
+        assertEquals(listOf(41L), contents.changes.map { it.sequence })
+        assertTrue(contents.stoppedWhileRunning)
+        assertNull(contents.close)
+        assertEquals("StateJournalWriteFail", errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    @Test
+    fun `an opening too large to write means no journal is started`() {
+        val writer = writer(maxRecordBytes = 20)
+        writer.write(0, opening)
+        writer.write(1, change(41, "network", "a"))
+        assertTrue(progress.stopped)
+        assertFalse(journalFile().exists())
+        assertSame(StateJournalRead.Absent, decoder().decodeJournal())
+    }
+
+    @Test
+    fun `a journal that reaches the file size limit stops with room left for its marker`() {
+        val entrySize = frameOf(change(41, "network", "a").toEntry()).size
+        val headSize = STATE_JOURNAL_VERSION_HEADER.size + frameOf(opening.toEntry()).size
+        val maxBytes = headSize + 3L * entrySize + STATE_JOURNAL_STOP_FRAME.size
+        val writer = writer(maxBytes = maxBytes)
+        writer.write(0, opening)
+        for (i in 1..6) {
+            writer.write(i, change(40L + i, "network", "a"))
+        }
+        assertTrue(progress.stopped)
+        assertEquals(1, stopCalls)
+        assertEquals(maxBytes, journalFile().length())
+        val contents = read().contents()
+        assertEquals(listOf(41L, 42L, 43L), contents.changes.map { it.sequence })
+        assertTrue(contents.stoppedWhileRunning)
+    }
+
+    @Test
+    fun `after a partial write the file is truncated to its last complete entry and then gets the stop marker`() {
+        val writer = writer()
+        var failNext = false
+        writer.fileOpener = { file, _ ->
+            object : StateJournalFile {
+                private val out = FileOutputStream(file, true)
+                override var size: Long = file.length()
+                override fun append(bytes: ByteArray) {
+                    if (failNext) {
+                        failNext = false
+                        out.write(bytes, 0, bytes.size / 2)
+                        throw IOException("disk full")
+                    }
+                    out.write(bytes)
+                    size += bytes.size
+                }
+
+                override fun cutBackTo(length: Long) {
+                    out.channel.truncate(length)
+                    size = length
+                }
+
+                override fun close() = out.close()
+            }
+        }
+        writer.write(0, opening)
+        writer.write(1, change(41, "network", "a"))
+        val wholeLength = journalFile().length()
+        failNext = true
+        writer.write(2, change(42, "network", "b"))
+        writer.write(3, change(43, "network", "c"))
+
+        assertTrue(progress.stopped)
+        assertEquals(1, stopCalls)
+        assertEquals(1, progress.writtenOrdinal)
+        assertEquals(wholeLength + STATE_JOURNAL_STOP_FRAME.size, journalFile().length())
+        val result = read() as StateJournalRead.Readable
+        assertNull(result.corruption)
+        assertEquals(listOf(41L), result.contents.changes.map { it.sequence })
+        assertTrue(result.contents.stoppedWhileRunning)
+    }
+
+    @Test
+    fun `a write that fails and cannot be cut back leaves no marker`() {
+        val writer = writer()
+        writer.fileOpener = { file, _ ->
+            object : StateJournalFile {
+                private val out = FileOutputStream(file, true)
+                private var appends = 0
+                override var size: Long = file.length()
+                override fun append(bytes: ByteArray) {
+                    if (++appends > 2) {
+                        out.write(bytes, 0, bytes.size / 2)
+                        throw IOException("disk full")
+                    }
+                    out.write(bytes)
+                    size += bytes.size
+                }
+
+                override fun cutBackTo(length: Long) = throw IOException("cannot cut")
+                override fun close() = out.close()
+            }
+        }
+        writer.write(0, opening)
+        writer.write(1, change(41, "network", "a"))
+        writer.write(2, change(42, "network", "b"))
+        assertTrue(progress.stopped)
+        // what is left looks like a journal a dying process cut short
+        val result = read() as StateJournalRead.Readable
+        assertEquals(listOf(41L), result.contents.changes.map { it.sequence })
+        assertFalse(result.contents.stoppedWhileRunning)
+    }
+
+    @Test
+    fun `a journal with no directory to write into is stopped`() {
+        File(sessionsDir, directory.dirName).deleteRecursively()
+        val writer = writer()
+        writer.write(0, opening)
+        assertTrue(progress.stopped)
+        assertEquals(1, stopCalls)
+        assertEquals(-1, progress.writtenOrdinal)
+    }
+
+    @Test
+    fun `the top sequence number is the maximum across all entry kinds`() {
+        fun highest(vararg records: StateJournalRecord): Long {
+            val entries = records.flatMap { frameOf(it.toEntry()).toList() }.toByteArray()
+            journalFile().writeBytes(STATE_JOURNAL_VERSION_HEADER + entries)
+            return decoder().decodeJournal().contents().highestSequence
+        }
+        assertEquals(40L, highest(opening))
+        assertEquals(41L, highest(opening, change(41, "network", "a")))
+        assertEquals(43L, highest(opening, change(41, "network", "a"), limitReached))
+        assertEquals(45L, highest(opening, change(41, "network", "a"), limitReached, close))
+    }
+
+    private fun writer(maxBytes: Long = MAX_PART_FILE_BYTES, maxRecordBytes: Long = MAX_RECORD_BYTES) = StateJournalWriter(
+        target = SessionPartWriteTarget(lazy { sessionsDir }, FakeClock()) { directory },
+        errorHandler = errorHandler,
+        progress = progress,
+        maxBytes = maxBytes,
+        maxRecordBytes = maxRecordBytes,
+        onProgress = { progressCalls++ },
+        onStopped = { stopCalls++ },
+    )
+
+    private fun journalFile() = File(File(sessionsDir, directory.dirName), STATE_JOURNAL_FILE_NAME)
+
+    private fun read(): StateJournalRead = journalFile().source().buffer().use { readStateJournal(it) }
+
+    private fun decoder() = SessionPartDecoder(errorHandler)
+
+    /** Reads the journal the way a part is read for delivery, which also reports what could not be used. */
+    private fun SessionPartDecoder.decodeJournal(): StateJournalRead {
+        val source = FileSessionPartSource(File(sessionsDir, directory.dirName))
+        return readStateJournalFile(source)
+    }
+
+    private fun StateJournalRead.contents(): StateJournalContents = (this as StateJournalRead.Readable).contents
+
+    private fun frame(payload: ByteArray): ByteArray =
+        Buffer().writeByte(0x12).writeByte(payload.size).write(payload).readByteArray()
+
+    private fun change(sequence: Long, name: String, value: String, attributes: Map<String, String> = emptyMap()) =
+        StateJournalRecord.Change(sequence, START_MS + sequence, name, StateValue(value), attributes)
+
+    private companion object {
+        const val START_MS = 1_700_000_000_000L
+
+        val attributes = linkedMapOf("smoothness.dropped_frames" to "3", "smoothness.expected_frames" to "120")
+
+        val opening = StateJournalRecord.Opening(
+            sequence = 40,
+            startTimeMs = START_MS,
+            values = listOf(
+                NamedStateValue("network", StateValue("wifi")),
+                NamedStateValue("screen-automatic", StateValue("Initializing", true)),
+            ),
+            notInSessionCounts = listOf(NamedStateCount("network", 3)),
+        )
+
+        val limitReached = StateJournalRecord.LimitReached("network", 2, 43, START_MS + 43)
+
+        val close = StateJournalRecord.Close(
+            lastSequence = 45,
+            refusedChanges = 2,
+            states = listOf(StateTally("network", 2, 1, 2, StateValue("lte", true), 45)),
+            globalLimit = 10_000,
+        )
+    }
+}

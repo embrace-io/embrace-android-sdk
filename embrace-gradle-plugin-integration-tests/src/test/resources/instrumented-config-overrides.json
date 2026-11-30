@@ -17,6 +17,10 @@
       "className": "EnabledFeatureConfigImpl",
       "methods": [
         {
+          "signature": "getAppStateRendering()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/AppStateRendering;",
+          "returnValue": "VERBOSE"
+        },
+        {
           "signature": "getWebViewBreadcrumbFragmentCapture()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/WebViewFragmentCapture;",
           "returnValue": "REDACT"
         },

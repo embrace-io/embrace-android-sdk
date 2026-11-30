@@ -1,5 +1,8 @@
 package io.embrace.android.embracesdk.internal.resurrection
 
+import io.embrace.android.embracesdk.internal.capture.state.endedUnder
+import io.embrace.android.embracesdk.internal.capture.state.toChangeLogSpan
+import io.embrace.android.embracesdk.internal.capture.state.toDeadProcessStamp
 import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
@@ -17,6 +20,12 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalContents
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalRead
+import io.embrace.android.embracesdk.internal.state.DeadProcessStateStamps
+import io.embrace.android.embracesdk.internal.state.StateCounts
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import java.io.File
@@ -60,6 +69,12 @@ class SessionPartReader(
     private val processIdProvider: () -> String,
     private val configService: ConfigService,
     private val errorHandler: ErrorHandler,
+    private val telemetryService: InternalTelemetryService? = null,
+
+    /**
+     * Where the state a dead process last recorded is left for the log about that process to pick up.
+     */
+    private val deadProcessStateStamps: DeadProcessStateStamps? = null,
 ) {
     /**
      * The session parts whose intake attempt has failed at least once.
@@ -72,6 +87,12 @@ class SessionPartReader(
      * and an interrupted wait doesn't count towards that.
      */
     private val incomplete: MutableMap<SessionPartDirectory, PendingIntake> = ConcurrentHashMap()
+
+    /**
+     * The session parts whose state journal has been counted as one that could not be used.
+     */
+    private val unusableJournals: MutableSet<SessionPartDirectory> =
+        Collections.newSetFromMap(ConcurrentHashMap<SessionPartDirectory, Boolean>())
 
     /**
      * Reads every completed session part on disk, returning only once each one has been handed to
@@ -164,7 +185,9 @@ class SessionPartReader(
         performingResurrection: Boolean,
     ): Boolean {
         val intake = incomplete.remove(directory) ?: run {
-            val part = reconstructionService.reconstruct(directory)
+            // a state journal is only read by a launch that itself runs the newer state model. Any other launch delivers the
+            // part without it, and the journal goes when the part's directory does
+            val part = reconstructionService.reconstruct(directory, readStateJournal = configService.stateV2Enabled)
             if (part == null) {
                 // No need to log as the failed construction is recorded elsewhere
                 directoryStore.delete(directory)
@@ -176,6 +199,7 @@ class SessionPartReader(
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 performingResurrection = performingResurrection,
                 lastWrittenMs = part.lastWrittenMs,
+                stateJournal = part.stateJournal?.let { usableStateJournal(directory, it) },
             ) ?: return true
             val task = intakeService.take(
                 intake = deliverable.envelope,
@@ -274,6 +298,7 @@ class SessionPartReader(
         isLastPartOfUserSession: Boolean,
         performingResurrection: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalContents?,
     ): Deliverable? {
         val recordedProcessIdentifier = envelope.findProcessIdentifier()
         val processIdentifier = recordedProcessIdentifier ?: processIdProvider()
@@ -283,11 +308,63 @@ class SessionPartReader(
             recordedProcessIdentifier != processIdProvider()
         }
         return if (isDead) {
+            // a span that is both in progress and completed on disk did end, so only the rest were left running
+            val completed = envelope.data.spans?.mapNotNullTo(HashSet()) { it.spanId } ?: emptySet()
+            val leftRunning = envelope.data.spanSnapshots
+                ?.mapNotNullTo(HashSet()) { span -> span.spanId?.takeIf { it !in completed } }
+                ?: emptySet()
             resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs)?.let {
-                Deliverable(it.envelope, processIdentifier, it.afterStored)
+                if (stateJournal == null) {
+                    Deliverable(it.envelope, processIdentifier, it.afterStored)
+                } else {
+                    Deliverable(
+                        envelope = it.envelope.withDeadProcessState(stateJournal, leftRunning),
+                        processIdentifier = processIdentifier,
+                        afterStored = stampingDeadProcessLog(directory.sessionPartId, stateJournal, it.afterStored),
+                    )
+                }
             }
         } else {
-            Deliverable(envelope, processIdentifier)
+            Deliverable(stateJournal?.let(envelope::withStateChangeLog) ?: envelope, processIdentifier)
+        }
+    }
+
+    /**
+     * Returns the usable journal contents of [read], if any. A file that exists and is unusable adds to an SDK counter.
+     */
+    private fun usableStateJournal(
+        directory: SessionPartDirectory,
+        read: StateJournalRead,
+    ): StateJournalContents? = when (read) {
+        is StateJournalRead.Readable -> read.contents
+        is StateJournalRead.Absent -> null
+        is StateJournalRead.Unusable -> {
+            // a part that is read again, after an intake that failed, is still one journal
+            if (unusableJournals.add(directory)) {
+                telemetryService?.trackAppliedLimit(StateCounts.JOURNAL_UNREAD, AppliedLimitType.DROP)
+            }
+            null
+        }
+    }
+
+    /**
+     * Wraps [afterStored], which writes the log about the dead process if there is one to write, so that the state the process
+     * last recorded is on hand for exactly that log and for nothing written afterwards.
+     */
+    private fun stampingDeadProcessLog(
+        sessionPartId: String,
+        journal: StateJournalContents,
+        afterStored: () -> Unit,
+    ): () -> Unit {
+        val stamps = deadProcessStateStamps ?: return afterStored
+        val stamp = journal.toDeadProcessStamp() ?: return afterStored
+        return {
+            stamps.put(sessionPartId, stamp)
+            try {
+                afterStored()
+            } finally {
+                stamps.remove(sessionPartId)
+            }
         }
     }
 
@@ -354,4 +431,30 @@ class SessionPartReader(
     private companion object {
         private const val INTAKE_TIMEOUT_MS = 5_000L
     }
+}
+
+/**
+ * Adds the span that lists the part's state changes, built from [journal]. The envelope is returned as it is if the part has
+ * no session part span to take the change log's identity and times from.
+ */
+fun Envelope<SessionPartPayload>.withStateChangeLog(
+    journal: StateJournalContents,
+): Envelope<SessionPartPayload> {
+    val changeLog = getSessionPartSpan()?.let(journal::toChangeLogSpan) ?: return this
+    return copy(data = data.copy(spans = data.spans.orEmpty() + changeLog))
+}
+
+/**
+ * Completes a dead process's part with what its [journal] holds: each span whose ID is in [leftRunning] gets the number it
+ * ended under, and the change log is added.
+ */
+internal fun Envelope<SessionPartPayload>.withDeadProcessState(
+    journal: StateJournalContents,
+    leftRunning: Set<String>,
+): Envelope<SessionPartPayload> {
+    val highest = journal.highestSequence
+    val spans = data.spans?.map { span ->
+        if (span.spanId in leftRunning) span.endedUnder(highest) else span
+    }
+    return copy(data = data.copy(spans = spans)).withStateChangeLog(journal)
 }

@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeIntakeService
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeNativeCrashService
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
@@ -37,6 +38,14 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
+import io.embrace.android.embracesdk.internal.state.DeadProcessStateStamp
+import io.embrace.android.embracesdk.internal.state.DeadProcessStateStamps
+import io.embrace.android.embracesdk.internal.state.NamedStateValue
+import io.embrace.android.embracesdk.internal.state.StateJournalProgress
+import io.embrace.android.embracesdk.internal.state.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.StateValue
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import org.junit.Assert.assertEquals
@@ -110,6 +119,8 @@ internal class SessionPartReaderTest {
     private lateinit var slowIntake: SlowIntakeService
     private lateinit var writeTracker: SessionPartWriteTracker
     private lateinit var nativeCrashService: FakeNativeCrashService
+    private lateinit var telemetryService: FakeInternalTelemetryService
+    private lateinit var stateStamps: DeadProcessStateStamps
     private var restoreDecision: UserSessionRestoreDecision? = null
 
     @Before
@@ -123,6 +134,8 @@ internal class SessionPartReaderTest {
         slowIntake = SlowIntakeService()
         writeTracker = SessionPartWriteTracker()
         nativeCrashService = FakeNativeCrashService()
+        telemetryService = FakeInternalTelemetryService()
+        stateStamps = DeadProcessStateStamps()
         restoreDecision = null
     }
 
@@ -567,6 +580,109 @@ internal class SessionPartReaderTest {
         assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
     }
 
+    @Test
+    fun `what a dead part's state journal lists is on hand while its crash log is written and gone afterwards`() {
+        nativeCrashService.addNativeCrashData(nativeCrash(partDirectory.sessionPartId))
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        persistStateJournal(partDirectory)
+        var onHand: DeadProcessStateStamp? = null
+        var forAnotherPart: DeadProcessStateStamp? = null
+        nativeCrashService.onSend = { crash ->
+            forAnotherPart = stateStamps.take(laterPartDirectory.sessionPartId)
+            onHand = stateStamps.take(crash.sessionPartId)
+        }
+        createReader(stateJournals = true).readPersistedSessionParts()
+
+        with(checkNotNull(onHand)) {
+            assertEquals(listOf("network", "screen"), names)
+            assertEquals(listOf(StateValue("wifi"), StateValue("checkout")), values)
+            assertEquals(42L, sequence)
+            assertEquals("network=wifi;screen=checkout", packed)
+        }
+        assertNull(forAnotherPart)
+        assertNull(stateStamps.take(partDirectory.sessionPartId))
+    }
+
+    @Test
+    fun `what a dead part's state journal lists is not left behind when its crash log is never written`() {
+        nativeCrashService.addNativeCrashData(nativeCrash(partDirectory.sessionPartId))
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        persistStateJournal(partDirectory)
+        var sendsTried = 0
+        nativeCrashService.onSend = {
+            sendsTried++
+            error("the crash could not be sent")
+        }
+        createReader(stateJournals = true).readPersistedSessionParts()
+
+        assertEquals(1, sendsTried)
+        assertNull(stateStamps.take(partDirectory.sessionPartId))
+    }
+
+    @Test
+    fun `a dead part with a state journal and no crash leaves nothing on hand`() {
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        persistStateJournal(partDirectory)
+        createReader(stateJournals = true).readPersistedSessionParts()
+
+        val spans = checkNotNull(sessionPartPayload().spans)
+        assertEquals(1, spans.count { it.name == "emb-states" })
+        assertNull(stateStamps.take(partDirectory.sessionPartId))
+    }
+
+    @Test
+    fun `an unreadable state journal is tallied and its part goes out without the change list`() {
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        persistStateJournal(partDirectory)
+        // a format this build does not know
+        stateJournalFile(partDirectory).writeBytes(byteArrayOf(0x08, 0x7F))
+        nativeCrashService.addNativeCrashData(nativeCrash(partDirectory.sessionPartId))
+        var onHand: DeadProcessStateStamp? = null
+        nativeCrashService.onSend = { onHand = stateStamps.take(it.sessionPartId) }
+        createReader(stateJournals = true).readPersistedSessionParts()
+
+        // the crash is sent, with nothing of state left for its log
+        assertEquals(1, nativeCrashService.nativeCrashesSent.size)
+        assertNull(onHand)
+        val spans = checkNotNull(sessionPartPayload().spans)
+        assertTrue(spans.none { it.name == "emb-states" })
+        assertTrue(spans.none { span -> span.attributes.orEmpty().any { it.key?.startsWith("emb.app.state.") == true } })
+        assertEquals(listOf("state_journal_unread" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertDeleted(partDirectory)
+    }
+
+    @Test
+    fun `an unreadable state journal is tallied a single time across repeated reads of its part`() {
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        persistStateJournal(partDirectory)
+        stateJournalFile(partDirectory).writeBytes(byteArrayOf(0x08, 0x7F))
+        intakeService.pendingResults.add(IntakeResult.RETRYABLE_FAILURE)
+        val reader = createReader(stateJournals = true)
+
+        // the part is not stored the first time, so the next pass reads it again
+        reader.readPersistedSessionParts()
+        assertRetained(partDirectory)
+        reader.readPersistedSessionParts()
+
+        assertDeleted(partDirectory)
+        assertEquals(listOf("state_journal_unread" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+    }
+
+    @Test
+    fun `a state journal is left unread when the state model that writes one is off`() {
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        persistStateJournal(partDirectory)
+        nativeCrashService.addNativeCrashData(nativeCrash(partDirectory.sessionPartId))
+        var onHand: DeadProcessStateStamp? = null
+        nativeCrashService.onSend = { onHand = stateStamps.take(it.sessionPartId) }
+        createReader(stateJournals = false).readPersistedSessionParts()
+
+        assertTrue(checkNotNull(sessionPartPayload().spans).none { it.name == "emb-states" })
+        assertNull(onHand)
+        assertEquals(emptyList<Pair<String, AppliedLimitType>>(), telemetryService.appliedLimits)
+        assertDeleted(partDirectory)
+    }
+
     /**
      * An intake service that can be configured to behave in nonstandard ways:
      *
@@ -653,6 +769,7 @@ internal class SessionPartReaderTest {
     private fun createReader(
         intakeService: IntakeService = this.intakeService,
         enabled: Boolean = true,
+        stateJournals: Boolean = false,
     ) = SessionPartReader(
         sessionsDir = lazy { sessionsDir },
         directoryStore = directoryStore,
@@ -667,8 +784,11 @@ internal class SessionPartReaderTest {
         processIdProvider = { PROCESS_ID },
         configService = FakeConfigService(
             config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { enabled }) }),
+            stateV2Enabled = stateJournals,
         ),
         errorHandler = errorHandler,
+        telemetryService = telemetryService,
+        deadProcessStateStamps = stateStamps,
     )
 
     /**
@@ -704,6 +824,32 @@ internal class SessionPartReaderTest {
             SpanSnapshotsWriter(target, errorHandler).write(snapshots)
         }
     }
+
+    /**
+     * Leaves in [directory] the journal of a part that opened with one state set, saw two changes and was never ended.
+     */
+    private fun persistStateJournal(directory: SessionPartDirectory) {
+        val target = SessionPartWriteTarget(lazy { sessionsDir }, clock) { directory }
+        val writer = StateJournalWriter(target, errorHandler, StateJournalProgress())
+        val startMs = FakeClock.DEFAULT_FAKE_CURRENT_TIME
+        writer.write(
+            0,
+            StateJournalRecord.Opening(
+                sequence = 40,
+                startTimeMs = startMs,
+                values = listOf(NamedStateValue("network", StateValue("none"))),
+                notInSessionCounts = emptyList(),
+            ),
+        )
+        writer.write(1, StateJournalRecord.Change(41, startMs + 1, "network", StateValue("wifi"), emptyMap()))
+        writer.write(2, StateJournalRecord.Change(42, startMs + 2, "screen", StateValue("checkout"), emptyMap()))
+        writer.close()
+    }
+
+    private fun stateJournalFile(directory: SessionPartDirectory) = File(File(sessionsDir, directory.dirName), "state_journal.pb")
+
+    @Suppress("UNCHECKED_CAST")
+    private fun sessionPartPayload(): SessionPartPayload = (intakeService.intakeList.single().envelope as Envelope<SessionPartPayload>).data
 
     /**
      * Creates the directory via the store, then drains the worker so the work has completed.

@@ -19,9 +19,10 @@ class SessionPartDecoder(
 ) {
 
     /**
-     * Decodes the session part [source] holds, or null if it cannot be read.
+     * Decodes the session part in [source], returning null when unreadable. The state journal is only parsed when
+     * [readStateJournal] is true. A broken journal does not prevent decoding of the other files.
      */
-    fun decode(source: SessionPartSource): DecodedSessionPart? {
+    fun decode(source: SessionPartSource, readStateJournal: Boolean = false): DecodedSessionPart? {
         val metadataProto = readPartFile(
             source,
             SessionPartFile.METADATA,
@@ -60,8 +61,28 @@ class SessionPartDecoder(
         )
         val lastWrittenMs =
             maxOf(metadataProto.written_at_ms, completedSpansFile.lastWrittenMs, spanSnapshotsFile.lastWrittenMs)
-        return DecodedSessionPart(envelope, lastWrittenMs.takeIf { it > 0 })
+        val stateJournal = if (readStateJournal) readStateJournalFile(source) else null
+        return DecodedSessionPart(envelope, lastWrittenMs.takeIf { it > 0 }, stateJournal)
     }
+
+    internal fun readStateJournalFile(source: SessionPartSource): StateJournalRead =
+        SystemTrace.trace(SessionPartFile.STATE_JOURNAL.traceSection) {
+            val file = SessionPartFile.STATE_JOURNAL
+            if (!source.exists(file) || source.sizeBytes(file) == 0L) {
+                return@trace StateJournalRead.Absent
+            }
+            val read = try {
+                openOrThrow(source, file).use { src -> readStateJournal(src) }
+            } catch (exc: Exception) {
+                StateJournalRead.Unusable(exc)
+            }
+            when (read) {
+                is StateJournalRead.Unusable -> trackFailure(read.cause)
+                is StateJournalRead.Readable -> read.corruption?.let(::trackFailure)
+                is StateJournalRead.Absent -> Unit
+            }
+            read
+        }
 
     /**
      * Removes spans that share a span ID with another span in the payload.

@@ -44,6 +44,12 @@ sealed class Worker(val threadName: String) {
         object SessionPersistenceWorker : Background("session-persistence")
 
         /**
+         * Dedicated to delivering app state events to log receivers registered by the app. Their callbacks may be slow, and
+         * nothing else in the SDK should wait behind them.
+         */
+        object StateEventWorker : Background("state-events")
+
+        /**
          * Monitor thread that checks the main thread for thread blockages
          */
         object ThreadBlockageWatchdogWorker : Background("thread-blockage-watchdog")

@@ -38,7 +38,8 @@ class PowerStateDataSource(
 
     private fun onPowerSaveModeChanged(powerSaveMode: Boolean) {
         val timestamp = clock.now()
-        if (getCurrentStateValue() != PowerMode.UNKNOWN || powerSaveMode) {
+        // under the newer state model the mode is reported as soon as it is known, so that telemetry says which it is either way
+        if (journaled || getCurrentStateValue() != PowerMode.UNKNOWN || powerSaveMode) {
             onStateChange(
                 newState = if (powerSaveMode) {
                     PowerMode.LOW

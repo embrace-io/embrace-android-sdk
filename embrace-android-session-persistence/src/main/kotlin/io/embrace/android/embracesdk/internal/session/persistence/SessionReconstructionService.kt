@@ -20,9 +20,9 @@ class SessionReconstructionService(
 
     /**
      * Reconstructs the envelope for the given session part, along with when its files were last
-     * written, or null if it cannot be read.
+     * written, or null if it cannot be read. The part's state journal is only read if [readStateJournal] is set.
      */
-    fun reconstruct(directory: SessionPartDirectory): DecodedSessionPart? =
+    fun reconstruct(directory: SessionPartDirectory, readStateJournal: Boolean = false): DecodedSessionPart? =
         SystemTrace.trace("mf-session-reconstruct") {
             errorHandler.guardSdkCode(SdkErrorType.SessionReconstructionFail, null) {
                 val partDir = File(sessionsDir.value, directory.dirName)
@@ -30,7 +30,7 @@ class SessionReconstructionService(
                     errorHandler.trackSdkError(SdkErrorType.SessionReconstructionFail, IOException(MISSING_PART_DIR_MSG))
                     return@guardSdkCode null
                 }
-                decoder.decode(FileSessionPartSource(partDir))
+                decoder.decode(FileSessionPartSource(partDir), readStateJournal)
             }
         }
 }

@@ -117,4 +117,13 @@ class InstrumentationRegistryImpl(
 
         return stateAttributes
     }
+
+    override fun findStateDataSource(stateName: String): StateDataSource<*>? {
+        for (dataSource in dataSources) {
+            if (dataSource is StateDataSource<*> && dataSource.stateName == stateName) {
+                return dataSource
+            }
+        }
+        return null
+    }
 }

@@ -74,6 +74,40 @@ internal class ConfigServiceImplTest {
         }
     }
 
+    @Test
+    fun `the newer state model's rollout is reported only where a partial rollout selects the device and the model runs`() {
+        val allItNeeds = RemoteConfig(
+            pctStateV2Enabled = 50f,
+            pctStateCaptureEnabledV2 = 100f,
+            pctMultiFilePersistenceEnabled = 100f,
+            otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100f),
+        )
+        with(createService(persisted = allItNeeds)) {
+            assertTrue(stateV2Enabled)
+            assertTrue("ast" in enabledPctRollouts)
+        }
+
+        // the device is selected, and something else the model needs is missing
+        listOf(
+            allItNeeds.copy(pctMultiFilePersistenceEnabled = 0f),
+            allItNeeds.copy(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 0f)),
+            allItNeeds.copy(pctStateCaptureEnabledV2 = 0f),
+        ).forEach { config ->
+            with(createService(persisted = config)) {
+                assertFalse(stateV2Enabled)
+                assertFalse("ast" in enabledPctRollouts)
+            }
+        }
+
+        // on for every device is no partial rollout, and the device is outside a rollout this small
+        mapOf(100f to true, 1f to false, 0f to false).forEach { (pct, runs) ->
+            with(createService(persisted = allItNeeds.copy(pctStateV2Enabled = pct))) {
+                assertEquals("pct=$pct", runs, stateV2Enabled)
+                assertFalse("pct=$pct", "ast" in enabledPctRollouts)
+            }
+        }
+    }
+
     /**
      * Create a new instance of the [ConfigServiceImpl]
      */

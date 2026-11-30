@@ -13,4 +13,9 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 class DecodedSessionPart(
     val envelope: Envelope<SessionPartPayload>,
     val lastWrittenMs: Long?,
+
+    /**
+     * What reading the part's state journal gave, or null if it was not read at all.
+     */
+    val stateJournal: StateJournalRead? = null,
 )

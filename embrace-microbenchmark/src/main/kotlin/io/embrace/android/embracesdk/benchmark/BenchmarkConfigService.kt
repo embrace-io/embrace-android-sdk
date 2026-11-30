@@ -24,6 +24,7 @@ import io.embrace.android.embracesdk.internal.payload.AppFramework
 internal class BenchmarkConfigService(
     thresholdCheck: BehaviorThresholdCheck,
     remoteConfig: RemoteConfig,
+    override val stateV2Enabled: Boolean = false,
 ) : ConfigService {
     override val config: EmbraceConfig = EmbraceConfig()
     override val sessionBehavior: UserSessionBehavior = UserSessionBehaviorImpl(remoteConfig)

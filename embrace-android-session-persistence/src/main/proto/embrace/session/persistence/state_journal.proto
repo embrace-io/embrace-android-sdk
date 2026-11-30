@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package embrace.session.persistence;
+
+import "embrace/session/persistence/span.proto";
+
+option java_package = "io.embrace.android.embracesdk.internal.session.persistence";
+
+// The journal of app state changes kept for one session part, held in state_journal.pb.
+//
+// The file is a run of these messages written one after another, which protobuf reads as one message.
+// The first holds the format version alone and each later one holds a single entry. Entries can thus be
+// parsed one by one, and a truncated final entry does not affect the ones ahead of it.
+message StateJournalProto {
+  uint32 format_version = 1;
+  repeated StateJournalEntryProto entries = 2;
+}
+
+message StateJournalEntryProto {
+  oneof entry {
+    StateOpeningProto opening = 1;
+    StateChangeProto change = 2;
+    StateLimitReachedProto limit_reached = 3;
+    StateCloseProto close = 4;
+    StateStopProto stop = 5;
+  }
+}
+
+message StateValueProto {
+  string name = 1;
+  string value = 2;
+
+  // Whether the SDK made the value up and it could be mistaken for one the app supplied.
+  bool generated = 3;
+}
+
+message StateCountProto {
+  string name = 1;
+  uint32 count = 2;
+}
+
+// Always the first entry: where every state stood when the session part began.
+message StateOpeningProto {
+  // Sequence number in force at part start. 0 while every state is still unset.
+  uint64 sequence = 1;
+  int64 start_time_ms = 2;
+  repeated StateValueProto values = 3;
+
+  // Changes made while no journal was open since the previous journal, for each state that had any.
+  repeated StateCountProto not_in_session_counts = 4;
+}
+
+message StateChangeProto {
+  uint64 sequence = 1;
+  int64 time_ms = 2;
+  string name = 3;
+  string value = 4;
+  bool generated = 5;
+  repeated AttributeProto attributes = 6;
+}
+
+// Emitted once per limit and part, on the first rejected change.
+message StateLimitReachedProto {
+  // The state whose own limit was reached. Absent for the limit that all states share.
+  optional string name = 1;
+  uint32 limit = 2;
+
+  // Sequence number and timestamp of that rejected change.
+  uint64 sequence = 3;
+  int64 time_ms = 4;
+}
+
+// The last entry of a journal that was ended by the process that began it.
+message StateCloseProto {
+  uint64 last_sequence = 1;
+  uint32 refused_changes = 2;
+  repeated StateTallyProto states = 3;
+  optional uint32 global_limit = 4;
+}
+
+message StateTallyProto {
+  string name = 1;
+  uint32 refused_changes = 2;
+  uint32 reported_drops = 3;
+  optional uint32 limit = 4;
+  optional string final_value = 5;
+  bool final_value_generated = 6;
+  optional uint64 final_sequence = 7;
+}
+
+// The last entry of a journal whose writer gave up on it before the part ended.
+message StateStopProto {
+}

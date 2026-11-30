@@ -441,6 +441,10 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                // a part that ended with no part following has waited until now for a state change reported meanwhile
+                errorHandler.guardSdkCode(SdkErrorType.SessionPartListenerFail) {
+                    sessionPartWriter?.onSessionPartChangeComplete()
+                }
                 userSessionEvents.deliverPending()
             }
         }

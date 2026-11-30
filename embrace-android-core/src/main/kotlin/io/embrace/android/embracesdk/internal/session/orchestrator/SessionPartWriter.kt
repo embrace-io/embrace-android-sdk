@@ -19,6 +19,12 @@ interface SessionPartWriter {
     fun onSessionPartEnded(sessionPartId: String, crashing: Boolean = false)
 
     /**
+     * A change of session part is over, whether or not a new part started. A part that ended with no part following it has
+     * nothing more to wait for.
+     */
+    fun onSessionPartChangeComplete() {}
+
+    /**
      * User information has changed and should be persisted.
      */
     fun onMetadataChanged()

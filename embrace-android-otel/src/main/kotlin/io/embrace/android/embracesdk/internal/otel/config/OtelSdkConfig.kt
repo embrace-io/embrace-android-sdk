@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.otel.config
 
 import io.embrace.android.embracesdk.internal.SystemInfo
+import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.DefaultLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.EmbraceLogRecordProcessor
@@ -13,9 +14,16 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.LogStateStamper
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateReleaseProcessor
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateValues
+import io.embrace.android.embracesdk.internal.otel.state.StateAssociation
+import io.embrace.android.embracesdk.internal.otel.state.StateRendering
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanProcessor
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.semconv.AndroidAttributes
@@ -40,7 +48,60 @@ class OtelSdkConfig(
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
+
+    /**
+     * The SDK clock, used to timestamp the emission of log records.
+     */
+    private val sdkClock: Clock? = null,
+
+    /**
+     * Ties telemetry to app state. Null unless the newer state model is on.
+     */
+    val stateAssociation: StateAssociation? = null,
 ) : AutoCloseable {
+
+    private val hasLogReceivers: Boolean by lazy {
+        externalConfig.getLogExporters().isNotEmpty() || externalConfig.getLogRecordProcessors().isNotEmpty()
+    }
+
+    private val hasSpanReceivers: Boolean by lazy {
+        externalConfig.getSpanExporters().isNotEmpty() || externalConfig.getSpanProcessors().isNotEmpty()
+    }
+
+    /**
+     * How app state is rendered for what the app registered to receive telemetry, or null if the newer state model is off or
+     * the app registered nothing. Unless the app asked for one, a receiver of logs gets the events that resolve the numbers
+     * on its spans, and an app that only receives spans gets the values on them instead.
+     */
+    val stateRendering: StateRendering? by lazy {
+        val association = stateAssociation
+        if (association == null || !(hasLogReceivers || hasSpanReceivers)) {
+            null
+        } else {
+            association.requestedRendering ?: if (hasLogReceivers) StateRendering.ASSOCIATION else StateRendering.VERBOSE
+        }
+    }
+
+    /**
+     * Whether state events are made at all: only an app that receives log records can be handed them.
+     */
+    val stateEventsWanted: Boolean by lazy { stateAssociation != null && hasLogReceivers }
+
+    private val spanStateValues: SpanStateValues? by lazy {
+        val association = stateAssociation
+        if (association != null && hasSpanReceivers && stateRendering == StateRendering.VERBOSE) {
+            SpanStateValues(association.snapshots)
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Releases per-span state data when a span is discarded before finishing.
+     */
+    fun releaseSpanState(spanId: String) {
+        spanStateValues?.release(spanId)
+    }
 
     val resourceAction: AttributesMutator.() -> Unit
         get() = {
@@ -56,6 +117,11 @@ class OtelSdkConfig(
             setStringAttribute(DeviceAttributes.DEVICE_MODEL_NAME, systemInfo.deviceModel)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_NAME, sdkName)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_VERSION, sdkVersion)
+
+            if (stateAssociation != null) {
+                // what ties a state event to the rest of the process's telemetry
+                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
+            }
 
             externalConfig.getResourceAttributes().forEach {
                 setStringAttribute(it.key, it.value)
@@ -97,6 +163,7 @@ class OtelSdkConfig(
             externalExporters = externalConfig.getSpanExporters().map(::PrivateTelemetryFilteringSpanExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
+            stateValues = spanStateValues,
         )
     }
     val spanProcessor: SpanProcessor by lazy {
@@ -105,6 +172,7 @@ class OtelSdkConfig(
             userIdProvider,
             processIdentifier,
             spanExporter,
+            spanStateValues,
         )
     }
 
@@ -122,11 +190,20 @@ class OtelSdkConfig(
             uuidSource,
             eventMetadataProvider,
             logRecordExporter,
+            sdkClock,
+            stateAssociation?.let { LogStateStamper(it.snapshots, it.deadProcessStamps, hasLogReceivers) },
         )
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        externalConfig.getSpanProcessors().map { PrivateTelemetryFilteringSpanProcessor(it, exportCheck) }
+        val association = stateAssociation
+        val values = spanStateValues
+        val processors = externalConfig.getSpanProcessors().map { processor ->
+            val shown = if (association == null) processor else StateSpanProcessor(processor, values)
+            PrivateTelemetryFilteringSpanProcessor(shown, exportCheck)
+        }
+        // what is kept for a span is let go only once everything above has seen the span end
+        if (values == null) processors else processors + SpanStateReleaseProcessor(values)
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {

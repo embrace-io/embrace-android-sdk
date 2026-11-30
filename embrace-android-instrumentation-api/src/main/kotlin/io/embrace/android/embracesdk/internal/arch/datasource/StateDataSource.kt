@@ -6,8 +6,14 @@ import io.embrace.android.embracesdk.internal.arch.SessionPartChangeListener
 import io.embrace.android.embracesdk.internal.arch.SessionPartEndListener
 import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.state.StateCounts
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.state.cutStateText
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -18,12 +24,21 @@ import java.util.concurrent.atomic.AtomicReference
  * When state capture begins, a span will be cut for each session part that it overlaps with. By default, state capture begins when the
  * data source is created, but it can be deferred to when [onStateChange] is first called if [captureStateOnCreation] is overridden and
  * set to false.
+ *
+ * Where the newer state model is on, none of that applies. The data source holds no span: it declares its state once as capture
+ * starts, gives it a value straight away, and from then on emits an update for every report that changes the value. Whatever
+ * records those updates is reached over the event bus only.
  */
 abstract class StateDataSource<T : Any>(
     private val args: InstrumentationArgs,
     private val stateTypeFactory: (initialValue: T) -> SchemaType.State<T>,
-    defaultValue: T,
+    private val defaultValue: T,
     maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+
+    /**
+     * The only attribute keys a change of this state carries under the newer state model.
+     */
+    changeAttributeKeys: List<String> = emptyList(),
 ) : SessionPartEndListener, SessionPartChangeListener, DataSourceImpl(
     args = args,
     limitStrategy = UpToLimitStrategy { maxTransitions },
@@ -63,6 +78,29 @@ abstract class StateDataSource<T : Any>(
     private var partEnding = false
 
     /**
+     * The name of the state this data source reports.
+     */
+    val stateName: String = stateTypeFactory(defaultValue).stateName
+
+    /**
+     * Whether this data source reports through the newer state model, which is decided once for the process.
+     */
+    protected val journaled: Boolean = args.configService.stateV2Enabled
+
+    private val declaration = StateDeclaration(stateName, maxTransitions, changeAttributeKeys)
+
+    /**
+     * Held for the whole of a report under the newer state model, from reading the value held to the update having been handled,
+     * so that the last update emitted is always the value this data source holds.
+     */
+    private val reportLock = Any()
+
+    // the three fields below are guarded by reportLock
+    private var declared = false
+    private var heldText: String? = null
+    private var heldGenerated = false
+
+    /**
      * Notify that the state has changed at the given time to the given value, with the given number of transitions dropped by the
      * instrumentation since the last time this data source was notified of a state change.
      */
@@ -72,6 +110,10 @@ abstract class StateDataSource<T : Any>(
         transitionAttributes: Map<String, String> = emptyMap(),
         droppedTransitions: Int = 0,
     ) {
+        if (journaled) {
+            report(newState, transitionTimeMs, transitionAttributes, droppedTransitions)
+            return
+        }
         if (!stateCaptureActive.get()) {
             startStateCapture()
         }
@@ -127,9 +169,13 @@ abstract class StateDataSource<T : Any>(
     fun getCurrentStateValue(): T = currentState.get()
 
     /**
-     * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable.
+     * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable. Under the newer
+     * state model there are none: telemetry is stamped from what the recorder of the updates holds instead.
      */
     fun currentStateAttributes(): Map<String, Any> {
+        if (journaled) {
+            return emptyMap()
+        }
         val value = currentState.get()
         return buildMap {
             put(stateAttributeKey, value)
@@ -149,15 +195,109 @@ abstract class StateDataSource<T : Any>(
      */
     protected open fun outgoingValueAttributes(value: T): Map<String, String> = emptyMap()
 
+    /**
+     * The value of this state that [text], reported by a hosted SDK, stands for, or null if this state takes no such reports.
+     */
+    protected open fun hostedValue(text: String): T? = null
+
+    /**
+     * Takes a value reported by a hosted SDK at [timeMs] on the SDK clock, and judges it exactly as a report of this data
+     * source's own. Returns false if this state takes no hosted reports or has not been declared yet.
+     */
+    fun onHostedReport(text: String, timeMs: Long): Boolean {
+        if (!journaled) {
+            return false
+        }
+        val value = hostedValue(text) ?: return false
+        synchronized(reportLock) {
+            if (!declared) {
+                return false
+            }
+            report(value, timeMs, emptyMap(), 0)
+        }
+        return true
+    }
+
     @CallSuper
     override fun onDataCaptureEnabled() {
+        if (journaled) {
+            synchronized(reportLock) { declare() }
+            return
+        }
         if (captureStateOnCreation) {
             startStateCapture()
         }
     }
 
+    /**
+     * Declares the state and gives it the value it starts with, unless that has already been done.
+     */
+    private fun declare() {
+        if (declared) {
+            return
+        }
+        declared = true
+        stateCaptureActive.set(true)
+        args.eventBus.emit(StateDeclaration.KEY, declaration)
+        val text = cutStateText(defaultValue.toString())
+        val generated = defaultValue is SystemStateValue
+        heldText = text
+        heldGenerated = generated
+        args.eventBus.emit(StateUpdate.KEY, StateUpdate(declaration, text, generated, clock.now()))
+    }
+
+    private fun report(newState: T, timeMs: Long, attributes: Map<String, String>, droppedChanges: Int) {
+        synchronized(reportLock) {
+            declare()
+            val now = clock.now()
+            if (timeMs < args.processStartTimeMs || timeMs > now) {
+                // a time the SDK clock could not have produced. Nothing of the report is taken but its count of dropped changes,
+                // which is passed on with the value already held so that it reads as nothing but a count
+                telemetryService.trackAppliedLimit(StateCounts.TIME_OUT_OF_RANGE, AppliedLimitType.DROP)
+                if (droppedChanges > 0) {
+                    emitHeld(now, droppedChanges)
+                }
+                return
+            }
+            val text = cutStateText(newState.toString())
+            val generated = newState is SystemStateValue
+            if (text == heldText && generated == heldGenerated) {
+                if (droppedChanges > 0) {
+                    emitHeld(timeMs, droppedChanges)
+                }
+                return
+            }
+
+            // collecting what is known about the value being left also resets it, so it is only done for a change
+            val outgoing = outgoingValueAttributes(currentState.getAndSet(newState))
+            heldText = text
+            heldGenerated = generated
+            val kept = when {
+                // with changes missing in between, what was collected no longer describes a single value
+                droppedChanges > 0 -> emptyMap()
+                outgoing.isEmpty() -> attributes
+                else -> outgoing + attributes
+            }
+            args.eventBus.emit(
+                StateUpdate.KEY,
+                StateUpdate(declaration, text, generated, timeMs, kept, droppedChanges.coerceAtLeast(0)),
+            )
+        }
+    }
+
+    private fun emitHeld(timeMs: Long, droppedChanges: Int) {
+        val text = heldText ?: return
+        args.eventBus.emit(
+            StateUpdate.KEY,
+            StateUpdate(declaration, text, heldGenerated, timeMs, droppedChanges = droppedChanges),
+        )
+    }
+
     @CallSuper
     override fun onPreSessionEnd() {
+        if (journaled) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = true
             partStateToken.getAndSet(null)
@@ -168,6 +308,9 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPostSessionChange() {
+        if (journaled) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = false
             createSessionStateSpan(currentState.get())
@@ -222,4 +365,4 @@ abstract class StateDataSource<T : Any>(
  * Maximum transitions per state span that the backend can expect. This could be overridable in the future, at which point the max value
  * should be encoded in the data.
  */
-private const val DEFAULT_MAX_TRANSITIONS = 100
+private const val DEFAULT_MAX_TRANSITIONS = StateDeclaration.DEFAULT_MAX_CHANGES_IN_PART

@@ -22,6 +22,8 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.internal.payload.JsException
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.state.StateCounts
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.encodeToUTF8String
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
@@ -63,6 +65,20 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun setHostedPlatformVersion(version: String?) = record("set_hosted_platform_version") {
         updateHostedPlatformVersion(version)
+    }
+
+    override fun reportState(name: String, value: String, timeMs: Long) {
+        if (!configService.stateV2Enabled) {
+            return
+        }
+        record("report_state") {
+            // the report is judged by the data source that owns the state. One that reaches no such data source is counted
+            // like any other update for a state that does not exist
+            val taken = instrumentationRegistry.findStateDataSource(name)?.onHostedReport(value, timeMs) == true
+            if (!taken) {
+                telemetryService.trackAppliedLimit(StateCounts.UNDECLARED_UPDATE, AppliedLimitType.DROP)
+            }
+        }
     }
 
     override fun logUnhandledJsException(

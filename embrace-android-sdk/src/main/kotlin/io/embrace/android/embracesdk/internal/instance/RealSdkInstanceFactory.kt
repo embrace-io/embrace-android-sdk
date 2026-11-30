@@ -23,8 +23,11 @@ import io.embrace.android.embracesdk.internal.arch.state.ProcessStateTracker
 import io.embrace.android.embracesdk.internal.capture.crumbs.BreadcrumbDataSource
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentTrackingService
 import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropertiesService
+import io.embrace.android.embracesdk.internal.capture.state.StateEventRelay
+import io.embrace.android.embracesdk.internal.capture.state.StateRecorder
 import io.embrace.android.embracesdk.internal.capture.user.UserService
 import io.embrace.android.embracesdk.internal.config.behavior.SensitiveKeysBehavior
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.AppStateRendering
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeServiceImpl
@@ -88,12 +91,18 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.otel.state.StateAssociation
+import io.embrace.android.embracesdk.internal.otel.state.StateEventLogger
+import io.embrace.android.embracesdk.internal.otel.state.StateRendering
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycleRelay
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
 import io.embrace.android.embracesdk.internal.spans.TracingApiDelegate
+import io.embrace.android.embracesdk.internal.state.DeadProcessStateStamps
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateUpdate
 import io.embrace.android.embracesdk.internal.storage.EmbraceStorageService
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.StatFsAvailabilityChecker
@@ -176,6 +185,12 @@ internal fun createRealSdkInstance(
 
     val openTelemetryClock = init("open-telemetry-clock") { EmbClock(clock) }
 
+    // the app state model is chosen a single time, at startup
+    val stateRecorder: StateRecorder? = init("state-recorder") {
+        if (configService.stateV2Enabled) StateRecorder(clock, telemetryService) else null
+    }
+    val deadProcessStateStamps = DeadProcessStateStamps()
+
     val sensitiveKeysBehavior = init("sensitive-keys-behavior") {
         SensitiveKeysBehavior(configService.config.sensitiveKeys)
     }
@@ -200,6 +215,18 @@ internal fun createRealSdkInstance(
                     sessionIdsProvider = otelSignalContext::getSessionIdsProvider,
                     userIdProvider = otelSignalContext::getUserId,
                     eventMetadataProvider = otelSignalContext::getEventMetadata,
+                    sdkClock = clock,
+                    stateAssociation = stateRecorder?.let { recorder ->
+                        StateAssociation(
+                            snapshots = recorder,
+                            deadProcessStamps = deadProcessStateStamps,
+                            requestedRendering = when (instrumentedConfig.enabledFeatures.getAppStateRendering()) {
+                                AppStateRendering.ASSOCIATION -> StateRendering.ASSOCIATION
+                                AppStateRendering.VERBOSE -> StateRendering.VERBOSE
+                                AppStateRendering.DEFAULT -> null
+                            },
+                        )
+                    },
                 )
             }
         }
@@ -268,6 +295,8 @@ internal fun createRealSdkInstance(
             redactionFunction = createRedactionFunction(sensitiveKeysBehavior),
             telemetryService = telemetryService,
             errorHandler = errorHandler,
+            stateSnapshots = stateRecorder,
+            discardCallback = if (stateRecorder == null) null else { spanId -> otelSdkConfig.value.releaseSpanState(spanId) },
         )
     }
 
@@ -391,6 +420,29 @@ internal fun createRealSdkInstance(
         overrides?.instrumentationRegistry.resolve { InstrumentationRegistryImpl(errorHandler) }
     }
 
+    // the recorder listens before any data source can declare a state, and the event bus is the only way to reach it
+    val stateEventRelay: StateEventRelay? = stateRecorder?.let { recorder ->
+        eventBus.addHandler(StateDeclaration.KEY, recorder::onDeclaration)
+        eventBus.addHandler(StateUpdate.KEY, recorder::onUpdate)
+        val otelConfig = otelSdkConfig.value
+        if (otelConfig.stateEventsWanted) {
+            StateEventRelay(
+                worker = workerThreadPool.backgroundWorker(Worker.Background.StateEventWorker),
+                logger = StateEventLogger(
+                    loggerProvider = { otelSdkWrapper.value.sdkLogger },
+                    rootContextProvider = { otelSdkWrapper.value.openTelemetryKotlin.context.root() },
+                    processIdentifier = otelConfig.processIdentifier,
+                    verbose = otelConfig.stateRendering == StateRendering.VERBOSE,
+                    nowMs = clock::now,
+                ),
+                telemetryService = telemetryService,
+                errorHandler = errorHandler,
+            ).also { recorder.replaySink = it }
+        } else {
+            null
+        }
+    }
+
     val instrumentationArgs = init(name = "instrumentation-args", recordDuration = true) {
         createInstrumentationArgs(
             configService = configService,
@@ -433,6 +485,7 @@ internal fun createRealSdkInstance(
                         NetworkSpanParent.USE_DEFAULT
                     }
             },
+            sdkStartTimeMs = sdkStartTimeMs,
         )
     }
 
@@ -759,6 +812,8 @@ internal fun createRealSdkInstance(
                 },
                 restoreDecisionProvider = { sessionOrchestrator.userSessionRestoreDecision },
                 processIdProvider = processIdProvider,
+                telemetryService = telemetryService,
+                deadProcessStateStamps = deadProcessStateStamps,
             )
         } else {
             null
@@ -802,6 +857,8 @@ internal fun createRealSdkInstance(
                 sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.SessionPersistenceWorker),
                 sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 sessionPartReader = sessionPartReader,
+                stateRecorder = stateRecorder,
+                onStateJournalProgress = { stateEventRelay?.onJournalProgress() },
             )
         }
     }

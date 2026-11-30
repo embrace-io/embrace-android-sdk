@@ -42,6 +42,12 @@ data class SdkLocalConfig(
     val webViewConfig: WebViewLocalConfig? = null,
 
     /**
+     * How app state is rendered for the app's own OpenTelemetry exporters
+     */
+    @SerialName("app_state")
+    val appState: AppStateLocalConfig? = null,
+
+    /**
      * Crash handler settings
      */
     @SerialName("crash_handler")

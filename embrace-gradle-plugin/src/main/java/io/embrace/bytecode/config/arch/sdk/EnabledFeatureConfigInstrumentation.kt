@@ -5,6 +5,8 @@ import io.embrace.bytecode.config.arch.enumMethod
 import io.embrace.bytecode.config.arch.modelSdkConfigClass
 import io.embrace.bytecode.config.model.VariantConfig
 
+private const val APP_STATE_RENDERING_CLASS =
+    "io.embrace.android.embracesdk.internal.config.instrumented.schema.AppStateRendering"
 private const val WEB_VIEW_FRAGMENT_CAPTURE_CLASS =
     "io.embrace.android.embracesdk.internal.config.instrumented.schema.WebViewFragmentCapture"
 
@@ -29,6 +31,7 @@ fun createEnabledFeatureConfigInstrumentation(cfg: VariantConfig) = modelSdkConf
         enumMethod("getWebViewBreadcrumbFragmentCapture", WEB_VIEW_FRAGMENT_CAPTURE_CLASS) {
             webViewConfig?.fragmentCapture?.name
         }
+        enumMethod("getAppStateRendering", APP_STATE_RENDERING_CLASS) { appState?.rendering?.name }
         boolMethod("isFcmPiiDataCaptureEnabled") { captureFcmPiiData }
         boolMethod("isRequestContentLengthCaptureEnabled") { networking?.captureRequestContentLength }
         boolMethod("isOkHttpResponseBodySizeCaptureEnabled") { networking?.captureOkHttpResponseBodySize }

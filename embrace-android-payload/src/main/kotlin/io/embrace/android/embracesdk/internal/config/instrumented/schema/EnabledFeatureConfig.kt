@@ -111,6 +111,13 @@ interface EnabledFeatureConfig {
     fun getWebViewBreadcrumbFragmentCapture(): WebViewFragmentCapture = WebViewFragmentCapture.KEEP
 
     /**
+     * How app state is rendered for the app's own OpenTelemetry processors and exporters.
+     *
+     * sdk_config.app_state.rendering
+     */
+    fun getAppStateRendering(): AppStateRendering = AppStateRendering.DEFAULT
+
+    /**
      * Gates whether the FCM feature should capture PII data
      *
      * sdk_config.capture_fcm_pii_data

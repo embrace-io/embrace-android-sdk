@@ -45,7 +45,9 @@ class TelemetryDestinationImpl(
         isPrivate: Boolean,
         timestampMs: Long?,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        // a log keeps the time it was given, and the record says when it was made if that is another time
+        val nowMs = clock.now()
+        val logTimeMs = timestampMs ?: nowMs
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
@@ -55,7 +57,7 @@ class TelemetryDestinationImpl(
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            observedTimestamp = TimeUnit.MILLISECONDS.toNanos(nowMs),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.fakes.config
 
 import io.embrace.android.embracesdk.internal.config.instrumented.InstrumentedConfigImpl
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.AppStateRendering
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.EnabledFeatureConfig
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.WebViewFragmentCapture
 
@@ -21,6 +22,7 @@ class FakeEnabledFeatureConfig(
     private val webviewBreadcrumbCapture: Boolean = base.isWebViewBreadcrumbCaptureEnabled(),
     private val webviewQueryCapture: Boolean = base.isWebViewBreadcrumbQueryParamCaptureEnabled(),
     private val webviewFragmentCapture: WebViewFragmentCapture = base.getWebViewBreadcrumbFragmentCapture(),
+    private val appStateRendering: AppStateRendering = base.getAppStateRendering(),
     private val fcmPiiCapture: Boolean = base.isFcmPiiDataCaptureEnabled(),
     private val requestContentLengthCapture: Boolean = base.isRequestContentLengthCaptureEnabled(),
     private val okHttpResponseBodySizeCapture: Boolean = base.isOkHttpResponseBodySizeCaptureEnabled(),
@@ -54,6 +56,7 @@ class FakeEnabledFeatureConfig(
     override fun isWebViewBreadcrumbCaptureEnabled(): Boolean = webviewBreadcrumbCapture
     override fun isWebViewBreadcrumbQueryParamCaptureEnabled(): Boolean = webviewQueryCapture
     override fun getWebViewBreadcrumbFragmentCapture(): WebViewFragmentCapture = webviewFragmentCapture
+    override fun getAppStateRendering(): AppStateRendering = appStateRendering
     override fun isFcmPiiDataCaptureEnabled(): Boolean = fcmPiiCapture
     override fun isRequestContentLengthCaptureEnabled(): Boolean = requestContentLengthCapture
     override fun isOkHttpResponseBodySizeCaptureEnabled(): Boolean = okHttpResponseBodySizeCapture

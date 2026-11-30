@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateValues
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.context.Context
@@ -16,6 +17,7 @@ internal class EmbraceSpanProcessor(
     private val userIdProvider: () -> String? = { null },
     private val processIdentifier: String,
     private val spanExporter: InlineExporter<SpanData>,
+    private val stateValues: SpanStateValues? = null,
 ) : SpanProcessor {
 
     override fun onStart(span: ReadWriteSpan, parentContext: Context) {
@@ -28,6 +30,7 @@ internal class EmbraceSpanProcessor(
         userIdProvider()?.let { userId ->
             span.setStringAttribute(UserAttributes.USER_ID, userId)
         }
+        stateValues?.onStart(span)
     }
 
     override fun onEnding(span: ReadWriteSpan) {

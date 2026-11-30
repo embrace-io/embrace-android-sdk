@@ -3,6 +3,9 @@ package io.embrace.android.embracesdk.internal
 import android.app.Application
 import android.content.Context
 import android.content.pm.PackageInfo
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.SessionPartChangeListener
 import io.embrace.android.embracesdk.internal.arch.SessionPartEndListener
@@ -62,7 +65,15 @@ internal class InstrumentationArgsImpl(
     override val sdkStorage: SdkStorage,
     override val eventBus: EventBus,
     override val networkSpanParents: NetworkSpanParents,
+    sdkStartTimeMs: Long,
 ) : InstrumentationArgs {
+
+    // the platform only reports when the process started from API 24. Before that, the SDK starting is the earliest moment known
+    override val processStartTimeMs: Long = if (versionChecker.isAtLeast(Build.VERSION_CODES.N)) {
+        clock.now() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
+    } else {
+        sdkStartTimeMs
+    }
 
     override val crashMarkerFile: File by lazy { crashMarkerFileProvider() }
 

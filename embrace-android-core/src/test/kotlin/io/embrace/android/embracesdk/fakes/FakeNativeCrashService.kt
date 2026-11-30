@@ -9,6 +9,11 @@ class FakeNativeCrashService : NativeCrashService {
     val nativeCrashesSent = ConcurrentLinkedQueue<Pair<NativeCrashData, Map<String, String>>>()
     private val nativeCrashDataBlobs = mutableListOf<Pair<NativeCrashData, Map<String, String>>>()
 
+    /**
+     * Runs as a crash is sent, before it is recorded as sent.
+     */
+    var onSend: (NativeCrashData) -> Unit = {}
+
     override fun getNativeCrashes(): List<NativeCrashData> = nativeCrashDataBlobs.map { it.first }
 
     override fun sendNativeCrash(
@@ -16,6 +21,7 @@ class FakeNativeCrashService : NativeCrashService {
         userSessionProperties: Map<String, String>,
         metadata: Map<String, String>,
     ) {
+        onSend(nativeCrash)
         nativeCrashesSent.add(Pair(nativeCrash, metadata.mapKeys { it.value } + userSessionProperties))
     }
 

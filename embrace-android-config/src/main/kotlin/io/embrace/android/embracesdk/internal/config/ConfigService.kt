@@ -51,6 +51,12 @@ interface ConfigService {
     val enabledPctRollouts: List<String>
 
     /**
+     * True when this process uses the newer app state model. Evaluated once. Requires the existing state capture flag,
+     * session persistence in multi-file mode and the Kotlin flavour of the OpenTelemetry SDK, besides its own rollout.
+     */
+    val stateV2Enabled: Boolean
+
+    /**
      * The app framework that is currently in use.
      */
     val appFramework: AppFramework

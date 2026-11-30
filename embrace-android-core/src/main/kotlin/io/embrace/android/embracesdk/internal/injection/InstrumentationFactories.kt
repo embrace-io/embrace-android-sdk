@@ -54,6 +54,7 @@ fun createInstrumentationArgs(
     sdkStorage: SdkStorage,
     eventBus: EventBus,
     networkSpanParents: NetworkSpanParents,
+    sdkStartTimeMs: Long,
 ): InstrumentationArgs = InstrumentationArgsImpl(
     configService = configService,
     destination = destination,
@@ -81,4 +82,5 @@ fun createInstrumentationArgs(
     sdkStorage = sdkStorage,
     eventBus = eventBus,
     networkSpanParents = networkSpanParents,
+    sdkStartTimeMs = sdkStartTimeMs,
 )

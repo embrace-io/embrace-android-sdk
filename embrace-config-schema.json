@@ -97,6 +97,16 @@
           },
           "minProperties": 1
         },
+        "app_state": {
+          "type": "object",
+          "properties": {
+            "rendering": {
+              "description": "Selects what the app's own OpenTelemetry exporters receive about app state. Allowed values: association, verbose. With 'association' a span only gets its start and end position in the sequence of app state changes. With 'verbose' spans and change events additionally contain all state values. Default: association if a log exporter or processor is registered, verbose if only span exporters or processors are.",
+              "type": "string"
+            }
+          },
+          "minProperties": 1
+        },
         "crash_handler": {
           "type": "object",
           "properties": {

@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestinati
 import io.embrace.android.embracesdk.internal.arch.destination.TelemetryDestinationImpl
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.NormalizedIntervalClock
+import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.config.behavior.BehaviorThresholdCheck
 import io.embrace.android.embracesdk.internal.config.instrumented.InstrumentedConfigImpl
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.InstrumentedConfig
@@ -27,6 +28,9 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.otel.state.StateAssociation
+import io.embrace.android.embracesdk.internal.state.DeadProcessStateStamps
+import io.embrace.android.embracesdk.internal.state.StateSnapshotSource
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.UuidSource
@@ -35,18 +39,25 @@ import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
 /**
  * [useKotlinSdk] selects the opentelemetry-kotlin implementation that backs the OTel module.
  * [clock] supplies every timestamp the recorded telemetry carries.
+ * [stateSnapshots], if given, turns the newer state model on: logs and spans are then associated with what it supplies.
+ * [eventMetadataProvider] supplies what each log is stamped with besides.
  */
 internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
+    stateSnapshots: StateSnapshotSource? = null,
+    eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
 ) {
 
     private val initServices = TestInitServices(clock)
-    private val configService = BenchmarkConfigService(
+    val errorHandler: ErrorHandler get() = initServices.errorHandler
+    val telemetryService: InternalTelemetryService get() = initServices.telemetryService
+    val configService: ConfigService = BenchmarkConfigService(
         thresholdCheck = BehaviorThresholdCheck { initServices.uuidSource.createUuid() },
         remoteConfig = RemoteConfig(
             otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = if (useKotlinSdk) 100f else 0f),
         ),
+        stateV2Enabled = stateSnapshots != null,
     )
     private val openTelemetryClock = EmbClock(initServices.clock)
 
@@ -63,6 +74,9 @@ internal class TelemetryDestinationHarness(
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
+                eventMetadataProvider = eventMetadataProvider,
+                sdkClock = initServices.clock,
+                stateAssociation = stateSnapshots?.let { StateAssociation(it, DeadProcessStateStamps(), null) },
             ),
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,
@@ -96,6 +110,7 @@ internal class TelemetryDestinationHarness(
         redactionFunction = createRedactionFunction(SensitiveKeysBehavior(configService.config.sensitiveKeys)),
         telemetryService = initServices.telemetryService,
         errorHandler = initServices.errorHandler,
+        stateSnapshots = stateSnapshots,
     )
 
     val spanService: SpanService by lazy {

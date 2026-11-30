@@ -20,13 +20,16 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.internal.worker.Worker
+import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordExporter
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordProcessor
 import io.embrace.android.embracesdk.otel.java.addJavaSpanExporter
 import io.embrace.android.embracesdk.otel.java.addJavaSpanProcessor
+import io.embrace.android.embracesdk.semconv.EmbNetworkRequestAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
+import io.opentelemetry.kotlin.semconv.HttpAttributes
 import io.opentelemetry.kotlin.semconv.ServiceAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -75,6 +78,32 @@ internal class OTelExportTest(
                     assertEquals("my.app", resource.attributes.toStringMap()[ServiceAttributes.SERVICE_NAME])
                     assertEquals("foo", resource.attributes.asMap().filter { it.key.key == "test" }.values.single())
                 }
+            }
+        )
+    }
+
+    @Test
+    fun `network request span exports typed attributes`() {
+        testRule.runTest(
+            testCaseAction = {
+                recordSession {
+                    embrace.recordNetworkRequest("https://embrace.io", HttpMethod.Get, 1692201601000L, 1692201603000L) {
+                        w3cTraceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+                        completed {
+                            bytesSent = 100
+                            bytesReceived = 1000
+                            statusCode = 200
+                        }
+                    }
+                }
+            },
+            otelExportAssertion = {
+                val attrs = awaitSpansWithType(1, EmbType.Performance.Network).single()
+                    .attributes.asMap().mapKeys { it.key.key }
+                assertEquals(200L, attrs[HttpAttributes.HTTP_RESPONSE_STATUS_CODE])
+                assertEquals(100L, attrs[HttpAttributes.HTTP_REQUEST_BODY_SIZE])
+                assertEquals(1000L, attrs[HttpAttributes.HTTP_RESPONSE_BODY_SIZE])
+                assertEquals(true, attrs[EmbNetworkRequestAttributes.EMB_FORWARD_TELEMETRY])
             }
         )
     }

@@ -137,8 +137,8 @@ internal class VitalsDataSourceTest {
 
         dataSource.onPreSessionEnd()
 
-        assertEquals("2", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
-        assertEquals("4", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+        assertEquals(2L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
+        assertEquals(4L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
     }
 
     @Test
@@ -159,8 +159,8 @@ internal class VitalsDataSourceTest {
         dataSource.countFrames(dropped = false, expectedFrames = 1)
         dataSource.onPreSessionEnd()
 
-        assertEquals("0", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
-        assertEquals("1", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+        assertEquals(0L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
+        assertEquals(1L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
     }
 
     @Test
@@ -188,8 +188,8 @@ internal class VitalsDataSourceTest {
         dataSource.onPreSessionEnd()
 
         // the session part spans all three screens' frames, however often the screen counts were read
-        assertEquals("2", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
-        assertEquals("5", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+        assertEquals(2L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
+        assertEquals(5L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
     }
 
     @Test
@@ -375,8 +375,8 @@ internal class VitalsDataSourceTest {
     }
 
     private fun screenFrameAttributes(dropped: Int, expected: Int) = mapOf(
-        EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES to dropped.toString(),
-        EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES to expected.toString(),
+        EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES to dropped.toLong(),
+        EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES to expected.toLong(),
     )
 
     /**

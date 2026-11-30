@@ -83,6 +83,14 @@ internal class FrameCountsFeatureTest(
                 assertEquals("5", sessionAttrs.findAttributeValue(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES))
                 assertEquals("10", sessionAttrs.findAttributeValue(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES))
             },
+            otelExportAssertion = {
+                val sessionAttrs = awaitSpans(1) { span ->
+                    span.name == "emb-session" &&
+                        span.attributes.asMap().keys.any { it.key == EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES }
+                }.single().attributes.asMap().mapKeys { it.key.key }
+                assertEquals(5L, sessionAttrs[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
+                assertEquals(10L, sessionAttrs[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+            },
         )
     }
 

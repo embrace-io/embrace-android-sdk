@@ -1,34 +1,43 @@
 package io.embrace.android.embracesdk.internal.otel.logs
 
 /**
- * A note passed between the SDK's own log call and the SDK's log processor, on the thread that emits a record.
+ * A note passed from the SDK's own log call to the SDK's log processor, on the thread that emits a record.
  *
  * Every record the SDK makes carries a time, whether or not whoever asked for the log supplied one, so the record alone does
- * not say which it was. The log call leaves the note just before it emits a record whose time it filled in itself, and the
- * processor, which runs inside that same call, picks it up. A record that arrives with no note and with a time set got that
- * time from its caller.
+ * not say which it was. The log call fills the note in just before it emits, the processor, which runs inside that same call,
+ * reads it, and the log call clears it afterwards. A record that arrives with no note was not made by the SDK's log call.
  */
 object SdkTimedLog {
 
-    private val noted = ThreadLocal<BooleanArray>()
+    /**
+     * Index of the element of [slot] that says what the note is: [NO_NOTE], [TIME_FILLED_IN] or [TIME_SUPPLIED].
+     */
+    const val KIND: Int = 0
 
     /**
-     * Says that the next record emitted on this thread has a time the SDK filled in.
+     * Index of the element of [slot] holding the SDK clock reading the log call took, in nanoseconds.
      */
-    fun announce() {
-        note()[0] = true
-    }
+    const val CALLED_AT_NANOS: Int = 1
 
     /**
-     * Returns whether a note was left for the record now being handled on this thread, and clears it, so that it can never be
-     * taken for the note of a later record.
+     * There is no note: the record being handled was not made by the SDK's log call.
      */
-    fun take(): Boolean {
-        val note = note()
-        val left = note[0]
-        note[0] = false
-        return left
-    }
+    const val NO_NOTE: Long = 0L
 
-    private fun note(): BooleanArray = noted.get() ?: BooleanArray(1).also(noted::set)
+    /**
+     * The SDK's log call filled in the record's time itself.
+     */
+    const val TIME_FILLED_IN: Long = 1L
+
+    /**
+     * Whoever asked for the log supplied its time.
+     */
+    const val TIME_SUPPLIED: Long = 2L
+
+    private val notes = ThreadLocal<LongArray>()
+
+    /**
+     * The note of the calling thread. One array serves every record the thread emits.
+     */
+    fun slot(): LongArray = notes.get() ?: LongArray(2).also(notes::set)
 }

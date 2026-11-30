@@ -46,25 +46,23 @@ class TelemetryDestinationImpl(
         isPrivate: Boolean,
         timestampMs: Long?,
     ) {
-        // a log keeps the time its caller supplied. With none supplied the SDK fills in the present, and tells its log
-        // processor so, since the record itself cannot show the difference
-        val nowMs = clock.now()
-        val logTimeMs = timestampMs ?: nowMs
-        val timedHere = timestampMs == null
+        // a log keeps the time its caller supplied, and with none supplied the SDK fills in the present. The record itself cannot
+        // show the difference, so the SDK's log processor is told, along with the one clock reading taken for this log
+        val nowNanos = TimeUnit.MILLISECONDS.toNanos(clock.now())
+        val logTimeNanos = if (timestampMs == null) nowNanos else TimeUnit.MILLISECONDS.toNanos(timestampMs)
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
-        val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
-        if (timedHere) {
-            SdkTimedLog.announce()
-        }
+        val note = SdkTimedLog.slot()
+        note[SdkTimedLog.CALLED_AT_NANOS] = nowNanos
+        note[SdkTimedLog.KIND] = if (timestampMs == null) SdkTimedLog.TIME_FILLED_IN else SdkTimedLog.TIME_SUPPLIED
         try {
             loggerSupplier().emit(
                 body = message,
                 timestamp = logTimeNanos,
-                observedTimestamp = TimeUnit.MILLISECONDS.toNanos(nowMs),
+                observedTimestamp = nowNanos,
                 severityNumber = severityNumber,
                 severityText = getSeverityText(severityNumber),
             ) {
@@ -80,10 +78,8 @@ class TelemetryDestinationImpl(
                 }
             }
         } finally {
-            if (timedHere) {
-                // normally the processor has picked the note up by now. If the record never reached it, the note goes here
-                SdkTimedLog.take()
-            }
+            // the processor has normally cleared the note by now. This covers a record that never reached it
+            note[SdkTimedLog.KIND] = SdkTimedLog.NO_NOTE
         }
 
         sessionUpdateAction?.invoke()

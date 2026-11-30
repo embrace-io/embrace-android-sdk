@@ -30,7 +30,7 @@ internal class EmbraceLogRecordProcessor(
     private val logRecordExporter: InlineExporter<LogRecordData>,
 
     /**
-     * The SDK clock. Without it no record can say when it was logged.
+     * The SDK clock, read for a record that did not come from the SDK's own log call and has a time set.
      */
     private val sdkClock: Clock? = null,
 
@@ -46,7 +46,10 @@ internal class EmbraceLogRecordProcessor(
 
     override fun onEmit(log: ReadWriteLogRecord, context: Context) {
         // read before anything can return early, so that what the log call noted for this record never outlives it
-        val timedBySdk = SdkTimedLog.take()
+        val note = SdkTimedLog.slot()
+        val noteKind = note[SdkTimedLog.KIND]
+        val calledAtNanos = note[SdkTimedLog.CALLED_AT_NANOS]
+        note[SdkTimedLog.KIND] = SdkTimedLog.NO_NOTE
         val attributes = log.attributes
 
         if (!attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
@@ -83,16 +86,16 @@ internal class EmbraceLogRecordProcessor(
 
         // exported on the calling thread: a crash log has to reach the sink before crash teardown
         // persists the payload and the process dies. See [InlineExporter].
-        export(log, timedBySdk)
+        export(log, noteKind, calledAtNanos)
     }
 
-    private fun export(log: ReadWriteLogRecord, timedBySdk: Boolean) {
+    private fun export(log: ReadWriteLogRecord, noteKind: Long, calledAtNanos: Long) {
         val exporter = stampingExporter
         if (exporter == null) {
             logRecordExporter.exportInline(listOf(log))
             return
         }
-        val loggedAtNanos = handledAtIfCallerTimed(log, timedBySdk)
+        val loggedAtNanos = loggedAtIfCallerTimed(log, noteKind, calledAtNanos)
         val stamper = stateStamper
         if (stamper == null) {
             if (loggedAtNanos == null) {
@@ -117,16 +120,15 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * Returns the SDK clock reading for the handling of [log], but only when the record's timestamp came from a caller: either
-     * the SDK's log API received one, or an OpenTelemetry API user set it. The decision involves no clock comparison, which
-     * means the clock is read solely for records that get the reading attached.
+     * Returns when [log] was logged, for a record whose time came from a caller, and null for any other record. The SDK's own
+     * log call says which kind its record is and passes on the one clock reading it took, which is also the record's observed
+     * time. A record from anywhere else counts when its time is set, and the clock is read for it here.
      */
-    private fun handledAtIfCallerTimed(log: ReadWriteLogRecord, timedBySdk: Boolean): Long? {
-        if (timedBySdk || (log.timestamp ?: 0L) <= 0L) {
-            return null
-        }
-        val clock = sdkClock ?: return null
-        return clock.now() * NANOS_IN_MILLI
+    private fun loggedAtIfCallerTimed(log: ReadWriteLogRecord, noteKind: Long, calledAtNanos: Long): Long? = when {
+        noteKind == SdkTimedLog.TIME_FILLED_IN -> null
+        noteKind == SdkTimedLog.TIME_SUPPLIED -> calledAtNanos
+        (log.timestamp ?: 0L) <= 0L -> null
+        else -> sdkClock?.let { it.now() * NANOS_IN_MILLI }
     }
 
     private fun observedTimeAttribute(loggedAtNanos: Long) =

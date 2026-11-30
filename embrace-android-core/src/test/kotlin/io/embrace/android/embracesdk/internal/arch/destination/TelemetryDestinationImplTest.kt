@@ -504,31 +504,46 @@ internal class TelemetryDestinationImplTest {
         // no time supplied, and the clock has moved on by the time the record is handled
         logger.delayMs = 5
         destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "untimed")
-        assertEquals(0, handlingClock.reads)
 
         // a time supplied that is the very moment the record is handled
         logger.delayMs = 0
         destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "timed now", timestampMs = clock.now())
+        val nowCallAt = clock.now()
 
-        // a time supplied from the past
+        // a time supplied from the past, with the clock moving on between the log call and the handling of its record
         logger.delayMs = 5
         val past = clock.now() - 60_000
+        val earlierCallAt = clock.now()
         destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "timed earlier", timestampMs = past)
-        val handledAt = clock.now()
+
+        // none of the SDK's own logs made the processor consult the clock
+        assertEquals(0, handlingClock.reads)
 
         // the record keeps the caller's timestamp, and its observed timestamp is the clock reading from when the log call ran
         val earlier = logger.records.single { it.body == "timed earlier" }
         assertEquals(past.millisToNanos(), earlier.timestamp)
-        assertEquals((handledAt - 5).millisToNanos(), earlier.observedTimestamp)
+        assertEquals(earlierCallAt.millisToNanos(), earlier.observedTimestamp)
+
+        // a record made elsewhere with its timestamp set gets the clock reading from when it is handled
+        logger.delayMs = 5
+        logger.emit(body = "from elsewhere", timestamp = past.millisToNanos())
+        val elsewhereHandledAt = clock.now()
+        assertEquals(1, handlingClock.reads)
+        logger.emit(body = "from elsewhere, no time")
+        assertEquals(1, handlingClock.reads)
 
         val stored = logSink.logsForNextBatch().associateBy { it.body }
         fun handledAtOf(
             body: String,
         ) = stored.getValue(body).attributes.orEmpty().singleOrNull { it.key == HANDLED_AT }?.data
         assertNull(handledAtOf("untimed"))
-        assertEquals((handledAt - 5).millisToNanos().toString(), handledAtOf("timed now"))
-        assertEquals(handledAt.millisToNanos().toString(), handledAtOf("timed earlier"))
+        assertEquals(nowCallAt.millisToNanos().toString(), handledAtOf("timed now"))
+
+        // for the SDK's own log the value stored and the record's observed timestamp are one and the same reading
+        assertEquals(earlier.observedTimestamp.toString(), handledAtOf("timed earlier"))
         assertEquals(past.millisToNanos(), stored.getValue("timed earlier").timeUnixNano)
+        assertEquals(elsewhereHandledAt.millisToNanos().toString(), handledAtOf("from elsewhere"))
+        assertNull(handledAtOf("from elsewhere, no time"))
     }
 
     /**

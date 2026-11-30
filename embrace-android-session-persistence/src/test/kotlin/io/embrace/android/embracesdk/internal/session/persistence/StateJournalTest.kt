@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.internal.state.StateJournalProgress
 import io.embrace.android.embracesdk.internal.state.StateJournalRecord
 import io.embrace.android.embracesdk.internal.state.StateTally
 import io.embrace.android.embracesdk.internal.state.StateValue
+import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import okio.Buffer
 import okio.buffer
 import okio.source
@@ -25,6 +26,11 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Future
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 internal class StateJournalTest {
 
@@ -372,6 +378,70 @@ internal class StateJournalTest {
         assertFalse(result.contents.stoppedWhileRunning)
     }
 
+    @Test
+    fun `when the very first entry is torn by a failed write, no bytes and no marker remain and readers find no journal`() {
+        val writer = writer()
+        writer.fileOpener = { file, _ -> FaultyJournalFile(file).also { it.failNextAppendWith = IOException("disk full") } }
+        writer.write(0, opening)
+        writer.write(1, change(41, "network", "a"))
+
+        assertTrue(progress.stopped)
+        assertEquals(1, stopCalls)
+        assertEquals(-1, progress.writtenOrdinal)
+        assertEquals(0L, journalFile().length())
+        assertTrue(read() is StateJournalRead.Absent)
+    }
+
+    @Test
+    fun `an entry the worker turns away still counts as handed over when a write already running picks it up`() {
+        val firstWriteStarted = CountDownLatch(1)
+        val letFirstWriteGo = CountDownLatch(1)
+        val writer = writer()
+        writer.fileOpener = { file, _ ->
+            FaultyJournalFile(file).also {
+                it.beforeNextAppend = {
+                    firstWriteStarted.countDown()
+                    letFirstWriteGo.await(5, TimeUnit.SECONDS)
+                }
+            }
+        }
+
+        // a worker that, once told to, takes no new task, and before saying so lets the task it is running finish its queue
+        var takesWork = true
+        val executor = object : ScheduledThreadPoolExecutor(1) {
+            override fun submit(task: Runnable): Future<*> {
+                if (takesWork) {
+                    return super.submit(task)
+                }
+                letFirstWriteGo.countDown()
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (progress.writtenOrdinal < 1 && System.nanoTime() < deadline) {
+                    Thread.sleep(1)
+                }
+                throw RejectedExecutionException("shut down")
+            }
+        }
+        try {
+            val sink = QueuedStateJournalSink(BackgroundWorker(executor), writer, progress)
+            sink.append(0, opening)
+            assertTrue(firstWriteStarted.await(5, TimeUnit.SECONDS))
+
+            // the running write appends this entry although no new task could be queued for it, so nothing is reported back
+            takesWork = false
+            sink.append(1, change(41, "network", "a"))
+            assertEquals(1, progress.writtenOrdinal)
+
+            // after that first refusal every later entry is turned away without being queued, and the caller is told
+            val refused = runCatching { sink.append(2, change(42, "network", "b")) }.exceptionOrNull()
+            assertTrue(refused is RejectedExecutionException)
+        } finally {
+            executor.shutdownNow()
+        }
+        val result = read() as StateJournalRead.Readable
+        assertEquals(listOf(41L), result.contents.changes.map { it.sequence })
+        assertFalse(result.contents.stoppedWhileRunning)
+    }
+
     /**
      * Makes [this] writer open a [FaultyJournalFile], and returns a way to reach that file once the first write has opened it.
      */
@@ -397,6 +467,9 @@ internal class StateJournalTest {
         /** Whether the next read of the size fails. */
         var failNextSizeRead = false
 
+        /** Run once, at the start of the next append. */
+        var beforeNextAppend: (() -> Unit)? = null
+
         override val size: Long
             get() {
                 if (failNextSizeRead) {
@@ -407,6 +480,7 @@ internal class StateJournalTest {
             }
 
         override fun append(bytes: ByteArray) {
+            beforeNextAppend?.also { beforeNextAppend = null }?.invoke()
             val failure = failNextAppendWith
             if (failure != null) {
                 failNextAppendWith = null

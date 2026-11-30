@@ -106,8 +106,8 @@ class StateJournalWriter(
         try {
             journal.append(if (header.isEmpty()) frame else header + frame)
         } catch (exc: Throwable) {
-            // whatever kind of failure it was, part of the entry may have landed, so the file is cut back to the last entry
-            // that is whole before it is marked
+            // whatever kind of failure it was, part of the entry may have landed, so the file is shortened to end on its last
+            // whole entry before it is marked
             val cutBack = try {
                 journal.cutBackTo(wholeEntriesEnd)
                 true

@@ -14,7 +14,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * A burst of entries shares one task. If the worker will not take the task, whether it says so by throwing or by handing back
  * a task that is already cancelled, an exception goes back to whatever handed the entry over, which is how that caller learns
- * the journal can take no more.
+ * the journal can take no more. From then on every entry is turned away the same way without being queued.
+ *
+ * The one exception is the entry that was being handed over when the worker first refused: if a task that was already
+ * running has picked it up all the same, it is that task's to write, and it counts as handed over.
  */
 class QueuedStateJournalSink(
     private val worker: BackgroundWorker,
@@ -25,19 +28,29 @@ class QueuedStateJournalSink(
     private val entries = ConcurrentLinkedQueue<Pair<Int, StateJournalRecord>>()
     private val writeQueued = AtomicBoolean(false)
 
+    @Volatile
+    private var refused = false
+
     override fun append(ordinal: Int, record: StateJournalRecord) {
-        entries.add(ordinal to record)
+        if (refused) {
+            throw RejectedExecutionException("The worker takes no more work")
+        }
+        val entry = ordinal to record
+        entries.add(entry)
         if (writeQueued.compareAndSet(false, true)) {
-            val task = try {
-                worker.submit(::writeEntries)
+            val refusal = try {
+                // after shutdown, submit can return an already-cancelled task without throwing
+                if (worker.submit(::writeEntries).isCancelled) RejectedExecutionException("The worker takes no more work") else null
             } catch (exc: Throwable) {
-                writeQueued.set(false)
-                throw exc
+                exc
             }
-            // after shutdown, submit can return an already-cancelled task without throwing
-            if (task.isCancelled) {
+            if (refusal != null) {
                 writeQueued.set(false)
-                throw RejectedExecutionException("The worker takes no more work")
+                refused = true
+                // if the entry can no longer be taken back, a write that was already running has picked it up
+                if (entries.remove(entry)) {
+                    throw refusal
+                }
             }
         }
     }

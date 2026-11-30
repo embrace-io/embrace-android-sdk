@@ -11,10 +11,12 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.capture.state.StateEventRelay
 import io.embrace.android.embracesdk.internal.capture.state.StateRecorder
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
 import io.embrace.android.embracesdk.internal.injection.WorkerThreadPoolImpl
+import io.embrace.android.embracesdk.internal.otel.state.StateEventSink
 import io.embrace.android.embracesdk.internal.session.persistence.QueuedStateJournalSink
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalEntryProto
@@ -22,7 +24,10 @@ import io.embrace.android.embracesdk.internal.session.persistence.StateJournalPr
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
 import io.embrace.android.embracesdk.internal.state.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.StateJournalProgress
+import io.embrace.android.embracesdk.internal.state.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
@@ -34,7 +39,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.Future
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 /**
@@ -211,6 +219,68 @@ internal class SessionPartStateJournalTest {
         }
     }
 
+    @Test
+    fun `once the worker refuses work, the one change a running write still takes gets its event and nothing after it is taken`() {
+        // the write task signals after each entry it has written and then waits to be let on, so the test can keep it running
+        val written = Semaphore(0)
+        val letOn = Semaphore(0)
+        var refusing = false
+        val worker = object : ScheduledThreadPoolExecutor(1) {
+            override fun submit(task: Runnable): Future<*> {
+                if (!refusing) {
+                    return super.submit(task)
+                }
+                // by the time the refusal is reported, the running write has had the chance to take what was just queued
+                letOn.release()
+                written.tryAcquire(2, TimeUnit.SECONDS)
+                throw RejectedExecutionException("shut down")
+            }
+        }
+        val events = ArrayList<String>()
+        val relay = StateEventRelay(
+            worker = BackgroundWorker(BlockingScheduledExecutorService(clock, blockingMode = false)),
+            logger = object : StateEventSink {
+                override fun emitChange(
+                    change: StateJournalRecord.Change,
+                    previous: StateValue?,
+                    after: StateSnapshot,
+                ) {
+                    synchronized(events) { events.add(change.value.text) }
+                }
+
+                override fun emitSnapshot(startTimeMs: Long, snapshot: StateSnapshot) = Unit
+            },
+            telemetryService = telemetryService,
+            errorHandler = errorHandler,
+        )
+        recorder.replaySink = relay
+        try {
+            val writer = createWriter(
+                worker = BackgroundWorker(worker),
+                onStateJournalProgress = {
+                    relay.onJournalProgress()
+                    written.release()
+                    letOn.acquire()
+                },
+            )
+            writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, FIRST_PART)
+            assertTrue(written.tryAcquire(5, TimeUnit.SECONDS))
+            refusing = true
+
+            report("taken by the running write")
+            report("reported after the refusal")
+            report("and one more")
+
+            assertEquals(listOf("state_journal_stopped" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+            assertEquals(listOf("taken by the running write"), synchronized(events) { events.toList() })
+        } finally {
+            letOn.release(100)
+            worker.shutdown()
+            assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(listOf("opening:", "change:taken by the running write"), journalOf(FIRST_PART))
+    }
+
     private fun report(value: String) {
         clock.tick(1)
         recorder.onUpdate(StateUpdate(state, value, false, clock.now()))
@@ -219,6 +289,7 @@ internal class SessionPartStateJournalTest {
     private fun createWriter(
         stateRecorder: StateRecorder? = recorder,
         worker: BackgroundWorker = BackgroundWorker(executor),
+        onStateJournalProgress: () -> Unit = {},
     ) = SessionPartWriterImpl(
         sessionsDir = lazy { sessionsDir },
         worker = worker,
@@ -234,6 +305,7 @@ internal class SessionPartStateJournalTest {
         inFlightSpanSource = { emptyList() },
         telemetryService = telemetryService,
         stateRecorder = stateRecorder,
+        onStateJournalProgress = onStateJournalProgress,
     )
 
     private fun journalFile(sessionPartId: String): File {

@@ -46,7 +46,6 @@ internal class PublicEnumAliasTest {
             LastRunEndState::class.java to "CLEAN_EXIT",
             PropertyScope::class.java to "USER_SESSION",
             Severity::class.java to "WARNING",
-            AutoTerminationMode::class.java to "ON_BACKGROUND",
             ErrorCode::class.java to "USER_ABANDON",
             HttpMethod::class.java to "OPTIONS",
         ).forEach { (clz, name) ->

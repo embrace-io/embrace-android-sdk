@@ -18,7 +18,7 @@ private val MANUAL_NAMES = listOf(
     // public API
     Class("$SDK.Embrace"),
     Field("$SDK.Embrace", "INSTANCE"),
-    Method("$SDK.Embrace", "start", 1),
+    Method("$SDK.Embrace", "start", 2),
 
     // OkHttpReflectionFacade
     Class("okhttp3.OkHttpClient"),

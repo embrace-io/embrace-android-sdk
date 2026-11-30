@@ -1,7 +1,7 @@
 package io.embrace.android.embracesdk.internal.vitals.focalmoment
 
 import android.os.SystemClock
-import androidx.annotation.MainThread
+import android.view.MotionEvent
 import androidx.annotation.WorkerThread
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
@@ -10,12 +10,12 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
-import io.embrace.android.embracesdk.internal.vitals.FocalInteractionCallbacks
+import io.embrace.android.embracesdk.internal.vitals.FrameListener
 import io.embrace.android.embracesdk.internal.vitals.MainThreadProbe
 import io.embrace.android.embracesdk.internal.vitals.SettleTracker
+import io.embrace.android.embracesdk.internal.vitals.TOUCH_EVENTS
 import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessReporter
-import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadTracker
 import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessReporter
 import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessResult
 
@@ -25,35 +25,46 @@ import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessResult
  * the idle threshold; each frame's jank is fed to [reporter], which emits a [SmoothnessResult] on close.
  *
  * The whole state machine runs on the Vitals handler thread: [onFrame] is delivered there, the settle
- * timeout elapses there, and the main-thread touch/screen callbacks hop onto it via `scheduler.post`, so
+ * timeout elapses there, and the main-thread touch and screen events hop onto it via `scheduler.post`, so
  * the state needs no synchronization.
  */
 internal class FocalMomentTracker(
     private val scheduler: VitalsScheduler,
     private val reporter: SmoothnessReporter,
     private val clock: Clock,
-    // Screen start and stop events are handled from it once subscribed.
+    // Touch and screen events are handled from it once subscribed.
     private val eventBus: EventBus,
-    private val screenLoadTracker: ScreenLoadTracker,
     private val idleThresholdMs: Long = DEFAULT_IDLE_THRESHOLD_MS,
     private val heldIdleThresholdMs: Long = DEFAULT_HELD_IDLE_THRESHOLD_MS,
     // Only non-null when interaction responsiveness is captured; called on the Vitals thread.
     private val responsivenessReporter: InteractionResponsivenessReporter? = null,
     // Only non-null when interaction responsiveness is captured; builds the probe that reports main-thread blocks.
     probeFactory: ((MainThreadProbe.BlockCallback) -> MainThreadProbe)? = null,
-    // Receives every frame, whatever the smoothness state; called on the Vitals thread.
-    private val onFrameCounted: (dropped: Boolean, expectedFrames: Int) -> Unit = { _, _ -> },
-) : FocalInteractionCallbacks, AutoCloseable {
+) : FrameListener, AutoCloseable {
 
     // Reused hop Runnable instances (main thread -> Vitals thread); allocate them here to make certain they're off the hot path
-    private val interactionStartRunnable = Runnable { startOrResume(openedByDown = true) }
-    private val interactionMoveRunnable = Runnable { startOrResume(openedByDown = false) }
-    private val interactionEndRunnable = Runnable { handleInteractionEnd() }
+    private val touchDownRunnable = Runnable { startOrResume(openedByDown = true) }
+    private val touchMoveRunnable = Runnable { startOrResume(openedByDown = false) }
+    private val touchEndRunnable = Runnable { handleTouchEnd() }
     private val screenChangeRunnable = Runnable { handleScreenChange() }
     private val closeRunnable = Runnable { handleClose() }
 
-    // A screen from any source starting or stopping interrupts the open focal moment. Called on the emitting (main) thread, so
-    // each only hops onto the Vitals thread.
+    // Every handler is called on the emitting (main) thread, so each only hops onto the Vitals thread. The touch handler runs while
+    // the event is dispatched, so it reads what it needs from it straight away.
+    private val touchHandler = EventHandler<MotionEvent> { event ->
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pendingDownEventMs = event.eventTime
+                pendingDownProcessedMs = SystemClock.uptimeMillis()
+                scheduler.post(touchDownRunnable)
+            }
+
+            MotionEvent.ACTION_MOVE -> scheduler.post(touchMoveRunnable)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scheduler.post(touchEndRunnable)
+        }
+    }
+
+    // A screen from any source starting or stopping interrupts the open focal moment.
     private val screenStartHandler = EventHandler<ScreenStart> { scheduler.post(screenChangeRunnable) }
     private val screenStopHandler = EventHandler<ScreenStop> { scheduler.post(screenChangeRunnable) }
 
@@ -74,7 +85,9 @@ internal class FocalMomentTracker(
     private var bufferedEndNanos = 0L
     private var closed = false
 
-    // The latest touch-down, written on the main thread only when responsiveness is captured.
+    // The latest touch-down's event and processed times, written on the main thread before its hop is posted. A second touch-down
+    // before the Vitals thread runs the first's hop overwrites them, so that moment takes the later touch-down's timing; accepted,
+    // as it needs a whole tap to fit inside one hop.
     @Volatile
     private var pendingDownEventMs = 0L
 
@@ -102,10 +115,6 @@ internal class FocalMomentTracker(
                 flushHeld()
             }
         }
-
-        // the screen load and the frame counts track their own frames, independent of the smoothness state
-        screenLoadTracker.onFrame(vsyncNanos)
-        onFrameCounted(jankNanos > 0L, expectedFrames)
     }
 
     @WorkerThread
@@ -122,46 +131,8 @@ internal class FocalMomentTracker(
         }
     }
 
-    @MainThread
-    override fun onInteractionStart(eventTime: Long) {
-        if (responsivenessReporter != null) {
-            pendingDownEventMs = eventTime
-            pendingDownProcessedMs = nowMs()
-        }
-        scheduler.post(interactionStartRunnable)
-    }
-
-    @MainThread
-    override fun onInteractionMove() =
-        scheduler.post(interactionMoveRunnable)
-
-    @MainThread
-    override fun onInteractionEnd() =
-        scheduler.post(interactionEndRunnable)
-
-    // screen-load signals hop onto the Vitals thread and forward to the screen-load tracker
-
-    @MainThread
-    override fun onTap(eventTime: Long) = scheduler.post { screenLoadTracker.onTap(eventTime) }
-
-    @MainThread
-    override fun onNavigationStart(screenName: String?, eventTime: Long) =
-        scheduler.post { screenLoadTracker.onNavigationStart(screenName, eventTime) }
-
-    @MainThread
-    override fun onNavigationEnd(screenName: String?, eventTime: Long) =
-        scheduler.post { screenLoadTracker.onNavigationEnd(screenName, eventTime) }
-
-    @MainThread
-    override fun onWindowFocused() =
-        scheduler.post { screenLoadTracker.onWindowFocused() }
-
-    @MainThread
-    override fun onAppBackgrounded() =
-        scheduler.post { screenLoadTracker.onInterrupt() }
-
     @WorkerThread
-    private fun handleInteractionEnd() {
+    private fun handleTouchEnd() {
         interacting = false
         // The threshold just dropped from held to idle, moving the deadline earlier; re-post so the settle
         // runs on the shorter idle window rather than waiting out the original held one.
@@ -303,18 +274,20 @@ internal class FocalMomentTracker(
     }
 
     /**
-     * Starts handling screen start and stop events.
+     * Starts handling touch and screen events.
      */
     fun subscribe() {
+        eventBus.addHandler(TOUCH_EVENTS, touchHandler)
         eventBus.addHandler(ScreenStart.KEY, screenStartHandler)
         eventBus.addHandler(ScreenStop.KEY, screenStopHandler)
     }
 
     /**
-     * Stops handling screen events, then stops the main-thread probe on the Vitals thread and keeps it stopped, so no probe message
-     * outlives the tracker.
+     * Stops handling touch and screen events, then stops the main-thread probe on the Vitals thread and keeps it stopped, so no
+     * probe message outlives the tracker.
      */
     override fun close() {
+        eventBus.removeHandler(TOUCH_EVENTS, touchHandler)
         eventBus.removeHandler(ScreenStart.KEY, screenStartHandler)
         eventBus.removeHandler(ScreenStop.KEY, screenStopHandler)
         scheduler.post(closeRunnable)

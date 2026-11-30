@@ -23,6 +23,7 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessReporter
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
+import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadRelay
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadResult
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadTracker
 import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessReporter
@@ -90,9 +91,16 @@ internal class VitalsDataSource(
         override fun onDisplayRemoved(displayId: Int) {}
     }
 
-    // held so the app-state listener can forward backgrounding into the tracker
     @Volatile
     private var focalTracker: FocalMomentTracker? = null
+
+    // held so the app-state listener can forward backgrounding into the screen load
+    @Volatile
+    private var screenLoadRelay: ScreenLoadRelay? = null
+
+    // Counts every frame for the session part and screen frame counts.
+    private val frameCountListener =
+        FrameListener { _, _, jankNanos, expectedFrames -> countFrames(jankNanos > 0L, expectedFrames) }
 
     @Volatile
     @VisibleForTesting
@@ -104,7 +112,7 @@ internal class VitalsDataSource(
 
     private val processStateListener = object : ProcessStateListener {
         override fun onBackground() {
-            focalTracker?.onAppBackgrounded()
+            screenLoadRelay?.onAppBackgrounded()
         }
 
         override fun onForeground() {}
@@ -133,7 +141,18 @@ internal class VitalsDataSource(
             ),
             clock = clock,
             eventBus = args.eventBus,
-            screenLoadTracker = ScreenLoadTracker(
+            idleThresholdMs = cfg.smoothnessIdleThresholdMs,
+            heldIdleThresholdMs = cfg.smoothnessHeldIdleThresholdMs,
+            responsivenessReporter = if (responsivenessEnabled) createResponsivenessReporter(blockThresholdMs) else null,
+            probeFactory = if (responsivenessEnabled) createProbeFactory(blockThresholdMs) else null,
+        )
+        focalTracker = tracker
+        tracker.subscribe()
+
+        val screenLoad = ScreenLoadRelay(
+            scheduler = vitalsScheduler,
+            eventBus = args.eventBus,
+            tracker = ScreenLoadTracker(
                 scheduler = vitalsScheduler,
                 clock = clock,
                 emit = ::emitScreenLoadResult,
@@ -141,18 +160,15 @@ internal class VitalsDataSource(
                 timeoutMs = cfg.screenLoadTimeoutMs,
                 navigationTimeoutMs = cfg.screenLoadNavTimeoutMs,
             ),
-            idleThresholdMs = cfg.smoothnessIdleThresholdMs,
-            heldIdleThresholdMs = cfg.smoothnessHeldIdleThresholdMs,
-            responsivenessReporter = if (responsivenessEnabled) createResponsivenessReporter(blockThresholdMs) else null,
-            probeFactory = if (responsivenessEnabled) createProbeFactory(blockThresholdMs) else null,
-            onFrameCounted = ::countFrames,
         )
-        focalTracker = tracker
-        tracker.subscribe()
+        screenLoadRelay = screenLoad
+        screenLoad.subscribe()
 
         val listener = VitalsActivityListener(
-            focalCallbacks = tracker,
-            navSource = ActivityNavigationSource(callbacks = tracker),
+            navigationListener = screenLoad,
+            // the focal moment tracker must be first in the list
+            frameListeners = arrayOf(tracker, screenLoad, frameCountListener),
+            navSource = ActivityNavigationSource(screenLoad),
             frameMetricsHandler = handler,
             frameMetricsStrategy = frameMetricsStrategy,
             eventBus = args.eventBus,
@@ -169,11 +185,13 @@ internal class VitalsDataSource(
         activityListener?.close()
         activityListener = null
         args.systemService<DisplayManager>(Context.DISPLAY_SERVICE)?.unregisterDisplayListener(displayListener)
+        screenLoadRelay?.close()
         // posted ahead of the scheduler stopping, so it runs after any touch already queued for the Vitals thread
         focalTracker?.close()
         vitalsScheduler?.stop()
         vitalsScheduler = null
         focalTracker = null
+        screenLoadRelay = null
     }
 
     override fun onPreSessionEnd() {

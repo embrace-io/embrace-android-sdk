@@ -38,16 +38,18 @@ internal class VitalsActivityListenerTest {
     }
 
     private lateinit var args: FakeInstrumentationArgs
-    private val focalCallbacks = FakeFocalInteractionCallbacks()
+    private val focalCallbacks = FakeSignalListener()
     private lateinit var listener: VitalsActivityListener
 
     @Before
     fun setUp() {
         val application: Application = ApplicationProvider.getApplicationContext()
         args = FakeInstrumentationArgs(application)
+        focalCallbacks.subscribe(args.eventBus)
         listener = VitalsActivityListener(
-            focalCallbacks = focalCallbacks,
-            navSource = ActivityNavigationSource(callbacks = focalCallbacks),
+            navigationListener = focalCallbacks,
+            frameListeners = arrayOf(focalCallbacks),
+            navSource = ActivityNavigationSource(focalCallbacks),
             frameMetricsHandler = Handler(Looper.getMainLooper()),
             frameMetricsStrategy = fakeStrategy,
             eventBus = args.eventBus,
@@ -107,7 +109,7 @@ internal class VitalsActivityListenerTest {
             event.recycle()
         }
 
-        assertEquals(0, focalCallbacks.interactionStartCount)
+        assertTrue(focalCallbacks.touches.isEmpty())
     }
 
     @Test

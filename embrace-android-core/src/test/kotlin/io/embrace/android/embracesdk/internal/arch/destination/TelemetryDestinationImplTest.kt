@@ -546,6 +546,56 @@ internal class TelemetryDestinationImplTest {
         assertNull(handledAtOf("from elsewhere, no time"))
     }
 
+    @Test
+    fun `what a log call notes for its own record survives other records made on the same thread in the meantime`() {
+        val logSink = LogSinkImpl(FakeErrorHandler())
+        val handlingClock = CountingClock(clock)
+        val processor = createOtelSdkConfig(
+            spanRepository = SpanRepository(FakeErrorHandler()),
+            logSink = logSink,
+            instrumentedConfig = FakeInstrumentedConfig(),
+            systemInfo = SystemInfo(),
+            uuidSource = TestUuidSource(),
+            errorHandler = FakeErrorHandler(),
+            sdkClock = handlingClock,
+        ).logRecordProcessor
+        val logger = SlowLogger(processor, clock)
+        val destination = TelemetryDestinationImpl(clock, spanService, { logger }, currentSessionPartSpan)
+        val past = clock.now() - 60_000
+
+        // a second SDK log, this one with a time, is made while the first one's record is still on its way to the processor
+        logger.beforeHandled = {
+            destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "inner, timed", timestampMs = past)
+        }
+        destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "outer, untimed")
+        assertEquals(0, handlingClock.reads)
+
+        // a record from elsewhere, with a time, is made while the processor's caller is still inside an SDK log call
+        logger.afterHandled = { logger.emit(body = "elsewhere, inside an SDK log", timestamp = past.millisToNanos()) }
+        destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "second outer, untimed")
+        assertEquals(1, handlingClock.reads)
+
+        // an SDK log whose record is lost on the way leaves nothing behind for the next record on the thread
+        logger.dropNext = true
+        destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "lost")
+        logger.emit(body = "elsewhere, after a lost one", timestamp = past.millisToNanos())
+        assertEquals(2, handlingClock.reads)
+
+        // a time of zero is still a time somebody supplied
+        destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "timed at zero", timestampMs = 0)
+        assertEquals(2, handlingClock.reads)
+
+        val stored = logSink.logsForNextBatch().associateBy { it.body }
+        fun hasHandledAt(body: String) = stored.getValue(body).attributes.orEmpty().any { it.key == HANDLED_AT }
+        assertFalse(hasHandledAt("outer, untimed"))
+        assertTrue(hasHandledAt("inner, timed"))
+        assertFalse(hasHandledAt("second outer, untimed"))
+        assertTrue(hasHandledAt("elsewhere, inside an SDK log"))
+        assertTrue(hasHandledAt("elsewhere, after a lost one"))
+        assertTrue(hasHandledAt("timed at zero"))
+        assertNull(stored["lost"])
+    }
+
     /**
      * Hands each record to [processor] the way the real logger does, after letting [delayMs] pass on the clock.
      */
@@ -553,6 +603,15 @@ internal class TelemetryDestinationImplTest {
         private val rootContext: Context = FakeEmbraceSdkSpan(name = "any").parentContext
         val records = ArrayList<FakeReadWriteLogRecord>()
         var delayMs = 0L
+
+        /** Runs once, after the next record is made and before the processor is given it. */
+        var beforeHandled: (() -> Unit)? = null
+
+        /** Runs once, after the processor has been given the next record and before the emit returns. */
+        var afterHandled: (() -> Unit)? = null
+
+        /** Whether the next record is lost before the processor sees it. */
+        var dropNext = false
 
         override fun enabled(context: Context?, severityNumber: SeverityNumber?, eventName: String?): Boolean = true
 
@@ -577,7 +636,13 @@ internal class TelemetryDestinationImplTest {
             attributes?.invoke(record)
             records.add(record)
             clock.tick(delayMs)
+            beforeHandled?.also { beforeHandled = null }?.invoke()
+            if (dropNext) {
+                dropNext = false
+                return
+            }
             processor.onEmit(record, context ?: rootContext)
+            afterHandled?.also { afterHandled = null }?.invoke()
         }
     }
 

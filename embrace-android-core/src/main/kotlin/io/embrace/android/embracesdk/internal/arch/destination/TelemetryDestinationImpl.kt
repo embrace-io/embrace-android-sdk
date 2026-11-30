@@ -55,11 +55,17 @@ class TelemetryDestinationImpl(
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
+        val logger = loggerSupplier()
         val note = SdkTimedLog.slot()
+
+        // a log can be made while the record of another one from this thread is still on its way to the processor, so whatever
+        // is noted already is kept aside and put back afterwards
+        val outerKind = note[SdkTimedLog.KIND]
+        val outerCalledAtNanos = note[SdkTimedLog.CALLED_AT_NANOS]
         note[SdkTimedLog.CALLED_AT_NANOS] = nowNanos
         note[SdkTimedLog.KIND] = if (timestampMs == null) SdkTimedLog.TIME_FILLED_IN else SdkTimedLog.TIME_SUPPLIED
         try {
-            loggerSupplier().emit(
+            logger.emit(
                 body = message,
                 timestamp = logTimeNanos,
                 observedTimestamp = nowNanos,
@@ -78,8 +84,9 @@ class TelemetryDestinationImpl(
                 }
             }
         } finally {
-            // the processor has normally cleared the note by now. This covers a record that never reached it
-            note[SdkTimedLog.KIND] = SdkTimedLog.NO_NOTE
+            // the processor has normally cleared this log's note by now. This also covers a record that never reached it
+            note[SdkTimedLog.KIND] = outerKind
+            note[SdkTimedLog.CALLED_AT_NANOS] = outerCalledAtNanos
         }
 
         sessionUpdateAction?.invoke()

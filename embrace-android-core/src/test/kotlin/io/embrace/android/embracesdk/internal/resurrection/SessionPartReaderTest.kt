@@ -683,6 +683,31 @@ internal class SessionPartReaderTest {
         assertDeleted(partDirectory)
     }
 
+    @Test
+    fun `reading a part twice reports its undecodable state journal entry twice and adds nothing to the unread tally`() {
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        persistStateJournal(partDirectory)
+        // an entry that is all there and makes no sense, after the ones that do
+        stateJournalFile(partDirectory).appendBytes(byteArrayOf(0x12, 0x03, 0x0A, 0x7F, 0x01))
+        intakeService.pendingResults.add(IntakeResult.RETRYABLE_FAILURE)
+        val reader = createReader(stateJournals = true)
+
+        // the part is not stored the first time, so the next pass reads it again
+        reader.readPersistedSessionParts()
+        assertRetained(partDirectory)
+        assertEquals(1, errorHandler.sdkErrorMessages.size)
+        reader.readPersistedSessionParts()
+        assertDeleted(partDirectory)
+        assertEquals(2, errorHandler.sdkErrorMessages.size)
+        assertEquals(emptyList<Pair<String, AppliedLimitType>>(), telemetryService.appliedLimits)
+
+        // what came before the fault is still delivered
+        @Suppress("UNCHECKED_CAST")
+        val delivered = (intakeService.intakeList.last().envelope as Envelope<SessionPartPayload>).data
+        val changeLog = checkNotNull(delivered.spans).single { it.name == "emb-states" }
+        assertEquals(2, changeLog.events?.size)
+    }
+
     /**
      * An intake service that can be configured to behave in nonstandard ways:
      *

@@ -4,6 +4,7 @@ import android.app.ApplicationExitInfo
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.assertions.getLogs
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
+import io.embrace.android.embracesdk.fakes.KeyedStateDataSource
 import io.embrace.android.embracesdk.fakes.TestAeiData
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
@@ -68,6 +69,17 @@ internal class StateV2ProcessDeathTest {
     fun `a killed part is delivered with the changes that were written and its running spans get the last number`() {
         var highest = 0L
         killInPart {
+            // one span is dated ahead of every state value, so it has no number for its start
+            embrace.createSpan("left running, dated early")?.start(clock.now() - BEFORE_ANY_VALUE_MS)
+            // another is dated further back than the SDK can still place once enough changes have gone by
+            val longAgo = clock.now()
+            clock.tick(10)
+            val keyed = findDataSource<KeyedStateDataSource>()
+            repeat(MORE_CHANGES_THAN_ARE_KEPT) {
+                keyed.onStateChange("k$it", clock.now())
+                clock.tick(1)
+            }
+            embrace.createSpan("left running, too old to place")?.start(longAgo)
             reportTestState("a")
             embrace.startSpan("left running")
             reportTestState("b")
@@ -103,6 +115,12 @@ internal class StateV2ProcessDeathTest {
             val last = part.span("started last")
             assertEquals(highest.toString(), last.attr(SEQ))
             assertNull(last.attr(END_SEQ))
+            // the two with no number for their start get the same end as the others
+            listOf("left running, dated early", "left running, too old to place").forEach { name ->
+                val unplaced = part.span(name)
+                assertNull(name, unplaced.attr(SEQ))
+                assertEquals(name, highest.toString(), unplaced.attr(END_SEQ))
+            }
         }
     }
 
@@ -492,6 +510,8 @@ internal class StateV2ProcessDeathTest {
         checkNotNull(events).filter { it.stateName() == state }.map { it.attr("emb.app.state.new_value") }
 
     private companion object {
+        const val BEFORE_ANY_VALUE_MS = 3_600_000L
+        const val MORE_CHANGES_THAN_ARE_KEPT = 70
         const val PACKED = "emb.app.state.packed"
         const val SEQ = "emb.app.state.seq"
         const val END_SEQ = "emb.app.state.end_seq"

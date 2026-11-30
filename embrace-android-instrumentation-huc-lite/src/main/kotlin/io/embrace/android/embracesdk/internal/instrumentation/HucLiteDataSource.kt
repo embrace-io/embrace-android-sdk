@@ -13,7 +13,6 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.instrumentation.network.getOverriddenURLString
-import io.embrace.android.embracesdk.internal.instrumentation.network.toStatusCodeString
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
@@ -221,10 +220,10 @@ class HucLiteDataSource(
             url: String,
             httpMethod: String,
             responseCode: Int,
-        ): Map<String, String> = buildMap {
+        ): Map<String, Any> = buildMap {
             put(UrlAttributes.URL_FULL, NetworkUtils.stripUrl(url))
             put(HttpAttributes.HTTP_REQUEST_METHOD, httpMethod)
-            put(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, responseCode.toStatusCodeString())
+            put(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, responseCode)
             put(UserAgentAttributes.USER_AGENT_NAME, HUC_USER_AGENT_NAME)
             put(UserAgentAttributes.USER_AGENT_VERSION, apiLevel)
         }
@@ -234,7 +233,7 @@ class HucLiteDataSource(
             httpMethod: String,
             errorType: String,
             errorMessage: String,
-        ): Map<String, String> = buildMap {
+        ): Map<String, Any> = buildMap {
             put(UrlAttributes.URL_FULL, NetworkUtils.stripUrl(url))
             put(HttpAttributes.HTTP_REQUEST_METHOD, httpMethod)
             put(ErrorAttributes.ERROR_TYPE, errorType)

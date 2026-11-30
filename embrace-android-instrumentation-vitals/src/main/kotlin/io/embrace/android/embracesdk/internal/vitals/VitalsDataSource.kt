@@ -68,8 +68,8 @@ internal class VitalsDataSource(
         val now = frameCounts
         val counts = now - screenStart
         screenStart = now
-        sink(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, counts.dropped.toString())
-        sink(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, counts.expected.toString())
+        sink(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, counts.dropped)
+        sink(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, counts.expected)
     }
 
     // Extracts per-frame jank against the display's refresh interval.
@@ -180,8 +180,8 @@ internal class VitalsDataSource(
         }
         val counts = frameCounts - sessionPartStart
         // not via captureTelemetry: that would count this against the span limit
-        destination.addSessionPartAttribute(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, counts.dropped.toString())
-        destination.addSessionPartAttribute(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, counts.expected.toString())
+        destination.addSessionPartAttribute(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, counts.dropped)
+        destination.addSessionPartAttribute(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, counts.expected)
     }
 
     override fun onPostSessionChange() {

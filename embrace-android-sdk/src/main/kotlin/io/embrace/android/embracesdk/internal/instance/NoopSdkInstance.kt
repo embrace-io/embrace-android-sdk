@@ -325,8 +325,8 @@ internal class NoopSdkInstance(
 
     override val lastRunEndState: LastRunEndState = LastRunEndState.Invalid
 
-    override fun getOpenTelemetryKotlin(): OpenTelemetry {
-        logDropped("get_opentelemetry_kotlin")
+    override fun getOpenTelemetry(): OpenTelemetry {
+        logDropped("get_opentelemetry")
         return NoopOpenTelemetry
     }
 

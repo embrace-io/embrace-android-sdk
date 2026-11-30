@@ -62,7 +62,7 @@ internal class SdkApiDispatcher(
     }
 
     private val openTelemetryKotlin = LateBindingOpenTelemetry {
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopOpenTelemetry) { target.getOpenTelemetryKotlin() }
+        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopOpenTelemetry) { target.getOpenTelemetry() }
     }
 
     override fun start(context: Context, config: (SdkConfig.() -> Unit)?) =
@@ -298,7 +298,7 @@ internal class SdkApiDispatcher(
         LastRunEndState.Invalid,
     ) { target.lastRunEndState }
 
-    override fun getOpenTelemetryKotlin(): OpenTelemetry = openTelemetryKotlin
+    override fun getOpenTelemetry(): OpenTelemetry = openTelemetryKotlin
 
     override fun addBreadcrumb(message: String) = record("add_breadcrumb") { target.addBreadcrumb(message) }
 

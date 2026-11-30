@@ -11,5 +11,5 @@ internal class ThrowingOTelConfig : OTelConfig {
     override fun addSpanProcessor(spanProcessor: SpanProcessor) = error("addSpanProcessor")
     override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) = error("addLogRecordExporter")
     override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) = error("addLogRecordProcessor")
-    override fun setResourceAttribute(key: String, value: String) = error("setResourceAttribute")
+    override fun setResourceAttribute(key: String, value: Any) = error("setResourceAttribute")
 }

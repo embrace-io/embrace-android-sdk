@@ -68,8 +68,8 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
-    fun `getOpenTelemetryKotlin returns noop`() {
-        assertSame(NoopOpenTelemetry, instance.getOpenTelemetryKotlin())
+    fun `getOpenTelemetry returns noop`() {
+        assertSame(NoopOpenTelemetry, instance.getOpenTelemetry())
     }
 
     @Suppress("DEPRECATION")

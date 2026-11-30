@@ -156,7 +156,7 @@ internal class BufferingSdkInstance(
 
     override fun getSdkCurrentTimeMs(): Long = clock.now()
 
-    override fun getOpenTelemetryKotlin(): OpenTelemetry = NoopOpenTelemetry
+    override fun getOpenTelemetry(): OpenTelemetry = NoopOpenTelemetry
 
     @Deprecated("This is no longer supported")
     override fun generateW3cTraceparent(): String = DefaultTraceparentGenerator.generateW3cTraceparent()

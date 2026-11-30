@@ -34,7 +34,7 @@ internal class OTelConfigImpl(
     override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) =
         configure("add_log_record_processor") { target.addLogRecordProcessor(logRecordProcessor) }
 
-    override fun setResourceAttribute(key: String, value: String) =
+    override fun setResourceAttribute(key: String, value: Any) =
         configure("set_resource_attribute") { target.setResourceAttribute(key, value) }
 
     override fun close() {

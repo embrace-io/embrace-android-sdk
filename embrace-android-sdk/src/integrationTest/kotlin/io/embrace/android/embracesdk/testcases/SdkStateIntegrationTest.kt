@@ -824,16 +824,6 @@ internal class SdkStateIntegrationTest(
             embrace.logError(LOG_1)
             embrace.logException(IllegalStateException(LOG_1))
             embrace.logCustomStacktrace(Thread.currentThread().stackTrace)
-            embrace.logPushNotification(
-                title = "title",
-                body = "body",
-                topic = "topic",
-                id = "id",
-                notificationPriority = 1,
-                messageDeliveredPriority = 1,
-                isNotification = true,
-                hasData = true,
-            )
             embrace.recordNetworkRequest("https://example.com", HttpMethod.Get, startMs, endMs) {
                 completed {
                     bytesSent = 0
@@ -873,7 +863,6 @@ internal class SdkStateIntegrationTest(
             assertSame(NoopEmbraceSdkSpan, embrace.startSpan("span"))
             assertEquals("result", embrace.recordSpan("span") { "result" })
             assertNull(embrace.getSpan("0000000000000000"))
-            assertEquals(disabled, embrace.generateW3cTraceparent() == null)
             assertNotNull(embrace.getOpenTelemetry())
             assertEquals(startMs, embrace.getSdkCurrentTimeMs())
             assertFalse(embrace.isStarted)

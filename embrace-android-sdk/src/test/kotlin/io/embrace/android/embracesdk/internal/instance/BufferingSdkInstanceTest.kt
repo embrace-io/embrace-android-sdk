@@ -72,13 +72,6 @@ internal class BufferingSdkInstanceTest {
         assertSame(NoopOpenTelemetry, instance.getOpenTelemetry())
     }
 
-    @Suppress("DEPRECATION")
-    @Test
-    fun `generateW3cTraceparent returns a valid traceparent`() {
-        val traceparent = checkNotNull(instance.generateW3cTraceparent())
-        assertTrue(traceparent.matches(Regex("00-[0-9a-f]{32}-[0-9a-f]{16}-01")))
-    }
-
     @Test
     fun `completed spans are buffered and replayed when drained`() {
         assertTrue(instance.recordCompletedSpan("span", 1, 2))

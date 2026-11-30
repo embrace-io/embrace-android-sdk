@@ -11,38 +11,81 @@ import java.util.concurrent.ConcurrentHashMap
  * rendering is selected.
  *
  * Nothing here is stored as span attributes. Values are resolved from the start and end sequence numbers on the span, which
- * keeps the two consistent. The snapshot from a span's start is retained until the span finishes, since the shared history
- * may have dropped it by then.
+ * keeps the two consistent. What a span started under is held from its start, and what it ended under is settled as it ends,
+ * since the shared history may have dropped either by the time somebody reads them.
  */
 internal class SpanStateValues(private val snapshots: StateSnapshotSource) {
 
-    private val startedUnder = ConcurrentHashMap<String, StateSnapshot>()
+    private val running = ConcurrentHashMap<String, SpanStateView>()
 
     /**
-     * Remembers the values [span] started under, if it carries the number of a snapshot that is still kept.
+     * Begins keeping the values [span] started under, if it carries the number of a snapshot that is still held.
      */
     fun onStart(span: SpanData) {
         val number = span.attributes[StateAttributes.SEQ] as? Long ?: return
         val snapshot = snapshots.numbered(number) ?: return
-        startedUnder[span.spanContext.spanId] = snapshot
+        running[span.spanContext.spanId] = SpanStateView(snapshots, snapshot)
     }
 
     /**
-     * Drops the retained start snapshot for [spanId] once the span is finished or discarded.
+     * The view of [span]'s state values. It is the one kept for the span while it runs, so every object that shows the span
+     * shares it, and it stays good for as long as any of them is held. A span that nothing is kept for gets a view of its own.
+     */
+    fun viewOf(span: SpanData): SpanStateView = running[span.spanContext.spanId] ?: SpanStateView(snapshots, null)
+
+    /**
+     * Settles what [span] ended under and stops tracking it. Views already handed out go on working.
+     */
+    fun onEnd(span: SpanData) {
+        running.remove(span.spanContext.spanId)?.settleEnd(span.attributes)
+    }
+
+    /**
+     * Stops tracking the span with [spanId], which was discarded and so will never be seen to end.
      */
     fun release(spanId: String) {
-        startedUnder.remove(spanId)
+        running.remove(spanId)
     }
 
     /**
      * Builds the state attributes for [span]: all values as of its start, plus the ones that had changed by its end. Returns
      * nothing when the span has no sequence numbers.
      */
-    fun valuesOf(span: SpanData): Map<String, Any> {
-        val attributes = span.attributes
-        val start = startedUnder[span.spanContext.spanId]
-        val end = (attributes[StateAttributes.END_SEQ] as? Long)?.let(snapshots::numbered)
-        if (start == null && end == null) {
+    fun valuesOf(span: SpanData): Map<String, Any> = viewOf(span).shownWith(span.attributes)
+
+    /**
+     * How many spans have values held for them. For tests.
+     */
+    internal fun heldCount(): Int = running.size
+}
+
+/**
+ * The state values of one span: those it started under, and, once it has an end number, those it ended under. The end is looked
+ * up once and then kept here, so that it can still be shown long after the shared history has moved on.
+ */
+internal class SpanStateView(
+    private val snapshots: StateSnapshotSource,
+    private val start: StateSnapshot?,
+) {
+
+    @Volatile
+    private var end: StateSnapshot? = null
+
+    /**
+     * Fixes the values the span ended under from the end number in [attributes], if there is one and it has not been done.
+     */
+    fun settleEnd(attributes: Map<String, Any>): StateSnapshot? {
+        end?.let { return it }
+        val number = attributes[StateAttributes.END_SEQ] as? Long ?: return null
+        return snapshots.numbered(number)?.also { end = it }
+    }
+
+    /**
+     * The attributes to show beside a span's own [attributes].
+     */
+    fun shownWith(attributes: Map<String, Any>): Map<String, Any> {
+        val endedUnder = settleEnd(attributes)
+        if (start == null && endedUnder == null) {
             return emptyMap()
         }
         val values = LinkedHashMap<String, Any>()
@@ -56,10 +99,10 @@ internal class SpanStateValues(private val snapshots: StateSnapshotSource) {
                 }
             }
         }
-        if (end != null) {
-            for (i in 0 until end.size) {
-                val keys = end.keysAt(i)
-                val value = end.valueAt(i)
+        if (endedUnder != null) {
+            for (i in 0 until endedUnder.size) {
+                val keys = endedUnder.keysAt(i)
+                val value = endedUnder.valueAt(i)
                 if (start?.valueOf(keys.name) != value) {
                     values[keys.endValue] = value.text
                     if (value.generated) {
@@ -72,7 +115,18 @@ internal class SpanStateValues(private val snapshots: StateSnapshotSource) {
     }
 
     /**
-     * How many spans have values held for them. For tests.
+     * A span's own [attributes] with its state values beside them.
      */
-    internal fun heldCount(): Int = startedUnder.size
+    fun beside(attributes: Map<String, Any>): Map<String, Any> {
+        val shown = shownWith(attributes)
+        return if (shown.isEmpty()) attributes else attributes + shown
+    }
+
+    /**
+     * [span] with its state values beside its own attributes.
+     */
+    fun beside(span: SpanData): SpanData {
+        val shown = shownWith(span.attributes)
+        return if (shown.isEmpty()) span else StateShowingSpanData(span, shown)
+    }
 }

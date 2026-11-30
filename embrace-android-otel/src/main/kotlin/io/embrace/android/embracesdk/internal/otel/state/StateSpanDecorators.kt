@@ -11,7 +11,7 @@ import io.opentelemetry.kotlin.tracing.model.ReadableSpan
 
 /**
  * Wraps a span processor the app registered. The span it is handed refuses any attribute under the stem reserved for app state,
- * and, where [values] is given, shows the state values the span started and ended under.
+ * and, where [values] is given, shows the state values the span started and ended under, at whatever moment it is read.
  */
 internal class StateSpanProcessor(
     private val delegate: SpanProcessor,
@@ -19,21 +19,20 @@ internal class StateSpanProcessor(
 ) : SpanProcessor by delegate {
 
     override fun onStart(span: ReadWriteSpan, parentContext: Context) {
-        delegate.onStart(StateGuardedSpan(span, values?.valuesOf(span).orEmpty()), parentContext)
+        delegate.onStart(StateGuardedSpan(span, values?.viewOf(span)), parentContext)
     }
 
     override fun onEnding(span: ReadWriteSpan) {
-        delegate.onEnding(StateGuardedSpan(span, values?.valuesOf(span).orEmpty()))
+        delegate.onEnding(StateGuardedSpan(span, values?.viewOf(span)))
     }
 
     override fun onEnd(span: ReadableSpan) {
-        val shown = values?.valuesOf(span).orEmpty()
-        delegate.onEnd(if (shown.isEmpty()) span else StateShowingSpan(span, shown))
+        delegate.onEnd(if (values == null) span else StateShowingSpan(span, values.viewOf(span)))
     }
 }
 
 /**
- * Frees a finished span's retained snapshot. Must be registered after all other processors so they see the values first.
+ * Settles what a span ended under and stops tracking it. Must be registered after every other processor, so that it runs last.
  */
 internal class SpanStateReleaseProcessor(private val values: SpanStateValues) : SpanProcessor {
 
@@ -44,7 +43,7 @@ internal class SpanStateReleaseProcessor(private val values: SpanStateValues) : 
     }
 
     override fun onEnd(span: ReadableSpan) {
-        values.release(span.spanContext.spanId)
+        values.onEnd(span)
     }
 
     override fun isStartRequired(): Boolean = false
@@ -65,28 +64,31 @@ internal class StateShowingSpanData(
     override val attributes: Map<String, Any> get() = delegate.attributes + shown
 }
 
+/**
+ * A finished span as a processor of the app's sees it, with its state values beside its own attributes.
+ */
 private class StateShowingSpan(
     private val delegate: ReadableSpan,
-    private val shown: Map<String, Any>,
+    private val view: SpanStateView,
 ) : ReadableSpan by delegate {
-    override val attributes: Map<String, Any> get() = delegate.attributes + shown
-    override fun toSpanData(): SpanData = StateShowingSpanData(delegate.toSpanData(), shown)
+    override val attributes: Map<String, Any> get() = view.beside(delegate.attributes)
+    override fun toSpanData(): SpanData = view.beside(delegate.toSpanData())
 }
 
 /**
  * Wrapper around a writable span, given to processors the app registered. Writes pass through to the wrapped span unless
- * the attribute key falls under the prefix reserved for app state, in which case they are rejected.
+ * the attribute key falls under the prefix reserved for app state, in which case they are rejected. Where [view] is given, the
+ * span's state values show beside its own attributes whenever they are read, also by a processor that kept this object.
  */
 private class StateGuardedSpan(
     private val delegate: ReadWriteSpan,
-    private val shown: Map<String, Any>,
+    private val view: SpanStateView?,
 ) : ReadWriteSpan by delegate {
 
     override val attributes: Map<String, Any>
-        get() = if (shown.isEmpty()) delegate.attributes else delegate.attributes + shown
+        get() = if (view == null) delegate.attributes else view.beside(delegate.attributes)
 
-    override fun toSpanData(): SpanData =
-        if (shown.isEmpty()) delegate.toSpanData() else StateShowingSpanData(delegate.toSpanData(), shown)
+    override fun toSpanData(): SpanData = if (view == null) delegate.toSpanData() else view.beside(delegate.toSpanData())
 
     override fun setBooleanAttribute(key: String, value: Boolean) {
         if (allowed(key)) {

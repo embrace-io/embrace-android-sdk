@@ -19,6 +19,7 @@ import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.tracing.data.SpanData
+import io.opentelemetry.kotlin.tracing.model.ReadWriteSpan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What an app's own OpenTelemetry processors and exporters are handed of app state with the newer state model on, observed
@@ -199,6 +201,40 @@ internal class StateV2ExportTest {
                 assertFalse(testRule.services.otelSdkConfig.stateEventsWanted)
                 val log = getSingleLogEnvelope().getLogs { it.body == "hello" }.single()
                 assertNotNull(log.attr(PACKED))
+            },
+        )
+    }
+
+    @Test
+    fun `a span object a processor kept from the start callback still shows start and end values long after the end`() {
+        val kept = ConcurrentHashMap<String, ReadWriteSpan>()
+        val processor = FakeSpanProcessor(onStartAction = { span -> kept[span.name] = span })
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            registerLogExporter = false,
+            preSdkStartAction = { embrace.addSpanProcessor(processor) },
+            testCaseAction = {
+                recordSession {
+                    reportTestState("a")
+                    val span = embrace.startSpan("kept")
+                    clock.tick(5)
+                    reportTestState("b")
+                    span?.stop()
+
+                    // far more changes afterwards than the SDK keeps sets of recent values
+                    val keyed = findDataSource<KeyedStateDataSource>()
+                    repeat(MANY_CHANGES) { keyed.onStateChange("k$it", clock.now()) }
+                }
+            },
+            assertAction = {
+                val changeLog = getSingleSessionEnvelope().changeLog()
+                val shown = kept.getValue("kept").attributes
+                assertEquals(changeLog.changeNumber("test", "a"), shown[SEQ])
+                assertEquals(changeLog.changeNumber("test", "b"), shown[END_SEQ])
+                assertEquals("a", shown["emb.app.state.value.test"])
+                assertEquals("b", shown["emb.app.state.end_value.test"])
+                // the snapshot of it agrees with the live view
+                assertEquals("b", kept.getValue("kept").toSpanData().attributes["emb.app.state.end_value.test"])
             },
         )
     }

@@ -32,6 +32,7 @@ import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropert
 import io.embrace.android.embracesdk.internal.capture.user.UserService
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.config.behavior.SensitiveKeysBehavior
+import io.embrace.android.embracesdk.internal.config.rollout.STATE_V2_ROLLOUT_CODE
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeServiceImpl
@@ -237,6 +238,7 @@ internal fun createRealSdkInstance(
                     userIdProvider = otelSignalContext::getUserId,
                     eventMetadataProvider = otelSignalContext::getEventMetadata,
                     stateCaptureProvider = { appStateCapture?.otel },
+                    sdkNowNanos = { TimeUnit.MILLISECONDS.toNanos(clock.now()) },
                 )
             }
         }
@@ -400,6 +402,7 @@ internal fun createRealSdkInstance(
             spanService = spanService.value,
             loggerSupplier = { otelSdkWrapper.value.sdkLogger },
             currentSessionPartSpan = currentSessionPartSpan,
+            contextSupplier = { otelSdkWrapper.value.openTelemetryKotlin.context.current() },
         )
     }
 
@@ -709,6 +712,8 @@ internal fun createRealSdkInstance(
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             rnBundleIdTracker = rnBundleIdTracker,
             useKotlinSdkProvider = { otelSdkWrapper.value.useKotlinSdk },
+            // list the ast code only when the recorder exists, so its presence means parts were recorded by it
+            includeRollout = { code -> code != STATE_V2_ROLLOUT_CODE || appStateCapture != null },
         )
     }
 

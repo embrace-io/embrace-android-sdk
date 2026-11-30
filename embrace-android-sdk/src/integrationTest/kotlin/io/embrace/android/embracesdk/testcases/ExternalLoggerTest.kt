@@ -145,7 +145,7 @@ internal class ExternalLoggerTest(
                         attributes[EmbCommonAttributes.EMB_EXPERIMENTS],
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayloadLoggedAt(observedTime), getSingleLogEnvelope().getLastLog())
+                assertEquals(exportedOTelLog.toEmbracePayloadLoggedAt(logTime), getSingleLogEnvelope().getLastLog())
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -215,7 +215,7 @@ internal class ExternalLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayloadLoggedAt(observedTime), getSingleLogEnvelope().getLastLog())
+                assertEquals(exportedOTelLog.toEmbracePayloadLoggedAt(logTime), getSingleLogEnvelope().getLastLog())
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -370,7 +370,7 @@ internal class ExternalLoggerTest(
 }
 
 /**
- * The copy Embrace's payload stores of a log given a time other than [loggedAtNanos], the moment it was logged.
+ * The copy Embrace's payload stores of a log whose caller gave it a time, taken by the SDK at [loggedAtNanos].
  */
 private fun LogRecordData.toEmbracePayloadLoggedAt(loggedAtNanos: Long): Log = toEmbracePayload().let {
     it.copy(attributes = it.attributes.orEmpty() + Attribute(AppStateKeys.OBSERVED_TIME, loggedAtNanos.toString()))

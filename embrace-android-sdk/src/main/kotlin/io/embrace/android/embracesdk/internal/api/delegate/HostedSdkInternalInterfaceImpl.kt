@@ -66,11 +66,11 @@ internal class HostedSdkInternalInterfaceImpl(
         updateHostedPlatformVersion(version)
     }
 
-    override fun reportStateValue(stateName: String, value: String, timestampMs: Long) {
+    override fun reportState(name: String, value: String, timestampMs: Long) {
         // no handler means the feature is off: ignore the report without recording an API call
         val handler = stateReportHandler ?: return
-        record("report_state_value") {
-            handler(stateName, value, timestampMs)
+        record("report_state") {
+            handler(name, value, timestampMs)
         }
     }
 

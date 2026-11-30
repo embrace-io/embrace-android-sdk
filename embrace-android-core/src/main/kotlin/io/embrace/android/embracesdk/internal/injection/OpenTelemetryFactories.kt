@@ -36,6 +36,7 @@ fun createOtelSdkConfig(
     userIdProvider: () -> String? = { null },
     eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
     stateCaptureProvider: () -> OtelStateCapture? = { null },
+    sdkNowNanos: () -> Long = { System.currentTimeMillis() * NANOS_PER_MILLI },
 ): OtelSdkConfig = OtelSdkConfig(
     spanRepository = spanRepository,
     logSink = logSink,
@@ -52,6 +53,7 @@ fun createOtelSdkConfig(
     externalExportDispatcher = ExternalExportDispatcher(errorHandler),
     externalConfig = externalOtelConfig,
     stateCaptureProvider = stateCaptureProvider,
+    sdkNowNanos = sdkNowNanos,
 )
 
 fun createCurrentSessionPartSpan(
@@ -86,3 +88,5 @@ fun createRedactionFunction(sensitiveKeysBehavior: SensitiveKeysBehavior): (key:
             value
         }
     }
+
+private const val NANOS_PER_MILLI = 1_000_000L

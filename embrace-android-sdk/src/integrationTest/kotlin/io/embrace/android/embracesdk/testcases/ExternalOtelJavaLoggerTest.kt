@@ -281,16 +281,13 @@ internal class ExternalOtelJavaLoggerTest(
         assertEquals(expectedOtelJavaLogRecordData.spanContext.traceId, traceId ?: OtelJavaSpanContext.getInvalid().traceId)
         assertEquals(expectedOtelJavaLogRecordData.severity?.severityNumber, severityNumber)
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
-        // the observed time is added to Embrace's copy of the log
-        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap() +
-            (AppStateKeys.OBSERVED_TIME to expectedOtelJavaLogRecordData.observedTimestampEpochNanos.toString())
+        // these tests pass the current clock reading as the timestamp, so the logged-at attribute equals it
+        val loggedAt = expectedOtelJavaLogRecordData.timestampEpochNanos.toString()
+        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap() + (AppStateKeys.OBSERVED_TIME to loggedAt)
         checkNotNull(attributes).forEach { attr ->
             assertEquals(expectedAttributes[attr.key], attr.data)
         }
-        assertEquals(
-            expectedOtelJavaLogRecordData.observedTimestampEpochNanos.toString(),
-            attributes?.single { it.key == AppStateKeys.OBSERVED_TIME }?.data,
-        )
+        assertEquals(loggedAt, attributes?.single { it.key == AppStateKeys.OBSERVED_TIME }?.data)
     }
 
     internal companion object {

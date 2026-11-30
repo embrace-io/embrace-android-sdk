@@ -1,24 +1,31 @@
 package io.embrace.android.embracesdk.testcases.features.appstate
 
+import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.findSpanByName
+import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.StateDeclaration
 import io.embrace.android.embracesdk.internal.arch.datasource.StateUpdate
 import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectivityStatus
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.state.AppStateKeys
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.opentelemetry.api.common.AttributeKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -368,6 +375,49 @@ internal class AppStateRecordingTest(private val otelSdkMode: OtelSdkMode) {
                 val log = getSingleLogEnvelope().data.logs.orEmpty().single { it.body == "after refused reports" }
                 assertEquals("earlier-timed", unpack(checkNotNull(log.attr(AppStateKeys.PACKED)))["test"]?.first)
                 assertEquals(tests[1].seq, checkNotNull(log.attr(AppStateKeys.SEQ)).toLong())
+            },
+        )
+    }
+
+    @Test
+    fun `the change log span's ids come from a SHA-256 digest of states-colon-part-id`() {
+        assumeRecordedState(otelSdkMode)
+        testRule.runTest(
+            persistedRemoteConfig = recordedStateConfig(),
+            testCaseAction = { recordSession { embrace.logInfo("ids") } },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                val partId = checkNotNull(part.findSessionPartSpan().attributes.value(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertTrue(partId, partId.matches(Regex("[0-9A-F]{32}")))
+                val hash = MessageDigest.getInstance("SHA-256").digest("states:$partId".toByteArray(Charsets.UTF_8))
+                val hex = hash.joinToString("") { "%02x".format(it) }
+                val changeLog = part.changeLog()
+                assertEquals(hex.substring(0, 32), changeLog.traceId)
+                assertEquals(hex.substring(32, 48), changeLog.spanId)
+            },
+        )
+    }
+
+    @Test
+    fun `logs from the app's OpenTelemetry logger and private SDK logs are stamped too`() {
+        assumeRecordedState(otelSdkMode)
+        testRule.runTest(
+            persistedRemoteConfig = recordedStateConfig(),
+            testCaseAction = {
+                val source = findDataSource<TestStateDataSource>()
+                val destination = source.instrumentationArgs().destination
+                recordSession {
+                    source.onStateChange("stamped", clock.now())
+                    embrace.getOpenTelemetryKotlin().loggerProvider.getLogger("app-logger").emit(body = "through the API")
+                    destination.addLog(SchemaType.Log(TelemetryAttributes()), LogSeverity.INFO, "marked private", true, null)
+                }
+            },
+            assertAction = {
+                val logs = getDeliveredLogs(2) { it.body == "through the API" || it.body == "marked private" }
+                logs.forEach { log ->
+                    assertEquals(log.body, "stamped", unpack(checkNotNull(log.attr(AppStateKeys.PACKED)))["test"]?.first)
+                    assertNotNull(log.body, log.attr(AppStateKeys.SEQ))
+                }
             },
         )
     }

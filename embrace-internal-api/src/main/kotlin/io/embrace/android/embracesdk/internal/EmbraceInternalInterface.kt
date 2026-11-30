@@ -36,5 +36,5 @@ interface EmbraceInternalInterface {
      * Reports a new value for a state declared by a native data source that accepts hosted SDK reports. [timestampMs] is
      * when the value applied, in milliseconds on the SDK clock (see getSdkCurrentTimeMs).
      */
-    fun reportStateValue(stateName: String, value: String, timestampMs: Long)
+    fun reportState(name: String, value: String, timestampMs: Long)
 }

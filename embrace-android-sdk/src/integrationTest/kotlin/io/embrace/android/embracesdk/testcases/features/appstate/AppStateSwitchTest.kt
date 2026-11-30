@@ -113,6 +113,33 @@ internal class AppStateSwitchTest(private val otelSdkMode: OtelSdkMode) {
     }
 
     @Test
+    fun `the ast rollout code appears in the envelope resource only when recorded state is active`() {
+        testRule.runTest(
+            persistedRemoteConfig = recordedStateConfig().copy(pctStateV2Enabled = 99.99f),
+            testCaseAction = { recordSession { embrace.logInfo("rollout") } },
+            assertAction = {
+                val rollouts = rolloutsOf(getSingleSessionEnvelope())
+                // the compat mode never builds the recorder
+                assertEquals(otelSdkMode == OtelSdkMode.REGULAR, STATE_ROLLOUT in rollouts)
+            },
+        )
+    }
+
+    @Test
+    fun `the ast rollout code is absent when state capture is off even if the device is selected`() {
+        testRule.runTest(
+            persistedRemoteConfig = recordedStateConfig().copy(pctStateV2Enabled = 99.99f, pctStateCaptureEnabledV2 = 0f),
+            testCaseAction = { recordSession { embrace.logInfo("rollout") } },
+            assertAction = {
+                assertTrue(STATE_ROLLOUT !in rolloutsOf(getSingleSessionEnvelope()))
+            },
+        )
+    }
+
+    private fun rolloutsOf(part: Envelope<SessionPartPayload>): List<String> =
+        part.resource?.extras?.get("pct_rollouts")?.split(";").orEmpty()
+
+    @Test
     fun `the older low power span is still sent beside the power state`() {
         assumeRecordedState(otelSdkMode)
         val application = ApplicationProvider.getApplicationContext<Application>()
@@ -253,6 +280,8 @@ internal class AppStateSwitchTest(private val otelSdkMode: OtelSdkMode) {
     private fun Log.stateAttributeKeys(): List<String> = attributes.keys().filter(::isStateAttribute)
 
     internal companion object {
+        private const val STATE_ROLLOUT = "ast"
+
         private const val STATE_JOURNAL_FILE = "state_journal.bin"
 
         @JvmStatic

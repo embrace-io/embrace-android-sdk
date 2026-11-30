@@ -32,6 +32,7 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA },
             logRecordExporter = logRecordExporter,
+            sdkScopeName = SDK_SCOPE,
         )
     }
 
@@ -75,6 +76,7 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA - EmbCommonAttributes.EMB_EXPERIMENTS },
             logRecordExporter = logRecordExporter,
+            sdkScopeName = SDK_SCOPE,
         )
         val log = FakeReadWriteLogRecord().apply {
             setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoofed")
@@ -195,6 +197,7 @@ internal class EmbraceLogRecordProcessorTest {
         onEmit(log, NoopOpenTelemetry.context.current())
 
     private companion object {
+        const val SDK_SCOPE = "io.embrace.android.embracesdk"
         const val SESSION_ATTRIBUTE_NAME = "session-attr"
         const val EXPERIMENT_RECORDS = "e:checkout-flow:variant-a:1000;f:dark-mode::2000"
         const val DEAD_PROCESS_EXPERIMENT_RECORDS = "e:dead-exp:variant-z:500"

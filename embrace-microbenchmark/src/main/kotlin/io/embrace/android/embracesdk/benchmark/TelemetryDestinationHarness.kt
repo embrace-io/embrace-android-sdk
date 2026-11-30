@@ -142,6 +142,7 @@ internal class TelemetryDestinationHarness(
         spanService = spanService,
         loggerSupplier = { otelSdkWrapper.sdkLogger },
         currentSessionPartSpan = currentSessionPartSpan,
+        contextSupplier = { otelSdkWrapper.openTelemetryKotlin.context.current() },
     )
 
     /**

@@ -22,7 +22,7 @@ class FakeEmbraceInternalInterface(
     override fun setHostedPlatformVersion(version: String?) {
     }
 
-    override fun reportStateValue(stateName: String, value: String, timestampMs: Long) {
-        stateValueReports.add(Triple(stateName, value, timestampMs))
+    override fun reportState(name: String, value: String, timestampMs: Long) {
+        stateValueReports.add(Triple(name, value, timestampMs))
     }
 }

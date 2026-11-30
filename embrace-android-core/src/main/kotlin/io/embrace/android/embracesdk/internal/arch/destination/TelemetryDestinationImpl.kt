@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.otel.logs.LogContextKeys
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
@@ -22,6 +23,7 @@ import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.tracing.createSpanContext
@@ -33,6 +35,7 @@ class TelemetryDestinationImpl(
     private val spanService: SpanService,
     private val loggerSupplier: Provider<Logger>,
     private val currentSessionPartSpan: CurrentSessionPartSpan,
+    private val contextSupplier: () -> Context?,
 ) : TelemetryDestination {
 
     override var sessionUpdateAction: (() -> Unit)? = null
@@ -54,10 +57,13 @@ class TelemetryDestinationImpl(
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
+        // a caller that passes a timestamp makes the log say when it was logged, so mark it for the log processor
+        val context = if (timestampMs != null) contextSupplier()?.set(LogContextKeys.GIVEN_TIME, true) else null
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
             observedTimestamp = TimeUnit.MILLISECONDS.toNanos(loggedAtMs),
+            context = context,
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

@@ -160,10 +160,10 @@ internal class AppStateScreenTest(private val otelSdkMode: OtelSdkMode) {
                         home to {
                             clock.tick(5)
                             hostedTimeMs = clock.now()
-                            hosted.reportStateValue("screen-automatic", hostedName, hostedTimeMs)
+                            hosted.reportState("screen-automatic", hostedName, hostedTimeMs)
                             embrace.logInfo("after hosted report")
-                            hosted.reportStateValue("no-such-state", "x", clock.now())
-                            hosted.reportStateValue("network", "wifi", clock.now())
+                            hosted.reportState("no-such-state", "x", clock.now())
+                            hosted.reportState("network", "wifi", clock.now())
                             embrace.logInfo("after refused reports")
                         },
                         settings to { embrace.logInfo("after native change") },

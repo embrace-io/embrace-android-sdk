@@ -60,6 +60,7 @@ internal class TelemetryDestinationImplTest {
             spanService = spanService,
             loggerSupplier = { logger },
             currentSessionPartSpan = currentSessionPartSpan,
+            contextSupplier = { null },
         ).also {
             it.sessionUpdateAction = { sessionDataUpdated = true }
         }

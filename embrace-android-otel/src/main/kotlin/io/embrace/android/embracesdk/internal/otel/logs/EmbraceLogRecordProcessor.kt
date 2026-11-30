@@ -28,7 +28,9 @@ internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
     private val logRecordExporter: InlineExporter<LogRecordData>,
+    private val sdkScopeName: String,
     private val stateCapture: OtelStateCapture? = null,
+    private val nowNanos: () -> Long = { System.currentTimeMillis() * NANOS_PER_MILLI },
 ) : LogRecordProcessor {
 
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
@@ -66,7 +68,7 @@ internal class EmbraceLogRecordProcessor(
             return
         }
         val embraceAttributes = ArrayList<Pair<String, String>>(EMBRACE_ONLY_CAPACITY)
-        loggedAtIfGivenAnotherTime(log)?.let { embraceAttributes.add(AppStateKeys.OBSERVED_TIME to it.toString()) }
+        loggedAtIfGivenATime(log, context)?.let { embraceAttributes.add(AppStateKeys.OBSERVED_TIME to it.toString()) }
         val plainStamp = capture?.let { stamp(it, log, attributes, describesDeadProcess, embraceAttributes) }
         stampingExporter.exportStamped(log, embraceAttributes, capture != null, plainStamp)
     }
@@ -139,13 +141,17 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * Wall-clock logging time, only when the log was given an explicit timestamp.
+     * The moment the SDK took the log, by its own clock, for a log that was explicitly handed a timestamp. The SDK's own
+     * logs say so in their context and use the reading taken as they were made, which is also their observed time. An
+     * app's record counts when its timestamp is set, and gets a reading taken here, since the app may have chosen its own
+     * observed time. The timestamp's value plays no part.
      */
-    private fun loggedAtIfGivenAnotherTime(log: ReadWriteLogRecord): Long? {
-        val time = log.timestamp?.takeIf { it > 0 } ?: return null
-        val observed = log.observedTimestamp ?: return null
-        return if (observed != time) observed else null
-    }
+    private fun loggedAtIfGivenATime(log: ReadWriteLogRecord, context: Context): Long? =
+        if (log.instrumentationScopeInfo.name == sdkScopeName) {
+            log.observedTimestamp?.takeIf { context.get(LogContextKeys.GIVEN_TIME) == true }
+        } else {
+            log.timestamp?.takeIf { it > 0 }?.let { nowNanos() }
+        }
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
 
@@ -165,3 +171,5 @@ internal class EmbraceLogRecordProcessor(
         const val EMBRACE_ONLY_CAPACITY = 4
     }
 }
+
+private const val NANOS_PER_MILLI = 1_000_000L

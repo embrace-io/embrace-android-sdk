@@ -5,19 +5,33 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.internal.arch.datasource.StateDeclaration
 import io.embrace.android.embracesdk.internal.arch.datasource.StateUpdate
+import io.embrace.android.embracesdk.internal.injection.WorkerThreadPoolImpl
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
 import io.embrace.android.embracesdk.internal.session.persistence.journal.AppendCallback
 import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalRecord
 import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalValue
 import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalSink
+import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalWriter
 import io.embrace.android.embracesdk.internal.state.StateSnapshot
+import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
+import io.embrace.android.embracesdk.internal.worker.Worker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.lang.reflect.Proxy
+import java.util.concurrent.ScheduledExecutorService
 
 internal class StateRecorderTest {
+
+    @get:Rule
+    val tempFolder: TemporaryFolder = TemporaryFolder()
 
     private lateinit var clock: FakeClock
     private lateinit var telemetry: FakeInternalTelemetryService
@@ -223,6 +237,31 @@ internal class StateRecorderTest {
         recorder.end()
         assertEquals(2, telemetry.count(StateRecorder.JOURNAL_STOPPED))
         assertTrue(stopping.records.none { it is JournalRecord.Change || it is JournalRecord.Close })
+    }
+
+    @Test
+    fun `a report carries on and the journal halts when records cannot reach a closed pool or an executor that throws`() {
+        val pool = WorkerThreadPoolImpl(errorHandler)
+        pool.close()
+        val throwing = Proxy.newProxyInstance(
+            ScheduledExecutorService::class.java.classLoader,
+            arrayOf(ScheduledExecutorService::class.java),
+        ) { _, _, _ -> throw IllegalStateException("refused") } as ScheduledExecutorService
+        val workers =
+            listOf(pool.backgroundWorker(Worker.Background.SessionPersistenceWorker), BackgroundWorker(throwing))
+        workers.forEachIndexed { i, worker ->
+            val directory = SessionPartDirectory(1_700_000_000_000 + i, "uuid", "user", "part$i")
+            val sessionsDir = tempFolder.newFolder("parts$i")
+            val writer =
+                StateJournalWriter(SessionPartWriteTarget(lazy { sessionsDir }, clock) { directory }, worker, errorHandler)
+            recorder.begin(writer, 0)
+            report(network, "after-$i")
+            assertEquals("after-$i", recorder.current().let { it.value(it.indexOf("network")) })
+            recorder.end()
+            assertTrue(writer.isStopped)
+            assertTrue(File(sessionsDir, directory.dirName).listFiles().orEmpty().isEmpty())
+        }
+        assertEquals(2, telemetry.count(StateRecorder.JOURNAL_STOPPED))
     }
 
     @Test

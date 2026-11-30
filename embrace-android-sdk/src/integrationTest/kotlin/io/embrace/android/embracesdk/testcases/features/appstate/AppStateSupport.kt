@@ -1,5 +1,8 @@
 package io.embrace.android.embracesdk.testcases.features.appstate
 
+import io.embrace.android.embracesdk.assertions.findSessionPartSpan
+import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
+import io.embrace.android.embracesdk.internal.arch.datasource.StateDataSource
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Envelope
@@ -11,6 +14,8 @@ import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.kotlin.attributes.AnyValue
+import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.aliases.OtelJavaLogRecordData
 import io.opentelemetry.kotlin.aliases.OtelJavaSpanData
 import io.opentelemetry.kotlin.context.Context
@@ -44,6 +49,19 @@ internal fun Envelope<SessionPartPayload>.changeLogOrNull(): Span? =
     data.spans?.singleOrNull { it.name == AppStateKeys.CHANGE_LOG_SPAN }
 
 internal fun List<Attribute>?.value(key: String): String? = this?.singleOrNull { it.key == key }?.data
+
+/**
+ * How many times the SDK counted [type] among what it refused or left out, as the session part that ended next carries it.
+ */
+internal fun Envelope<SessionPartPayload>.sdkCount(type: String): Int =
+    findSessionPartSpan().attributes.value("emb.private.applied_limit.$type.drop")?.toInt() ?: 0
+
+/**
+ * The arguments the SDK built [source] with, so that a test can make another data source that shares its event bus, clock
+ * and telemetry.
+ */
+internal fun StateDataSource<*>.instrumentationArgs(): InstrumentationArgs =
+    StateDataSource::class.java.getDeclaredField("args").apply { isAccessible = true }.get(this) as InstrumentationArgs
 
 internal fun Span.attr(key: String): String? = attributes.value(key)
 
@@ -188,4 +206,73 @@ internal class ObservingSpanProcessor(private val writeOnEnding: Map<String, Str
     override suspend fun forceFlush(): OperationResultCode = OperationResultCode.Success
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
+}
+
+/**
+ * Test span processor: remembers the span object from each onStart call, keyed by span name, and when [writeUnderStem]
+ * is set tries to write state-prefixed keys through every setter during onStart and onEnding.
+ */
+internal class KeepingSpanProcessor(private val writeUnderStem: Boolean = false) : SpanProcessor {
+
+    val keptFromStart = ConcurrentHashMap<String, ReadWriteSpan>()
+
+    override fun onStart(span: ReadWriteSpan, parentContext: Context) {
+        keptFromStart[span.name] = span
+        if (writeUnderStem) {
+            span.writeThroughEverySetter(AppStateKeys.SEQ, "start")
+        }
+    }
+
+    override fun onEnding(span: ReadWriteSpan) {
+        if (writeUnderStem) {
+            span.writeThroughEverySetter(AppStateKeys.SEQ, "ending")
+            span.writeThroughEverySetter(AppStateKeys.END_SEQ, "ending")
+        }
+    }
+
+    override fun onEnd(span: ReadableSpan) {
+    }
+
+    override fun isStartRequired(): Boolean = true
+
+    override fun isEndRequired(): Boolean = true
+
+    override fun isOnEndingRequired(): Boolean = true
+
+    override suspend fun forceFlush(): OperationResultCode = OperationResultCode.Success
+
+    override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
+}
+
+/**
+ * The keys [writeThroughEverySetter] writes besides [key] itself, one for each setter, for a write made at [phase].
+ */
+internal fun stemKeysWritten(phase: String): List<String> =
+    (0 until SETTER_COUNT).map { "${AppStateKeys.STEM}custom.$phase.$it" } + AppStateKeys.STEM_ALONE
+
+private const val SETTER_COUNT = 10
+
+/**
+ * Calls each of the ten AttributesMutator setters twice, once for [key] and once for a distinct state-prefixed key, then
+ * writes the bare prefix.
+ */
+private fun AttributesMutator.writeThroughEverySetter(key: String, phase: String) {
+    val own = stemKeysWritten(phase)
+    val writes: List<(String) -> Unit> = listOf(
+        { setStringAttribute(it, "999") },
+        { setBooleanAttribute(it, true) },
+        { setLongAttribute(it, 999L) },
+        { setDoubleAttribute(it, 999.0) },
+        { setStringListAttribute(it, listOf("999")) },
+        { setBooleanListAttribute(it, listOf(true)) },
+        { setLongListAttribute(it, listOf(999L)) },
+        { setDoubleListAttribute(it, listOf(999.0)) },
+        { setByteArrayAttribute(it, byteArrayOf(9)) },
+        { setAnyValueAttribute(it, AnyValue.LongValue(999L)) },
+    )
+    writes.forEachIndexed { i, write ->
+        write(key)
+        write(own[i])
+    }
+    setStringAttribute(AppStateKeys.STEM_ALONE, "999")
 }

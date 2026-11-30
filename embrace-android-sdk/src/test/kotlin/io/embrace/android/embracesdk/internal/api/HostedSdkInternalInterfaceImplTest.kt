@@ -57,7 +57,7 @@ internal class HostedSdkInternalInterfaceImplTest {
 
     @Test
     fun `with recorded state off a state report does nothing and is not counted`() {
-        impl.reportStateValue("name", "value", 1L)
+        impl.reportState("name", "value", 1L)
         assertTrue(telemetryService.apiCalls.isEmpty())
         assertEquals(0, errorHandler.sdkErrorMessages.size)
     }
@@ -77,9 +77,9 @@ internal class HostedSdkInternalInterfaceImplTest {
             telemetryService = telemetryService,
             stateReportHandler = { name, value, timestampMs -> reports.add(Triple(name, value, timestampMs)) },
         )
-        handlingImpl.reportStateValue("name", "value", 5L)
+        handlingImpl.reportState("name", "value", 5L)
         assertEquals(listOf(Triple("name", "value", 5L)), reports)
-        assertEquals(listOf("report_state_value"), telemetryService.apiCalls)
+        assertEquals(listOf("report_state"), telemetryService.apiCalls)
     }
 
     @Suppress("DEPRECATION")

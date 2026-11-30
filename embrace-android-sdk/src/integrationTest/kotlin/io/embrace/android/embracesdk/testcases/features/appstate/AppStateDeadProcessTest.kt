@@ -28,6 +28,8 @@ import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalReadResult
+import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalReader
 import io.embrace.android.embracesdk.internal.state.AppStateKeys
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.worker.Worker
@@ -347,6 +349,74 @@ internal class AppStateDeadProcessTest(private val otelSdkMode: OtelSdkMode) {
     }
 
     @Test
+    fun `a whole record whose text length overflows when read still lets the part be delivered with the records before it`() {
+        assumeRecordedState(otelSdkMode)
+        var deadPartId = ""
+        runLaunch(
+            testCaseAction = {
+                val source = findDataSource<TestStateDataSource>()
+                recordSession(endInBackground = false) {
+                    deadPartId = activePartId()
+                    listOf("one", "two", "three").forEach { source.onStateChange(it, clock.now()) }
+                    killProcess()
+                }
+            },
+        )
+        closeDeadProcess()
+        // a change record of the right length whose name's length reads as a ten byte number past the range of a long
+        val overflowingName = byteArrayOf(2, 99, 2, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1)
+        val journal = checkNotNull(journalOf(deadPartId))
+        val recordsBefore = StateJournalReader.read(journal.readBytes()).let { it as JournalReadResult.Read }.journal
+        val wholeRecords = 1 + recordsBefore.changes.indexOfFirst { it.value == "two" } + 1
+        insertUndecodableRecordAfter(journal, wholeRecords, overflowingName)
+
+        runLaunch(
+            assertAction = {
+                val changeLog = getSessionEnvelopes(1, assertOrdering = false).deliveredAs(deadPartId).changeLog()
+                assertEquals("true", changeLog.attr(AppStateKeys.TRUNCATED))
+                val listed = changeLog.listedChanges().filter { it.name == "test" }.map { it.value }
+                assertEquals(listOf("one", "two"), listed)
+            },
+        )
+    }
+
+    @Test
+    fun `an unreadable-format journal gives the dead part no change log and adds one count to a part of the next launch`() {
+        assumeRecordedState(otelSdkMode)
+        var deadPartId = ""
+        runLaunch(
+            testCaseAction = {
+                val source = findDataSource<TestStateDataSource>()
+                recordSession(endInBackground = false) {
+                    deadPartId = activePartId()
+                    source.onStateChange("one", clock.now())
+                    checkNotNull(embrace.startSpan("left-running"))
+                    source.onStateChange("two", clock.now())
+                    persistAfterOneInterval()
+                    killProcess()
+                }
+            },
+        )
+        closeDeadProcess()
+        val journal = checkNotNull(journalOf(deadPartId))
+        journal.writeBytes(journal.readBytes().also { it[HEADER_BYTES - 1] = 9 })
+
+        runLaunch(
+            testCaseAction = { recordSession { embrace.logInfo("the launch that read it") } },
+            assertAction = {
+                val parts = getSessionEnvelopes(2, assertOrdering = false)
+                val dead = parts.deliveredAs(deadPartId)
+                assertNull(dead.changeLogOrNull())
+                assertNull(dead.findSpanByName("left-running").attr(AppStateKeys.END_SEQ))
+                val reading = parts.single { it !== dead }
+                assertEquals(1, reading.sdkCount("state_journal_unread"))
+                assertEquals(0, dead.sdkCount("state_journal_unread"))
+                assertTrue(partDirectories(deadPartId).isEmpty())
+            },
+        )
+    }
+
+    @Test
     fun `a native crash from a process that had no part running carries no recorded state at all`() {
         assumeRecordedState(otelSdkMode)
         runLaunch(
@@ -467,6 +537,7 @@ internal class AppStateDeadProcessTest(private val otelSdkMode: OtelSdkMode) {
             assertAction = {
                 val exitLog = getDeliveredLogs(1) { it.isOfType(EmbType.System.Exit) }.single()
                 assertEquals(emptyList<String>(), exitLog.attributes.keys().filter { it.startsWith(AppStateKeys.STEM) })
+                assertEquals(emptyList<String>(), exitLog.attributes.keys().filter { it.startsWith(AppStateKeys.V1_STEM) })
                 val control = getDeliveredLogs(1) { it.body == "control log" }.single()
                 assertEquals("current", unpack(checkNotNull(control.attr(AppStateKeys.PACKED)))["test"]?.first)
             },
@@ -767,11 +838,15 @@ internal class AppStateDeadProcessTest(private val otelSdkMode: OtelSdkMode) {
     /**
      * Puts a record of a kind no reader knows after the first [wholeRecords] records of the journal, ahead of the rest.
      */
-    private fun insertUndecodableRecordAfter(journal: File, wholeRecords: Int) {
+    private fun insertUndecodableRecordAfter(
+        journal: File,
+        wholeRecords: Int,
+        body: ByteArray = byteArrayOf(0x7F, 0x7F, 0x7F),
+    ) {
         val bytes = journal.readBytes()
         var pos = HEADER_BYTES
         repeat(wholeRecords) { pos += LENGTH_BYTES + ByteBuffer.wrap(bytes, pos, LENGTH_BYTES).int }
-        val garbled = byteArrayOf(0, 0, 0, 3, 0x7F, 0x7F, 0x7F)
+        val garbled = ByteBuffer.allocate(LENGTH_BYTES).putInt(body.size).array() + body
         journal.writeBytes(bytes.copyOfRange(0, pos) + garbled + bytes.copyOfRange(pos, bytes.size))
     }
 

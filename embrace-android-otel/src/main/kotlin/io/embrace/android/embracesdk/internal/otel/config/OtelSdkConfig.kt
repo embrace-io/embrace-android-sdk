@@ -45,6 +45,7 @@ class OtelSdkConfig(
     private val externalExportDispatcher: ExternalExportDispatcher,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
     private val stateCaptureProvider: () -> OtelStateCapture? = { null },
+    private val sdkNowNanos: () -> Long = { System.currentTimeMillis() * NANOS_PER_MILLI },
 ) : AutoCloseable {
 
     /**
@@ -67,13 +68,14 @@ class OtelSdkConfig(
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_NAME, sdkName)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_VERSION, sdkVersion)
 
-            // the process identifier ties what an app's exporters get to one app instance, while state is recorded
-            if (stateCapture != null) {
-                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
-            }
-
             externalConfig.getResourceAttributes().forEach {
                 setStringAttribute(it.key, it.value)
+            }
+
+            // set last, so a resource attribute of the same key from the app cannot override it; state events use the same
+            // value as their entity id
+            if (stateCapture != null) {
+                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
             }
         }
 
@@ -138,12 +140,15 @@ class OtelSdkConfig(
             uuidSource,
             eventMetadataProvider,
             logRecordExporter,
+            sdkName,
             stateCapture,
+            sdkNowNanos,
         )
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        val capture = stateCapture?.takeIf { it.verboseSpans }
+        // an app's processors are handed a wrapper whenever state is recorded, whichever the rendering
+        val capture = stateCapture
         externalConfig.getSpanProcessors().map {
             val processor = if (capture != null) StateDecoratingSpanProcessor(it, capture) else it
             PrivateTelemetryFilteringSpanProcessor(processor, exportCheck)
@@ -161,3 +166,5 @@ class OtelSdkConfig(
         externalConfig.getLogRecordProcessors().map { PrivateTelemetryFilteringLogRecordProcessor(it, exportCheck) }
     }
 }
+
+private const val NANOS_PER_MILLI = 1_000_000L

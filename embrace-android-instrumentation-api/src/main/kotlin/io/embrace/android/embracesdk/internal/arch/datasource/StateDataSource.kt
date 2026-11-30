@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -101,6 +102,12 @@ abstract class StateDataSource<T : Any>(
             return
         }
         if (!stateCaptureActive.get()) {
+            if (args.eventBus.currentState(StateRecordingMode.KEY) != null) {
+                // with state recorded, a state exists from the declaration its capture makes as it starts, so a report
+                // before that is for no state at all
+                telemetryService.trackAppliedLimit(UNDECLARED_UPDATE, AppliedLimitType.DROP)
+                return
+            }
             startStateCapture()
         }
 
@@ -207,8 +214,14 @@ abstract class StateDataSource<T : Any>(
     }
 
     private fun onHostedReport(value: String, timeMs: Long) {
-        val state = hostedValue(value) ?: return
-        reporter?.report(state, timeMs, emptyMap(), 0)
+        val current = reporter
+        val state = hostedValue(value)
+        if (current == null || state == null) {
+            // text this data source cannot convert is counted like a hosted report it does not accept
+            telemetryService.trackAppliedLimit(UNDECLARED_UPDATE, AppliedLimitType.DROP)
+            return
+        }
+        current.report(state, timeMs, emptyMap(), 0)
     }
 
     @CallSuper
@@ -278,3 +291,8 @@ abstract class StateDataSource<T : Any>(
  * should be encoded in the data.
  */
 private const val DEFAULT_MAX_TRANSITIONS = 100
+
+/**
+ * The telemetry name the recorder also uses for updates that name no declared state.
+ */
+private const val UNDECLARED_UPDATE = "state_undeclared_update"

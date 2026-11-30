@@ -70,6 +70,7 @@ fun createEnvelopeResourceSource(
     hostedSdkVersionInfo: SdkVersionInfo,
     rnBundleIdTracker: Lazy<RnBundleIdTracker>,
     useKotlinSdkProvider: () -> Boolean,
+    includeRollout: (code: String) -> Boolean = { true },
 ): EnvelopeResourceSource {
     val appEnvironment = EmbTrace.trace("app-environment-init") {
         AppEnvironment(
@@ -98,6 +99,7 @@ fun createEnvelopeResourceSource(
             errorHandler = errorHandler,
             versionName = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE.toIntOrNull(),
+            includeRollout = includeRollout,
         ).apply {
             device.addChangeListener(::notifyIfChanged)
             hostedSdkVersionInfo.addChangeListener(::notifyIfChanged)

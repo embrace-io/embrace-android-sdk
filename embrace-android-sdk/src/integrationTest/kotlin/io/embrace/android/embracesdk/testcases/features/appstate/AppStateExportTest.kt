@@ -388,6 +388,7 @@ internal class AppStateExportTest(private val otelSdkMode: OtelSdkMode) {
     @Test
     fun `a log whose properties use the state prefix keeps the SDK's own stamp and has a foreign key blanked for the app`() {
         assumeRecordedState(otelSdkMode)
+        var seq = 0L
         testRule.runTest(
             persistedRemoteConfig = recordedStateConfig(),
             testCaseAction = { logWithStatePrefixProperties() },
@@ -396,11 +397,17 @@ internal class AppStateExportTest(private val otelSdkMode: OtelSdkMode) {
                 val packed = checkNotNull(log.attr(AppStateKeys.PACKED))
                 assertNotEquals("spoof", packed)
                 assertEquals("current", unpack(packed)["test"]?.first)
+                seq = checkNotNull(log.attr(AppStateKeys.SEQ)).toLong()
+                assertNotEquals(999L, seq)
+                assertNull(log.attr(AppStateKeys.VALUE + "test"))
             },
             otelExportAssertion = {
                 val log = awaitLogs(1) { it.bodyValue?.asString() == "spoofing log" }.single()
                 assertEquals("", log.str(AppStateKeys.STEM + "custom"))
+                // keys that the stamp also sets end up with the stamp's values
                 assertEquals("current", log.str(AppStateKeys.VALUE + "test"))
+                assertEquals(seq, log.num(AppStateKeys.SEQ))
+                assertNull(log.str(AppStateKeys.SEQ))
                 assertEquals("the app's own packed key is blanked as well", "", log.str(AppStateKeys.PACKED))
             },
         )
@@ -415,6 +422,117 @@ internal class AppStateExportTest(private val otelSdkMode: OtelSdkMode) {
             assertAction = {
                 val log = getDeliveredLogs(1) { it.body == "spoofing log" }.single()
                 assertNull(log.attributes.toString(), log.attr(AppStateKeys.STEM + "custom"))
+            },
+        )
+    }
+
+    @Test
+    fun `the process identifier an app sets on the resource gives way to the SDK's, which state events name as their entity`() {
+        assumeRecordedState(otelSdkMode)
+        var processId = ""
+        testRule.runTest(
+            persistedRemoteConfig = recordedStateConfig(),
+            preSdkStartAction = { embrace.setResourceAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, "the app's own") },
+            testCaseAction = {
+                val source = findDataSource<TestStateDataSource>()
+                recordSession {
+                    source.onStateChange("current", clock.now())
+                    embrace.logInfo("resource log")
+                }
+            },
+            assertAction = {
+                processId = checkNotNull(getSingleSessionEnvelope().changeLog().attr(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER))
+                assertNotEquals("the app's own", processId)
+            },
+            otelExportAssertion = {
+                val resourceKey = AttributeKey.stringKey(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER)
+                val log = awaitLogs(1) { it.bodyValue?.asString() == "resource log" }.single()
+                assertEquals(processId, log.resource.attributes.get(resourceKey))
+                val change = awaitLogs(1) { it.eventName == AppStateKeys.CHANGE_EVENT && it.str(AppStateKeys.NEW_VALUE) == "current" }
+                    .single()
+                assertEquals(processId, change.resource.attributes.get(resourceKey))
+                assertEquals(processId, change.str(AppStateKeys.ENTITY_ID))
+            },
+        )
+    }
+
+    @Test
+    fun `a span object retained from a processor's start callback reports end-of-span values after the span stops`() {
+        assumeRecordedState(otelSdkMode)
+        val keeper = KeepingSpanProcessor()
+        testRule.runTest(
+            instrumentedConfig = verboseConfig,
+            persistedRemoteConfig = recordedStateConfig(),
+            preSdkStartAction = { embrace.addSpanProcessor(keeper) },
+            testCaseAction = {
+                val source = findDataSource<TestStateDataSource>()
+                recordSession {
+                    source.onStateChange("begin", clock.now())
+                    val span = checkNotNull(embrace.startSpan("kept-span"))
+                    clock.tick(10)
+                    source.onStateChange("finish", clock.now())
+                    clock.tick(10)
+                    span.stop()
+                }
+            },
+            otelExportAssertion = {
+                val exported = awaitSpans(1) { it.name == "kept-span" }.single()
+                val kept = keeper.keptFromStart.getValue("kept-span").attributes
+                assertEquals("begin", kept[AppStateKeys.VALUE + "test"])
+                assertEquals("finish", kept[AppStateKeys.END_VALUE + "test"])
+                assertEquals(exported.num(AppStateKeys.SEQ), kept[AppStateKeys.SEQ])
+                assertEquals(exported.num(AppStateKeys.END_SEQ), kept[AppStateKeys.END_SEQ])
+                assertEquals("finish", exported.str(AppStateKeys.END_VALUE + "test"))
+            },
+        )
+    }
+
+    @Test
+    fun `in the association rendering a span processor cannot write under the state prefix through any setter`() {
+        assertStemWritesRefused(FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(appStateRendering = "association")))
+    }
+
+    @Test
+    fun `in the verbose rendering a span processor cannot write under the state prefix through any setter`() {
+        assertStemWritesRefused(verboseConfig)
+    }
+
+    private fun assertStemWritesRefused(config: FakeInstrumentedConfig) {
+        assumeRecordedState(otelSdkMode)
+        val writer = KeepingSpanProcessor(writeUnderStem = true)
+        val written = stemKeysWritten("start") + stemKeysWritten("ending")
+        var startSeq = 0L
+        var endSeq = 0L
+        testRule.runTest(
+            instrumentedConfig = config,
+            persistedRemoteConfig = recordedStateConfig(),
+            preSdkStartAction = { embrace.addSpanProcessor(writer) },
+            testCaseAction = {
+                val source = findDataSource<TestStateDataSource>()
+                recordSession {
+                    source.onStateChange("begin", clock.now())
+                    val span = checkNotNull(embrace.startSpan("written-span"))
+                    clock.tick(10)
+                    source.onStateChange("finish", clock.now())
+                    clock.tick(10)
+                    span.stop()
+                }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                val changes = part.changeLog().listedChanges().filter { it.name == "test" }
+                startSeq = changes.single { it.value == "begin" }.seq
+                endSeq = changes.single { it.value == "finish" }.seq
+                val span = part.findSpanByName("written-span")
+                assertEquals(startSeq.toString(), span.attr(AppStateKeys.SEQ))
+                assertEquals(endSeq.toString(), span.attr(AppStateKeys.END_SEQ))
+                assertEquals(emptyList<String>(), span.attributes.keys().filter { it in written })
+            },
+            otelExportAssertion = {
+                val exported = awaitSpans(1) { it.name == "written-span" }.single()
+                assertEquals(startSeq, exported.num(AppStateKeys.SEQ))
+                assertEquals(endSeq, exported.num(AppStateKeys.END_SEQ))
+                assertEquals(emptyList<String>(), exported.keys().filter { it in written })
             },
         )
     }
@@ -489,7 +607,12 @@ internal class AppStateExportTest(private val otelSdkMode: OtelSdkMode) {
             embrace.logMessage(
                 "spoofing log",
                 Severity.INFO,
-                mapOf(AppStateKeys.PACKED to "spoof", AppStateKeys.STEM + "custom" to "mine"),
+                mapOf(
+                    AppStateKeys.PACKED to "spoof",
+                    AppStateKeys.STEM + "custom" to "mine",
+                    AppStateKeys.VALUE + "test" to "spoofed-value",
+                    AppStateKeys.SEQ to "999",
+                ),
             )
         }
     }

@@ -31,11 +31,12 @@ class OtelStateCapture(
      */
     private val verboseValues = ConcurrentHashMap<String, VerboseSpanValues>()
 
-    fun keepVerboseValues(spanId: String, start: StateSnapshot) {
-        if (verboseSpans) {
-            verboseValues[spanId] = VerboseSpanValues(start)
-        }
-    }
+    /**
+     * Keeps the values of the span [spanId], which started under [start], and returns them. A span's values are kept once,
+     * so that whoever holds them as the span starts sees its end values join them.
+     */
+    fun keepVerboseValues(spanId: String, start: StateSnapshot): VerboseSpanValues? =
+        if (verboseSpans) verboseValues.getOrPut(spanId) { VerboseSpanValues(start) } else null
 
     fun verboseValues(spanId: String): VerboseSpanValues? = if (verboseSpans) verboseValues[spanId] else null
 

@@ -22,6 +22,7 @@ class EnvelopeResourceSourceImpl(
     private val rnBundleIdProvider: () -> String?,
     private val useKotlinSdkProvider: () -> Boolean,
     private val errorHandler: ErrorHandler,
+    private val includeRollout: (code: String) -> Boolean = { true },
 ) : EnvelopeResourceSource {
 
     private val extras = ConcurrentHashMap<String, String>()
@@ -30,7 +31,7 @@ class EnvelopeResourceSourceImpl(
     private val lock = Any()
 
     private val pctRollouts: String? by lazy {
-        configService.enabledPctRollouts.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(";")
+        configService.enabledPctRollouts.filter(includeRollout).takeIf { it.isNotEmpty() }?.sorted()?.joinToString(";")
     }
 
     private val otelSdkMode: String by lazy {

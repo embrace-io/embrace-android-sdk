@@ -34,7 +34,7 @@ class UnityTest {
         rule.runTest(
             fixture = "unity-fake-project",
             tasks = listOf("assembleRelease"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = {
                 setupMockResponses(emptyList(), emptyList(), listOf("release"))
             },
@@ -49,7 +49,7 @@ class UnityTest {
      * Verifies the LineNumberMappings.json file is sent
      */
     private fun AssertionInterface.verifyLineMapRequestSent() {
-        val request = fetchRequests(EmbraceEndpoint.LINE_MAP).single()
+        val request = fetchRequests(EmbraceEndpoint.LineMap).single()
         val parts = readMultipartRequest(request)
         parts[0].validateBodyAppId(IntegrationTestDefaults.APP_ID)
         parts[1].validateBodyApiToken(IntegrationTestDefaults.API_TOKEN)
@@ -61,7 +61,7 @@ class UnityTest {
      * Verifies the MethodMap.tsv file is sent
      */
     private fun AssertionInterface.verifyMethodMapRequestSent() {
-        val request = fetchRequests(EmbraceEndpoint.METHOD_MAP).single()
+        val request = fetchRequests(EmbraceEndpoint.MethodMap).single()
         val parts = readMultipartRequest(request)
         parts[0].validateBodyAppId(IntegrationTestDefaults.APP_ID)
         parts[1].validateBodyApiToken(IntegrationTestDefaults.API_TOKEN)

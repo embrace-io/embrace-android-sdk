@@ -43,7 +43,7 @@ internal class ReactNativeInternalInterfaceImplTest {
     fun setUp() {
         store = FakePersistedSdkStateStore()
         rnBundleIdTracker = FakeRnBundleIdTracker()
-        hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.REACT_NATIVE, store, FakeErrorHandler())
+        hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.ReactNative, store, FakeErrorHandler())
         errorHandler = FakeErrorHandler(false)
         context = fakeContext()
         instrumentationRegistry = InstrumentationRegistryImpl(FakeErrorHandler())

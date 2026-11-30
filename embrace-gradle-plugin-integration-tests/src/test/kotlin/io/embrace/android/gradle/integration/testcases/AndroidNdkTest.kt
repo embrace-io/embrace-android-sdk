@@ -31,7 +31,7 @@ class AndroidNdkTest {
             fixture = "android-local-and-3rd-party-symbols",
             tasks = listOf("assembleDebug", "assembleRelease", "assembleNondk"),
             additionalArgs = listOf("-PabiFilters=${allArchs.joinToString(",")}"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = {
                 setupMockResponses(expectedLibs, allArchs, defaultExpectedVariants)
             },
@@ -50,7 +50,7 @@ class AndroidNdkTest {
         rule.runTest(
             fixture = "android-3rd-party-symbols",
             tasks = listOf("build"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = {
                 setupMockResponses(
                     defaultExpectedLibs,
@@ -72,7 +72,7 @@ class AndroidNdkTest {
             fixture = "android-3rd-party-symbols",
             tasks = listOf("build"),
             additionalArgs = listOf("-PlegacyNativeLibsLookup=true"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = {
                 setupMockResponses(
                     defaultExpectedLibs,
@@ -94,7 +94,7 @@ class AndroidNdkTest {
             fixture = "android-3rd-party-symbols",
             testMatrix = TestMatrix.MinVersion,
             tasks = listOf("build"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = {
                 setupMockResponses(
                     defaultExpectedLibs,

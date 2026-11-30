@@ -116,7 +116,7 @@ internal class HostedSdkInternalInterfaceImpl(
                 "Unity metadata is corrupted or malformed. Unity version is " +
                     unityVersion + ", Unity build id is " + buildGuid +
                     " and Unity SDK version is " + sdkVersionMessage,
-                severity = ErrorHandler.Severity.ERROR,
+                severity = ErrorHandler.Severity.Error,
             )
         } else if (unitySdkVersion != null) {
             hostedSdkVersionInfo.update {
@@ -135,12 +135,12 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun logUnhandledUnityException(name: String, message: String, stacktrace: String?) =
         record("log_unhandled_unity_exception") {
-            logUnityException(name, message, stacktrace, LogExceptionType.UNHANDLED)
+            logUnityException(name, message, stacktrace, LogExceptionType.Unhandled)
         }
 
     override fun logHandledUnityException(name: String, message: String, stacktrace: String?) =
         record("log_handled_unity_exception") {
-            logUnityException(name, message, stacktrace, LogExceptionType.HANDLED)
+            logUnityException(name, message, stacktrace, LogExceptionType.Handled)
         }
 
     private fun logUnityException(
@@ -159,7 +159,7 @@ internal class HostedSdkInternalInterfaceImpl(
         name?.let { attrs[ExceptionAttributes.EXCEPTION_TYPE] = it }
         stacktrace?.let { attrs[ExceptionAttributes.EXCEPTION_STACKTRACE] = it }
 
-        if (exceptionType != LogExceptionType.NONE) {
+        if (exceptionType != LogExceptionType.None) {
             attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING] = exceptionType.value
         }
 

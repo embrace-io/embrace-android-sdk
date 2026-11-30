@@ -7,7 +7,7 @@ import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.FakeSchedulingService
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.SESSION
+import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
@@ -96,5 +96,5 @@ class IntakeServicePeriodicCacheTest {
     }
 
     private fun createSnapshotMetadata(uuid: String) =
-        StoredTelemetryMetadata(clock.now(), uuid, "1", SESSION, complete = false)
+        StoredTelemetryMetadata(clock.now(), uuid, "1", SupportedEnvelopeType.Session, complete = false)
 }

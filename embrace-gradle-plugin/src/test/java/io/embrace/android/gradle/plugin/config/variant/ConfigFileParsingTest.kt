@@ -48,7 +48,7 @@ class ConfigFileParsingTest {
     fun `every field maps to its json key`() {
         val json = ResourceReader.readResourceAsText("config_file_all_fields.json")
         val config = parse(json)
-        assertEquals(WebViewLocalConfig.FragmentCapture.REDACT, config?.sdkConfig?.webViewConfig?.fragmentCapture)
+        assertEquals(WebViewLocalConfig.FragmentCapture.Redact, config?.sdkConfig?.webViewConfig?.fragmentCapture)
         assertEquals(json.minify(), encode(checkNotNull(config)))
     }
 

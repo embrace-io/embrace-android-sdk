@@ -209,7 +209,7 @@ internal class MultiFilePersistencePayloadParityTest(
                 recordSession()
             },
             assertAction = {
-                val envelope = deliveredParts(state = ProcessState.BACKGROUND).single()
+                val envelope = deliveredParts(state = ProcessState.Background).single()
                 assertEquals(
                     "background",
                     envelope.findSessionPartSpan().attributes?.findAttributeValue(EmbSessionAttributes.EMB_STATE),

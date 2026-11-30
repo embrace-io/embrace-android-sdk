@@ -59,11 +59,11 @@ internal class AppStartupTraceEmitter(
     private val appStartupRootSpan = AtomicReference<SpanToken?>(null)
     private val recordStartupOnce = OneShot()
     private val traceEnd = if (manualEnd) {
-        TraceEnd.READY
+        TraceEnd.Ready
     } else if (trackRender) {
-        TraceEnd.RENDERED
+        TraceEnd.Rendered
     } else {
-        TraceEnd.RESUMED
+        TraceEnd.Resumed
     }
 
     private val processCreatedMs: Long? = processInfo.startRequestedTimeMs()
@@ -102,7 +102,7 @@ internal class AppStartupTraceEmitter(
     private var appStartupCompleteCallback: (() -> Unit)? = null
 
     private val recordColdStart: Boolean
-        get() = startupClassifier.startupType() == StartupType.COLD
+        get() = startupClassifier.startupType() == StartupType.Cold
 
     override fun applicationInitStart(timestampMs: Long?) {
         applicationInitStartMs = timestampMs ?: nowMs()
@@ -158,7 +158,7 @@ internal class AppStartupTraceEmitter(
         val timeMs = timestampMs ?: nowMs()
         startupActivityName = activityName
         startupActivityResumedMs = timeMs
-        if (traceEnd == TraceEnd.RESUMED) {
+        if (traceEnd == TraceEnd.Resumed) {
             dataCollectionComplete(timeMs)
         }
     }
@@ -170,13 +170,13 @@ internal class AppStartupTraceEmitter(
         val timeMs = timestampMs ?: nowMs()
         startupActivityName = activityName
         firstFrameRenderedMs = timeMs
-        if (traceEnd == TraceEnd.RENDERED) {
+        if (traceEnd == TraceEnd.Rendered) {
             dataCollectionComplete(timeMs)
         }
     }
 
     override fun appReady(timestampMs: Long?) {
-        if (traceEnd == TraceEnd.READY) {
+        if (traceEnd == TraceEnd.Ready) {
             dataCollectionComplete(timestampMs ?: nowMs())
         }
     }
@@ -408,7 +408,7 @@ internal class AppStartupTraceEmitter(
                 )
             }
 
-            if (traceEnd == TraceEnd.READY && uiLoadedMs != null && completed) {
+            if (traceEnd == TraceEnd.Ready && uiLoadedMs != null && completed) {
                 destination.recordCompletedSpan(
                     name = APP_READY_SPAN,
                     startTimeMs = uiLoadedMs,
@@ -450,9 +450,9 @@ internal class AppStartupTraceEmitter(
     )
 
     private enum class TraceEnd {
-        RESUMED,
-        RENDERED,
-        READY,
+        Resumed,
+        Rendered,
+        Ready,
     }
 
     companion object {

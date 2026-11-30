@@ -429,13 +429,13 @@ internal class AeiDataSourceImplTest {
 
         assertTrue(args.destination.logEvents.isEmpty())
         assertNull(store.storedIds)
-        assertEquals(1, ordinalStore.incrementAndGet(Ordinal.CRASH) { 1 })
-        assertEquals(1, ordinalStore.incrementAndGet(Ordinal.AEI_CRASH) { 1 })
+        assertEquals(1, ordinalStore.incrementAndGet(Ordinal.Crash) { 1 })
+        assertEquals(1, ordinalStore.incrementAndGet(Ordinal.AeiCrash) { 1 })
     }
 
     private fun getAeiLogAttrs(): Map<String, Any> {
         val logEventData = args.destination.logEvents.single()
-        assertEquals(LogSeverity.INFO, logEventData.severity)
+        assertEquals(LogSeverity.Info, logEventData.severity)
         assertEquals(EmbType.System.Exit, logEventData.schemaType.telemetryType)
         return logEventData.schemaType.attributes()
     }

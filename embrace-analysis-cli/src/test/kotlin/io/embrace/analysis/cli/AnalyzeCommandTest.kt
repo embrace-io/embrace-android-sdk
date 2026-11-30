@@ -168,18 +168,18 @@ internal class AnalyzeCommandTest {
                 sections = mapOf("emb-modules-init" to 7.0, "emb-other-init" to 1.0),
                 window = StartupWindow(
                     durationMs = 10.0,
-                    source = StartupWindow.Source.SDK_START,
+                    source = StartupWindow.Source.SdkStart,
                     initThread = StartupWindow.ThreadScheduling(runningMs = 9.0, waitMs = 0.5, cpus = 2),
                 ),
                 ttidMs = 300.0,
                 health = TraceHealth(
-                    verdict = TraceHealth.Verdict.OK,
+                    verdict = TraceHealth.Verdict.Ok,
                     losses = emptyList(),
                     importErrors = emptyList(),
                     lossCountersReported = true,
                     bufferWraps = 0,
                     statsAfterData = true,
-                    scheduling = TraceHealth.SchedulingCoverage.FULL,
+                    scheduling = TraceHealth.SchedulingCoverage.Full,
                 ),
             )
         }

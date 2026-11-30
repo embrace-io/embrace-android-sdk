@@ -90,7 +90,7 @@ internal class BufferingSdkInstance(
                 SdkErrorSink { snapshot ->
                     it.addLog(
                         schemaType = SdkError(snapshot),
-                        severity = LogSeverity.ERROR,
+                        severity = LogSeverity.Error,
                         message = "",
                         isPrivate = true,
                         timestampMs = snapshot.timestampMs,
@@ -177,28 +177,28 @@ internal class BufferingSdkInstance(
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) {
         experimentCalls.submit(
-            buffer = { calls -> track(calls, experiments, ExperimentKind.EXPERIMENT) },
+            buffer = { calls -> track(calls, experiments, ExperimentKind.Experiment) },
             forward = { it.trackExperiments(experiments) },
         )
     }
 
     override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
         experimentCalls.submit(
-            buffer = { calls -> untrack(calls, ids, ExperimentKind.EXPERIMENT, endedAt) },
+            buffer = { calls -> untrack(calls, ids, ExperimentKind.Experiment, endedAt) },
             forward = { it.untrackExperiments(ids, endedAt) },
         )
     }
 
     override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) {
         experimentCalls.submit(
-            buffer = { calls -> track(calls, flags, ExperimentKind.FEATURE_FLAG) },
+            buffer = { calls -> track(calls, flags, ExperimentKind.FeatureFlag) },
             forward = { it.trackFeatureFlags(flags) },
         )
     }
 
     override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
         experimentCalls.submit(
-            buffer = { calls -> untrack(calls, ids, ExperimentKind.FEATURE_FLAG, endedAt) },
+            buffer = { calls -> untrack(calls, ids, ExperimentKind.FeatureFlag, endedAt) },
             forward = { it.untrackFeatureFlags(ids, endedAt) },
         )
     }

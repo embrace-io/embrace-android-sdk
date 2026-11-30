@@ -135,7 +135,7 @@ internal class CurrentSessionPartSpanImpl(
 
     private fun checkCount(counter: AtomicInteger, limit: Int, limitType: String): Boolean {
         return if (counter.get() >= limit) {
-            telemetryService.trackAppliedLimit(limitType, AppliedLimitType.DROP)
+            telemetryService.trackAppliedLimit(limitType, AppliedLimitType.Drop)
             false
         } else {
             counter.getAndIncrement() < limit

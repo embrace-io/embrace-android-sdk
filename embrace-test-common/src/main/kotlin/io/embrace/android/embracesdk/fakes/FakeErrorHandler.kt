@@ -35,9 +35,9 @@ class FakeErrorHandler(
 
     override fun log(msg: String, throwable: Throwable?, severity: ErrorHandler.Severity) {
         val messages = when (severity) {
-            ErrorHandler.Severity.INFO -> infoMessages
-            ErrorHandler.Severity.WARNING -> warningMessages
-            ErrorHandler.Severity.ERROR -> errorMessages
+            ErrorHandler.Severity.Info -> infoMessages
+            ErrorHandler.Severity.Warning -> warningMessages
+            ErrorHandler.Severity.Error -> errorMessages
         }
         messages.add(LogMessage(msg, throwable))
     }

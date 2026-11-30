@@ -124,10 +124,10 @@ internal class BufferingSdkInstanceTest {
                     ExperimentApiCall.Track(listOf(TrackedData.experiment("exp3", 12L, "v2"))),
                     ExperimentApiCall.Track(listOf(TrackedData.featureFlag("flag1", 13L, "on"))),
                     ExperimentApiCall.Track(listOf(TrackedData.featureFlag("flag2", 14L, null))),
-                    ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp1", "exp2"), 20L),
-                    ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp3"), 21L),
-                    ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1"), 22L),
-                    ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag2"), 23L),
+                    ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp1", "exp2"), 20L),
+                    ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp3"), 21L),
+                    ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1"), 22L),
+                    ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag2"), 23L),
                 ),
             ),
             replayed,
@@ -146,7 +146,7 @@ internal class BufferingSdkInstanceTest {
         assertEquals(
             listOf(
                 ExperimentApiCall.Track(listOf(TrackedData.experiment("exp1", callTime, null))),
-                ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1"), callTime),
+                ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1"), callTime),
             ),
             replayed.single(),
         )
@@ -334,7 +334,7 @@ internal class BufferingSdkInstanceTest {
         assertEquals(
             listOf(
                 ExperimentApiCall.Track(listOf(TrackedData.experiment("exp1", 1L, "v1"))),
-                ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp1"), 2L),
+                ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp1"), 2L),
             ),
             replayed.single(),
         )

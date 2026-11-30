@@ -27,7 +27,7 @@ object SdkStorageLayout {
     const val LAYOUT_VERSION_FILE_NAME: String = "layout_version"
 
     /*
-     * The files allowed in [SdkDir.INSTALL_STATE]. Their stores aren't wired in yet: until they are, nothing writes
+     * The files allowed in [SdkDir.InstallState]. Their stores aren't wired in yet: until they are, nothing writes
      * the .bin files, and the crash marker is still written as embrace_crash_marker.
      */
 

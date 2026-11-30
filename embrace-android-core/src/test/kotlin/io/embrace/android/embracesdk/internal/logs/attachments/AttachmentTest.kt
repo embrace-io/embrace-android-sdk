@@ -2,9 +2,6 @@ package io.embrace.android.embracesdk.internal.logs.attachments
 
 import io.embrace.android.embracesdk.internal.logs.attachments.Attachment.EmbraceHosted
 import io.embrace.android.embracesdk.internal.logs.attachments.Attachment.UserHosted
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.ATTACHMENT_TOO_LARGE
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.OVER_MAX_ATTACHMENTS
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.UNKNOWN
 import io.embrace.android.embracesdk.semconv.EmbAttachmentAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -47,7 +44,7 @@ internal class AttachmentTest {
         val attachment = EmbraceHosted(ByteArray(size), counter)
         attachment.assertEmbraceHostedAttributesMatch(
             size = size.toLong(),
-            errorCode = ATTACHMENT_TOO_LARGE,
+            errorCode = AttachmentErrorCode.AttachmentTooLarge,
         )
     }
 
@@ -64,7 +61,7 @@ internal class AttachmentTest {
         val limitedAttachment = EmbraceHosted(bytes, smallCounter)
         limitedAttachment.assertEmbraceHostedAttributesMatch(
             size = size,
-            errorCode = OVER_MAX_ATTACHMENTS,
+            errorCode = AttachmentErrorCode.OverMaxAttachments,
         )
     }
 
@@ -78,14 +75,14 @@ internal class AttachmentTest {
     fun `user hosted attachment invalid url`() {
         val url = ""
         val attachment = UserHosted(ID, url, counter)
-        attachment.assertUserHostedAttributesMatch(url = url, errorCode = UNKNOWN)
+        attachment.assertUserHostedAttributesMatch(url = url, errorCode = AttachmentErrorCode.Unknown)
     }
 
     @Test
     fun `user hosted attachment invalid ID`() {
         val id = "my-id"
         val attachment = UserHosted(id, URL, counter)
-        attachment.assertUserHostedAttributesMatch(id = id, errorCode = UNKNOWN)
+        attachment.assertUserHostedAttributesMatch(id = id, errorCode = AttachmentErrorCode.Unknown)
     }
 
     @Test
@@ -98,7 +95,7 @@ internal class AttachmentTest {
         limit = false
         val limitedAttachment = UserHosted(ID, URL, smallCounter)
         limitedAttachment.assertUserHostedAttributesMatch(
-            errorCode = OVER_MAX_ATTACHMENTS,
+            errorCode = AttachmentErrorCode.OverMaxAttachments,
         )
     }
 
@@ -109,7 +106,7 @@ internal class AttachmentTest {
         val observedId = checkNotNull(attributes[EmbAttachmentAttributes.EMB_ATTACHMENT_ID])
         assertNotNull(UUID.fromString(observedId))
         assertEquals(size, checkNotNull(attributes[EmbAttachmentAttributes.EMB_ATTACHMENT_SIZE]).toLong())
-        assertEquals(errorCode?.toString(), attributes[EmbAttachmentAttributes.EMB_ATTACHMENT_ERROR_CODE])
+        assertEquals(errorCode?.value, attributes[EmbAttachmentAttributes.EMB_ATTACHMENT_ERROR_CODE])
         assertEquals(errorCode == null, shouldAttemptUpload())
     }
 
@@ -119,7 +116,7 @@ internal class AttachmentTest {
         errorCode: AttachmentErrorCode? = null,
     ) {
         assertEquals(id, checkNotNull(attributes[EmbAttachmentAttributes.EMB_ATTACHMENT_ID]))
-        assertEquals(errorCode?.toString(), attributes[EmbAttachmentAttributes.EMB_ATTACHMENT_ERROR_CODE])
+        assertEquals(errorCode?.value, attributes[EmbAttachmentAttributes.EMB_ATTACHMENT_ERROR_CODE])
         assertEquals(url, checkNotNull(attributes[EmbAttachmentAttributes.EMB_ATTACHMENT_URL]))
     }
 }

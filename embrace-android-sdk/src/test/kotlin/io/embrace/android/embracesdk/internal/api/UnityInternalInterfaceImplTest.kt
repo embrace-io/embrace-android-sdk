@@ -24,7 +24,7 @@ internal class UnityInternalInterfaceImplTest {
     fun setUp() {
         store = FakePersistedSdkStateStore()
         errorHandler = FakeErrorHandler()
-        hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.UNITY, store, errorHandler)
+        hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.Unity, store, errorHandler)
         impl = HostedSdkInternalInterfaceImpl(
             logsApi = unimplemented(),
             configService = unimplemented(),

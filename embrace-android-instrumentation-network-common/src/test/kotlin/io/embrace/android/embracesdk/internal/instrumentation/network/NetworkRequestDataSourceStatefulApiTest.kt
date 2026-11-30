@@ -140,7 +140,7 @@ internal class NetworkRequestDataSourceStatefulApiTest {
     fun `applied limit is tracked when domain count limiter does not allow logging`() {
         harness.domainCountLimiter.canLog = false
         runRequest("https://www.example.com")
-        assertEquals("network_request" to AppliedLimitType.DROP, harness.telemetryService.appliedLimits.first())
+        assertEquals("network_request" to AppliedLimitType.Drop, harness.telemetryService.appliedLimits.first())
     }
 
     @Test

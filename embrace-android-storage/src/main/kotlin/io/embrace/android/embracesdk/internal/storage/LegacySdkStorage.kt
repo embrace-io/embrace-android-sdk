@@ -12,7 +12,7 @@ import okio.Path
  * If creating it fails for any reason, telemetry falls back to the same name in [cacheDir] and
  * install state falls back to [cacheDir] itself. Remote config has no fallback.
  *
- * [SdkDir.TELEMETRY] and [SdkDir.TELEMETRY_PENDING] have no 9.x directory, as 9.x telemetry
+ * [SdkDir.Telemetry] and [SdkDir.TelemetryPending] have no 9.x directory, as 9.x telemetry
  * dirs sit directly in [filesDir]. Asking for either tracks an error and returns [filesDir].
  */
 class LegacySdkStorage(
@@ -56,7 +56,7 @@ class LegacySdkStorage(
         val primary = primary(dir)
         val fallback = when {
             dir.isTelemetry -> { -> cacheDir() / primary.name }
-            dir == SdkDir.INSTALL_STATE -> cacheDir
+            dir == SdkDir.InstallState -> cacheDir
             else -> return primary.also(::createUntracked)
         }
         val errorType = if (dir.isTelemetry) SdkErrorType.PayloadStorageFail else SdkErrorType.Ignored
@@ -74,14 +74,14 @@ class LegacySdkStorage(
     companion object {
         val LEGACY_DIR_NAMES: Map<SdkDir, String> = SdkDir.entries.mapNotNull { dir ->
             when (dir) {
-                SdkDir.REMOTE_CONFIG -> "embrace_remote_config"
-                SdkDir.INSTALL_STATE -> "embrace"
-                SdkDir.TELEMETRY, SdkDir.TELEMETRY_PENDING -> null
-                SdkDir.TELEMETRY_READY -> "embrace_payloads"
-                SdkDir.TELEMETRY_PENDING_SNAPSHOTS -> "embrace_cache"
-                SdkDir.TELEMETRY_PENDING_SESSION_PARTS -> "embrace_sessions_split"
-                SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES -> "embrace_native"
-                SdkDir.TELEMETRY_LOG_ENVELOPES -> "embrace_envelopes"
+                SdkDir.RemoteConfig -> "embrace_remote_config"
+                SdkDir.InstallState -> "embrace"
+                SdkDir.Telemetry, SdkDir.TelemetryPending -> null
+                SdkDir.TelemetryReady -> "embrace_payloads"
+                SdkDir.TelemetryPendingSnapshots -> "embrace_cache"
+                SdkDir.TelemetryPendingSessionParts -> "embrace_sessions_split"
+                SdkDir.TelemetryPendingNativeCrashes -> "embrace_native"
+                SdkDir.TelemetryLogEnvelopes -> "embrace_envelopes"
             }?.let { dir to it }
         }.toMap()
         val ORPHANED_CACHE_DIR_ENTRIES: List<String> = listOf("emb_config_cache")

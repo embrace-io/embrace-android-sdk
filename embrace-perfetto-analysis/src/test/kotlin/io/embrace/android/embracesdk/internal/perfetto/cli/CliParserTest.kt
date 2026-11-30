@@ -37,7 +37,7 @@ internal class CliParserTest {
         assertEquals("perf/run/trace.perfetto.gz".toPath(), options.input)
         assertEquals(emptyList<String>(), options.operations)
         assertTrue(options.allOperations)
-        assertEquals(ReportFormat.MARKDOWN, options.format)
+        assertEquals(ReportFormat.Markdown, options.format)
         assertEquals("perf/run/trace-report.md".toPath(), options.output)
         assertFalse(options.dryRun)
         assertTrue(checkNotNull(parseArgs(TRACE_SPEC, arrayOf("--dry-run", TRACE))).dryRun)
@@ -59,7 +59,7 @@ internal class CliParserTest {
         val all = checkNotNull(parseArgs(TRACE_SPEC, arrayOf("--all-operations", "--format", "html", TRACE)))
         assertEquals(TRACE.toPath(), all.input)
         assertTrue(all.allOperations)
-        assertEquals(ReportFormat.HTML, all.format)
+        assertEquals(ReportFormat.Html, all.format)
     }
 
     @Test

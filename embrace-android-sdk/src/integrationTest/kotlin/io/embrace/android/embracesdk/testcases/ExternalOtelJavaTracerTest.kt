@@ -145,7 +145,7 @@ internal class ExternalOtelJavaTracerTest(
                     expectedStartTimeMs = checkNotNull(startTimeMs),
                     expectedEndTimeMs = checkNotNull(childEndTimeMs),
                     expectedParentId = checkNotNull(parent.spanId),
-                    expectedStatus = io.embrace.android.embracesdk.internal.payload.Span.Status.ERROR,
+                    expectedStatus = io.embrace.android.embracesdk.internal.payload.Span.Status.Error,
                     expectedErrorCode = ErrorCode.Failure,
                     expectedEvents = listOf(
                         SpanEvent(

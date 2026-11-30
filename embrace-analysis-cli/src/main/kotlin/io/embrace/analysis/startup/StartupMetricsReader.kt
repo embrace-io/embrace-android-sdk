@@ -62,10 +62,10 @@ class StartupMetricsReader {
         val bufferWraps = capture.long("buffer_wraps")
         val lost = losses.isNotEmpty() || (!lossReported && bufferWraps > 0)
         val verdict = when {
-            lost && !hasWindow -> TraceHealth.Verdict.UNUSABLE
-            !hasWindow -> TraceHealth.Verdict.NO_WINDOW
-            lost -> TraceHealth.Verdict.LOSSY
-            else -> TraceHealth.Verdict.OK
+            lost && !hasWindow -> TraceHealth.Verdict.Unusable
+            !hasWindow -> TraceHealth.Verdict.NoWindow
+            lost -> TraceHealth.Verdict.Lossy
+            else -> TraceHealth.Verdict.Ok
         }
         return TraceHealth(
             verdict = verdict,
@@ -83,10 +83,10 @@ class StartupMetricsReader {
         val schedStart = capture.nullableLong("sched_start")
         val windowStart = capture.nullableLong("window_start")
         return when {
-            capture.long("sched_rows") == 0L -> TraceHealth.SchedulingCoverage.NONE
-            schedStart == null || windowStart == null -> TraceHealth.SchedulingCoverage.UNKNOWN
-            schedStart <= windowStart -> TraceHealth.SchedulingCoverage.FULL
-            else -> TraceHealth.SchedulingCoverage.PARTIAL
+            capture.long("sched_rows") == 0L -> TraceHealth.SchedulingCoverage.None
+            schedStart == null || windowStart == null -> TraceHealth.SchedulingCoverage.Unknown
+            schedStart <= windowStart -> TraceHealth.SchedulingCoverage.Full
+            else -> TraceHealth.SchedulingCoverage.Partial
         }
     }
 

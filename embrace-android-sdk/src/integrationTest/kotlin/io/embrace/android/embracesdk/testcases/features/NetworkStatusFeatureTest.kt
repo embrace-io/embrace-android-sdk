@@ -37,10 +37,10 @@ internal class NetworkStatusFeatureTest(
                 recordSession {
                     clock.tick(tickTimeMs)
                     statusChangeTimeMs = clock.now()
-                    simulateConnectionTypeChange(ConnectionType.WIFI, true)
+                    simulateConnectionTypeChange(ConnectionType.Wifi, true)
                     // duplicates should not result in another span being created
                     clock.tick()
-                    simulateConnectionTypeChange(ConnectionType.WIFI, true)
+                    simulateConnectionTypeChange(ConnectionType.Wifi, true)
                 }
             },
             assertAction = {
@@ -82,10 +82,10 @@ internal class NetworkStatusFeatureTest(
                 recordSession {
                     clock.tick(tickTimeMs)
                     statusChangeTimeMs = clock.now()
-                    simulateConnectionTypeChange(ConnectionType.WIFI)
+                    simulateConnectionTypeChange(ConnectionType.Wifi)
                     // duplicates should not result in another span being created
                     clock.tick()
-                    simulateConnectionTypeChange(ConnectionType.WIFI)
+                    simulateConnectionTypeChange(ConnectionType.Wifi)
                 }
             },
             assertAction = {

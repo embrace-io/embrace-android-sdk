@@ -11,42 +11,42 @@ fun modelSdkConfigClass(init: InstrumentedConfigClass.() -> Unit): InstrumentedC
  * DSL to declare how an SDK config method should be instrumented.
  */
 fun InstrumentedConfigClass.boolMethod(name: String, valueProvider: () -> Boolean?) {
-    addMethod(InstrumentedConfigMethod(name, ReturnType.BOOLEAN, valueProvider))
+    addMethod(InstrumentedConfigMethod(name, ReturnType.Boolean, valueProvider))
 }
 
 /**
  * DSL to declare how an SDK config method should be instrumented.
  */
 fun InstrumentedConfigClass.intMethod(name: String, valueProvider: () -> Int?) {
-    addMethod(InstrumentedConfigMethod(name, ReturnType.INT, valueProvider))
+    addMethod(InstrumentedConfigMethod(name, ReturnType.Int, valueProvider))
 }
 
 /**
  * DSL to declare how an SDK config method should be instrumented.
  */
 fun InstrumentedConfigClass.longMethod(name: String, valueProvider: () -> Long?) {
-    addMethod(InstrumentedConfigMethod(name, ReturnType.LONG, valueProvider))
+    addMethod(InstrumentedConfigMethod(name, ReturnType.Long, valueProvider))
 }
 
 /**
  * DSL to declare how an SDK config method should be instrumented.
  */
 fun InstrumentedConfigClass.stringMethod(name: String, valueProvider: () -> String?) {
-    addMethod(InstrumentedConfigMethod(name, ReturnType.STRING, valueProvider))
+    addMethod(InstrumentedConfigMethod(name, ReturnType.String, valueProvider))
 }
 
 /**
  * DSL to declare how an SDK config method should be instrumented.
  */
 fun InstrumentedConfigClass.stringListMethod(name: String, valueProvider: () -> List<String>?) {
-    addMethod(InstrumentedConfigMethod(name, ReturnType.STRING_LIST, valueProvider))
+    addMethod(InstrumentedConfigMethod(name, ReturnType.StringList, valueProvider))
 }
 
 /**
  * DSL to declare how an SDK config method should be instrumented.
  */
 fun InstrumentedConfigClass.mapMethod(name: String, valueProvider: () -> Map<String, String>?) {
-    addMethod(InstrumentedConfigMethod(name, ReturnType.MAP, valueProvider))
+    addMethod(InstrumentedConfigMethod(name, ReturnType.Map, valueProvider))
 }
 
 /**
@@ -63,7 +63,7 @@ fun InstrumentedConfigClass.enumMethod(
     addMethod(
         InstrumentedConfigMethod(
             functionName = name,
-            returnType = ReturnType.ENUM,
+            returnType = ReturnType.Enum,
             valueProvider = valueProvider,
             enumInternalName = enumClassName.replace('.', '/'),
         ),

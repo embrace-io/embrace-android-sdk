@@ -56,7 +56,7 @@ internal class StartupServiceImpl(
         sdkInitStartMs = startTimeMs
         sdkInitEndMs = endTimeMs
         this.threadName = threadName
-        endedInForeground = endState == ProcessState.FOREGROUND
+        endedInForeground = endState == ProcessState.Foreground
         sdkStartupDurationMs = endTimeMs - startTimeMs
         this.attributesProvider = attributesProvider
         sdkInitAttributes.set(null)

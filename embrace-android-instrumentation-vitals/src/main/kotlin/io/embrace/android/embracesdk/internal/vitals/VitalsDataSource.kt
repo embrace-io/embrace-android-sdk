@@ -194,7 +194,7 @@ internal class VitalsDataSource(
     // Decided when the part starts: by the time it ends, the process state may already reflect the next part.
     private fun startSessionPart() {
         sessionPartStart = frameCounts
-        foregroundSessionPart = args.processStateTracker.getAppState() == ProcessState.FOREGROUND
+        foregroundSessionPart = args.processStateTracker.getAppState() == ProcessState.Foreground
     }
 
     private fun emitSmoothnessResult(result: SmoothnessResult) {
@@ -267,7 +267,7 @@ internal class VitalsDataSource(
                 private = true,
                 attributes = SchemaType.ScreenLoad(
                     screenName = result.screenName,
-                    outcome = result.outcome.name.lowercase(),
+                    outcome = result.outcome.value,
                     navStartDelayMs = result.navStartDelayMs,
                     navDurationMs = result.navDurationMs,
                     firstFrameDurationMs = result.firstFrameDurationMs,

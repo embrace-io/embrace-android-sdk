@@ -13,7 +13,7 @@ internal val fullyPopulatedSpan = Span(
     name = "emb-session",
     startTimeNanos = 1726739283136000000L,
     endTimeNanos = 1726739284136000000L,
-    status = Span.Status.OK,
+    status = Span.Status.Ok,
     events = listOf(
         SpanEvent(
             name = "event",
@@ -69,7 +69,7 @@ internal val inFlightSpan = Span(
     name = "emb-network-request",
     startTimeNanos = 1726739283200000000L,
     endTimeNanos = null,
-    status = Span.Status.UNSET,
+    status = Span.Status.Unset,
     events = emptyList(),
     attributes = listOf(Attribute(key = "url.full", data = "https://example.com")),
     links = emptyList(),
@@ -115,7 +115,7 @@ internal fun paddedSpan(spanId: String, padding: Int): Span = Span(
     name = "emb-padded",
     startTimeNanos = 1726739283200000000L,
     endTimeNanos = 1726739284136000000L,
-    status = Span.Status.OK,
+    status = Span.Status.Ok,
     events = emptyList(),
     attributes = listOf(Attribute(key = "pad", data = "x".repeat(padding))),
     links = emptyList(),

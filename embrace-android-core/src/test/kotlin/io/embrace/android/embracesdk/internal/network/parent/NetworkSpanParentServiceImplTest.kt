@@ -212,7 +212,7 @@ internal class NetworkSpanParentServiceImplTest {
         service.set(second)
 
         assertEquals(2, errorHandler.warningMessages.size)
-        assertEquals(listOf("network_span_parent_conflict" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertEquals(listOf("network_span_parent_conflict" to AppliedLimitType.Drop), telemetryService.appliedLimits)
 
         service.onUserSessionEnded(userSessionId)
         service.set(first)
@@ -225,7 +225,7 @@ internal class NetworkSpanParentServiceImplTest {
         repeat(12) { service.set(untrackedContext()) }
 
         assertEquals(10, errorHandler.warningMessages.size)
-        assertEquals(listOf("network_span_parent_conflict" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertEquals(listOf("network_span_parent_conflict" to AppliedLimitType.Drop), telemetryService.appliedLimits)
 
         service.onUserSessionEnded(userSessionId)
         service.set(untrackedContext())

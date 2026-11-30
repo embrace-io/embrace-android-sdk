@@ -29,7 +29,7 @@ internal fun mapIntervalToSpan(
         name = "emb-thread-blockage",
         startTimeNanos = interval.startTime.millisToNanos(),
         endTimeNanos = (interval.endTime ?: clock.now()).millisToNanos(),
-        status = Span.Status.UNSET,
+        status = Span.Status.Unset,
         attributes = attrs,
         events = events,
     )

@@ -83,33 +83,33 @@ internal class NativeCrashFeatureTest(
         timestamp = BASE_TIME_MS,
         uuid = "30690ad1-6b87-4e08-b72c-7deca14451d8",
         processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-        envelopeType = SupportedEnvelopeType.SESSION,
+        envelopeType = SupportedEnvelopeType.Session,
         complete = false,
-        payloadType = PayloadType.SESSION,
+        payloadType = PayloadType.Session,
     )
     private val sessionMetadata2 = StoredTelemetryMetadata(
         timestamp = BASE_TIME_MS + 10_000L,
         uuid = "aa690ad1-6b87-4e08-b72c-7deca14451d8",
         processIdentifier = "aa15ec91-3e5e-4d8a-816d-cc40306f9822",
-        envelopeType = SupportedEnvelopeType.SESSION,
+        envelopeType = SupportedEnvelopeType.Session,
         complete = false,
-        payloadType = PayloadType.SESSION,
+        payloadType = PayloadType.Session,
     )
     private val crashMetadata = StoredTelemetryMetadata(
         timestamp = sessionMetadata.timestamp + 1_000L,
         uuid = "EB96C6A8AF09449A8547C7703CE6BDAE",
         processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-        envelopeType = SupportedEnvelopeType.CRASH,
+        envelopeType = SupportedEnvelopeType.Crash,
         complete = false,
-        payloadType = PayloadType.NATIVE_CRASH,
+        payloadType = PayloadType.NativeCrash,
     )
     private val crashMetadata2 = StoredTelemetryMetadata(
         timestamp = sessionMetadata2.timestamp + 1_000L,
         uuid = "A0A0C6A8AF09449A8547C7703CE6BDAE",
         processIdentifier = "aa15ec91-3e5e-4d8a-816d-cc40306f9822",
-        envelopeType = SupportedEnvelopeType.CRASH,
+        envelopeType = SupportedEnvelopeType.Crash,
         complete = false,
-        payloadType = PayloadType.NATIVE_CRASH,
+        payloadType = PayloadType.NativeCrash,
     )
     private val crashData = createStoredNativeCrashData(
         serializer = serializer,

@@ -30,7 +30,7 @@ class ThreadBlockageSampler(
         timestamp: Long,
     ) {
         when (event) {
-            ThreadBlockageEvent.BLOCKED -> {
+            ThreadBlockageEvent.Blocked -> {
                 currentBlockage.set(
                     CurrentBlockage(
                         sampler = ThreadStacktraceSampler(
@@ -43,10 +43,10 @@ class ThreadBlockageSampler(
                     ),
                 )
             }
-            ThreadBlockageEvent.BLOCKED_INTERVAL -> {
+            ThreadBlockageEvent.BlockedInterval -> {
                 currentBlockage.get()?.sampler?.captureSample()
             }
-            ThreadBlockageEvent.UNBLOCKED -> {
+            ThreadBlockageEvent.Unblocked -> {
                 currentBlockage.get()?.apply {
                     val intervals = intervalSink.get()
                     val added = intervals.size < MAX_INTERVAL_COUNT

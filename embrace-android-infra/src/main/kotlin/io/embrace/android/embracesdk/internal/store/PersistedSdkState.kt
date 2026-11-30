@@ -79,7 +79,7 @@ data class PersistedSdkState(
     val rnBundleId: String? = null,
 
     /**
-     * The scope that [Ordinal.APP_VERSION_STARTUP] was last reset for, or null if it never has been.
+     * The scope that [Ordinal.AppVersionStartup] was last reset for, or null if it never has been.
      */
     val appVersionStartupScope: String? = null,
 )

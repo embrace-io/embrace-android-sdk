@@ -124,12 +124,12 @@ internal class ExperimentApiDelegateTest {
                     ),
                 ),
                 ExperimentApiCall.Track(listOf(TrackedData.featureFlag("flag3", 987654321L, "v3"))),
-                ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp1", "exp2"), 555555555L),
-                ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp3"), 555555555L),
-                ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp4"), 555555566L),
-                ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1", "flag3"), 555555555L),
-                ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1"), 666666666L),
-                ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag2"), 666666666L),
+                ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp1", "exp2"), 555555555L),
+                ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp3"), 555555555L),
+                ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp4"), 555555566L),
+                ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1", "flag3"), 555555555L),
+                ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1"), 666666666L),
+                ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag2"), 666666666L),
             ),
             fakeExperimentTrackingService.bulkApiCalls,
         )
@@ -194,7 +194,7 @@ internal class ExperimentApiDelegateTest {
             fakeExperimentTrackingService.trackedData,
         )
         assertEquals(
-            listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.FEATURE_FLAG, listOf("flag1"), 222L)),
+            listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.FeatureFlag, listOf("flag1"), 222L)),
             fakeExperimentTrackingService.untrackCalls,
         )
         assertTrue(fakeExperimentTrackingService.bulkApiCalls.isEmpty())
@@ -215,7 +215,7 @@ internal class ExperimentApiDelegateTest {
         delegate.untrackExperiments(listOf("exp1", "exp2"), endedAt = 222L)
 
         assertEquals(
-            listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.EXPERIMENT, listOf("exp1", "exp2"), 222L)),
+            listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.Experiment, listOf("exp1", "exp2"), 222L)),
             fakeExperimentTrackingService.untrackCalls,
         )
     }
@@ -235,7 +235,7 @@ internal class ExperimentApiDelegateTest {
         delegate.untrackFeatureFlag("flag1", endedAt = 444L)
 
         assertEquals(
-            listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.FEATURE_FLAG, listOf("flag1"), 444L)),
+            listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.FeatureFlag, listOf("flag1"), 444L)),
             fakeExperimentTrackingService.untrackCalls,
         )
     }
@@ -252,7 +252,7 @@ internal class ExperimentApiDelegateTest {
             fakeExperimentTrackingService.trackedData,
         )
         assertEquals(
-            listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.EXPERIMENT, listOf("exp1"), untrackTimeMs)),
+            listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.Experiment, listOf("exp1"), untrackTimeMs)),
             fakeExperimentTrackingService.untrackCalls,
         )
     }
@@ -279,7 +279,7 @@ internal class ExperimentApiDelegateTest {
     fun `replayed calls are committed in one service call`() {
         val calls = listOf(
             ExperimentApiCall.Track(listOf(TrackedData.experiment("exp1", 111L, "v1"))),
-            ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1"), 222L),
+            ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1"), 222L),
         )
         delegate.replay(calls)
 

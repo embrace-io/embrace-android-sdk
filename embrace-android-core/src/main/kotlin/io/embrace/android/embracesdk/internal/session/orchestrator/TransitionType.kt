@@ -23,31 +23,31 @@ enum class TransitionType(
      */
     private val nextProcessState: ProcessState? = null,
 ) {
-    INITIAL,
-    END_MANUAL(
+    Initial,
+    EndManual(
         userSessionTerminationReason = EmbUserSessionTerminationReasonValues.MANUAL,
     ),
-    ON_FOREGROUND(
-        nextProcessState = ProcessState.FOREGROUND,
+    OnForeground(
+        nextProcessState = ProcessState.Foreground,
     ),
-    ON_BACKGROUND(
-        nextProcessState = ProcessState.BACKGROUND,
+    OnBackground(
+        nextProcessState = ProcessState.Background,
     ),
-    CRASH,
-    INACTIVITY_TIMEOUT(
+    Crash,
+    InactivityTimeout(
         userSessionTerminationReason = EmbUserSessionTerminationReasonValues.INACTIVITY,
-        nextProcessState = ProcessState.BACKGROUND,
+        nextProcessState = ProcessState.Background,
     ),
-    INACTIVITY_FOREGROUND(
+    InactivityForeground(
         userSessionTerminationReason = EmbUserSessionTerminationReasonValues.INACTIVITY,
-        nextProcessState = ProcessState.FOREGROUND,
+        nextProcessState = ProcessState.Foreground,
     ),
-    MAX_DURATION(
+    MaxDuration(
         userSessionTerminationReason = EmbUserSessionTerminationReasonValues.MAX_DURATION_REACHED,
     ),
-    BACKGROUND_ONLY_SESSION_END(
+    BackgroundOnlySessionEnd(
         userSessionTerminationReason = EmbUserSessionTerminationReasonValues.BACKGROUND_ONLY_USER_SESSION_FOREGROUNDED,
-        nextProcessState = ProcessState.FOREGROUND,
+        nextProcessState = ProcessState.Foreground,
     ),
     ;
 
@@ -78,14 +78,14 @@ enum class TransitionType(
      * The [LifeEventType] that triggered this transition
      */
     fun lifeEventType(currentState: ProcessState): LifeEventType = when (this) {
-        END_MANUAL -> when (currentState) {
-            ProcessState.FOREGROUND -> LifeEventType.MANUAL
-            else -> LifeEventType.BKGND_MANUAL
+        EndManual -> when (currentState) {
+            ProcessState.Foreground -> LifeEventType.Manual
+            else -> LifeEventType.BkgndManual
         }
 
         else -> when (currentState) {
-            ProcessState.FOREGROUND -> LifeEventType.STATE
-            else -> LifeEventType.BKGND_STATE
+            ProcessState.Foreground -> LifeEventType.State
+            else -> LifeEventType.BkgndState
         }
     }
 }

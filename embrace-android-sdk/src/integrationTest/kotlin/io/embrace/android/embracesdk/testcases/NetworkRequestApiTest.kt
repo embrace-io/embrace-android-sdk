@@ -347,7 +347,7 @@ internal class NetworkRequestApiTest(
                         EmbNetworkCapturedRequestAttributes.REQUEST_QUERY to "trackMe=noooooo",
                         EmbNetworkCapturedRequestAttributes.RESPONSE_BODY to "woohoo",
                         EmbNetworkCapturedRequestAttributes.RESPONSE_SIZE to 6,
-                        EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to SendMode.IMMEDIATE,
+                        EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to SendMode.Immediate.value,
                         HttpAttributes.HTTP_REQUEST_HEADER to mapOf("x-emb-test" to "holla").toString(),
                         HttpAttributes.HTTP_REQUEST_METHOD to "GET",
                         HttpAttributes.HTTP_REQUEST_BODY_SIZE to 4,
@@ -534,13 +534,13 @@ internal class NetworkRequestApiTest(
                         val statusCode = expectedRequest.responseCode
                         val expectedStatus =
                             if (statusCode != null && statusCode >= 200 && statusCode < 400) {
-                                Span.Status.UNSET
+                                Span.Status.Unset
                             } else {
-                                Span.Status.ERROR
+                                Span.Status.Error
                             }
                         assertEquals(expectedStatus, status)
                     } else {
-                        assertEquals(Span.Status.ERROR, status)
+                        assertEquals(Span.Status.Error, status)
                     }
 
                     attributes?.assertMatches(mapOf(

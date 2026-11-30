@@ -40,7 +40,7 @@ internal class TelemetryWriteSchedulerTest {
 
     @Test
     fun `a debounced write waits out its delay`() {
-        scheduler.write(WriteStrategy.DEBOUNCED, "a")
+        scheduler.write(WriteStrategy.Debounced, "a")
         assertEquals(emptyList<List<String>>(), writes)
         assertEquals(1, executor.scheduledTasksCount())
 
@@ -50,11 +50,11 @@ internal class TelemetryWriteSchedulerTest {
 
     @Test
     fun `a burst of telemetry costs one write`() {
-        scheduler.write(WriteStrategy.DEBOUNCED, "a")
+        scheduler.write(WriteStrategy.Debounced, "a")
         clock.tick(1000)
-        scheduler.write(WriteStrategy.DEBOUNCED, listOf("b", "c"))
+        scheduler.write(WriteStrategy.Debounced, listOf("b", "c"))
         clock.tick(1000)
-        scheduler.write(WriteStrategy.DEBOUNCED, "d")
+        scheduler.write(WriteStrategy.Debounced, "d")
 
         assertEquals(1, executor.scheduledTasksCount())
         executor.moveForwardAndRunBlocked(DELAY_MS)
@@ -63,15 +63,15 @@ internal class TelemetryWriteSchedulerTest {
 
     @Test
     fun `a record written on its own reaches the worker`() {
-        scheduler.write(WriteStrategy.IMMEDIATE, "a")
+        scheduler.write(WriteStrategy.Immediate, "a")
         assertEquals(listOf(listOf("a")), writes)
         assertEquals(0, executor.scheduledTasksCount())
     }
 
     @Test
     fun `an immediate write disarms the write that was waiting`() {
-        scheduler.write(WriteStrategy.DEBOUNCED, "a")
-        scheduler.write(WriteStrategy.IMMEDIATE, emptyList())
+        scheduler.write(WriteStrategy.Debounced, "a")
+        scheduler.write(WriteStrategy.Immediate, emptyList())
         assertEquals(listOf(listOf("a")), writes)
 
         executor.moveForwardAndRunBlocked(DELAY_MS)
@@ -80,14 +80,14 @@ internal class TelemetryWriteSchedulerTest {
 
     @Test
     fun `an immediate write does nothing when nothing is buffered`() {
-        scheduler.write(WriteStrategy.IMMEDIATE, emptyList())
+        scheduler.write(WriteStrategy.Immediate, emptyList())
         assertEquals(emptyList<List<String>>(), writes)
         assertEquals(0, guardedTasks)
     }
 
     @Test
     fun `a flush writes what is buffered without waiting`() {
-        scheduler.write(WriteStrategy.DEBOUNCED, "a")
+        scheduler.write(WriteStrategy.Debounced, "a")
         scheduler.flush()
         assertEquals(listOf(listOf("a")), writes)
         assertEquals(0, executor.scheduledTasksCount())
@@ -98,10 +98,10 @@ internal class TelemetryWriteSchedulerTest {
 
     @Test
     fun `a write is armed again once the one before it has run`() {
-        scheduler.write(WriteStrategy.DEBOUNCED, "a")
+        scheduler.write(WriteStrategy.Debounced, "a")
         executor.moveForwardAndRunBlocked(DELAY_MS)
 
-        scheduler.write(WriteStrategy.DEBOUNCED, "b")
+        scheduler.write(WriteStrategy.Debounced, "b")
         assertEquals(1, executor.scheduledTasksCount())
 
         executor.moveForwardAndRunBlocked(DELAY_MS)
@@ -112,9 +112,9 @@ internal class TelemetryWriteSchedulerTest {
     fun `telemetry reported while a write runs is written by the next one`() {
         onWrite = {
             onWrite = {}
-            scheduler.write(WriteStrategy.DEBOUNCED, "b")
+            scheduler.write(WriteStrategy.Debounced, "b")
         }
-        scheduler.write(WriteStrategy.DEBOUNCED, "a")
+        scheduler.write(WriteStrategy.Debounced, "a")
         executor.moveForwardAndRunBlocked(DELAY_MS)
         assertEquals(listOf(listOf("a")), writes)
 
@@ -125,23 +125,23 @@ internal class TelemetryWriteSchedulerTest {
     @Test
     fun `a write the guard drops leaves the telemetry for the next one`() {
         writesAllowed = false
-        scheduler.write(WriteStrategy.DEBOUNCED, "a")
+        scheduler.write(WriteStrategy.Debounced, "a")
         executor.moveForwardAndRunBlocked(DELAY_MS)
         assertEquals(emptyList<List<String>>(), writes)
 
         writesAllowed = true
-        scheduler.write(WriteStrategy.DEBOUNCED, "b")
+        scheduler.write(WriteStrategy.Debounced, "b")
         executor.moveForwardAndRunBlocked(DELAY_MS)
         assertEquals(listOf(listOf("a", "b")), writes)
     }
 
     @Test
     fun `every write reaches the worker through the guard`() {
-        scheduler.write(WriteStrategy.DEBOUNCED, "a")
+        scheduler.write(WriteStrategy.Debounced, "a")
         executor.moveForwardAndRunBlocked(DELAY_MS)
         assertEquals(1, guardedTasks)
 
-        scheduler.write(WriteStrategy.IMMEDIATE, "b")
+        scheduler.write(WriteStrategy.Immediate, "b")
         assertEquals(2, guardedTasks)
     }
 
@@ -150,11 +150,11 @@ internal class TelemetryWriteSchedulerTest {
         val rejecting = RejectingScheduleExecutor(executor)
         val rejected = createScheduler(BackgroundWorker(rejecting))
 
-        rejected.write(WriteStrategy.DEBOUNCED, "a")
+        rejected.write(WriteStrategy.Debounced, "a")
         executor.moveForwardAndRunBlocked(DELAY_MS)
         assertEquals(emptyList<List<String>>(), writes)
 
-        rejected.write(WriteStrategy.DEBOUNCED, "b")
+        rejected.write(WriteStrategy.Debounced, "b")
         executor.moveForwardAndRunBlocked(DELAY_MS)
         assertEquals(listOf(listOf("a", "b")), writes)
     }
@@ -162,10 +162,10 @@ internal class TelemetryWriteSchedulerTest {
     @Test
     fun `a write armed as another one drains writes nothing when it runs`() {
         lateinit var racing: TelemetryWriteScheduler<String>
-        val hooked = ScheduleHookExecutor(executor) { racing.write(WriteStrategy.IMMEDIATE, emptyList()) }
+        val hooked = ScheduleHookExecutor(executor) { racing.write(WriteStrategy.Immediate, emptyList()) }
         racing = createScheduler(BackgroundWorker(hooked))
 
-        racing.write(WriteStrategy.DEBOUNCED, "a")
+        racing.write(WriteStrategy.Debounced, "a")
         assertEquals(listOf(listOf("a")), writes)
 
         executor.moveForwardAndRunBlocked(DELAY_MS)

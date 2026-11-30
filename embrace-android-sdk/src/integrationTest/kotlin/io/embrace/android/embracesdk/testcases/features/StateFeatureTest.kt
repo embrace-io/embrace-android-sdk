@@ -125,7 +125,7 @@ internal class StateFeatureTest(
                 recordSession { }
             },
             assertAction = {
-                val background = getSessionEnvelopes(2, state = ProcessState.BACKGROUND)
+                val background = getSessionEnvelopes(2, state = ProcessState.Background)
                 val foreground = getSessionEnvelopes(2)
 
                 val sessions = listOf(background.first(), foreground.first(), background.last())

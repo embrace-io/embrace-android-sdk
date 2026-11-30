@@ -45,7 +45,7 @@ class OkHttpRequestExecutionService(
         envelopeType: SupportedEnvelopeType,
         payloadType: String,
     ): ExecutionResult {
-        val multipart = envelopeType.endpoint == Endpoint.ATTACHMENTS
+        val multipart = envelopeType.endpoint == Endpoint.Attachments
         val apiRequest = envelopeType.endpoint.getApiRequestFromEndpoint(multipart)
         val request = when {
             multipart -> prepareMultipartRequest(payloadStream, apiRequest)

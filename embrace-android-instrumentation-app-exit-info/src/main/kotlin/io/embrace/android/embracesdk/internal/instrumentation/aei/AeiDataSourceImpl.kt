@@ -80,8 +80,8 @@ internal class AeiDataSourceImpl(
                 if (closed) {
                     return
                 }
-                val crashNumber = obj.getOrdinal { ordinalStore.incrementAndGet(Ordinal.CRASH) }
-                val aeiNumber = obj.getOrdinal { ordinalStore.incrementAndGet(Ordinal.AEI_CRASH) }
+                val crashNumber = obj.getOrdinal { ordinalStore.incrementAndGet(Ordinal.Crash) }
+                val aeiNumber = obj.getOrdinal { ordinalStore.incrementAndGet(Ordinal.AeiCrash) }
                 captureRecord(obj, crashNumber, aeiNumber)
             }
         }
@@ -106,7 +106,7 @@ internal class AeiDataSourceImpl(
                     aeiNumber = aeiNumber,
                     userSessionId = obj.userSessionId,
                 )
-                addLog(schemaType, LogSeverity.INFO, obj.trace ?: "")
+                addLog(schemaType, LogSeverity.Info, obj.trace ?: "")
             }
 
             // always count AEI as delivered once we process it & submit to the OTel logging system, or discard

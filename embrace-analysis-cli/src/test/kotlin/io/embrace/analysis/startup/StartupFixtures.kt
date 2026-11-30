@@ -7,7 +7,7 @@ import java.nio.file.Paths
 internal fun startupMetrics(
     sections: Map<String, Double> = emptyMap(),
     windowMs: Double? = 10.0,
-    source: StartupWindow.Source = StartupWindow.Source.SDK_START,
+    source: StartupWindow.Source = StartupWindow.Source.SdkStart,
     waitMs: Double = 0.5,
     ttidMs: Double? = 300.0,
     health: TraceHealth = traceHealth(),
@@ -26,13 +26,13 @@ internal fun startupMetrics(
 
 /** A trace's health: by default ok, nothing lost, with scheduling covering the window. */
 internal fun traceHealth(
-    verdict: TraceHealth.Verdict = TraceHealth.Verdict.OK,
+    verdict: TraceHealth.Verdict = TraceHealth.Verdict.Ok,
     losses: List<TraceHealth.StatCounter> = emptyList(),
     importErrors: List<TraceHealth.StatCounter> = emptyList(),
     lossCountersReported: Boolean = true,
     bufferWraps: Long = 0,
     statsAfterData: Boolean = true,
-    scheduling: TraceHealth.SchedulingCoverage = TraceHealth.SchedulingCoverage.FULL,
+    scheduling: TraceHealth.SchedulingCoverage = TraceHealth.SchedulingCoverage.Full,
 ) = TraceHealth(
     verdict = verdict,
     losses = losses,

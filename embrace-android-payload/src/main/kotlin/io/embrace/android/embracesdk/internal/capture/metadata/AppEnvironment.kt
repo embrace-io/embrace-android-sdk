@@ -5,17 +5,17 @@ import kotlinx.serialization.Serializable
 
 class AppEnvironment(val isDebug: Boolean) {
 
-    val environment: Environment = if (isDebug) Environment.DEV else Environment.PROD
+    val environment: Environment = if (isDebug) Environment.Dev else Environment.Prod
 
     @Serializable
     enum class Environment(val value: String) {
         @SerialName("dev")
-        DEV("dev"),
+        Dev("dev"),
 
         @SerialName("prod")
-        PROD("prod"),
+        Prod("prod"),
 
         @SerialName("UNKNOWN")
-        UNKNOWN("UNKNOWN"),
+        Unknown("UNKNOWN"),
     }
 }

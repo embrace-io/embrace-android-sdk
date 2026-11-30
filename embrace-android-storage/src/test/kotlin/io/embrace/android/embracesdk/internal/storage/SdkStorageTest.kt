@@ -42,9 +42,9 @@ internal class SdkStorageTest {
 
     @Test
     fun `dirs are only created when accessed`() {
-        storage.dir(SdkDir.TELEMETRY_PENDING_SNAPSHOTS)
+        storage.dir(SdkDir.TelemetryPendingSnapshots)
         assertTrue(isDirectory(root / "telemetry/pending/snapshots"))
-        assertEquals(root / "remote_config", storage.path(SdkDir.REMOTE_CONFIG))
+        assertEquals(root / "remote_config", storage.path(SdkDir.RemoteConfig))
         assertFalse(fsRule.fileSystem.exists(root / "remote_config"))
         assertFalse(fsRule.fileSystem.exists(root / "telemetry/ready"))
     }
@@ -53,8 +53,8 @@ internal class SdkStorageTest {
     fun `a dir that can't be created is tracked and its path still returned`() {
         writeData(root)
 
-        assertEquals(root / "telemetry/ready", storage.dir(SdkDir.TELEMETRY_READY))
-        assertEquals(root / "remote_config", storage.dir(SdkDir.REMOTE_CONFIG))
+        assertEquals(root / "telemetry/ready", storage.dir(SdkDir.TelemetryReady))
+        assertEquals(root / "remote_config", storage.dir(SdkDir.RemoteConfig))
         assertEquals(listOf("PayloadStorageFail", "StorageRootFail"), errorHandler.sdkErrorMessages.map { it.msg })
     }
 
@@ -63,8 +63,8 @@ internal class SdkStorageTest {
         SdkDir.entries.forEach { writeData(storage.dir(it) / "file") }
         storage.deleteTelemetry()
         assertFalse(fsRule.fileSystem.exists(root / "telemetry"))
-        assertTrue(fsRule.fileSystem.exists(storage.dir(SdkDir.REMOTE_CONFIG) / "file"))
-        assertTrue(fsRule.fileSystem.exists(storage.dir(SdkDir.INSTALL_STATE) / "file"))
+        assertTrue(fsRule.fileSystem.exists(storage.dir(SdkDir.RemoteConfig) / "file"))
+        assertTrue(fsRule.fileSystem.exists(storage.dir(SdkDir.InstallState) / "file"))
     }
 
     @Test
@@ -77,7 +77,7 @@ internal class SdkStorageTest {
         storage.deleteTelemetry()
 
         assertTrue(fsRule.fileSystem.exists(blocked))
-        (leaves - SdkDir.TELEMETRY_READY).forEach {
+        (leaves - SdkDir.TelemetryReady).forEach {
             assertFalse(fsRule.fileSystem.exists(storage.path(it)))
         }
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
@@ -89,7 +89,7 @@ internal class SdkStorageTest {
         assertEquals(SdkDir.entries.toSet(), all.toSet())
         assertEquals(SdkDir.entries.size, all.size)
         assertEquals(
-            listOf(SdkDir.REMOTE_CONFIG, SdkDir.INSTALL_STATE, SdkDir.TELEMETRY),
+            listOf(SdkDir.RemoteConfig, SdkDir.InstallState, SdkDir.Telemetry),
             SdkStorageLayout.children(null),
         )
     }

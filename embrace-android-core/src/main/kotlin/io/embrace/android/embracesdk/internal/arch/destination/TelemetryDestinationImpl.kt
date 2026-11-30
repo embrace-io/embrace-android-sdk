@@ -47,9 +47,9 @@ class TelemetryDestinationImpl(
     ) {
         val logTimeMs = timestampMs ?: clock.now()
         val severityNumber = when (severity) {
-            LogSeverity.INFO -> SeverityNumber.INFO
-            LogSeverity.WARNING -> SeverityNumber.WARN
-            LogSeverity.ERROR -> SeverityNumber.ERROR
+            LogSeverity.Info -> SeverityNumber.INFO
+            LogSeverity.Warning -> SeverityNumber.WARN
+            LogSeverity.Error -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
         loggerSupplier().emit(

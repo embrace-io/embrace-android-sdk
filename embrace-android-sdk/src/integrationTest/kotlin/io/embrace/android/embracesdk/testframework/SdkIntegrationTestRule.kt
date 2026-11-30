@@ -142,7 +142,7 @@ internal class SdkIntegrationTestRule(
         serverResponseConfigJson: String? = null,
         serverResponseConfigEtag: String = "server_etag_value",
         expectSdkToStart: Boolean = startSdk,
-        expectedSdkState: SdkState = if (expectSdkToStart) SdkState.ENABLED else SdkState.DISABLED,
+        expectedSdkState: SdkState = if (expectSdkToStart) SdkState.Enabled else SdkState.Disabled,
         setupAction: EmbraceSetupInterface.() -> Unit = {},
         preSdkStartAction: EmbracePreSdkStartInterface.() -> Unit = {},
         sdkConfig: SdkConfig.() -> Unit = {},
@@ -250,7 +250,7 @@ internal class SdkIntegrationTestRule(
      */
     private fun persistConfig(persistedRemoteConfig: RemoteConfig) {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val storageDir = testSdkStorage(ctx).dir(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = testSdkStorage(ctx).dir(SdkDir.RemoteConfig).toFile()
         File(storageDir, PersistedConfig.ETAG_FILE_NAME).writeText("persisted_etag")
         val responseFile = File(storageDir, PersistedConfig.CONFIG_RESPONSE_FILE_NAME)
 

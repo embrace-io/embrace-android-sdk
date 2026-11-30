@@ -41,7 +41,7 @@ internal class NativeCrashDataSourceImpl(
     ) {
         captureTelemetry {
             val fullCrash = nativeCrashProcessor.loadNativeCrash(nativeCrash) ?: return@captureTelemetry
-            val nativeCrashNumber = args.ordinalStore.incrementAndGet(Ordinal.NATIVE_CRASH)
+            val nativeCrashNumber = args.ordinalStore.incrementAndGet(Ordinal.NativeCrash)
             val crashAttributes = TelemetryAttributes().apply {
                 setAttribute(
                     key = EmbSessionAttributes.EMB_SESSION_PART_ID,
@@ -86,7 +86,7 @@ internal class NativeCrashDataSourceImpl(
             }
             addLog(
                 schemaType = SchemaType.NativeCrash(crashAttributes),
-                severity = LogSeverity.ERROR,
+                severity = LogSeverity.Error,
                 message = "",
                 timestampMs = fullCrash.timestamp,
             )

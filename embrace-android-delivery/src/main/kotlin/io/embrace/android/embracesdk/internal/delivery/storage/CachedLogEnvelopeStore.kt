@@ -44,8 +44,8 @@ interface CachedLogEnvelopeStore {
             timestamp = 0L,
             uuid = sessionPartId ?: "none",
             processIdentifier = processIdentifier ?: "none",
-            envelopeType = SupportedEnvelopeType.CRASH,
-            payloadType = PayloadType.NATIVE_CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
+            payloadType = PayloadType.NativeCrash,
             userSessionId = userSessionId.orEmpty(),
             sessionPartId = sessionPartId.orEmpty(),
         )

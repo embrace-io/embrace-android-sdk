@@ -173,7 +173,7 @@ internal class NavigationStateFeatureTest(
             },
             assertAction = {
                 val sessionPayloads = getSessionEnvelopes(2)
-                val baPayloads = getSessionEnvelopes(2, ProcessState.BACKGROUND)
+                val baPayloads = getSessionEnvelopes(2, ProcessState.Background)
 
                 val baStateSpan1 = checkNotNull(baPayloads[0].getNavigationStateSpan())
                 baStateSpan1.assertNavigationStateSpan()

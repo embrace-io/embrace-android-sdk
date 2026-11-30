@@ -172,7 +172,7 @@ internal class FocalMomentTracker(
             flushHeld()
         } else if (capturing) {
             // end at the last activity, not now, so the idle gap before the interruption isn't counted
-            completeFocalMoment(FocalOutcome.INTERRUPTED, endNanos = settle.lastActivityMs.millisToNanos())
+            completeFocalMoment(FocalOutcome.Interrupted, endNanos = settle.lastActivityMs.millisToNanos())
         }
     }
 
@@ -260,7 +260,7 @@ internal class FocalMomentTracker(
     @WorkerThread
     private fun flushHeld() {
         if (held) {
-            completeFocalMoment(FocalOutcome.SETTLED, bufferedEndNanos)
+            completeFocalMoment(FocalOutcome.Settled, bufferedEndNanos)
         }
     }
 

@@ -36,7 +36,7 @@ internal class SessionReconstructionServiceSpanSnapshotsTest {
         private val endedSnapshot = inFlightSpan.copy(
             spanId = "aaaaaaaaaaaaaaa6",
             endTimeNanos = 1726739283900000000L,
-            status = Span.Status.OK,
+            status = Span.Status.Ok,
         )
     }
 

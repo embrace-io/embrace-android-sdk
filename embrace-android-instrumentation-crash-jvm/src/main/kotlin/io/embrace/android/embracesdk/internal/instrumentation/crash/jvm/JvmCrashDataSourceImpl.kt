@@ -99,7 +99,7 @@ class JvmCrashDataSourceImpl(
                         ),
                     )
                     setAttribute(LogAttributes.LOG_RECORD_UID, crashId)
-                    setAttribute(EmbAndroidAttributes.EMB_ANDROID_CRASH_NUMBER, args.ordinalStore.incrementAndGet(Ordinal.CRASH).toString())
+                    setAttribute(EmbAndroidAttributes.EMB_ANDROID_CRASH_NUMBER, args.ordinalStore.incrementAndGet(Ordinal.Crash).toString())
 
                     errorHandler.guardSdkCode(
                         CrashAttributeCaptureFail,
@@ -113,7 +113,7 @@ class JvmCrashDataSourceImpl(
                 }
 
                 val schemaType = telemetryModifier?.invoke(attrs) ?: SchemaType.JvmCrash(attrs)
-                addLog(schemaType, LogSeverity.ERROR, "")
+                addLog(schemaType, LogSeverity.Error, "")
             }
 
             // finally, notify other services that need to perform tear down

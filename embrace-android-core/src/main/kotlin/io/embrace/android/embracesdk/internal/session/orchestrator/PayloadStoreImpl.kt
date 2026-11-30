@@ -30,8 +30,8 @@ internal class PayloadStoreImpl(
         intakeService.take(
             intake = envelope,
             metadata = createMetadata(
-                type = SupportedEnvelopeType.SESSION,
-                payloadType = PayloadType.SESSION,
+                type = SupportedEnvelopeType.Session,
+                payloadType = PayloadType.Session,
             ),
         )
     }
@@ -40,9 +40,9 @@ internal class PayloadStoreImpl(
         intakeService.take(
             intake = envelope,
             metadata = createMetadata(
-                type = SupportedEnvelopeType.SESSION,
+                type = SupportedEnvelopeType.Session,
                 complete = false,
-                payloadType = PayloadType.SESSION,
+                payloadType = PayloadType.Session,
             ),
         )
     }
@@ -65,8 +65,8 @@ internal class PayloadStoreImpl(
         intakeService.take(
             intake = envelope,
             metadata = createMetadata(
-                type = SupportedEnvelopeType.ATTACHMENT,
-                payloadType = PayloadType.ATTACHMENT,
+                type = SupportedEnvelopeType.Attachment,
+                payloadType = PayloadType.Attachment,
             ),
         )
     }
@@ -75,9 +75,9 @@ internal class PayloadStoreImpl(
         intakeService.take(
             intake = envelope,
             metadata = createMetadata(
-                type = SupportedEnvelopeType.CRASH,
+                type = SupportedEnvelopeType.Crash,
                 complete = false,
-                payloadType = PayloadType.UNKNOWN,
+                payloadType = PayloadType.Unknown,
             ),
         )
     }
@@ -91,11 +91,11 @@ internal class PayloadStoreImpl(
         val embType: String? = logs?.firstOrNull()?.attributes?.findAttributeValue("emb.type")
 
         return when (embType) {
-            Crash.value -> SupportedEnvelopeType.CRASH
-            NativeCrash.value -> SupportedEnvelopeType.CRASH
-            ReactNativeCrash.value -> SupportedEnvelopeType.CRASH
-            NetworkCapturedRequest.value -> SupportedEnvelopeType.BLOB
-            else -> SupportedEnvelopeType.LOG
+            Crash.value -> SupportedEnvelopeType.Crash
+            NativeCrash.value -> SupportedEnvelopeType.Crash
+            ReactNativeCrash.value -> SupportedEnvelopeType.Crash
+            NetworkCapturedRequest.value -> SupportedEnvelopeType.Blob
+            else -> SupportedEnvelopeType.Log
         }
     }
 

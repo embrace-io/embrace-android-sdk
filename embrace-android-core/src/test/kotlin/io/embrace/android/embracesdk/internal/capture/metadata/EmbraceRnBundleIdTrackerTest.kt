@@ -35,7 +35,7 @@ internal class EmbraceRnBundleIdTrackerTest {
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
         openedAssets = mutableListOf()
         configService = FakeConfigService().apply {
-            appFramework = AppFramework.REACT_NATIVE
+            appFramework = AppFramework.ReactNative
         }
         buildInfo = configService.buildInfo
         stateStore = FakePersistedSdkStateStore()

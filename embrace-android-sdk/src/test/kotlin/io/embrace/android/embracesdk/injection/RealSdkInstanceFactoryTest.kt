@@ -199,7 +199,7 @@ internal class RealSdkInstanceFactoryTest {
     }
 
     private fun createInstanceWithPersistedConfig(cfg: RemoteConfig): RealSdkInstance {
-        val storageDir = testSdkStorage(context).dir(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = testSdkStorage(context).dir(SdkDir.RemoteConfig).toFile()
         File(storageDir, PersistedConfig.CONFIG_RESPONSE_FILE_NAME).outputStream().buffered().use { stream ->
             TestPlatformSerializer().toJson(cfg, RemoteConfig.serializer(), stream)
         }
@@ -262,11 +262,11 @@ internal class RealSdkInstanceFactoryTest {
             ),
         )
         createInstance(configService = configService).runInit()
-        assertEquals(ProcessState.BACKGROUND.description, emittedLogState())
+        assertEquals(ProcessState.Background.description, emittedLogState())
 
         Robolectric.buildActivity(Activity::class.java).setup()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(ProcessState.FOREGROUND.description, emittedLogState())
+        assertEquals(ProcessState.Foreground.description, emittedLogState())
     }
 
     /**

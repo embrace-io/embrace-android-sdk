@@ -26,7 +26,7 @@ internal class TelemetryLimitEnforcerTest {
     @Test
     fun `name over the limit is truncated and reported`() {
         assertEquals("abcde...", enforcer().truncateName("abcdefghij", maxLength = 8))
-        assertEquals(listOf("span_name" to AppliedLimitType.TRUNCATE_STRING), telemetryService.appliedLimits)
+        assertEquals(listOf("span_name" to AppliedLimitType.TruncateString), telemetryService.appliedLimits)
     }
 
     @Test
@@ -46,7 +46,7 @@ internal class TelemetryLimitEnforcerTest {
             mapOf("a" to "1", "b" to "2"),
             enforcer().truncateAttributes(attributes, maxCount = 2, maxKeyLength = 10, maxValueLength = 10),
         )
-        assertEquals(listOf("span_attribute" to AppliedLimitType.TRUNCATE_ATTRIBUTES), telemetryService.appliedLimits)
+        assertEquals(listOf("span_attribute" to AppliedLimitType.TruncateAttributes), telemetryService.appliedLimits)
     }
 
     @Test
@@ -62,8 +62,8 @@ internal class TelemetryLimitEnforcerTest {
         )
         assertEquals(
             listOf(
-                "span_attribute_key" to AppliedLimitType.TRUNCATE_STRING,
-                "span_attribute_value" to AppliedLimitType.TRUNCATE_STRING,
+                "span_attribute_key" to AppliedLimitType.TruncateString,
+                "span_attribute_value" to AppliedLimitType.TruncateString,
             ),
             telemetryService.appliedLimits,
         )
@@ -80,7 +80,7 @@ internal class TelemetryLimitEnforcerTest {
                 maxValueLength = 8,
             ),
         )
-        assertEquals(1, telemetryService.appliedLimits.count { it == "span_attribute_key" to AppliedLimitType.DROP })
+        assertEquals(1, telemetryService.appliedLimits.count { it == "span_attribute_key" to AppliedLimitType.Drop })
     }
 
     @Test
@@ -113,7 +113,7 @@ internal class TelemetryLimitEnforcerTest {
             "other" to "vwxyz...",
             enforcer.truncateAttribute("other", "vwxyz12345", maxKeyLength = 10, maxValueLength = 8),
         )
-        assertEquals(listOf("span_attribute_value" to AppliedLimitType.TRUNCATE_STRING), telemetryService.appliedLimits)
+        assertEquals(listOf("span_attribute_value" to AppliedLimitType.TruncateString), telemetryService.appliedLimits)
     }
 
     @Test
@@ -126,7 +126,7 @@ internal class TelemetryLimitEnforcerTest {
     @Test
     fun `capCount drops the excess and reports it against the given telemetry type`() {
         assertEquals(listOf(1, 2), enforcer().capCount(listOf(1, 2, 3, 4), max = 2, telemetryType = "span_link"))
-        assertEquals(listOf("span_link" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertEquals(listOf("span_link" to AppliedLimitType.Drop), telemetryService.appliedLimits)
     }
 
     @Test

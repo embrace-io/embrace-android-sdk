@@ -133,7 +133,7 @@ internal class UserSessionGoldenFileTest(
 
     private fun FakePayloadStorageService.getPersistedCrashedSession(): Envelope<SessionPartPayload> {
         val metadata = storedPayloadMetadata().single {
-            it.payloadType == PayloadType.SESSION && it.complete
+            it.payloadType == PayloadType.Session && it.complete
         }
         return testSerializer.fromJson(
             GZIPInputStream(loadPayloadAsStream(metadata)),

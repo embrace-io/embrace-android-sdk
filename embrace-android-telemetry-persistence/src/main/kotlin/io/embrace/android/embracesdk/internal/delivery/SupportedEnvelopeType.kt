@@ -14,11 +14,11 @@ enum class SupportedEnvelopeType(
     val endpoint: Endpoint,
 ) {
 
-    CRASH(Envelope.logEnvelopeSerializer as KSerializer<Envelope<*>>, "p1", Endpoint.LOGS),
-    SESSION(Envelope.sessionEnvelopeSerializer as KSerializer<Envelope<*>>, "p3", Endpoint.SESSIONS),
-    ATTACHMENT(null, "p4", Endpoint.ATTACHMENTS),
-    LOG(Envelope.logEnvelopeSerializer as KSerializer<Envelope<*>>, "p5", Endpoint.LOGS),
-    BLOB(Envelope.logEnvelopeSerializer as KSerializer<Envelope<*>>, "p7", Endpoint.LOGS),
+    Crash(Envelope.logEnvelopeSerializer as KSerializer<Envelope<*>>, "p1", Endpoint.Logs),
+    Session(Envelope.sessionEnvelopeSerializer as KSerializer<Envelope<*>>, "p3", Endpoint.Sessions),
+    Attachment(null, "p4", Endpoint.Attachments),
+    Log(Envelope.logEnvelopeSerializer as KSerializer<Envelope<*>>, "p5", Endpoint.Logs),
+    Blob(Envelope.logEnvelopeSerializer as KSerializer<Envelope<*>>, "p7", Endpoint.Logs),
     ;
 
     companion object {

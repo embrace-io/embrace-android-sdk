@@ -121,7 +121,7 @@ internal class VitalsDataSourceTest {
 
         assertEquals(1, args.destination.completedSpans().size)
         assertEquals(
-            List(2) { "vitals_data_source" to AppliedLimitType.DROP },
+            List(2) { "vitals_data_source" to AppliedLimitType.Drop },
             telemetryService.appliedLimits,
         )
     }
@@ -143,7 +143,7 @@ internal class VitalsDataSourceTest {
 
     @Test
     fun `a background session part records no frame counts, and does not carry them into the next part`() {
-        val processStateTracker = FakeProcessStateTracker(ProcessState.BACKGROUND)
+        val processStateTracker = FakeProcessStateTracker(ProcessState.Background)
         val args =
             FakeInstrumentationArgs(ApplicationProvider.getApplicationContext(), processStateTracker = processStateTracker)
         val dataSource = VitalsDataSource(args)
@@ -154,7 +154,7 @@ internal class VitalsDataSourceTest {
         assertTrue(args.destination.sessionPartAttributeWrites.isEmpty())
 
         // the app foregrounds: the next part counts only its own frames
-        processStateTracker.state = ProcessState.FOREGROUND
+        processStateTracker.state = ProcessState.Foreground
         dataSource.onPostSessionChange()
         dataSource.countFrames(dropped = false, expectedFrames = 1)
         dataSource.onPreSessionEnd()

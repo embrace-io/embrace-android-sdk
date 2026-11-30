@@ -26,7 +26,7 @@ internal class StartupClassifierImplTest {
             appInitEndMs = INIT_END_MS,
             postAppInitTimeMs = INIT_END_MS + MAX_COLD_STARTUP_INIT_GAP_MS,
         )
-        assertEquals(StartupType.COLD, classifier.startupType())
+        assertEquals(StartupType.Cold, classifier.startupType())
     }
 
     @Test
@@ -36,7 +36,7 @@ internal class StartupClassifierImplTest {
             appInitEndMs = INIT_END_MS,
             postAppInitTimeMs = INIT_END_MS + MAX_COLD_STARTUP_INIT_GAP_MS + 1,
         )
-        assertEquals(StartupType.WARM, classifier.startupType())
+        assertEquals(StartupType.Warm, classifier.startupType())
     }
 
     @Test
@@ -46,7 +46,7 @@ internal class StartupClassifierImplTest {
             appInitEndMs = null,
             postAppInitTimeMs = INIT_END_MS + MAX_COLD_STARTUP_INIT_GAP_MS,
         )
-        assertEquals(StartupType.COLD, classifier.startupType())
+        assertEquals(StartupType.Cold, classifier.startupType())
     }
 
     @Test
@@ -56,7 +56,7 @@ internal class StartupClassifierImplTest {
             appInitEndMs = INIT_END_MS + MAX_COLD_STARTUP_INIT_GAP_MS,
             postAppInitTimeMs = INIT_END_MS + MAX_COLD_STARTUP_INIT_GAP_MS + 1,
         )
-        assertEquals(StartupType.COLD, classifier.startupType())
+        assertEquals(StartupType.Cold, classifier.startupType())
     }
 
     @Test
@@ -81,19 +81,19 @@ internal class StartupClassifierImplTest {
             appInitEndMs = INIT_END_MS,
             postAppInitTimeMs = INIT_END_MS + MAX_COLD_STARTUP_INIT_GAP_MS + 1,
         )
-        assertEquals(StartupType.COLD, classifier.startupType())
+        assertEquals(StartupType.Cold, classifier.startupType())
     }
 
     @Test
     fun `assumption of background startup is immutable once set`() {
         classifier.assumeBackgroundStartup()
-        assertEquals(StartupType.BACKGROUND, classifier.startupType())
+        assertEquals(StartupType.Background, classifier.startupType())
         classifier.evaluateStartup(
             sdkInitEndMs = null,
             appInitEndMs = INIT_END_MS,
             postAppInitTimeMs = INIT_END_MS + 1,
         )
-        assertEquals(StartupType.BACKGROUND, classifier.startupType())
+        assertEquals(StartupType.Background, classifier.startupType())
     }
 
     @Test
@@ -104,7 +104,7 @@ internal class StartupClassifierImplTest {
             postAppInitTimeMs = INIT_END_MS + 1,
         )
         classifier.assumeBackgroundStartup()
-        assertEquals(StartupType.COLD, classifier.startupType())
+        assertEquals(StartupType.Cold, classifier.startupType())
     }
 
     private companion object {

@@ -147,25 +147,25 @@ internal class EmbraceActionInterface(
             simulateConnectivityChange(connectionType.toOptimisticStatus())
         } else {
             when (connectionType) {
-                ConnectionType.WIFI -> {
+                ConnectionType.Wifi -> {
                     simulateConnectivityChange(ConnectivityStatus.Wifi(false))
                     clock.tick(CONNECTIVITY_VALIDATION_GAP)
                     simulateConnectivityChange(ConnectivityStatus.Wifi(true))
                 }
 
-                ConnectionType.WAN -> {
+                ConnectionType.Wan -> {
                     simulateConnectivityChange(ConnectivityStatus.Wan(false))
                     clock.tick(CONNECTIVITY_VALIDATION_GAP)
                     simulateConnectivityChange(ConnectivityStatus.Wan(true))
                 }
 
-                ConnectionType.UNKNOWN -> {
+                ConnectionType.Unknown -> {
                     simulateConnectivityChange(ConnectivityStatus.Unknown(false))
                     clock.tick(CONNECTIVITY_VALIDATION_GAP)
                     simulateConnectivityChange(ConnectivityStatus.Unknown(true))
                 }
 
-                ConnectionType.NONE -> {
+                ConnectionType.None -> {
                     simulateConnectivityChange(ConnectivityStatus.None)
                 }
             }

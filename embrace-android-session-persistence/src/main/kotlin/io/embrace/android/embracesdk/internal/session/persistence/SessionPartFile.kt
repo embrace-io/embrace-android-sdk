@@ -7,7 +7,7 @@ enum class SessionPartFile(
     internal val fileName: String,
     internal val traceSection: String,
 ) {
-    METADATA(METADATA_FILE_NAME, "mf-read-metadata"),
-    COMPLETED_SPANS(COMPLETED_SPANS_FILE_NAME, "mf-read-completed-spans"),
-    SPAN_SNAPSHOTS(SPAN_SNAPSHOTS_FILE_NAME, "mf-read-span-snapshots"),
+    Metadata(METADATA_FILE_NAME, "mf-read-metadata"),
+    CompletedSpans(COMPLETED_SPANS_FILE_NAME, "mf-read-completed-spans"),
+    SpanSnapshots(SPAN_SNAPSHOTS_FILE_NAME, "mf-read-span-snapshots"),
 }

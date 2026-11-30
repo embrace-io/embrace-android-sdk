@@ -8,21 +8,21 @@ internal enum class SdkState {
     /**
      * The SDK has not started yet.
      */
-    NOT_STARTED,
+    NotStarted,
 
     /**
      * An attempt to start the SDK did not succeed. The SDK will not attempt to start again.
      */
-    FAILED,
+    Failed,
 
     /**
      * The SDK is enabled: it serves public API calls. It becomes enabled partway through its start, which returns once the
      * instance it enabled has finished its init.
      */
-    ENABLED,
+    Enabled,
 
     /**
      * The SDK was disabled. This state is terminal.
      */
-    DISABLED,
+    Disabled,
 }

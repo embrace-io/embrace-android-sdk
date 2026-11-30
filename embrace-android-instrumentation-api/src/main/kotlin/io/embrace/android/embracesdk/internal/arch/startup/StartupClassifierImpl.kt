@@ -17,14 +17,14 @@ class StartupClassifierImpl : StartupClassifier {
         startupType.compareAndSet(
             null,
             if (postAppInitTimeMs - initEndMs <= MAX_COLD_STARTUP_INIT_GAP_MS) {
-                StartupType.COLD
+                StartupType.Cold
             } else {
-                StartupType.WARM
+                StartupType.Warm
             },
         )
     }
 
     override fun assumeBackgroundStartup() {
-        startupType.compareAndSet(null, StartupType.BACKGROUND)
+        startupType.compareAndSet(null, StartupType.Background)
     }
 }

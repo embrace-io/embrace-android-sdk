@@ -34,10 +34,10 @@ fun OtelJavaSpanData.toEmbracePayload(): Span = Span(
     startTimeNanos = startEpochNanos,
     endTimeNanos = endEpochNanos,
     status = when (status.statusCode) {
-        OtelJavaStatusCode.UNSET -> Span.Status.UNSET
-        OtelJavaStatusCode.OK -> Span.Status.OK
-        OtelJavaStatusCode.ERROR -> Span.Status.ERROR
-        else -> Span.Status.UNSET
+        OtelJavaStatusCode.UNSET -> Span.Status.Unset
+        OtelJavaStatusCode.OK -> Span.Status.Ok
+        OtelJavaStatusCode.ERROR -> Span.Status.Error
+        else -> Span.Status.Unset
     },
     events = events?.map { it.toEmbracePayload() } ?: emptyList(),
     attributes = attributes.toEmbracePayload(),

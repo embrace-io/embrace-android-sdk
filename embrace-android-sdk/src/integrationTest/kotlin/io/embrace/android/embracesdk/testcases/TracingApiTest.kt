@@ -301,7 +301,7 @@ internal class TracingApiTest(
                     expectedStartTimeMs = testStartTimeMs + 600,
                     expectedEndTimeMs = null,
                     expectedParentId = OtelIds.INVALID_SPAN_ID,
-                    expectedStatus = Span.Status.UNSET,
+                    expectedStatus = Span.Status.Unset,
                     expectedCustomAttributes = mapOf(Pair("unending-key", "42")),
                     expectedEvents = listOf(
                         SpanEvent(
@@ -531,7 +531,7 @@ internal class TracingApiTest(
     }
 
     private fun EmbracePayloadAssertionInterface.getSdkInitSpanFromBackgroundActivity(): List<Span> {
-        val lastSentBackgroundActivity = getSingleSessionEnvelope(ProcessState.BACKGROUND)
+        val lastSentBackgroundActivity = getSingleSessionEnvelope(ProcessState.Background)
         val spans = checkNotNull(lastSentBackgroundActivity.data.spans)
         return spans.filter { it.name == "emb-sdk-init" }
     }

@@ -97,10 +97,10 @@ internal class LowPowerFeatureTest(
             testCaseAction = {
                 recordSession {
                     setPowerSaveMode(true)
-                    transitions.add(Pair(clock.now(), SchemaType.PowerState.PowerMode.LOW))
+                    transitions.add(Pair(clock.now(), SchemaType.PowerState.PowerMode.Low))
                     clock.tick(10000L)
                     setPowerSaveMode(false)
-                    transitions.add(Pair(clock.now(), SchemaType.PowerState.PowerMode.NORMAL))
+                    transitions.add(Pair(clock.now(), SchemaType.PowerState.PowerMode.Normal))
                 }
             },
             assertAction = {

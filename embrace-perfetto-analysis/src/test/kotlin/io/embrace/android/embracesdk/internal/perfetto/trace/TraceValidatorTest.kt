@@ -22,49 +22,49 @@ internal class TraceValidatorTest {
     @Test
     fun `the header a macrobenchmark writes is a perfetto trace`() {
         // the first bytes of every trace this repo's macrobenchmark has produced
-        assertEquals(TraceFormat.PERFETTO, traceFormat(bytes(0x0a, 0x55, 0x32, 0x4e, 0x10, 0x06)))
+        assertEquals(TraceFormat.Perfetto, traceFormat(bytes(0x0a, 0x55, 0x32, 0x4e, 0x10, 0x06)))
 
         // a packet length spread over two varint bytes
-        assertEquals(TraceFormat.PERFETTO, traceFormat(bytes(0x0a, 0xc8, 0x01, 0x08)))
+        assertEquals(TraceFormat.Perfetto, traceFormat(bytes(0x0a, 0xc8, 0x01, 0x08)))
     }
 
     @Test
     fun `anything that does not open like a packet is unknown`() {
-        assertEquals(TraceFormat.UNKNOWN, traceFormat(ByteArray(0)))
+        assertEquals(TraceFormat.Unknown, traceFormat(ByteArray(0)))
 
         // no packet tag
-        assertEquals(TraceFormat.UNKNOWN, traceFormat(bytes(0x50, 0x4b, 0x03, 0x04)))
-        assertEquals(TraceFormat.UNKNOWN, traceFormat("{\"traceEvents\":[".toByteArray()))
+        assertEquals(TraceFormat.Unknown, traceFormat(bytes(0x50, 0x4b, 0x03, 0x04)))
+        assertEquals(TraceFormat.Unknown, traceFormat("{\"traceEvents\":[".toByteArray()))
 
         // a length varint that never terminates, and one cut short by the end of the file
-        assertEquals(TraceFormat.UNKNOWN, traceFormat(bytes(0x0a, 0x80, 0x80, 0x80, 0x80, 0x80)))
-        assertEquals(TraceFormat.UNKNOWN, traceFormat(bytes(0x0a)))
+        assertEquals(TraceFormat.Unknown, traceFormat(bytes(0x0a, 0x80, 0x80, 0x80, 0x80, 0x80)))
+        assertEquals(TraceFormat.Unknown, traceFormat(bytes(0x0a)))
     }
 
     @Test
     fun `a trace is accepted in any of the containers one arrives in`() {
-        assertEquals(TraceFormat.PERFETTO, validateTrace(fs, bundled("bundle.perfetto-trace", PERFETTO_HEADER)))
-        assertEquals(TraceFormat.PERFETTO, validateTrace(fs, gzipped("trace.gz", PERFETTO_HEADER)))
-        assertEquals(TraceFormat.PERFETTO, validateTrace(fs, write("raw", PERFETTO_HEADER)))
+        assertEquals(TraceFormat.Perfetto, validateTrace(fs, bundled("bundle.perfetto-trace", PERFETTO_HEADER)))
+        assertEquals(TraceFormat.Perfetto, validateTrace(fs, gzipped("trace.gz", PERFETTO_HEADER)))
+        assertEquals(TraceFormat.Perfetto, validateTrace(fs, write("raw", PERFETTO_HEADER)))
     }
 
     @Test
     fun `a container holding something other than a trace is still not a trace`() {
         val other = bytes(0xff, 0xd8, 0xff)
-        assertEquals(TraceFormat.UNKNOWN, validateTrace(fs, bundled("bundle.perfetto-trace", other)))
-        assertEquals(TraceFormat.UNKNOWN, validateTrace(fs, gzipped("other.gz", other)))
-        assertEquals(TraceFormat.UNKNOWN, validateTrace(fs, write("other", other)))
+        assertEquals(TraceFormat.Unknown, validateTrace(fs, bundled("bundle.perfetto-trace", other)))
+        assertEquals(TraceFormat.Unknown, validateTrace(fs, gzipped("other.gz", other)))
+        assertEquals(TraceFormat.Unknown, validateTrace(fs, write("other", other)))
     }
 
     @Test
     fun `a file that cannot be read is reported rather than thrown`() {
-        assertEquals(TraceFormat.UNKNOWN, validateTrace(fs, write("empty", ByteArray(0))))
-        assertEquals(TraceFormat.UNKNOWN, validateTrace(fs, "/not-a-file".toPath().also(fs::createDirectory)))
+        assertEquals(TraceFormat.Unknown, validateTrace(fs, write("empty", ByteArray(0))))
+        assertEquals(TraceFormat.Unknown, validateTrace(fs, "/not-a-file".toPath().also(fs::createDirectory)))
     }
 
     @Test
     fun `the committed macrobenchmark trace is a perfetto trace`() {
-        assertEquals(TraceFormat.PERFETTO, validateTrace(FileSystem.RESOURCES, "/$FIXTURE".toPath()))
+        assertEquals(TraceFormat.Perfetto, validateTrace(FileSystem.RESOURCES, "/$FIXTURE".toPath()))
     }
 
     private fun bytes(vararg values: Int): ByteArray = ByteArray(values.size) { values[it].toByte() }

@@ -123,7 +123,7 @@ class HeapAllocationBenchmark(private val otelSdkMode: OtelSdkMode) {
     private fun minimalLog(index: Int) {
         destination.addLog(
             schemaType = SchemaType.Log(TelemetryAttributes()),
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             message = "user reached the checkout screen $index",
         )
     }
@@ -131,7 +131,7 @@ class HeapAllocationBenchmark(private val otelSdkMode: OtelSdkMode) {
     private fun complexLog(index: Int) {
         destination.addLog(
             schemaType = SchemaType.Log(TelemetryAttributes(customAttributes = freshAttributes(COMPLEX_LOG_ATTRIBUTES))),
-            severity = LogSeverity.WARNING,
+            severity = LogSeverity.Warning,
             message = "checkout flow failed at the payment step for order $index with a retryable gateway error",
             isPrivate = true,
         )

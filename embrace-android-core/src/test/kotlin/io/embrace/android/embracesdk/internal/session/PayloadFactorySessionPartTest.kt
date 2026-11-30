@@ -60,7 +60,7 @@ internal class PayloadFactorySessionPartTest(
 
         metadataService = FakeMetadataService()
         sessionTracker = FakeSessionPartTracker()
-        activityService = FakeProcessStateTracker(ProcessState.BACKGROUND)
+        activityService = FakeProcessStateTracker(ProcessState.Background)
         userService = FakeUserService()
         val initServices = TestInitServices(clock = clock, otelSdkMode = otelSdkMode)
         spanRepository = initServices.otelStack.spanRepository
@@ -76,7 +76,7 @@ internal class PayloadFactorySessionPartTest(
     }
 
     private fun initializeSessionService() {
-        appStateTracker.state = ProcessState.BACKGROUND
+        appStateTracker.state = ProcessState.Background
 
         val errorHandler = FakeErrorHandler()
         val collator = PayloadMessageCollatorImpl(

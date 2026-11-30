@@ -1583,7 +1583,7 @@ internal class SessionPartWriterImplTest {
 
         assertEquals(1000, completedSpanNamesIn(SESSION_PART_ID).size)
         assertEquals(
-            List(2) { "carried_over_span" to AppliedLimitType.DROP },
+            List(2) { "carried_over_span" to AppliedLimitType.Drop },
             telemetryService.appliedLimits,
         )
         assertNoSdkErrors()

@@ -10,7 +10,7 @@ internal class EnvelopeResourceSerializerTest {
 
     private val fullResource = EnvelopeResource(
         appVersion = "1.0.0",
-        appFramework = AppFramework.NATIVE,
+        appFramework = AppFramework.Native,
         buildId = "abc123",
         appEcosystemId = "io.embrace.test",
         buildType = "release",

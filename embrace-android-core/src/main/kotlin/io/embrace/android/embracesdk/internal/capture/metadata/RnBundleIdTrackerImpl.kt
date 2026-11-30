@@ -30,7 +30,7 @@ internal class RnBundleIdTrackerImpl(
      * Computes the bundle ID on the background worker for React Native apps. Must be called once, straight after construction.
      */
     fun startAsyncRetrieval() {
-        if (configService.appFramework == AppFramework.REACT_NATIVE) {
+        if (configService.appFramework == AppFramework.ReactNative) {
             metadataBackgroundWorker.submit {
                 val lastKnownJsBundleUrl = javaScriptBundleURL
                 val lastKnownJsBundleId = javaScriptBundleId
@@ -56,7 +56,7 @@ internal class RnBundleIdTrackerImpl(
      * This way, we avoid blocking the main thread to wait for the value.
      */
     override fun getReactNativeBundleId(): String? =
-        if (configService.appFramework == AppFramework.REACT_NATIVE) {
+        if (configService.appFramework == AppFramework.ReactNative) {
             computedBundleId
         } else {
             null

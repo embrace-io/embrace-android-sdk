@@ -54,7 +54,7 @@ internal class BackgroundActivityCaptureTest(
             },
             assertAction = {
                 // filter out dupes from overwritten saves
-                val bgActivities = getSessionEnvelopes(2, ProcessState.BACKGROUND).distinctBy { it.getSessionPartId() }
+                val bgActivities = getSessionEnvelopes(2, ProcessState.Background).distinctBy { it.getSessionPartId() }
                 assertEquals(2, bgActivities.size)
 
                 val first = bgActivities[0]
@@ -101,7 +101,7 @@ internal class BackgroundActivityCaptureTest(
             },
             assertAction = {
                 val sessions = getSessionEnvelopes(2)
-                getSessionEnvelopes(0, ProcessState.BACKGROUND)
+                getSessionEnvelopes(0, ProcessState.Background)
 
                 val logs = getLogEnvelopes(2).flatMap { it.getLogsOfType(EmbType.System.Log) }
                 with(logs[0]) {
@@ -188,7 +188,7 @@ internal class BackgroundActivityCaptureTest(
                 val session1 = sessions[0]
                 val session2 = sessions[1]
                 assertEquals(2, sessions.size)
-                assertEquals(0, getSessionEnvelopes(0, ProcessState.BACKGROUND).size)
+                assertEquals(0, getSessionEnvelopes(0, ProcessState.Background).size)
 
                 assertEquals(session1.metadata, session2.metadata)
                 assertEquals(

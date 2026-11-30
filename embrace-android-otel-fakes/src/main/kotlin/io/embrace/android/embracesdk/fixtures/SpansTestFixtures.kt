@@ -21,7 +21,7 @@ val testSpan: Span = Span(
     name = "emb-sdk-init",
     startTimeNanos = 1681972471806000000L,
     endTimeNanos = 1681972471871000000L,
-    status = Span.Status.UNSET,
+    status = Span.Status.Unset,
     events = listOf(
         checkNotNull(
             EmbraceSpanEvent.create(

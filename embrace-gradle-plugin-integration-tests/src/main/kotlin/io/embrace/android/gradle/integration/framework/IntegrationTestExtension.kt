@@ -39,7 +39,7 @@ abstract class IntegrationTestExtension(objectFactory: ObjectFactory) {
     fun configureGradleUploadTask(
         project: Project,
         task: EmbraceUploadTask,
-        endpoint: EmbraceEndpoint = EmbraceEndpoint.PROGUARD,
+        endpoint: EmbraceEndpoint = EmbraceEndpoint.Proguard,
         filename: String? = null,
     ) {
         configureEmbraceTask(task)
@@ -65,7 +65,7 @@ abstract class IntegrationTestExtension(objectFactory: ObjectFactory) {
             RequestParams(
                 appId = appId.get(),
                 apiToken = apiToken.get(),
-                endpoint = EmbraceEndpoint.NDK,
+                endpoint = EmbraceEndpoint.Ndk,
                 failBuildOnUploadErrors = true,
                 baseUrl = checkNotNull(project.findProperty("embrace.baseUrl")?.toString()),
             ),

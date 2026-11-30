@@ -142,7 +142,7 @@ class NetworkCaptureDataSourceImpl internal constructor(
                     errorMessage = call.errorMessage,
                     encryptedPayload = call.encryptedPayload,
                 ),
-                LogSeverity.INFO,
+                LogSeverity.Info,
                 call.networkId,
             )
         }
@@ -230,7 +230,7 @@ class NetworkCaptureDataSourceImpl internal constructor(
         body?.also {
             val isTruncated = it.size > maxSize
             if (isTruncated) {
-                telemetryService.trackAppliedLimit("network_body", AppliedLimitType.TRUNCATE_STRING)
+                telemetryService.trackAppliedLimit("network_body", AppliedLimitType.TruncateString)
             }
             val endIndex = if (isTruncated) maxSize else it.size
             return it.decodeToString(0, endIndex.toInt(), false)

@@ -16,7 +16,7 @@ internal enum class InterceptorType {
      * We use the [io.embrace.android.embracesdk.okhttp3.EmbraceCustomPathException] to capture the custom path added in the interceptor
      * chain process for client errors on requests to a generic URL like a GraphQL endpoint.
      */
-    APPLICATION,
+    Application,
 
     /**
      * An interceptor that within the Embrace instrumentation captures the results of the network call
@@ -32,5 +32,5 @@ internal enum class InterceptorType {
      * - Observe the data just as it will be transmitted over the network.
      * - Access to the Connection that carries the request.
      */
-    NETWORK,
+    Network,
 }

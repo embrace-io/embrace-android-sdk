@@ -443,7 +443,7 @@ internal class RealSdkInstance(
                 if (!enabled) {
                     return@submit
                 }
-                var resurrectionOutcome = ResurrectionOutcome.COMPLETE
+                var resurrectionOutcome = ResurrectionOutcome.Complete
                 errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionFail) {
                     // Get real network status as soon as we can on the worker.
                     // This allows the delivery triggered by resurrection to get the most accurate network status as possible
@@ -489,7 +489,7 @@ internal class RealSdkInstance(
                 // be delivered in this process. The exception is a pass the intake interrupted because the SDK is shutting down (a
                 // crash, disable() or close()): the payloads it left on disk go out on the next launch, and nothing newer may
                 // overtake them.
-                if (resurrectionOutcome == ResurrectionOutcome.COMPLETE) {
+                if (resurrectionOutcome == ResurrectionOutcome.Complete) {
                     schedulingService?.onResurrectionComplete()
                 }
             }
@@ -544,7 +544,7 @@ internal class RealSdkInstance(
             val appId = configService.appId
             val startMsg = "Embrace SDK version ${BuildConfig.VERSION_NAME} started" +
                 (appId?.let { " for appId = $it" } ?: " without an app ID")
-            errorHandler.log(startMsg, severity = ErrorHandler.Severity.INFO)
+            errorHandler.log(startMsg, severity = ErrorHandler.Severity.Info)
         }
     }
 

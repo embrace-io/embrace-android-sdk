@@ -33,7 +33,7 @@ internal class SimpleSessionFixture(
 
     val resource: EnvelopeResource = EnvelopeResource(
         appVersion = "3.14.2",
-        appFramework = AppFramework.NATIVE,
+        appFramework = AppFramework.Native,
         buildId = "5b3a1c9e-2f4d-4f7a-9c1b-8d6e0f2a7b41",
         appEcosystemId = "io.embrace.exampleapp",
         buildType = "release",

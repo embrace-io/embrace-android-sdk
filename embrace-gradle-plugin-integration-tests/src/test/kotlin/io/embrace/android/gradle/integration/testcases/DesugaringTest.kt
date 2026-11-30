@@ -17,7 +17,7 @@ class DesugaringTest {
             fixture = "android-version-support",
             tasks = listOf("assembleRelease"),
             additionalArgs = listOf("-PminSdk=25"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             expectedExceptionMessage = "Desugaring must be enabled when minSdk is < 26",
             assertions = {
                 verifyNoUploads()
@@ -32,7 +32,7 @@ class DesugaringTest {
             // the useFullClasspathForDexingTransform workaround only affects D8 dexing, which debug builds use
             tasks = listOf("assembleDebug"),
             additionalArgs = listOf("-PminSdk=24"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = {
                 setupEmptyHandshakeResponse()
             },

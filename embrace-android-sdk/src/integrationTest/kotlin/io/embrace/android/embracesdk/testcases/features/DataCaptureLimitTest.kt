@@ -93,7 +93,7 @@ internal class DataCaptureLimitTest(
                             "from",
                             "id",
                             1,
-                            NotificationType.NOTIFICATION_AND_DATA,
+                            NotificationType.NotificationAndData,
                         )
                     }
                 }

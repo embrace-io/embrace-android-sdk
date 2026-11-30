@@ -339,7 +339,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
 
                         // Every part the dead process left behind is delivered, not just its last one: the
                         // background part before the session, and the one that was live when it died.
-                        deliveredParts(expectedParts = 2, state = ProcessState.BACKGROUND)
+                        deliveredParts(expectedParts = 2, state = ProcessState.Background)
                     }
                 }
             },
@@ -358,7 +358,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
             assertAction = {
                 val parts = deliveredParts(expectedParts = 2)
                 parts.forEach(::assertExactlyOneSessionSpan)
-                deliveredParts(expectedParts = 2, state = ProcessState.BACKGROUND)
+                deliveredParts(expectedParts = 2, state = ProcessState.Background)
                     .forEach(::assertExactlyOneSessionSpan)
                 assertEquals(
                     "the same session span was delivered for both parts",
@@ -583,7 +583,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
     private fun awaitDeliveredSessionPayloadsDeleted() {
         val storage = testRule.services.payloadStorageService
         waitUntilConditionMet(
-            dataProvider = { storage.getPayloadsByPriority().count { it.envelopeType == SupportedEnvelopeType.SESSION } },
+            dataProvider = { storage.getPayloadsByPriority().count { it.envelopeType == SupportedEnvelopeType.Session } },
             condition = { it == 0 },
             errorMessageSupplier = { "a delivered session payload was left on disk" },
         )
@@ -592,7 +592,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
     private fun storedSessionPartDirectories(): List<SessionPartDirectory> =
         (sessionsDir().list() ?: emptyArray()).mapNotNull(SessionPartDirectory::fromDirName)
 
-    private fun sessionsDir(): File = storageDir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
+    private fun sessionsDir(): File = storageDir(SdkDir.TelemetryPendingSessionParts)
 
     private fun storageDir(location: SdkDir): File {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -605,13 +605,13 @@ internal class MultiFilePersistenceLifecycleParityTest(
      * than evicting one of them. Returns what was stored so a test can free the space again.
      */
     private fun fillPayloadStorage(): List<StoredTelemetryMetadata> {
-        val dir = storageDir(SdkDir.TELEMETRY_READY)
+        val dir = storageDir(SdkDir.TelemetryReady)
         return (0 until PAYLOAD_STORAGE_LIMIT).map { index ->
             StoredTelemetryMetadata(
                 timestamp = SdkIntegrationTestRule.DEFAULT_SDK_START_TIME_MS - 1000L,
                 uuid = UUID(0L, index.toLong()).toString(),
                 processIdentifier = "earlier-process",
-                envelopeType = SupportedEnvelopeType.CRASH,
+                envelopeType = SupportedEnvelopeType.Crash,
             ).also { File(dir, it.filename).writeBytes(ByteArray(0)) }
         }
     }

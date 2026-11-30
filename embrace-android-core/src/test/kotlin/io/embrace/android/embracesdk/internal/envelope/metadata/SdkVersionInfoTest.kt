@@ -12,7 +12,7 @@ internal class SdkVersionInfoTest {
 
     private val store = FakePersistedSdkStateStore()
     private val errorHandler = FakeErrorHandler(throwOnSdkError = false)
-    private val info = SdkVersionInfo(store, errorHandler, AppFramework.UNITY)
+    private val info = SdkVersionInfo(store, errorHandler, AppFramework.Unity)
 
     @Test
     fun `unity stores every value except the javascript patch`() {
@@ -25,7 +25,7 @@ internal class SdkVersionInfoTest {
 
     @Test
     fun `react native stores every value except the unity build id`() {
-        SdkVersionInfo(store, errorHandler, AppFramework.REACT_NATIVE).updateAll()
+        SdkVersionInfo(store, errorHandler, AppFramework.ReactNative).updateAll()
         assertEquals("4.1.0", store.state.hostedSdkVersion)
         assertEquals("0.72", store.state.hostedPlatformVersion)
         assertNull(store.state.unityBuildIdNumber)
@@ -34,7 +34,7 @@ internal class SdkVersionInfoTest {
 
     @Test
     fun `flutter stores only the sdk and platform versions`() {
-        SdkVersionInfo(store, errorHandler, AppFramework.FLUTTER).updateAll()
+        SdkVersionInfo(store, errorHandler, AppFramework.Flutter).updateAll()
         assertEquals("4.1.0", store.state.hostedSdkVersion)
         assertEquals("0.72", store.state.hostedPlatformVersion)
         assertNull(store.state.unityBuildIdNumber)
@@ -43,7 +43,7 @@ internal class SdkVersionInfoTest {
 
     @Test
     fun `native stores nothing and notifies no one`() {
-        val native = SdkVersionInfo(store, errorHandler, AppFramework.NATIVE)
+        val native = SdkVersionInfo(store, errorHandler, AppFramework.Native)
         var count = 0
         native.addChangeListener { count++ }
         native.updateAll()

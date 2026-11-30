@@ -23,13 +23,13 @@ internal class ScreenLoadTracker(
 ) {
     private val settle = SettleTracker(scheduler, { idleThresholdMs }, ::onSettled)
 
-    private var state = State.IDLE
+    private var state = State.Idle
     private var screenName = ""
     private var startUptimeMs = 0L
     private var startWallMs = 0L
 
     // A continuously animating screen keeps pushing the settle baseline out, so the load would never
-    // settle. This timeout Runnable force-settles the screen load with a TIMED_OUT outcome.
+    // settle. This timeout Runnable force-settles the screen load with a TimedOut outcome.
     private val timeoutRunnable = Runnable { onTimeout() }
 
     // The first frame rendered after navigation end (0 until one arrives). On a timeout this is the
@@ -49,20 +49,20 @@ internal class ScreenLoadTracker(
      * [eventTime] can be specified relative to [uptimeMillis] to accurately anchor the screen load to the user interaction.
      *
      * If the prior load was already settling (the tap landed *after* navigation end), the user acted on a
-     * screen that was interactive enough to touch: emit that load as [ScreenLoadOutcome.USER_INTERRUPTED] rather than dropping it,
+     * screen that was interactive enough to touch: emit that load as [ScreenLoadOutcome.UserInterrupted] rather than dropping it,
      * then open the new candidate.
      */
     @WorkerThread
     fun onTap(eventTime: Long = uptimeMillis()) {
-        if (state == State.SETTLING) {
-            complete(endMs = settle.lastActivityMs, outcome = ScreenLoadOutcome.USER_INTERRUPTED)
+        if (state == State.Settling) {
+            complete(endMs = settle.lastActivityMs, outcome = ScreenLoadOutcome.UserInterrupted)
         } else {
             // Drop a load that is still navigating - the user is no longer waiting on it - and with it its
             // pending timeout, which would otherwise outlive it and fire against this new candidate.
             discard()
         }
 
-        state = State.CANDIDATE
+        state = State.Candidate
         screenName = ""
         startUptimeMs = eventTime
 
@@ -79,10 +79,10 @@ internal class ScreenLoadTracker(
     @WorkerThread
     fun onNavigationStart(screenName: String? = null, eventTime: Long = uptimeMillis()) {
         when (state) {
-            State.IDLE -> openLoad(eventTime)
-            State.CANDIDATE -> {
+            State.Idle -> openLoad(eventTime)
+            State.Candidate -> {
                 if (eventTime <= startUptimeMs + navigationTimeoutMs) {
-                    state = State.CONFIRMED
+                    state = State.Confirmed
                     navStartMs = eventTime
                     // the candidate is now a real load, so start the clock on it reporting
                     scheduleTimeout()
@@ -93,10 +93,10 @@ internal class ScreenLoadTracker(
                 }
             }
 
-            State.CONFIRMED -> {}
-            State.SETTLING -> {
+            State.Confirmed -> {}
+            State.Settling -> {
                 // flush the current screen load before we start another one
-                complete(endMs = settle.lastActivityMs, outcome = ScreenLoadOutcome.NAVIGATION_INTERRUPTED)
+                complete(endMs = settle.lastActivityMs, outcome = ScreenLoadOutcome.NavigationInterrupted)
                 openLoad(eventTime)
             }
         }
@@ -112,7 +112,7 @@ internal class ScreenLoadTracker(
      */
     @WorkerThread
     fun onNavigationEnd(screenName: String? = null, eventTime: Long = uptimeMillis()) {
-        if (state != State.CONFIRMED && state != State.SETTLING) {
+        if (state != State.Confirmed && state != State.Settling) {
             return
         }
 
@@ -120,9 +120,9 @@ internal class ScreenLoadTracker(
             this.screenName = it
         }
 
-        if (state == State.CONFIRMED) {
+        if (state == State.Confirmed) {
             // the screen load can now be considered "settling"
-            state = State.SETTLING
+            state = State.Settling
             navEndMs = eventTime
             firstFrameAfterNavEndMs = 0L
         }
@@ -133,7 +133,7 @@ internal class ScreenLoadTracker(
     /** A frame on the destination pushes the settle baseline out while it keeps rendering. */
     @WorkerThread
     fun onFrame(vsyncNanos: Long) {
-        if (state != State.SETTLING) {
+        if (state != State.Settling) {
             return
         }
 
@@ -151,7 +151,7 @@ internal class ScreenLoadTracker(
      */
     @WorkerThread
     fun onWindowFocused() {
-        if (state != State.SETTLING) {
+        if (state != State.Settling) {
             return
         }
 
@@ -167,30 +167,30 @@ internal class ScreenLoadTracker(
     }
 
     private fun onSettled(lastActivityMs: Long) {
-        if (state != State.SETTLING) {
+        if (state != State.Settling) {
             return
         }
 
-        complete(endMs = lastActivityMs, outcome = ScreenLoadOutcome.SETTLED)
+        complete(endMs = lastActivityMs, outcome = ScreenLoadOutcome.Settled)
     }
 
     /**
      * The load ran for [timeoutMs] without settling - a continuously animating destination would loop  forever otherwise. Only a load that
-     * reached [State.SETTLING] (a confirmed navigation start *and* end) is a real screen load; report it ending at the first frame after
+     * reached [State.Settling] (a confirmed navigation start *and* end) is a real screen load; report it ending at the first frame after
      * navigation end (falling back to the navigation-end moment if none arrived). Any other state is an incomplete sequence: discard it.
      */
     private fun onTimeout() {
-        if (state != State.SETTLING) {
+        if (state != State.Settling) {
             discard()
             return
         }
 
         val endMs = if (firstFrameAfterNavEndMs != 0L) firstFrameAfterNavEndMs else navEndMs
-        complete(endMs = endMs, outcome = ScreenLoadOutcome.TIMED_OUT)
+        complete(endMs = endMs, outcome = ScreenLoadOutcome.TimedOut)
     }
 
     private fun openLoad(eventTime: Long = uptimeMillis()) {
-        state = State.CONFIRMED
+        state = State.Confirmed
         screenName = ""
         startUptimeMs = eventTime
         navStartMs = startUptimeMs
@@ -230,7 +230,7 @@ internal class ScreenLoadTracker(
     }
 
     private fun discard() {
-        state = State.IDLE
+        state = State.Idle
         settle.cancel()
         scheduler.cancelSettle(timeoutRunnable)
     }
@@ -243,7 +243,7 @@ internal class ScreenLoadTracker(
 
         /**
          * Maximum time allowed for a screen to settle. Once this timeout has passed the screen load is reported with a duration that
-         * does not include the settling time, but with an outcome of [ScreenLoadOutcome.TIMED_OUT].
+         * does not include the settling time, but with an outcome of [ScreenLoadOutcome.TimedOut].
          */
         const val SETTLE_TIMEOUT_MS = 30_000L
 
@@ -261,23 +261,23 @@ internal class ScreenLoadTracker(
         /**
          * No candidate in progress.
          */
-        IDLE,
+        Idle,
 
         /**
-         * A committed tap opened a candidate; awaiting a navigation start. Unlike [IDLE], the start timestamp
+         * A committed tap opened a candidate; awaiting a navigation start. Unlike [Idle], the start timestamp
          * is a valid tap-up. Inert while it waits: no timeout is armed, as [onNavigationStart] rejects a tap
          * that is too old to belong to the navigation on time.
          */
-        CANDIDATE,
+        Candidate,
 
         /**
          * A navigation start confirmed the candidate; awaiting a navigation end.
          */
-        CONFIRMED,
+        Confirmed,
 
         /**
          * A navigation end armed the settle; awaiting the destination to go quiet.
          */
-        SETTLING,
+        Settling,
     }
 }

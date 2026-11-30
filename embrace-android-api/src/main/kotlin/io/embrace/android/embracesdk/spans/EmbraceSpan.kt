@@ -5,6 +5,10 @@ import io.opentelemetry.kotlin.tracing.SpanContext
 /**
  * Represents a Span that can be started and stopped with the appropriate [ErrorCode] if applicable. This wraps the OpenTelemetry Span
  * by adding an additional layer for local validation
+ *
+ * Attribute values keep their type where OTel has a matching attribute type (for example String, Boolean, Long, Double, or a List
+ * of one of those). Any other value is set as a String. The type is only kept for OTel exporters: the value is still sent to
+ * Embrace as a String.
  */
 public interface EmbraceSpan {
 

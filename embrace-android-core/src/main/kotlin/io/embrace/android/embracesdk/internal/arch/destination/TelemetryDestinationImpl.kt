@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
+import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
@@ -103,12 +104,11 @@ class TelemetryDestinationImpl(
 
         val span = spanService.startSpan(
             name = name,
-            parent = parent,
+            parent = parent ?: remoteParent?.toEmbraceSpanContext(),
             startTimeMs = startTimeMs,
             autoTerminationMode = mode,
             private = private,
             type = schemaType.telemetryType,
-            parentSpanContext = remoteParent,
         ).apply {
             schemaType.attributes().forEach {
                 addAttribute(it.key, it.value)
@@ -228,7 +228,7 @@ class TelemetryDestinationImpl(
 
         override fun isRecording() = span.isRecording
 
-        override fun isValid() = span.spanContext?.isValid == true
+        override fun isValid() = span.spanContext.isValid
 
         override fun addAttribute(key: String, value: Any) {
             span.addAttribute(key, value)

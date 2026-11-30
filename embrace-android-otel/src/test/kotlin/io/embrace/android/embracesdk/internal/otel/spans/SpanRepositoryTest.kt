@@ -60,7 +60,7 @@ internal class SpanRepositoryTest {
     fun `a second span with a tracked span ID is reported and not tracked`() {
         val original = FakeEmbraceSdkSpan.started()
         val duplicate = object : EmbraceSdkSpan by FakeEmbraceSdkSpan.started() {
-            override val spanId: String? = original.spanId
+            override val spanContext = original.spanContext
         }
         repository.trackStartedEmbraceSpan(original)
         repository.trackStartedEmbraceSpan(duplicate)

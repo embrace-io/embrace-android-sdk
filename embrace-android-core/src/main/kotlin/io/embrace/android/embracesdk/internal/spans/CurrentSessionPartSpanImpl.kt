@@ -86,7 +86,7 @@ internal class CurrentSessionPartSpanImpl(
      */
     override fun canStartNewSpan(parent: EmbraceSpan?, internal: Boolean, type: EmbType): Boolean {
         val state = sessionPartState ?: return false
-        if (!state.isReady || (parent != null && parent.spanId == null)) {
+        if (!state.isReady || (parent != null && !parent.spanContext.isValid)) {
             return false
         }
 
@@ -151,7 +151,7 @@ internal class CurrentSessionPartSpanImpl(
 
         if (currentSessionPartSpan != spanToStop) {
             val linkAttrs = state?.cachedPartLinkAttrs() ?: emptyMap()
-            spanToStop?.spanContext?.toOtelSpanContext()?.let { spanToStopContext ->
+            spanToStop?.spanContext?.takeIf { it.isValid }?.toOtelSpanContext()?.let { spanToStopContext ->
                 if (currentSessionPartSpan != null) {
                     currentSessionPartSpan.addSystemLink(
                         linkedSpanContext = spanToStopContext,
@@ -168,7 +168,7 @@ internal class CurrentSessionPartSpanImpl(
                 }
             }
 
-            currentSessionPartSpan?.spanContext?.toOtelSpanContext()?.let { sessionPartSpanContext ->
+            currentSessionPartSpan?.spanContext?.takeIf { it.isValid }?.toOtelSpanContext()?.let { sessionPartSpanContext ->
                 spanToStop?.addSystemLink(
                     linkedSpanContext = sessionPartSpanContext,
                     type = LinkType.EndSessionPart,
@@ -204,7 +204,7 @@ internal class CurrentSessionPartSpanImpl(
 
                 if (appTerminationCause == null) {
                     endingSessionPartSpan.end()
-                    lastSessionPartLink = endingSessionPartSpan.spanContext?.toOtelSpanContext()?.let {
+                    lastSessionPartLink = endingSessionPartSpan.spanContext.takeIf { it.isValid }?.toOtelSpanContext()?.let {
                         EmbraceLinkData(it, endingState.cachedPartLinkAttrs())
                     }
                     spanRepository.clearCompletedEmbraceSpans()

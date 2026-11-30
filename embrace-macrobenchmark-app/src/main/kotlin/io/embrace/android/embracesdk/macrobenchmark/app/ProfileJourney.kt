@@ -84,7 +84,7 @@ object ProfileJourney {
         child.recordException(IllegalStateException("profile"), attributes)
         child.stop(ErrorCode.Failure)
 
-        parent.spanId?.let(Embrace::getSpan)
+        Embrace.getSpan(parent.spanId)
         Embrace.recordSpan("profile-recorded", parent, attributes) { iteration * 2 }
 
         val now = System.currentTimeMillis()

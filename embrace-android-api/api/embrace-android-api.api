@@ -514,14 +514,20 @@ public final class io/embrace/android/embracesdk/spans/AutoTerminationMode$Timeo
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class io/embrace/android/embracesdk/spans/EmbraceSpan : io/embrace/android/embracesdk/spans/SpanDsl {
+public abstract interface class io/embrace/android/embracesdk/spans/EmbraceSpan : io/embrace/android/embracesdk/context/SpanContext, io/embrace/android/embracesdk/spans/SpanDsl {
 	public abstract fun end (Lio/embrace/android/embracesdk/spans/ErrorCode;Ljava/lang/Long;)Z
 	public abstract fun getAutoTerminationMode ()Lio/embrace/android/embracesdk/spans/AutoTerminationMode;
 	public abstract fun getParent ()Lio/embrace/android/embracesdk/spans/EmbraceSpan;
 	public abstract fun getSpanContext ()Lio/embrace/android/embracesdk/context/SpanContext;
 	public abstract fun getSpanId ()Ljava/lang/String;
+	public abstract fun getSpanIdBytes ()[B
+	public abstract fun getTraceFlags ()Lio/embrace/android/embracesdk/context/TraceFlags;
 	public abstract fun getTraceId ()Ljava/lang/String;
+	public abstract fun getTraceIdBytes ()[B
+	public abstract fun getTraceState ()Lio/embrace/android/embracesdk/context/TraceState;
 	public abstract fun isRecording ()Z
+	public abstract fun isRemote ()Z
+	public abstract fun isValid ()Z
 	public abstract fun recordException (Ljava/lang/Throwable;Ljava/util/Map;)Z
 	public abstract fun start (Ljava/lang/Long;)Z
 	public abstract fun stop (Lio/embrace/android/embracesdk/spans/ErrorCode;Ljava/lang/Long;)Z
@@ -530,6 +536,14 @@ public abstract interface class io/embrace/android/embracesdk/spans/EmbraceSpan 
 
 public final class io/embrace/android/embracesdk/spans/EmbraceSpan$DefaultImpls {
 	public static synthetic fun end$default (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Lio/embrace/android/embracesdk/spans/ErrorCode;Ljava/lang/Long;ILjava/lang/Object;)Z
+	public static fun getSpanId (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Ljava/lang/String;
+	public static fun getSpanIdBytes (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)[B
+	public static fun getTraceFlags (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/context/TraceFlags;
+	public static fun getTraceId (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Ljava/lang/String;
+	public static fun getTraceIdBytes (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)[B
+	public static fun getTraceState (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/context/TraceState;
+	public static fun isRemote (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Z
+	public static fun isValid (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Z
 	public static synthetic fun recordException$default (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Throwable;Ljava/util/Map;ILjava/lang/Object;)Z
 	public static synthetic fun start$default (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Long;ILjava/lang/Object;)Z
 	public static fun stop (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Lio/embrace/android/embracesdk/spans/ErrorCode;Ljava/lang/Long;)Z
@@ -575,27 +589,25 @@ public final class io/embrace/android/embracesdk/spans/SpanDsl$DefaultImpls {
 
 public abstract interface class io/embrace/android/embracesdk/spans/SpanStartDsl {
 	public abstract fun addAttribute (Ljava/lang/String;Ljava/lang/Object;)Z
-	public abstract fun addLink (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/util/Map;)Z
-	public abstract fun addLink (Lio/opentelemetry/kotlin/tracing/SpanContext;Ljava/util/Map;)Z
+	public abstract fun addLink (Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;)Z
 }
 
 public final class io/embrace/android/embracesdk/spans/SpanStartDsl$DefaultImpls {
-	public static synthetic fun addLink$default (Lio/embrace/android/embracesdk/spans/SpanStartDsl;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/util/Map;ILjava/lang/Object;)Z
-	public static synthetic fun addLink$default (Lio/embrace/android/embracesdk/spans/SpanStartDsl;Lio/opentelemetry/kotlin/tracing/SpanContext;Ljava/util/Map;ILjava/lang/Object;)Z
+	public static synthetic fun addLink$default (Lio/embrace/android/embracesdk/spans/SpanStartDsl;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;ILjava/lang/Object;)Z
 }
 
 public abstract interface class io/embrace/android/embracesdk/spans/TracingApi {
-	public abstract fun createSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
+	public abstract fun createSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
 	public abstract fun getSpan (Ljava/lang/String;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
-	public abstract fun recordCompletedSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/util/Map;Ljava/util/List;)Z
-	public abstract fun recordSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
-	public abstract fun startSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Long;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
+	public abstract fun recordCompletedSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;)Z
+	public abstract fun recordSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public abstract fun startSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/lang/Long;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
 }
 
 public final class io/embrace/android/embracesdk/spans/TracingApi$DefaultImpls {
-	public static synthetic fun createSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;ILjava/lang/Object;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
-	public static synthetic fun recordCompletedSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/util/Map;Ljava/util/List;ILjava/lang/Object;)Z
-	public static synthetic fun recordSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun startSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Long;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
+	public static synthetic fun createSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;ILjava/lang/Object;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
+	public static synthetic fun recordCompletedSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;ILjava/lang/Object;)Z
+	public static synthetic fun recordSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun startSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/lang/Long;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
 }
 

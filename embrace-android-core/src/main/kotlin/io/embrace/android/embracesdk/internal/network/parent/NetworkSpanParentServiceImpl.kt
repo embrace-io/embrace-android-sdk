@@ -68,7 +68,7 @@ internal class NetworkSpanParentServiceImpl(
 
     // a stopped span may no longer be tracked, so its span context alone wouldn't be rejected
     override fun set(span: EmbraceSpan): NetworkSpanParentToken =
-        set(span.spanContext?.takeIf { span.isRecording }?.toOtelSpanContext())
+        set(span.spanContext.takeIf { span.isRecording }?.toOtelSpanContext())
 
     override fun set(spanContext: SpanContext?): NetworkSpanParentToken {
         if (spanContext == null || !spanContext.isValid) {

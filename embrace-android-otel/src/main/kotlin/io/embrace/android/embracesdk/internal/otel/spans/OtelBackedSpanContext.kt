@@ -1,8 +1,10 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
 import io.embrace.android.embracesdk.context.TraceFlags
+import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.TraceState
+import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
 import io.opentelemetry.kotlin.tracing.createSpanContext
 
 /**
@@ -47,6 +49,12 @@ private val TRACE_FLAGS: Array<TraceFlags> = Array(4) {
 internal fun traceFlagsOf(isSampled: Boolean, isRandom: Boolean): TraceFlags =
     TRACE_FLAGS[(if (isSampled) 1 else 0) or (if (isRandom) 2 else 0)]
 
+/**
+ * The [io.embrace.android.embracesdk.context.SpanContext] of a span that has not started.
+ */
+val invalidEmbraceSpanContext: io.embrace.android.embracesdk.context.SpanContext =
+    OtelBackedSpanContext(createInvalidSpanContext())
+
 fun SpanContext.toEmbraceSpanContext(): io.embrace.android.embracesdk.context.SpanContext = OtelBackedSpanContext(this)
 
 fun io.embrace.android.embracesdk.context.SpanContext.toOtelSpanContext(): SpanContext = when (this) {
@@ -63,3 +71,9 @@ fun io.embrace.android.embracesdk.context.SpanContext.toOtelSpanContext(): SpanC
         }
     }
 }
+
+/**
+ * Returns the span context of an [EmbraceSpan], or null if it has not started, or this context otherwise.
+ */
+fun io.embrace.android.embracesdk.context.SpanContext.resolveSpanContext(): io.embrace.android.embracesdk.context.SpanContext? =
+    if (this is EmbraceSpan) spanContext.takeIf { it.isValid } else this

@@ -172,7 +172,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
             },
             assertAction = {
                 assertFalse("a span was started with no active session part", orphaned.isRecording)
-                assertNull("a span was started with no active session part", orphaned.spanId)
+                assertFalse("a span was started with no active session part", orphaned.spanContext.isValid)
                 assertTrue("recordSpan did not run the block it was given", blockRan)
 
                 deliveredParts(expectedParts = 2).forEach { part ->

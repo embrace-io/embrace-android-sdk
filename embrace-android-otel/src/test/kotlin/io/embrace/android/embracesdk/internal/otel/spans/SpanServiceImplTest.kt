@@ -173,7 +173,7 @@ internal class SpanServiceImplTest(
 
     @Test
     fun `start a span with a remote parent`() {
-        val span = spansService.startSpan(name = "remote-child", parentSpanContext = remoteParent())
+        val span = spansService.startSpan(name = "remote-child", parent = remoteParent())
         assertTrue(span.isRecording)
         assertNull(span.parent)
         assertEquals(REMOTE_TRACE_ID, span.traceId)
@@ -184,15 +184,6 @@ internal class SpanServiceImplTest(
             assertEquals(REMOTE_TRACE_ID, traceId)
             assertEquals(REMOTE_SPAN_ID, parentSpanId)
         }
-    }
-
-    @Test
-    fun `embrace parent takes precedence over a remote parent`() {
-        val parent = spansService.startSpan(name = "parent")
-        val child = spansService.startSpan(name = "child", parent = parent, parentSpanContext = remoteParent())
-        assertEquals(parent.traceId, child.traceId)
-        assertEquals(parent.spanId, checkNotNull(child.parent).spanId)
-        assertEquals(parent.spanId, checkNotNull(child.snapshot()).parentSpanId)
     }
 
     @Test
@@ -764,7 +755,7 @@ internal class SpanServiceImplTest(
     private fun remoteParent() = createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) {
         isRemote = true
         isSampled = true
-    }
+    }.toEmbraceSpanContext()
 
     private fun verifyAndReturnSoleCompletedSpan(name: String): Span {
         val currentSpans = spanRepository.completedOtelSpans()

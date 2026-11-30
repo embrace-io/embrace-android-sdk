@@ -71,6 +71,12 @@ internal class SpanChangeNotificationTest(
         "getSpanContext",
         "getTraceId",
         "getSpanId",
+        "getSpanIdBytes",
+        "getTraceIdBytes",
+        "getTraceFlags",
+        "getTraceState",
+        "isValid",
+        "isRemote",
         "isRecording",
         "getParent",
         "getAutoTerminationMode",
@@ -129,7 +135,7 @@ internal class SpanChangeNotificationTest(
         val span = startedSpanFor("addLink")
         val other = createSpan().apply { start() }
         observed.clear()
-        span.addLink(linkedSpan = other)
+        span.addLink(linkedSpanContext = other)
         assertEquals(listOf(span), observed)
     }
 

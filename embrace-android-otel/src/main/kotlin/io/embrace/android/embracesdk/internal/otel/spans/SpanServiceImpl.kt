@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
@@ -10,8 +11,8 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
+import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.rootContext
-import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.Tracer
 
 /**
@@ -28,15 +29,14 @@ class SpanServiceImpl(
 
     override fun createSpan(
         name: String,
-        parent: EmbraceSpan?,
-        parentSpanContext: SpanContext?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
         autoTerminationMode: AutoTerminationMode,
         startAction: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSdkSpan {
-        return if (name.isNotBlank() && canStartNewSpan(parent, internal, type)) {
+        return if (name.isNotBlank() && canStartNewSpan(parent as? EmbraceSpan, internal, type)) {
             embraceSpanFactory.create(
                 OtelSpanStartArgs(
                     name = dataValidator.truncateName(name, internal),
@@ -45,8 +45,7 @@ class SpanServiceImpl(
                     private = private,
                     tracer = tracer,
                     autoTerminationMode = autoTerminationMode,
-                    parentCtx = (parent as? EmbraceSdkSpan)?.createContext()
-                        ?: parentSpanContext?.let { rootContext().storeSpanContext(it) },
+                    parentCtx = parent.toParentContext(),
                     openTelemetry = openTelemetry,
                     startAction = startAction,
                 ),
@@ -73,19 +72,17 @@ class SpanServiceImpl(
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         startTimeMs: Long?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
         autoTerminationMode: AutoTerminationMode,
-        parentSpanContext: SpanContext?,
         startAction: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSdkSpan {
         val newSpan = createSpan(
             name = name,
             parent = parent,
-            parentSpanContext = parentSpanContext,
             type = type,
             internal = internal,
             private = private,
@@ -100,7 +97,7 @@ class SpanServiceImpl(
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
@@ -145,7 +142,7 @@ class SpanServiceImpl(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
@@ -165,7 +162,7 @@ class SpanServiceImpl(
         val validEvents = dataValidator.truncateEvents(events, internal)
         val validAttributes = dataValidator.truncateAttributes(attributes, internal)
 
-        if (canStartNewSpan(parent, internal, type)) {
+        if (canStartNewSpan(parent as? EmbraceSpan, internal, type)) {
             val newSpan = embraceSpanFactory.create(
                 OtelSpanStartArgs(
                     name = validName,
@@ -173,7 +170,7 @@ class SpanServiceImpl(
                     internal = internal,
                     private = private,
                     tracer = tracer,
-                    parentCtx = (parent as? EmbraceSdkSpan)?.createContext(),
+                    parentCtx = parent.toParentContext(),
                     openTelemetry = openTelemetry,
                 ),
             )
@@ -192,4 +189,10 @@ class SpanServiceImpl(
     }
 
     override fun getSpan(spanId: String): EmbraceSpan? = spanRepository.getEmbraceSpan(spanId = spanId)
+
+    private fun SpanContext?.toParentContext(): Context? = when (this) {
+        null -> null
+        is EmbraceSdkSpan -> createContext()
+        else -> rootContext().storeSpanContext(toOtelSpanContext())
+    }
 }

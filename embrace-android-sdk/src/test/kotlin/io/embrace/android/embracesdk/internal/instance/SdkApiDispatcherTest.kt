@@ -13,7 +13,6 @@ import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanPare
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -214,7 +213,7 @@ internal class SdkApiDispatcherTest {
         @Suppress("UNCHECKED_CAST")
         override fun <T> recordSpan(
             name: String,
-            parent: EmbraceSpan?,
+            parent: io.embrace.android.embracesdk.context.SpanContext?,
             attributes: Map<String, Any>,
             events: List<EmbraceSpanEvent>,
             autoTerminationMode: AutoTerminationMode,

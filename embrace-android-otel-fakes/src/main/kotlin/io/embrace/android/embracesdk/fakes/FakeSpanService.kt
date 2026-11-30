@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.fakes
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
@@ -9,11 +10,11 @@ import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.createContext
+import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.context.rootContext
-import io.opentelemetry.kotlin.tracing.SpanContext
 
 class FakeSpanService : SpanService {
 
@@ -23,8 +24,7 @@ class FakeSpanService : SpanService {
 
     override fun createSpan(
         name: String,
-        parent: EmbraceSpan?,
-        parentSpanContext: SpanContext?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
@@ -34,7 +34,7 @@ class FakeSpanService : SpanService {
         name = name,
         parentContext = (parent as? EmbraceSdkSpan)?.createContext()
             ?: fakeOpenTelemetry(OtelSdkMode.REGULAR).run {
-                parentSpanContext?.let { rootContext().storeSpanContext(it) } ?: rootContext()
+                parent?.let { rootContext().storeSpanContext(it.toOtelSpanContext()) } ?: rootContext()
             },
         type = type,
         internal = internal,
@@ -62,19 +62,17 @@ class FakeSpanService : SpanService {
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         startTimeMs: Long?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
         autoTerminationMode: AutoTerminationMode,
-        parentSpanContext: SpanContext?,
         startAction: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSdkSpan {
         val newSpan = createSpan(
             name = name,
             parent = parent,
-            parentSpanContext = parentSpanContext,
             type = type,
             internal = internal,
             private = private,
@@ -89,7 +87,7 @@ class FakeSpanService : SpanService {
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
@@ -105,7 +103,7 @@ class FakeSpanService : SpanService {
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,

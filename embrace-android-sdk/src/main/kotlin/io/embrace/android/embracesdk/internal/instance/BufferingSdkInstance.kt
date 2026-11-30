@@ -23,7 +23,6 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.TracingApi
@@ -120,7 +119,7 @@ internal class BufferingSdkInstance(
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode?,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
     ): Boolean {
@@ -250,7 +249,7 @@ internal class BufferingSdkInstance(
         val startTimeMs: Long,
         val endTimeMs: Long,
         val errorCode: ErrorCode?,
-        val parent: EmbraceSpan?,
+        val parent: io.embrace.android.embracesdk.context.SpanContext?,
         val attributes: Map<String, Any>,
         val events: List<EmbraceSpanEvent>,
     )

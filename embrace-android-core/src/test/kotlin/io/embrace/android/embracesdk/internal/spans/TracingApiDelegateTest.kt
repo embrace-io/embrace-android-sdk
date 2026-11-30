@@ -16,11 +16,14 @@ import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
+import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.TracingApi
+import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -38,6 +41,9 @@ internal class TracingApiDelegateTest(
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
         fun modes(): List<Array<Any>> = OtelSdkMode.parameters()
+
+        private const val REMOTE_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+        private const val REMOTE_SPAN_ID = "00f067aa0ba902b7"
     }
     private lateinit var spanRepository: SpanRepository
     private lateinit var spanService: SpanService
@@ -110,6 +116,43 @@ internal class TracingApiDelegateTest(
         val spans = spanRepository.flushOtelSpans()
         assertEquals(2, spans.size)
         assertEquals(childStartTimeMs, spans[1].startTimeNanos?.nanosToMillis())
+    }
+
+    @Test
+    fun `remote span context can be the parent of new spans`() {
+        val remote = createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = true }.toEmbraceSpanContext()
+        spanRepository.flushOtelSpans()
+
+        assertTrue(tracer.startSpan(name = "started", parent = remote).end())
+        tracer.recordSpan(name = "recorded", parent = remote) {}
+        assertTrue(
+            tracer.recordCompletedSpan(name = "completed", startTimeMs = clock.now(), endTimeMs = clock.now() + 1, parent = remote),
+        )
+
+        val spans = spanRepository.flushOtelSpans().filter { it.name in setOf("started", "recorded", "completed") }
+        assertEquals(3, spans.size)
+        spans.forEach {
+            assertEquals(REMOTE_TRACE_ID, it.traceId)
+            assertEquals(REMOTE_SPAN_ID, it.parentSpanId)
+        }
+    }
+
+    @Test
+    fun `span is its own span context`() {
+        @Suppress("DEPRECATION")
+        val notStarted = tracer.createSpan(name = "not-started")
+        assertFalse(notStarted.isValid)
+        assertEquals("0".repeat(32), notStarted.traceId)
+        assertEquals("0".repeat(16), notStarted.spanId)
+
+        val span = tracer.startSpan(name = "started")
+        val context = span.spanContext
+        assertTrue(span.isValid)
+        assertEquals(context.traceId, span.traceId)
+        assertEquals(context.spanId, span.spanId)
+        assertTrue(context.spanIdBytes.contentEquals(span.spanIdBytes))
+        assertFalse(tracer.startSpan(name = "child").addLink(notStarted))
+        assertTrue(tracer.startSpan(name = "linker").addLink(span))
     }
 
     @Test

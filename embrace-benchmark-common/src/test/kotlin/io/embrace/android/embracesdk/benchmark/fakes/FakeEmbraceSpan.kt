@@ -1,10 +1,12 @@
 package io.embrace.android.embracesdk.benchmark.fakes
 
+import io.embrace.android.embracesdk.context.SpanContext
+import io.embrace.android.embracesdk.context.TraceFlags
+import io.embrace.android.embracesdk.context.TraceState
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.opentelemetry.kotlin.ExperimentalApi
-import io.opentelemetry.kotlin.tracing.SpanContext
 
 /**
  * An [EmbraceSpan] that keeps what is done to it, timed by [clock] when it is given no time. Like the SDK's spans,
@@ -31,9 +33,7 @@ internal class FakeEmbraceSpan(
     val attributes: MutableMap<String, Any> = mutableMapOf()
     val events: MutableList<Event> = mutableListOf()
 
-    override val spanContext: io.embrace.android.embracesdk.context.SpanContext? = null
-    override val traceId: String? = null
-    override val spanId: String? = null
+    override val spanContext: SpanContext = InvalidSpanContext
 
     override val isRecording: Boolean
         get() = startTimeMs != null && endTimeMs == null
@@ -77,8 +77,6 @@ internal class FakeEmbraceSpan(
 
     override fun updateName(newName: String): Boolean = error("updateName")
 
-    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, Any>): Boolean = error("addLink")
-
     override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean = error("addLink")
 
     data class Event(
@@ -86,4 +84,19 @@ internal class FakeEmbraceSpan(
         val timestampMs: Long,
         val attributes: Map<String, Any>,
     )
+}
+
+private object InvalidSpanContext : SpanContext, TraceFlags, TraceState {
+    override val traceId: String = "0".repeat(32)
+    override val traceIdBytes: ByteArray get() = ByteArray(16)
+    override val spanId: String = "0".repeat(16)
+    override val spanIdBytes: ByteArray get() = ByteArray(8)
+    override val traceFlags: TraceFlags get() = this
+    override val isValid: Boolean = false
+    override val isRemote: Boolean = false
+    override val traceState: TraceState get() = this
+    override val isSampled: Boolean = false
+    override val isRandom: Boolean = false
+    override fun get(key: String): String? = null
+    override fun asMap(): Map<String, String> = emptyMap()
 }

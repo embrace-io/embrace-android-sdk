@@ -1,7 +1,7 @@
 package io.embrace.android.embracesdk.spans
 
 import io.embrace.android.embracesdk.annotation.InternalApi
-import io.opentelemetry.kotlin.tracing.SpanContext
+import io.embrace.android.embracesdk.context.SpanContext
 
 /**
  * Configures a span that has been created but not yet started. Attributes and links added here are visible to samplers.
@@ -18,15 +18,8 @@ public interface SpanStartDsl {
     public fun addAttribute(key: String, value: Any): Boolean
 
     /**
-     * Add a link to the given [EmbraceSpan] with the given attributes. Returns false if the link was definitely not added.
-     */
-    public fun addLink(
-        linkedSpan: EmbraceSpan,
-        attributes: Map<String, Any> = emptyMap(),
-    ): Boolean
-
-    /**
-     * Add a link to the span with the given [SpanContext] with the given attributes. Returns false if the link was definitely not added.
+     * Add a link to the span with the given [SpanContext] with the given attributes. An [EmbraceSpan] can be passed directly.
+     * Returns false if the link was definitely not added.
      */
     public fun addLink(
         linkedSpanContext: SpanContext,

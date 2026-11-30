@@ -34,7 +34,7 @@ class QueuedStateJournalSink(
                 writeQueued.set(false)
                 throw exc
             }
-            // a worker that has shut down may hand back a task it has already cancelled, and throw nothing
+            // after shutdown, submit can return an already-cancelled task without throwing
             if (task.isCancelled) {
                 writeQueued.set(false)
                 throw RejectedExecutionException("The worker takes no more work")

@@ -486,7 +486,7 @@ internal class TelemetryDestinationImplTest {
     }
 
     @Test
-    fun `only a log whose caller supplied a time says when it was handled, whatever the clock does in between`() {
+    fun `the handling moment is recorded only for logs with a caller-supplied time, regardless of clock movement`() {
         val logSink = LogSinkImpl(FakeErrorHandler())
         val handlingClock = CountingClock(clock)
         val processor = createOtelSdkConfig(
@@ -516,7 +516,7 @@ internal class TelemetryDestinationImplTest {
         destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "timed earlier", timestampMs = past)
         val handledAt = clock.now()
 
-        // on the record itself, the time is the caller's and the observed time is the moment the log call was made
+        // the record keeps the caller's timestamp, and its observed timestamp is the clock reading from when the log call ran
         val earlier = logger.records.single { it.body == "timed earlier" }
         assertEquals(past.millisToNanos(), earlier.timestamp)
         assertEquals((handledAt - 5).millisToNanos(), earlier.observedTimestamp)

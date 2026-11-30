@@ -85,7 +85,7 @@ class StateEventRelay(
 
     private fun queuePass() {
         if (passQueued.compareAndSet(false, true)) {
-            // a worker that has shut down along with the SDK either throws or hands back a task it has cancelled. Either way
+            // once the SDK's workers are shut down a submit either throws or returns a task that is already cancelled. Either way
             // what was not emitted by then is not sent
             val taken = try {
                 !worker.submit(::pass).isCancelled

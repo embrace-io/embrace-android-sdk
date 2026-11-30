@@ -117,9 +117,9 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * The SDK clock's reading as [log] is handled here, if a caller supplied the time the log carries: the SDK's own log call
-     * was passed one, or the record came through the OpenTelemetry API with its time set. Nothing is compared with a clock to
-     * decide that, so the clock is only read for a record that needs the reading written on it.
+     * Returns the SDK clock reading for the handling of [log], but only when the record's timestamp came from a caller: either
+     * the SDK's log API received one, or an OpenTelemetry API user set it. The decision involves no clock comparison, which
+     * means the clock is read solely for records that get the reading attached.
      */
     private fun handledAtIfCallerTimed(log: ReadWriteLogRecord, timedBySdk: Boolean): Long? {
         if (timedBySdk || (log.timestamp ?: 0L) <= 0L) {

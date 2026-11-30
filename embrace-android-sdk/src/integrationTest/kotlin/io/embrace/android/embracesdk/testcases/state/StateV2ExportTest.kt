@@ -264,7 +264,7 @@ internal class StateV2ExportTest {
                 val listed = checkNotNull(part.changeLog().events).filter { it.stateName() == name }.map { it.attr(NEW_VALUE) }
                 assertEquals(List(QUEUE_CAPACITY + OVERFLOW) { "k$it" }, listed)
 
-                // the app got an event for each change that found room in the queue, and none for the rest
+                // events reached the app only for the changes that fitted in the queue
                 val events = logExporter.exportedLogs
                     .filter { it.eventName == CHANGE_EVENT && it.attributes["emb.app.state.name"] == name }
                     .map { it.attributes[NEW_VALUE] }
@@ -331,7 +331,7 @@ internal class StateV2ExportTest {
     }
 
     @Test
-    fun `keys under the reserved prefix are allowed on a span's events and links`() {
+    fun `span events and span links may carry keys under the reserved prefix`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             registerLogExporter = false,

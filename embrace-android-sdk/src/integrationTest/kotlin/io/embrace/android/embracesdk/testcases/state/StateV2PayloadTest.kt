@@ -465,7 +465,7 @@ internal class StateV2PayloadTest {
                 assertTrue(changeLog.stateAttributes().keys.none { it.endsWith(".no-such-state") })
                 assertEquals("2", part.counted("state_undeclared_update"))
 
-                // each call still counts as a use of the internal interface, whatever became of what it reported
+                // both calls are tallied in the interface usage counters even though neither report was accepted
                 assertEquals("2", checkNotNull(part.getSessionPartSpan()).attr("emb.usage.report_state"))
             },
         )

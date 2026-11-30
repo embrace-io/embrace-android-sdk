@@ -131,7 +131,7 @@ internal class StateV2SwitchTest {
                 assertNothingOfTheNewerModel()
                 assertFalse(testRule.services.otelSdkConfig.stateEventsWanted)
 
-                // with the newer model off the hosted call is not even counted as a use of the internal interface
+                // with the newer model off, the hosted call leaves no trace in the interface usage counters
                 assertNull(checkNotNull(part.getSessionPartSpan()).attr("emb.usage.report_state"))
             },
         )

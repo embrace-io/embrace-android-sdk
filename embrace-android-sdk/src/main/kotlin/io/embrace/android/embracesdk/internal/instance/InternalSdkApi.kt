@@ -5,7 +5,7 @@ import io.embrace.android.embracesdk.internal.api.BreadcrumbApi
 import io.embrace.android.embracesdk.internal.api.EmbraceAndroidApi
 import io.embrace.android.embracesdk.internal.api.ExperimentApi
 import io.embrace.android.embracesdk.internal.api.InstrumentationApi
-import io.embrace.android.embracesdk.internal.api.LogsApi
+import io.embrace.android.embracesdk.internal.api.LoggingApi
 import io.embrace.android.embracesdk.internal.api.NetworkRequestApi
 import io.embrace.android.embracesdk.internal.api.OTelApi
 import io.embrace.android.embracesdk.internal.api.SdkApi
@@ -20,7 +20,7 @@ import io.embrace.android.embracesdk.spans.TracingApi
  * handles itself, plus the internal interfaces.
  */
 internal interface InternalSdkApi :
-    LogsApi,
+    LoggingApi,
     NetworkRequestApi,
     UserSessionApi,
     UserApi,

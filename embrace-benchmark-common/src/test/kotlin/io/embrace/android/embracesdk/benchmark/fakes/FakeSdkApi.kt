@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.benchmark.fakes
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.logs.LogDsl
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
@@ -86,28 +87,31 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
         return true
     }
 
-    override fun logInfo(message: String) {
-        logs += Log(Severity.Info, message)
+    override fun logMessage(
+        message: String,
+        severity: Severity,
+        properties: Map<String, Any>,
+        action: (LogDsl.() -> Unit)?,
+    ) {
+        logs += Log(severity, message, properties).apply { action?.invoke(this) }
     }
 
-    override fun logWarning(message: String) {
-        logs += Log(Severity.Warning, message)
-    }
-
-    override fun logError(message: String) {
-        logs += Log(Severity.Error, message)
-    }
-
-    override fun logException(throwable: Throwable, severity: Severity, properties: Map<String, Any>, message: String?) {
-        logs += Log(severity, message ?: throwable.message.orEmpty(), properties, throwable)
-    }
-
-    data class Log(
+    class Log(
         val severity: Severity,
         val message: String,
-        val properties: Map<String, Any> = emptyMap(),
-        val throwable: Throwable? = null,
-    )
+        val properties: Map<String, Any>,
+    ) : LogDsl {
+        var throwable: Throwable? = null
+        var stacktraceElements: Array<StackTraceElement>? = null
+
+        override fun setException(throwable: Throwable) {
+            this.throwable = throwable
+        }
+
+        override fun setCustomStacktrace(stacktraceElements: Array<StackTraceElement>) {
+            this.stacktraceElements = stacktraceElements
+        }
+    }
 
     private fun newSpan(
         name: String,

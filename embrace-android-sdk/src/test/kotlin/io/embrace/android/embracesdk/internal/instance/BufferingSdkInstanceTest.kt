@@ -403,7 +403,7 @@ internal class BufferingSdkInstanceTest {
     @Test
     fun `calls that cannot be buffered are dropped with a log`() {
         instance.addBreadcrumb("crumb")
-        instance.logInfo("msg")
+        instance.logMessage("msg")
         assertEquals(
             "Embrace SDK is not initialized yet, cannot add_breadcrumb.",
             errorHandler.warningMessages.single().msg,

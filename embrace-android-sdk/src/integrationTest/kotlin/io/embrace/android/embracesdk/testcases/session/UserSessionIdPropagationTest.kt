@@ -401,7 +401,7 @@ internal class UserSessionIdPropagationTest(
                 recordSession()
                 val latch = CountDownLatch(1)
                 val job = Thread {
-                    embrace.logInfo("late-log")
+                    embrace.logMessage("late-log")
                     latch.countDown()
                 }
                 clock.tick(maxDurationMs + 1L)
@@ -438,7 +438,7 @@ internal class UserSessionIdPropagationTest(
             testCaseAction = {
                 val latch = CountDownLatch(1)
                 val job = Thread {
-                    embrace.logInfo("late-log")
+                    embrace.logMessage("late-log")
                     latch.countDown()
                 }
                 recordSession {
@@ -471,7 +471,7 @@ internal class UserSessionIdPropagationTest(
             testCaseAction = {
                 val latch = CountDownLatch(1)
                 val job = Thread {
-                    embrace.logInfo("late-log")
+                    embrace.logMessage("late-log")
                     latch.countDown()
                 }
                 recordSession {

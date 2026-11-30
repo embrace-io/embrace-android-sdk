@@ -104,12 +104,12 @@ object ProfileJourney {
         val properties = mapOf("iteration" to iteration.toString())
         val exception = IllegalStateException("profile")
 
-        Embrace.logInfo("profile info")
-        Embrace.logWarning("profile warning")
-        Embrace.logError("profile error")
+        Embrace.logMessage("profile info")
+        Embrace.logMessage("profile warning", Severity.Warning)
+        Embrace.logMessage("profile error", Severity.Error)
         Embrace.logMessage("profile message", Severity.Warning, properties)
-        Embrace.logException(exception, Severity.Error, properties, "profile exception")
-        Embrace.logCustomStacktrace(exception.stackTrace, Severity.Error, properties, "profile stacktrace")
+        Embrace.logMessage("profile exception", Severity.Error, properties) { setException(exception) }
+        Embrace.logMessage("profile stacktrace", Severity.Error, properties) { setCustomStacktrace(exception.stackTrace) }
         Embrace.addBreadcrumb("profile breadcrumb $iteration")
     }
 

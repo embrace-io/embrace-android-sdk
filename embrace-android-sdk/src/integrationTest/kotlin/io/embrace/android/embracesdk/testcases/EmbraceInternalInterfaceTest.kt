@@ -43,7 +43,7 @@ internal class EmbraceInternalInterfaceTest(
             testCaseAction = {
                 EmbraceInternalApi.internalInterface.addEnvelopeResource("foo", "bar")
                 recordSession {
-                    embrace.logInfo("Hi")
+                    embrace.logMessage("Hi")
                     assertFalse(EmbraceInternalApi.internalInterface.isNetworkSpanForwardingEnabled())
                 }
             },

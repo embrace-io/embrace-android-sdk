@@ -34,8 +34,8 @@ public final class io/embrace/android/embracesdk/Embrace : io/embrace/android/em
 	public fun logError (Ljava/lang/String;)V
 	public fun logException (Ljava/lang/Throwable;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Ljava/lang/String;)V
 	public fun logInfo (Ljava/lang/String;)V
-	public fun logMessage (Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;)V
 	public fun logMessage (Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;)V
+	public fun logMessage (Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Lkotlin/jvm/functions/Function1;)V
 	public fun logMessage (Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;[B)V
 	public fun logWarning (Ljava/lang/String;)V
 	public fun observeNavigation (Landroid/app/Activity;Ljava/lang/Object;)V

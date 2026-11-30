@@ -8,7 +8,7 @@ import io.embrace.android.embracesdk.internal.InternalInterfaceApi
 import io.embrace.android.embracesdk.internal.api.BreadcrumbApi
 import io.embrace.android.embracesdk.internal.api.ExperimentApi
 import io.embrace.android.embracesdk.internal.api.InstrumentationApi
-import io.embrace.android.embracesdk.internal.api.LogsApi
+import io.embrace.android.embracesdk.internal.api.LoggingApi
 import io.embrace.android.embracesdk.internal.api.NetworkRequestApi
 import io.embrace.android.embracesdk.internal.api.OTelApi
 import io.embrace.android.embracesdk.internal.api.SdkStateApi
@@ -147,7 +147,7 @@ internal class RealSdkInstance(
     private val experimentApiDelegate: ExperimentApiDelegate,
     private val tracingApi: TracingApi,
 ) : SdkInstance,
-    LogsApi by logsApiDelegate,
+    LoggingApi by logsApiDelegate,
     NetworkRequestApi by networkRequestApiDelegate,
     UserSessionApi by sessionApiDelegate,
     UserApi by userApiDelegate,

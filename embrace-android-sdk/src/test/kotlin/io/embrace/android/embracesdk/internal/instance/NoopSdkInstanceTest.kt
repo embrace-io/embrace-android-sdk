@@ -68,7 +68,7 @@ internal class NoopSdkInstanceTest {
     @Test
     fun `logs not initialized warning once`() {
         instance.addBreadcrumb("crumb")
-        instance.logInfo("msg")
+        instance.logMessage("msg")
         val msg = errorHandler.warningMessages.single()
         assertEquals("Embrace SDK is not initialized yet, cannot add_breadcrumb.", msg.msg)
         assertEquals(msg.msg, msg.throwable?.message)

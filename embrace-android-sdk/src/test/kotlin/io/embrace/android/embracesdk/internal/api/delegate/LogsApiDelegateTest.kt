@@ -9,7 +9,9 @@ import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentService
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,8 +39,8 @@ internal class LogsApiDelegateTest {
     }
 
     @Test
-    fun logInfo() {
-        delegate.logInfo("test")
+    fun `logMessage defaults to info with no exception`() {
+        delegate.logMessage("test")
         val log = logService.loggedMessages.single()
         assertEquals("test", log.message)
         assertEquals(LogSeverity.INFO, log.severity)
@@ -46,116 +48,91 @@ internal class LogsApiDelegateTest {
     }
 
     @Test
-    fun logWarning() {
-        delegate.logWarning("test")
-        val log = logService.loggedMessages.single()
-        assertEquals("test", log.message)
-        assertEquals(LogSeverity.WARNING, log.severity)
-        assertNull(log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-    }
-
-    @Test
-    fun logError() {
-        delegate.logError("test")
-        val log = logService.loggedMessages.single()
-        assertEquals("test", log.message)
-        assertEquals(LogSeverity.ERROR, log.severity)
-        assertNull(log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-    }
-
-    @Test
-    fun logMessage() {
-        delegate.logMessageImpl(severity = Severity.Warning, message = "test")
-        val log = logService.loggedMessages.single()
-        assertEquals("test", log.message)
-        assertEquals(LogSeverity.WARNING, log.severity)
-        assertNull(log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-    }
-
-    @Test
-    fun logException() {
-        delegate.logException(RuntimeException("test"))
-        val log = logService.loggedMessages.single()
-        assertEquals("test", log.message)
-        assertEquals(LogSeverity.ERROR, log.severity)
-        assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-    }
-
-    @Test
-    fun testLogException() {
-        delegate.logException(RuntimeException("test"), Severity.Info)
-        val log = logService.loggedMessages.single()
-        assertEquals("test", log.message)
-        assertEquals(LogSeverity.INFO, log.severity)
-        assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-    }
-
-    @Test
-    fun testLogException1() {
+    fun `logMessage with exception`() {
         val props = mapOf("foo" to "bar")
-        delegate.logException(RuntimeException("test"), Severity.Info, props)
-        val log = logService.loggedMessages.single()
-        assertEquals("test", log.message)
-        assertEquals(LogSeverity.INFO, log.severity)
-        assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-        assertEquals("bar", log.attributes["foo"])
-    }
-
-    @Test
-    fun testLogException2() {
-        val props = mapOf("foo" to "bar")
-        delegate.logException(RuntimeException("test"), Severity.Info, props, "custom_message")
+        delegate.logMessage("custom_message", Severity.Warning, props) { setException(IllegalStateException("test")) }
         val log = logService.loggedMessages.single()
         assertEquals("custom_message", log.message)
-        assertEquals(LogSeverity.INFO, log.severity)
+        assertEquals(LogSeverity.WARNING, log.severity)
         assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertEquals("IllegalStateException", log.attributes[ExceptionAttributes.EXCEPTION_TYPE])
+        assertEquals("test", log.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertNotNull(log.attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
         assertEquals("bar", log.attributes["foo"])
     }
 
     @Test
-    fun logCustomStacktrace() {
-        val stacktrace = RuntimeException("test").stackTrace
-        delegate.logCustomStacktrace(stacktrace)
-        val log = logService.loggedMessages.single()
-        assertEquals("", log.message)
-        assertEquals(LogSeverity.ERROR, log.severity)
-        assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-    }
-
-    @Test
-    fun testLogCustomStacktrace() {
-        val stacktrace = RuntimeException("test").stackTrace
-        delegate.logCustomStacktrace(stacktrace, Severity.Info)
-        val log = logService.loggedMessages.single()
-        assertEquals("", log.message)
-        assertEquals(LogSeverity.INFO, log.severity)
-        assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-    }
-
-    @Test
-    fun testLogCustomStacktrace1() {
+    fun `logMessage with custom stacktrace`() {
         val props = mapOf("foo" to "bar")
-        val stacktrace = RuntimeException("test").stackTrace
-        delegate.logCustomStacktrace(stacktrace, Severity.Info, props)
-
-        val log = logService.loggedMessages.single()
-        assertEquals("", log.message)
-        assertEquals(LogSeverity.INFO, log.severity)
-        assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-        assertEquals("bar", log.attributes["foo"])
-    }
-
-    @Test
-    fun testLogCustomStacktrace2() {
-        val props = mapOf("foo" to "bar")
-        val stacktrace = RuntimeException("test").stackTrace
-        delegate.logCustomStacktrace(stacktrace, Severity.Info, props, "my message")
-
+        delegate.logMessage("my message", Severity.Error, props) { setCustomStacktrace(RuntimeException().stackTrace) }
         val log = logService.loggedMessages.single()
         assertEquals("my message", log.message)
-        assertEquals(LogSeverity.INFO, log.severity)
+        assertEquals(LogSeverity.ERROR, log.severity)
         assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertNull(log.attributes[ExceptionAttributes.EXCEPTION_TYPE])
+        assertEquals("my message", log.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertNotNull(log.attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
         assertEquals("bar", log.attributes["foo"])
+    }
+
+    @Test
+    fun `logMessage keeps the last of exception or custom stacktrace`() {
+        delegate.logMessage("first") {
+            setException(IllegalStateException("test"))
+            setCustomStacktrace(RuntimeException().stackTrace)
+        }
+        delegate.logMessage("second") {
+            setCustomStacktrace(RuntimeException().stackTrace)
+            setException(IllegalStateException("test"))
+        }
+        val (first, second) = logService.loggedMessages
+        assertNull(first.attributes[ExceptionAttributes.EXCEPTION_TYPE])
+        assertEquals("IllegalStateException", second.attributes[ExceptionAttributes.EXCEPTION_TYPE])
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `deprecated level aliases`() {
+        delegate.logInfo("info")
+        delegate.logWarning("warning")
+        delegate.logError("error")
+        val logs = logService.loggedMessages
+        assertEquals(listOf("info", "warning", "error"), logs.map { it.message })
+        assertEquals(listOf(LogSeverity.INFO, LogSeverity.WARNING, LogSeverity.ERROR), logs.map { it.severity })
+        logs.forEach { assertNull(it.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING]) }
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `deprecated logException alias`() {
+        val props = mapOf("foo" to "bar")
+        delegate.logException(RuntimeException("test"))
+        delegate.logException(RuntimeException("test"), Severity.Info, props, "custom_message")
+        val (default, custom) = logService.loggedMessages
+        assertEquals("test", default.message)
+        assertEquals(LogSeverity.ERROR, default.severity)
+        assertEquals("handled", default.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertEquals("custom_message", custom.message)
+        assertEquals(LogSeverity.INFO, custom.severity)
+        assertEquals("test", custom.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertEquals("bar", custom.attributes["foo"])
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `deprecated logCustomStacktrace alias`() {
+        val props = mapOf("foo" to "bar")
+        val stacktrace = RuntimeException("test").stackTrace
+        delegate.logCustomStacktrace(stacktrace)
+        delegate.logCustomStacktrace(stacktrace, Severity.Info, props, "my message")
+        val (default, custom) = logService.loggedMessages
+        assertEquals("", default.message)
+        assertEquals(LogSeverity.ERROR, default.severity)
+        assertEquals("handled", default.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertEquals("my message", custom.message)
+        assertEquals(LogSeverity.INFO, custom.severity)
+        assertEquals("handled", custom.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertEquals("bar", custom.attributes["foo"])
     }
 
     @Test

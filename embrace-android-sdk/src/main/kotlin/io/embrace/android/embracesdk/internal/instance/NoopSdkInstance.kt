@@ -21,6 +21,7 @@ import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.logs.LogDsl
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
@@ -76,7 +77,12 @@ internal class NoopSdkInstance(
 
     override fun start(context: Context, config: (SdkConfig.() -> Unit)?) {}
 
-    override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>) {
+    override fun logMessage(
+        message: String,
+        severity: Severity,
+        properties: Map<String, Any>,
+        action: (LogDsl.() -> Unit)?,
+    ) {
         logDropped("log_message")
     }
 
@@ -92,31 +98,6 @@ internal class NoopSdkInstance(
         properties: Map<String, Any>,
         attachmentId: String,
         attachmentUrl: String,
-    ) {
-        logDropped("log_message")
-    }
-
-    override fun logInfo(message: String) {
-        logDropped("log_message")
-    }
-
-    override fun logWarning(message: String) {
-        logDropped("log_message")
-    }
-
-    override fun logError(message: String) {
-        logDropped("log_message")
-    }
-
-    override fun logException(throwable: Throwable, severity: Severity, properties: Map<String, Any>, message: String?) {
-        logDropped("log_message")
-    }
-
-    override fun logCustomStacktrace(
-        stacktraceElements: Array<StackTraceElement>,
-        severity: Severity,
-        properties: Map<String, Any>,
-        message: String?,
     ) {
         logDropped("log_message")
     }

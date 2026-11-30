@@ -189,9 +189,9 @@ HSPLio/embrace/android/embracesdk/internal/api/ExperimentApi$DefaultImpls;->untr
 HSPLio/embrace/android/embracesdk/internal/api/ExperimentApi$DefaultImpls;->untrackFeatureFlag(Lio/embrace/android/embracesdk/internal/api/ExperimentApi;Ljava/lang/String;Ljava/lang/Long;)V
 Lio/embrace/android/embracesdk/internal/api/ExperimentApi;
 Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;
-Lio/embrace/android/embracesdk/internal/api/LogsApi$DefaultImpls;
-HSPLio/embrace/android/embracesdk/internal/api/LogsApi$DefaultImpls;->logMessage$default(Lio/embrace/android/embracesdk/internal/api/LogsApi;Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;ILjava/lang/Object;)V
-Lio/embrace/android/embracesdk/internal/api/LogsApi;
+Lio/embrace/android/embracesdk/internal/api/LoggingApi$DefaultImpls;
+HSPLio/embrace/android/embracesdk/internal/api/LoggingApi$DefaultImpls;->logMessage$default(Lio/embrace/android/embracesdk/internal/api/LoggingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+Lio/embrace/android/embracesdk/internal/api/LoggingApi;
 Lio/embrace/android/embracesdk/internal/api/NetworkRequestApi;
 Lio/embrace/android/embracesdk/internal/api/OTelApi;
 Lio/embrace/android/embracesdk/internal/api/SdkApi;
@@ -231,7 +231,7 @@ HSPLio/embrace/android/embracesdk/internal/api/delegate/ExperimentApiDelegate;->
 Lio/embrace/android/embracesdk/internal/api/delegate/ForwardingInternalInterface;
 HSPLio/embrace/android/embracesdk/internal/api/delegate/ForwardingInternalInterface;-><init>(Lkotlin/jvm/functions/Function0;)V
 Lio/embrace/android/embracesdk/internal/api/delegate/HostedSdkInternalInterfaceImpl;
-HSPLio/embrace/android/embracesdk/internal/api/delegate/HostedSdkInternalInterfaceImpl;-><init>(Lio/embrace/android/embracesdk/internal/api/LogsApi;Lio/embrace/android/embracesdk/internal/config/ConfigService;Lio/embrace/android/embracesdk/internal/envelope/resource/EnvelopeResourceSource;Lio/embrace/android/embracesdk/internal/arch/InstrumentationRegistry;Lio/embrace/android/embracesdk/internal/serialization/PlatformSerializer;Lkotlin/Lazy;Lio/embrace/android/embracesdk/internal/envelope/metadata/HostedSdkVersionInfo;Lio/embrace/android/embracesdk/internal/logging/ErrorHandler;Lio/embrace/android/embracesdk/internal/telemetry/InternalTelemetryService;)V
+HSPLio/embrace/android/embracesdk/internal/api/delegate/HostedSdkInternalInterfaceImpl;-><init>(Lio/embrace/android/embracesdk/internal/api/LoggingApi;Lio/embrace/android/embracesdk/internal/config/ConfigService;Lio/embrace/android/embracesdk/internal/envelope/resource/EnvelopeResourceSource;Lio/embrace/android/embracesdk/internal/arch/InstrumentationRegistry;Lio/embrace/android/embracesdk/internal/serialization/PlatformSerializer;Lkotlin/Lazy;Lio/embrace/android/embracesdk/internal/envelope/metadata/HostedSdkVersionInfo;Lio/embrace/android/embracesdk/internal/logging/ErrorHandler;Lio/embrace/android/embracesdk/internal/telemetry/InternalTelemetryService;)V
 Lio/embrace/android/embracesdk/internal/api/delegate/InstrumentationApiDelegate;
 HSPLio/embrace/android/embracesdk/internal/api/delegate/InstrumentationApiDelegate;-><init>(Lio/embrace/android/embracesdk/internal/clock/Clock;Lio/embrace/android/embracesdk/internal/instrumentation/startup/activity/UiLoadDataListener;Lio/embrace/android/embracesdk/internal/instrumentation/startup/AppStartupDataCollector;Lio/embrace/android/embracesdk/internal/arch/navigation/NavigationTrackingService;)V
 Lio/embrace/android/embracesdk/internal/api/delegate/LateBindingContextFactory;

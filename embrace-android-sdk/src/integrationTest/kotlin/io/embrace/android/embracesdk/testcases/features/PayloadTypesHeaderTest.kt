@@ -33,9 +33,9 @@ internal class PayloadTypesHeaderTest(
     fun `batched logs of the same type send a single header type`() {
         testRule.runTest(
             testCaseAction = {
-                embrace.logInfo("first message")
-                embrace.logWarning("second message")
-                embrace.logError("third message")
+                embrace.logMessage("first message")
+                embrace.logMessage("second message", Severity.Warning)
+                embrace.logMessage("third message", Severity.Error)
                 clock.tick(2000L)
             },
             assertAction = {
@@ -61,9 +61,9 @@ internal class PayloadTypesHeaderTest(
                 errorHandler = getFakeErrorHandler()
             },
             testCaseAction = {
-                embrace.logInfo("some message")
+                embrace.logMessage("some message")
                 errorHandler.trackSdkError(SdkErrorType.InternalInterfaceFail, RuntimeException("some SDK error"))
-                embrace.logWarning("uh oh!")
+                embrace.logMessage("uh oh!", Severity.Warning)
                 clock.tick(2000L)
             },
             assertAction = {
@@ -96,7 +96,7 @@ internal class PayloadTypesHeaderTest(
                 errorHandler = getFakeErrorHandler()
             },
             testCaseAction = {
-                embrace.logInfo("log message")
+                embrace.logMessage("log message")
                 errorHandler.trackSdkError(SdkErrorType.InternalInterfaceFail, RuntimeException("some SDK error"))
                 embrace.logMessage(
                     "Flutter error occurred",
@@ -144,7 +144,7 @@ internal class PayloadTypesHeaderTest(
                 errorHandler = getFakeErrorHandler()
             },
             testCaseAction = {
-                embrace.logInfo("log message")
+                embrace.logMessage("log message")
                 errorHandler.trackSdkError(SdkErrorType.InternalInterfaceFail, RuntimeException("some SDK error"))
                 EmbraceInternalApi.unityInternalInterface.logUnhandledUnityException(
                     "UnityException",

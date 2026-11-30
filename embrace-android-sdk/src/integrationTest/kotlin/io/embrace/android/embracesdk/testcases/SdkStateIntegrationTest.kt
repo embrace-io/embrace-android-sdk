@@ -143,7 +143,7 @@ internal class SdkStateIntegrationTest(
                 assertEquals(SdkState.ENABLED, sdkState)
                 recordSession {
                     embrace.startSpan(SPAN_1).stop()
-                    embrace.logInfo(LOG_2)
+                    embrace.logMessage(LOG_2)
                 }
             },
             assertAction = {
@@ -197,7 +197,7 @@ internal class SdkStateIntegrationTest(
                 assertTrue(embrace.isStarted)
                 recordSession {
                     assertNotNull(embrace.currentUserSessionId)
-                    embrace.logInfo(LOG_1)
+                    embrace.logMessage(LOG_1)
                 }
             },
             assertAction = {
@@ -222,7 +222,7 @@ internal class SdkStateIntegrationTest(
                 assertEquals(SdkState.DISABLED, sdkState)
                 assertFalse(embrace.isStarted)
                 recordSession {
-                    embrace.logInfo(LOG_1)
+                    embrace.logMessage(LOG_1)
                 }
             },
             assertAction = {
@@ -255,7 +255,7 @@ internal class SdkStateIntegrationTest(
                 assertFalse(embrace.isStarted)
                 assertInternalApiIsNoop()
                 recordSession {
-                    embrace.logInfo(LOG_1)
+                    embrace.logMessage(LOG_1)
                 }
 
                 // a failed start is not retried
@@ -296,7 +296,7 @@ internal class SdkStateIntegrationTest(
                 assertInternalApiIsNoop()
                 assertEquals(0, lifecycleOwner.observerCount)
                 recordSession {
-                    embrace.logInfo(LOG_1)
+                    embrace.logMessage(LOG_1)
                 }
             },
             assertAction = {
@@ -365,16 +365,16 @@ internal class SdkStateIntegrationTest(
                 }
                 recordSession {
                     embrace.startSpan(SPAN_1).stop()
-                    embrace.logInfo(LOG_1)
+                    embrace.logMessage(LOG_1)
                     embrace.startSpan(SPAN_2).stop()
-                    embrace.logInfo(LOG_2)
+                    embrace.logMessage(LOG_2)
 
                     embrace.disable()
                     assertEquals(SdkState.DISABLED, sdkState)
                     assertFalse(embrace.isStarted)
 
                     embrace.startSpan(SPAN_3).stop()
-                    embrace.logInfo(LOG_3)
+                    embrace.logMessage(LOG_3)
                 }
             },
             assertAction = {
@@ -413,7 +413,7 @@ internal class SdkStateIntegrationTest(
                 recordSession {
                     val heldSpan = embrace.startSpan(SPAN_2)
                     embrace.startSpan(SPAN_1).stop()
-                    embrace.logInfo(LOG_1)
+                    embrace.logMessage(LOG_1)
                     embrace.disable()
                     heldSpan.stop()
                 }
@@ -819,11 +819,11 @@ internal class SdkStateIntegrationTest(
             embrace.logMessage(LOG_1, Severity.Info)
             embrace.logMessage(LOG_1, Severity.Info, emptyMap(), ByteArray(1))
             embrace.logMessage(LOG_1, Severity.Info, emptyMap(), "attachment-id", "https://example.com")
-            embrace.logInfo(LOG_1)
-            embrace.logWarning(LOG_1)
-            embrace.logError(LOG_1)
-            embrace.logException(IllegalStateException(LOG_1))
-            embrace.logCustomStacktrace(Thread.currentThread().stackTrace)
+            embrace.logMessage(LOG_1)
+            embrace.logMessage(LOG_1, Severity.Warning)
+            embrace.logMessage(LOG_1, Severity.Error)
+            embrace.logMessage(LOG_1) { setException(IllegalStateException(LOG_1)) }
+            embrace.logMessage(LOG_1) { setCustomStacktrace(Thread.currentThread().stackTrace) }
             embrace.recordNetworkRequest("https://example.com", HttpMethod.Get, startMs, endMs) {
                 completed {
                     bytesSent = 0

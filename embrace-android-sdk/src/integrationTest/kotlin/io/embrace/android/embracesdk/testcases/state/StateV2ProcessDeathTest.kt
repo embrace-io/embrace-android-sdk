@@ -264,6 +264,8 @@ internal class StateV2ProcessDeathTest {
                 val logs = getLogEnvelopes(2, false).flatMap { it.getLogs { true } }
                 val exitRecord = logs.single { it.attr("emb.type") == EmbType.System.Exit.value }
                 assertTrue(exitRecord.attributes.orEmpty().none { it.key?.startsWith("emb.app.state.") == true })
+                // nor any of the older model's per-state keys, which the newer model retires from every log
+                assertTrue(exitRecord.attributes.orEmpty().none { it.key?.startsWith("emb.state.") == true })
                 assertNotNull(logs.single { it.body == "new process" }.attr(PACKED))
 
                 // an app's own receiver gets it with no state either

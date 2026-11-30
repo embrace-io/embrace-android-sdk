@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.capture.state.StateRecorder
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.injection.WorkerThreadPoolImpl
 import io.embrace.android.embracesdk.internal.session.persistence.QueuedStateJournalSink
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalEntryProto
@@ -24,6 +25,7 @@ import io.embrace.android.embracesdk.internal.state.StateJournalProgress
 import io.embrace.android.embracesdk.internal.state.StateUpdate
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
+import io.embrace.android.embracesdk.internal.worker.Worker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,7 +34,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.util.concurrent.Future
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
@@ -175,17 +176,25 @@ internal class SessionPartStateJournalTest {
 
     @Test
     fun `a change reported once the worker has shut down stops the journal and is counted once`() {
-        // one worker refuses work the way the SDK's own do, by handing the task back cancelled, and the other by throwing
-        val workers = listOf(
-            ScheduledThreadPoolExecutor(1) { task, _ -> (task as? Future<*>)?.cancel(false) },
-            ScheduledThreadPoolExecutor(1),
+        // the SDK's own worker, once shut down, refuses work by handing the task back cancelled. Another kind of worker throws
+        val sdkWorkers = WorkerThreadPoolImpl(errorHandler)
+        val throwing = ScheduledThreadPoolExecutor(1)
+        val workers = listOf<Pair<BackgroundWorker, () -> Unit>>(
+            sdkWorkers.backgroundWorker(Worker.Background.SessionPersistenceWorker) to {
+                // wait for what the part's start queued, then close the pool as the SDK does when it shuts down
+                sdkWorkers.backgroundWorker(Worker.Background.SessionPersistenceWorker).submit { }.get(5, TimeUnit.SECONDS)
+                sdkWorkers.close()
+            },
+            BackgroundWorker(throwing) to {
+                throwing.shutdown()
+                assertTrue(throwing.awaitTermination(5, TimeUnit.SECONDS))
+            },
         )
-        workers.forEachIndexed { index, worker ->
+        workers.forEachIndexed { index, (worker, shutDown) ->
             telemetryService.appliedLimits.clear()
-            val writer = createWriter(worker = BackgroundWorker(worker))
+            val writer = createWriter(worker = worker)
             writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, "part-$index".padEnd(32, '0'))
-            worker.shutdown()
-            assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS))
+            shutDown()
 
             report("after worker $index stopped")
             report("and again after worker $index stopped")

@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.testcases.state
 
+import java.security.MessageDigest
+import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -310,7 +312,7 @@ internal class StateV2PayloadTest {
                 assertEquals("v102", unpackStates(checkNotNull(log.attr(PACKED)))["test"])
                 assertEquals((lastListed + 3).toString(), log.attr(SEQ))
                 assertEquals((lastListed + 3).toString(), part.span("past the limit").attr(SEQ))
-                assertEquals("3", part.counted("test_state_data_source"))
+                assertEquals("3", part.counted("state_change_limit"))
 
                 // the limit is for one part: the next lists the state's changes again and says nothing of a limit
                 val nextLog = next.changeLog()
@@ -344,7 +346,7 @@ internal class StateV2PayloadTest {
                 assertEquals("v10049", changeLog.attr("emb.app.state.final_value.${KeyedStateDataSource.STATE_NAME}"))
                 val log = getSingleLogEnvelope().getLogs { it.body == "past the shared limit" }.single()
                 assertEquals("v10049", unpackStates(checkNotNull(log.attr(PACKED)))[KeyedStateDataSource.STATE_NAME])
-                assertTrue(checkNotNull(part.counted("state_change")).toInt() >= 50)
+                assertTrue(checkNotNull(part.counted("state_global_change_limit")).toInt() >= 50)
             },
         )
     }
@@ -462,6 +464,9 @@ internal class StateV2PayloadTest {
                 assertTrue(checkNotNull(changeLog.events).none { it.name == "emb-state-no-such-state" || it.attr(NEW_VALUE) == "hosted" })
                 assertTrue(changeLog.stateAttributes().keys.none { it.endsWith(".no-such-state") })
                 assertEquals("2", part.counted("state_undeclared_update"))
+
+                // each call still counts as a use of the internal interface, whatever became of what it reported
+                assertEquals("2", checkNotNull(part.getSessionPartSpan()).attr("emb.usage.report_state"))
             },
         )
     }
@@ -479,10 +484,16 @@ internal class StateV2PayloadTest {
                     embrace.logMessage("after hosted", Severity.INFO)
                     EmbraceInternalApi.internalInterface.reportState("screen-automatic", "Product/12345", embrace.getSdkCurrentTimeMs())
                     embrace.logMessage("after second hosted", Severity.INFO)
+                    // a report dated after the present is turned down for its time
+                    EmbraceInternalApi.internalInterface.reportState("screen-automatic", "Too/Late", embrace.getSdkCurrentTimeMs() + 1)
                 }
             },
             assertAction = {
-                val changeLog = getSingleSessionEnvelope().changeLog()
+                val part = getSingleSessionEnvelope()
+                val changeLog = part.changeLog()
+                assertTrue(checkNotNull(changeLog.events).none { it.attr(NEW_VALUE) == "Too/Late" })
+                assertEquals("1", part.counted("state_change_time"))
+                assertNull(part.counted("state_undeclared_update"))
                 val hosted = changeLog.changeTo("screen-automatic", "Checkout/{id}")
                 assertEquals(hostedTime, checkNotNull(hosted.timestampNanos).nanosToMillis())
                 assertNull(hosted.attr("emb.app.state.new_value_type"))
@@ -520,6 +531,13 @@ internal class StateV2PayloadTest {
                 assertEquals(listOf("emb-states"), stateSpans.map { it.name })
                 val changeLog = stateSpans.single()
                 assertEquals("true", changeLog.attr("emb.private"))
+
+                // both ids are fixed by the part's id alone: a digest of it, cut to an id's length
+                val digest = MessageDigest.getInstance("SHA-256")
+                    .digest("states:${checkNotNull(changeLog.attr("emb.session_part_id"))}".toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+                assertEquals(digest.substring(0, 32), changeLog.traceId)
+                assertEquals(digest.substring(32, 48), changeLog.spanId)
                 assertEquals("0000000000000000", changeLog.parentSpanId)
                 assertNull(changeLog.links)
                 assertEquals(Span.Status.UNSET, changeLog.status)
@@ -693,6 +711,58 @@ internal class StateV2PayloadTest {
     }
 
     @Test
+    fun `drops declared by an instrumentation are added to its state's tally and to nothing else`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            testCaseAction = {
+                recordSession {
+                    reportTestState("a")
+                    reportTestState("b", droppedChanges = 4)
+                    // a repeat still delivers the drops it declares
+                    reportTestState("b", droppedChanges = 2)
+                }
+            },
+            assertAction = {
+                val changeLog = getSingleSessionEnvelope().changeLog()
+                assertEquals("6", changeLog.attr("emb.app.state.dropped_count.test"))
+                assertEquals(listOf("a", "b"), checkNotNull(changeLog.events).filter { it.stateName() == "test" }.map { it.attr(NEW_VALUE) })
+
+                // no limit was involved, so nothing says one was, and no numbered change is missing from the list
+                assertNull(changeLog.attr("emb.app.state.dropped_changes"))
+                assertNull(changeLog.attr("emb.app.state.change_limit.test"))
+                assertNull(changeLog.attr("emb.app.state.final_value.test"))
+            },
+        )
+    }
+
+    @Test
+    fun `the rollout code for the newer model is in the envelope only during a partial rollout on a device that runs it`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(pctStateV2 = ALMOST_EVERY_DEVICE),
+            testCaseAction = { recordSession { } },
+            assertAction = {
+                assertTrue(testRule.services.configService.stateV2Enabled)
+                val part = getSingleSessionEnvelope()
+                assertNotNull(part.changeLogOrNull())
+                assertTrue(checkNotNull(part.resource).rolloutCodes().contains("ast"))
+            },
+        )
+    }
+
+    @Test
+    fun `the rollout code is absent once the newer model is on for every device`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            testCaseAction = { recordSession { } },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                assertNotNull(part.changeLogOrNull())
+                assertFalse(checkNotNull(part.resource).rolloutCodes().contains("ast"))
+            },
+        )
+    }
+
+    @Test
     fun `state updates are observable on the event bus`() {
         val seen = ArrayList<String>()
         testRule.runTest(
@@ -766,6 +836,8 @@ internal class StateV2PayloadTest {
         )
     }
 
+    private fun EnvelopeResource.rolloutCodes(): List<String> = extras["pct_rollouts"].orEmpty().split(";")
+
     private fun EmbraceActionInterface.reportKeyedState(value: Any) {
         findDataSource<KeyedStateDataSource>().onStateChange(value, clock.now())
     }
@@ -785,6 +857,7 @@ internal class StateV2PayloadTest {
         getSessionPartSpan()?.attr("emb.private.applied_limit.$name.drop")
 
     private companion object {
+        const val ALMOST_EVERY_DEVICE = 99.99f
         const val STEM = "emb.app.state."
         const val PACKED = "emb.app.state.packed"
         const val SEQ = "emb.app.state.seq"

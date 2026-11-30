@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.testcases.state
 
+import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.assertions.getLogs
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
@@ -235,6 +236,179 @@ internal class StateV2ExportTest {
                 assertEquals("b", shown["emb.app.state.end_value.test"])
                 // the snapshot of it agrees with the live view
                 assertEquals("b", kept.getValue("kept").toSpanData().attributes["emb.app.state.end_value.test"])
+            },
+        )
+    }
+
+    @Test
+    fun `with a thousand events already queued further changes get no event and each one is tallied`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                recordSession {
+                    val keyed = findDataSource<KeyedStateDataSource>()
+                    // while nothing is written to the device every event waits for its entry
+                    val worker = testRule.setup.getFakedWorkerExecutor(Worker.Background.SessionPersistenceWorker)
+                    worker.blockingMode = true
+                    repeat(QUEUE_CAPACITY + OVERFLOW) { keyed.onStateChange("k$it", clock.now()) }
+                    worker.blockingMode = false
+                    worker.runCurrentlyBlocked()
+                }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                val name = KeyedStateDataSource.STATE_NAME
+
+                // the list kept for Embrace is whole, whatever became of the events
+                val listed = checkNotNull(part.changeLog().events).filter { it.stateName() == name }.map { it.attr(NEW_VALUE) }
+                assertEquals(List(QUEUE_CAPACITY + OVERFLOW) { "k$it" }, listed)
+
+                // the app got an event for each change that found room in the queue, and none for the rest
+                val events = logExporter.exportedLogs
+                    .filter { it.eventName == CHANGE_EVENT && it.attributes["emb.app.state.name"] == name }
+                    .map { it.attributes[NEW_VALUE] }
+                assertEquals(List(QUEUE_CAPACITY) { "k$it" }, events)
+                val tallied = checkNotNull(part.getSessionPartSpan()).attr("emb.private.applied_limit.state_change_event.drop")
+                assertEquals(OVERFLOW.toString(), tallied)
+            },
+        )
+    }
+
+    @Test
+    fun `a span processor cannot write under the reserved prefix through any setter`() {
+        val forged = "emb.app.state.forged"
+        val processor = FakeSpanProcessor(
+            onStartAction = { span ->
+                if (span.name == "target") {
+                    span.setStringAttribute("$forged.string", "x")
+                    span.setBooleanAttribute("$forged.boolean", true)
+                    span.setLongAttribute("$forged.long", 1L)
+                    span.setDoubleAttribute("$forged.double", 1.0)
+                    span.setStringListAttribute("$forged.strings", listOf("x"))
+                    span.setBooleanListAttribute("$forged.booleans", listOf(true))
+                    span.setLongListAttribute("$forged.longs", listOf(1L))
+                    span.setDoubleListAttribute("$forged.doubles", listOf(1.0))
+                    span.setByteArrayAttribute("$forged.bytes", byteArrayOf(1))
+                    span.setStringAttribute("emb.app.state.seq", "forged")
+                    span.setStringAttribute("mine.string", "kept")
+                    span.setLongAttribute("mine.long", 7L)
+                }
+            },
+        )
+        // the same holds whichever way the app's telemetry is rendered
+        listOf(AppStateRendering.ASSOCIATION, AppStateRendering.VERBOSE).forEach { rendering ->
+            spanExporter.exportedSpans.clear()
+            testRule.runTest(
+                instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(appStateRendering = rendering)),
+                persistedRemoteConfig = stateV2RemoteConfig(),
+                registerLogExporter = false,
+                preSdkStartAction = {
+                    embrace.addSpanExporter(spanExporter)
+                    embrace.addSpanProcessor(processor)
+                },
+                testCaseAction = {
+                    recordSession {
+                        reportTestState("a")
+                        embrace.startSpan("target")?.stop()
+                    }
+                },
+                assertAction = {
+                    val inPayload = getSingleSessionEnvelope().data.spans.orEmpty().single { it.name == "target" }
+                    val keys = inPayload.attributes.orEmpty().mapNotNull { it.key }
+                    assertTrue("$rendering $keys", keys.none { it.startsWith(forged) })
+                    assertTrue(checkNotNull(inPayload.attr(SEQ)).toLong() > 0)
+                    assertEquals("kept", inPayload.attr("mine.string"))
+                    assertEquals("7", inPayload.attr("mine.long"))
+
+                    val exported = spanExporter.exportedSpans.single { it.name == "target" }
+                    assertTrue("$rendering ${exported.attributes.keys}", exported.attributes.keys.none { it.startsWith(forged) })
+                    assertTrue(exported.attributes[SEQ] is Long)
+                    assertEquals("kept", exported.attributes["mine.string"])
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `keys under the reserved prefix are allowed on a span's events and links`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            registerLogExporter = false,
+            preSdkStartAction = { embrace.addSpanExporter(spanExporter) },
+            testCaseAction = {
+                recordSession {
+                    val other = checkNotNull(embrace.startSpan("other"))
+                    val span = checkNotNull(embrace.startSpan("target"))
+                    assertFalse(span.addAttribute("emb.app.state.value.test", "on the span"))
+                    assertTrue(span.addEvent("an event", null, mapOf("emb.app.state.value.test" to "on an event")))
+                    assertTrue(span.addLink(other, mapOf("emb.app.state.value.test" to "on a link")))
+                    span.stop()
+                    other.stop()
+                }
+            },
+            assertAction = {
+                val inPayload = getSingleSessionEnvelope().data.spans.orEmpty().single { it.name == "target" }
+                assertNull(inPayload.attr("emb.app.state.value.test"))
+                val event = inPayload.events.orEmpty().single { it.name == "an event" }
+                assertEquals("on an event", event.attr("emb.app.state.value.test"))
+                val onLinks = inPayload.links.orEmpty()
+                    .flatMap { it.attributes.orEmpty() }
+                    .filter { it.key == "emb.app.state.value.test" }
+                    .map { it.data }
+                assertEquals(listOf("on a link"), onLinks)
+            },
+        )
+    }
+
+    @Test
+    fun `a private log gets the packed values in the payload and is withheld from the app's exporter`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                recordSession {
+                    reportTestState("a")
+                    testRule.services.otelSdkWrapper.sdkLogger.emit(body = "for Embrace alone") {
+                        setStringAttribute("emb.private", "true")
+                    }
+                }
+            },
+            assertAction = {
+                val log = getSingleLogEnvelope().getLogs { it.body == "for Embrace alone" }.single()
+                assertEquals("a", unpackStates(checkNotNull(log.attr(PACKED)))["test"])
+                assertNotNull(log.attr(SEQ))
+                assertTrue(logExporter.exportedLogs.none { it.body == "for Embrace alone" })
+            },
+        )
+    }
+
+    @Test
+    fun `an app cannot replace the process identifier on the resource and events point at the real one`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            preSdkStartAction = {
+                embrace.addLogRecordExporter(logExporter)
+                embrace.setResourceAttribute("emb.process_identifier", "set by the app")
+                embrace.setResourceAttribute("mine", "kept")
+            },
+            testCaseAction = {
+                recordSession {
+                    reportTestState("a")
+                }
+            },
+            assertAction = {
+                val processIdentifier = checkNotNull(checkNotNull(getSingleSessionEnvelope().getSessionPartSpan()).attr("emb.process_identifier"))
+                val change = logExporter.exportedLogs.first { it.eventName == CHANGE_EVENT }
+                assertEquals(processIdentifier, change.resource.attributes["emb.process_identifier"])
+                assertEquals(processIdentifier, change.attributes["emb.entity.id"])
+                assertEquals("kept", change.resource.attributes["mine"])
+
+                // an event is tied to the rest by those two, and carries nothing that names a session
+                val sessionKeys = listOf("emb.session_part_id", "emb.user_session_id", "session.id", PACKED)
+                logExporter.exportedLogs
+                    .filter { it.eventName == CHANGE_EVENT || it.eventName == SNAPSHOT_EVENT }
+                    .forEach { event -> assertTrue(event.attributes.keys.toString(), sessionKeys.none(event.attributes::containsKey)) }
             },
         )
     }
@@ -535,6 +709,8 @@ internal class StateV2ExportTest {
         const val CHANGE_EVENT = "emb.app.state.change"
         const val SNAPSHOT_EVENT = "emb.app.state.snapshot"
         const val MANY_CHANGES = 150
+        const val QUEUE_CAPACITY = 1000
+        const val OVERFLOW = 5
         const val MOST_EVENTS_ON_A_SPAN = 128
     }
 }

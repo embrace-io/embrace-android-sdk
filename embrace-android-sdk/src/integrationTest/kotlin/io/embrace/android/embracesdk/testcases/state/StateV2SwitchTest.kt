@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbracePayloadAssertionInterface
@@ -129,6 +130,9 @@ internal class StateV2SwitchTest {
 
                 assertNothingOfTheNewerModel()
                 assertFalse(testRule.services.otelSdkConfig.stateEventsWanted)
+
+                // with the newer model off the hosted call is not even counted as a use of the internal interface
+                assertNull(checkNotNull(part.getSessionPartSpan()).attr("emb.usage.report_state"))
             },
         )
     }

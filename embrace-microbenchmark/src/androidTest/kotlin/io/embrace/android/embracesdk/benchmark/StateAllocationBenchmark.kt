@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.state.StateJournalRecord
 import io.embrace.android.embracesdk.internal.state.StateValue
 import org.junit.After
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,6 +100,8 @@ class StateAllocationBenchmark(private val stateCount: Int, private val newerMod
 
     @Test
     fun reportAChangeWithTheWorkerHeld() {
+        // the older model has no worker between a report and its span, so there is nothing to measure beside this
+        assumeTrue(newerModel)
         warmUp { it.reportChange() }
         val harness = harness(JournalWorker.HELD)
         report("report_change_worker_held", measure { harness.reportChange() })
@@ -106,6 +109,7 @@ class StateAllocationBenchmark(private val stateCount: Int, private val newerMod
 
     @Test
     fun reportAChangeWithTheWorkerFree() {
+        assumeTrue(newerModel)
         warmUp(JournalWorker.FREE) {
             it.reportChange()
             it.awaitJournal()

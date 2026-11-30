@@ -110,9 +110,12 @@ internal class StateJournalTest {
             sizes.add(after.size - before.size)
             before = after
         }
-        // the only thing that can grow is the width of the number
-        assertTrue(sizes.last() - sizes.first() in 0..9)
-        assertEquals(sizes.sorted(), sizes)
+        // an entry differs in size from the first only by how many bytes its sequence number takes. These entries are far too
+        // short for the length written in front of each to need a second byte, which is the one other thing that could differ
+        sizes.forEachIndexed { index, size ->
+            assertEquals(sizes.first() + varintWidth(41L + index) - varintWidth(41L), size)
+        }
+        assertTrue(sizes.all { it < 128 })
         assertEquals(1000, read().contents().changes.size)
     }
 
@@ -231,6 +234,7 @@ internal class StateJournalTest {
         writer.write(0, opening)
         writer.write(1, change(41, "network", "a"))
         assertTrue(progress.stopped)
+        assertEquals(1, stopCalls)
         assertFalse(journalFile().exists())
         assertSame(StateJournalRead.Absent, decoder().decodeJournal())
     }
@@ -368,6 +372,19 @@ internal class StateJournalTest {
         onProgress = { progressCalls++ },
         onStopped = { stopCalls++ },
     )
+
+    /**
+     * How many bytes a number takes in the file, which writes seven bits of it to a byte.
+     */
+    private fun varintWidth(number: Long): Int {
+        var width = 1
+        var rest = number ushr 7
+        while (rest != 0L) {
+            width++
+            rest = rest ushr 7
+        }
+        return width
+    }
 
     private fun journalFile() = File(File(sessionsDir, directory.dirName), STATE_JOURNAL_FILE_NAME)
 

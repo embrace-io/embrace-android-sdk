@@ -36,6 +36,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadFactory
+import java.util.concurrent.TimeUnit
 
 /**
  * The recording setup a benchmark measures: the recorder with production limits, the recorder with limits raised, or
@@ -87,8 +88,11 @@ internal class BenchWorker(private val kind: WorkerKind) : AutoCloseable {
     }
 
     override fun close() {
-        release.countDown()
+        // drop what is queued before letting the holding task go, so that nothing queued runs on this worker's thread
+        // while a benchmark goes on measuring, and wait for the thread to end
         executor.shutdownNow()
+        release.countDown()
+        executor.awaitTermination(CLOSE_WAIT_SECONDS, TimeUnit.SECONDS)
     }
 }
 
@@ -154,6 +158,8 @@ private object IdleLogExporter : LogRecordExporter {
 }
 
 internal const val LIFTED_LIMIT = 1_000_000
+
+private const val CLOSE_WAIT_SECONDS = 5L
 
 /**
  * Everything one state benchmark runs against: [stateCount] states recorded the way [mode] says, their data sources, the

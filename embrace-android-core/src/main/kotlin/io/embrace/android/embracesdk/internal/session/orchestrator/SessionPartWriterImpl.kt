@@ -202,7 +202,8 @@ class SessionPartWriterImpl(
      */
     private fun beginStateJournal(writers: PartWriters, startTimeMs: Long) {
         val recorder = stateRecorder ?: return
-        recorder.openJournal(writers.stateJournalSink, startTimeMs)
+        val sink = writers.stateJournalSink ?: return
+        recorder.openJournal(sink, startTimeMs)
         ending?.let { ended ->
             ending = null
             finish(ended.writers, ended.crashing)
@@ -457,20 +458,16 @@ class SessionPartWriterImpl(
         val completedSpans = CompletedSpansWriter(target, errorHandler)
         val spanSnapshots = SpanSnapshotsWriter(target, errorHandler)
 
-        private val stateJournalProgress = StateJournalProgress()
-
-        private val stateJournal = StateJournalWriter(
-            target = target,
-            errorHandler = errorHandler,
-            progress = stateJournalProgress,
-            onProgress = onStateJournalProgress,
-            onStopped = { telemetryService.trackAppliedLimit(StateCounts.JOURNAL_STOPPED, AppliedLimitType.DROP) },
-        )
+        /**
+         * The part's state journal, which exists only where something records state: with the newer state model off a part
+         * builds nothing for it.
+         */
+        private val stateJournal: PartStateJournal? = if (stateRecorder == null) null else PartStateJournal(target)
 
         /**
          * Where the recorder hands this part's journal entries, for the [worker] to append.
          */
-        val stateJournalSink: StateJournalSink = QueuedStateJournalSink(worker, stateJournal, stateJournalProgress)
+        val stateJournalSink: StateJournalSink? get() = stateJournal?.sink
 
         val metadataWrites = TelemetryWriteScheduler(
             worker = worker,
@@ -531,9 +528,26 @@ class SessionPartWriterImpl(
             sealed = true
             completedSpans.close()
             spanSnapshots.close()
-            stateJournal.close()
+            stateJournal?.close()
         }
     }
 
     private class EndingPart(val writers: PartWriters, val crashing: Boolean)
+
+    /**
+     * What one part's state journal is made of: the file's writer, the queue in front of it, and how far the writing has got.
+     */
+    private inner class PartStateJournal(target: SessionPartWriteTarget) {
+        private val progress = StateJournalProgress()
+        private val writer = StateJournalWriter(
+            target = target,
+            errorHandler = errorHandler,
+            progress = progress,
+            onProgress = onStateJournalProgress,
+            onStopped = { telemetryService.trackAppliedLimit(StateCounts.JOURNAL_STOPPED, AppliedLimitType.DROP) },
+        )
+        val sink: StateJournalSink = QueuedStateJournalSink(worker, writer, progress)
+
+        fun close() = writer.close()
+    }
 }

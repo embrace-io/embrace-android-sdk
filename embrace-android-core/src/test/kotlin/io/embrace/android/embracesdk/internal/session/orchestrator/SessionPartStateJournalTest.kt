@@ -14,10 +14,13 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.capture.state.StateRecorder
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.session.persistence.QueuedStateJournalSink
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalEntryProto
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalProto
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
 import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateJournalProgress
 import io.embrace.android.embracesdk.internal.state.StateUpdate
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
@@ -132,11 +135,42 @@ internal class SessionPartStateJournalTest {
     fun `no journal file is made where nothing records state`() {
         val writer = createWriter(stateRecorder = null)
         writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, FIRST_PART)
+        assertEquals(emptyList<String>(), journalObjectsHeldFor(writer))
         writer.onSessionPartEnded(FIRST_PART)
         writer.onSessionPartChangeComplete()
         executor.drainWrites()
 
         assertFalse(journalFile(FIRST_PART).exists())
+
+        // where state is recorded the same look finds the journal's writer, its queue and its progress
+        val recording = createWriter()
+        recording.onSessionPartStarted(clock.now(), USER_SESSION_ID, SECOND_PART)
+        assertEquals(3, journalObjectsHeldFor(recording).size)
+    }
+
+    /**
+     * The journal objects the writers of the part in progress hold, by class name, found by looking at their fields.
+     */
+    private fun journalObjectsHeldFor(writer: SessionPartWriterImpl): List<String> {
+        val current = SessionPartWriterImpl::class.java.getDeclaredField("current").apply { isAccessible = true }.get(writer)
+        val found = ArrayList<String>()
+        fun look(holder: Any?, depth: Int) {
+            if (holder == null) {
+                return
+            }
+            for (field in holder.javaClass.declaredFields) {
+                field.isAccessible = true
+                val value = (field.get(holder) as? Lazy<*>)?.takeIf { it.isInitialized() }?.value ?: field.get(holder)
+                when (value) {
+                    is StateJournalWriter, is QueuedStateJournalSink, is StateJournalProgress -> found.add(value.javaClass.simpleName)
+                    else -> if (depth > 0 && value != null && value.javaClass.name.contains("PartStateJournal")) {
+                        look(value, depth - 1)
+                    }
+                }
+            }
+        }
+        look(current, 1)
+        return found.distinct()
     }
 
     @Test

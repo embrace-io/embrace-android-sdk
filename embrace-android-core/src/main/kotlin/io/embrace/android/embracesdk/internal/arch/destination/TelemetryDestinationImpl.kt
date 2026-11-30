@@ -193,7 +193,7 @@ class TelemetryDestinationImpl(
         }
     }
 
-    override fun addSessionPartAttribute(key: String, value: String) {
+    override fun addSessionPartAttribute(key: String, value: Any) {
         val currentSession = currentSessionPartSpan.current() ?: return
         currentSession.addSystemAttribute(key, value)
         sessionUpdateAction?.invoke()

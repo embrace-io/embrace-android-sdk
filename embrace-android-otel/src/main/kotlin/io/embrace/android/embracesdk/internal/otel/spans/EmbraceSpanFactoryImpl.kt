@@ -813,19 +813,19 @@ private class EmbraceSpanImpl(
 }
 
 private class SpanStartActionAdapter(private val span: EmbraceSpan) : SpanStartAction {
-    override fun addAttribute(key: String, value: String) {
+    override fun addAttribute(key: String, value: Any) {
         span.addAttribute(key, value)
     }
 
-    override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, String>) {
+    override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>) {
         span.addEvent(name, timestampMs, attributes)
     }
 
-    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, String>) {
+    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, Any>) {
         span.addLink(linkedSpan, attributes)
     }
 
-    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, String>) {
+    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>) {
         span.addLink(linkedSpanContext, attributes)
     }
 }

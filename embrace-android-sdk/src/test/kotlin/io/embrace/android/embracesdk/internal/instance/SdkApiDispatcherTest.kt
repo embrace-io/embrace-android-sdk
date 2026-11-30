@@ -149,6 +149,7 @@ internal class SdkApiDispatcherTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `untracked apis do not record usage`() {
         sdk.isStarted
         sdk.createSpan("span")

@@ -48,6 +48,7 @@ internal class SpanAutoTerminationTest(
     val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode = otelSdkMode)
 
     @Test
+    @Suppress("DEPRECATION")
     fun `auto termination feature`() {
         var firstSessionPartTimestamps: SessionPartTimestamps? = null
         var secondSessionPartTimestamps: SessionPartTimestamps? = null

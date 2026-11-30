@@ -31,7 +31,7 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
-import io.embrace.android.embracesdk.spans.SpanStartAction
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -167,6 +167,7 @@ internal class NoopSdkInstance(
             logDropped("set_user_identifier")
         }
 
+    @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
     override fun createSpan(name: String, parent: EmbraceSpan?, autoTerminationMode: AutoTerminationMode): EmbraceSpan {
         logDropped("create_span")
         return NoopEmbraceSdkSpan
@@ -177,17 +178,7 @@ internal class NoopSdkInstance(
         parent: EmbraceSpan?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-    ): EmbraceSpan {
-        logDropped("start_span")
-        return NoopEmbraceSdkSpan
-    }
-
-    override fun startSpan(
-        name: String,
-        parent: EmbraceSpan?,
-        startTimeMs: Long?,
-        autoTerminationMode: AutoTerminationMode,
-        action: SpanStartAction.() -> Unit,
+        action: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan {
         logDropped("start_span")
         return NoopEmbraceSdkSpan

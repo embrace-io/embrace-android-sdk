@@ -38,6 +38,7 @@ internal class FakeEmbraceSpan(
     override val isRecording: Boolean
         get() = startTimeMs != null && endTimeMs == null
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun start(startTimeMs: Long?): Boolean {
         if (this.startTimeMs != null) {
             return false

@@ -114,6 +114,7 @@ internal class SessionPartPayloadTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `correct span links created when a span ends`() {
         testRule.runTest(
             testCaseAction = {

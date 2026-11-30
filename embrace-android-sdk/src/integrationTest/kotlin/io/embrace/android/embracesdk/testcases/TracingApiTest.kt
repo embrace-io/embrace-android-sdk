@@ -72,6 +72,7 @@ internal class TracingApiTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `check spans logged in the right session when service is initialized after a session starts`() {
         var testStartTimeMs: Long = -1
         var sessionStartTimeMs: Long = -1
@@ -455,7 +456,6 @@ internal class TracingApiTest(
                     clock.tick(100L)
                     val op2 = embrace.startSpan("my-op-2") {
                         addAttribute("key", "value")
-                        addEvent("my-event", clock.now())
                         addLink(op, mapOf("test" to "value"))
                         addLink(remoteSpanContext)
                     }
@@ -469,7 +469,6 @@ internal class TracingApiTest(
                     val op = findSpanByName(name = "my-op")
                     val op2 = findSpanByName(name = "my-op-2")
                     assertEquals("value", op2.attributes?.findAttributeValue("key"))
-                    assertEquals("my-event", op2.events?.single()?.name)
                     val links = checkNotNull(op2.findCustomLinks())
                     assertEquals(2, links.size)
                     links[0].validateLinkToSpan(linkedSpan = op, expectedAttributes = mapOf("test" to "value"))
@@ -489,6 +488,7 @@ internal class TracingApiTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `correct session id populated in spans`() {
         testRule.runTest(
             testCaseAction = {

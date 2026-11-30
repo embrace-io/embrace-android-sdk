@@ -6,7 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
-import io.embrace.android.embracesdk.spans.SpanStartAction
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.rootContext
@@ -29,7 +29,7 @@ class OtelSpanStartArgs(
     val startTimeMs: Long? = null,
     val spanKind: SpanKind? = null,
     val openTelemetry: OpenTelemetry,
-    val startAction: (SpanStartAction.() -> Unit)? = null,
+    val startAction: (SpanStartDsl.() -> Unit)? = null,
 ) {
     val parentContext: Context = parentCtx ?: rootContext()
     val initialSpanName: String = name.prependEmbracePrefix(internal)

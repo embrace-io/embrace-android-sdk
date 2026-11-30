@@ -7,13 +7,14 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
-import io.embrace.android.embracesdk.spans.SpanStartAction
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.embrace.android.embracesdk.spans.TracingApi
 
 class TracingApiDelegate(
     private val spanService: SpanService,
 ) : TracingApi {
 
+    @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
     override fun createSpan(
         name: String,
         parent: EmbraceSpan?,
@@ -31,21 +32,7 @@ class TracingApiDelegate(
         parent: EmbraceSpan?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-    ): EmbraceSpan =
-        spanService.startSpan(
-            name = name,
-            parent = parent,
-            startTimeMs = startTimeMs,
-            internal = false,
-            autoTerminationMode = autoTerminationMode,
-        )
-
-    override fun startSpan(
-        name: String,
-        parent: EmbraceSpan?,
-        startTimeMs: Long?,
-        autoTerminationMode: AutoTerminationMode,
-        action: SpanStartAction.() -> Unit,
+        action: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan =
         spanService.startSpan(
             name = name,

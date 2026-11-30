@@ -9,7 +9,6 @@ import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import java.lang.reflect.Proxy
@@ -60,16 +59,14 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
     override fun <T> recordSpan(
         name: String,
         parent: SpanContext?,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        initAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
-        check(events.isEmpty()) { "FakeSdkApi does not model the events passed to recordSpan" }
         val span = newSpan(name, parent as? EmbraceSpan, autoTerminationMode, startTimeMs = null)
-        attributes.forEach(span::addAttribute)
+        initAction?.invoke(span)
         try {
-            return code().also { span.end() }
+            return code(span).also { span.end() }
         } catch (exc: Throwable) {
             span.end(ErrorCode.Failure)
             throw exc

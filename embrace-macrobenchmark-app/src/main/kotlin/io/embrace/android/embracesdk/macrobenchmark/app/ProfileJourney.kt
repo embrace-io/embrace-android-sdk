@@ -6,7 +6,6 @@ import io.embrace.android.embracesdk.Embrace
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.otel.java.getJavaOpenTelemetry
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
@@ -85,7 +84,10 @@ object ProfileJourney {
         child.stop(ErrorCode.Failure)
 
         Embrace.getSpan(parent.spanId)
-        Embrace.recordSpan("profile-recorded", parent, attributes) { iteration * 2 }
+        Embrace.recordSpan("profile-recorded", parent, initAction = { addAttribute("iteration", iteration.toString()) }) { span ->
+            span.addEvent("profile-event", attributes = attributes)
+            iteration * 2
+        }
 
         val now = System.currentTimeMillis()
         Embrace.recordCompletedSpan(
@@ -93,9 +95,10 @@ object ProfileJourney {
             startTimeMs = now - 10,
             endTimeMs = now,
             parent = parent,
-            attributes = attributes,
-            events = listOfNotNull(EmbraceSpanEvent.create("profile-event", now - 5, attributes)),
-        )
+        ) {
+            addAttribute("iteration", iteration.toString())
+            addEvent("profile-event", now - 5, attributes)
+        }
         parent.stop()
     }
 

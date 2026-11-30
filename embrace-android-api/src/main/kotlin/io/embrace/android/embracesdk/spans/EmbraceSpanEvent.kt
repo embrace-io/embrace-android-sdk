@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.spans
 
 import java.util.concurrent.TimeUnit
@@ -5,6 +7,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Represents an Event in an [EmbraceSpan]
  */
+@Deprecated("Use SpanDsl.addEvent() instead.")
 public class EmbraceSpanEvent internal constructor(
     /**
      * The name of the event

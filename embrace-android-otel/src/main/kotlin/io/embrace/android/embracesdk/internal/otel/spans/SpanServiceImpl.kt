@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.clock.normalizeTimestampAsMillis
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
@@ -101,41 +102,25 @@ class SpanServiceImpl(
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        attributes: Map<String, Any>,
-        events: List<SpanEvent>,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        startAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
-        val returnValue: T
-        val span = createSpan(
+        val span = startSpan(
             name = name,
             parent = parent,
             type = type,
             internal = internal,
             private = private,
             autoTerminationMode = autoTerminationMode,
+            startAction = startAction,
         )
-        try {
-            if (span.start()) {
-                attributes.forEach { attribute ->
-                    span.addAttribute(attribute.key, attribute.value)
-                }
-                events.forEach { event ->
-                    span.addEvent(
-                        event.name,
-                        event.timestampNanos.nanosToMillis(),
-                        event.attributes,
-                    )
-                }
-            }
-            returnValue = code()
-            span.end()
+        return try {
+            code(span).also { span.end() }
         } catch (t: Throwable) {
             span.stopWithErrorCode(ErrorCodeAttribute.Failure)
             throw t
         }
-
-        return returnValue
     }
 
     override fun recordCompletedSpan(
@@ -149,6 +134,7 @@ class SpanServiceImpl(
         attributes: Map<String, Any>,
         events: List<SpanEvent>,
         errorCode: ErrorCodeAttribute?,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean {
         // callers may supply nanosecond timestamps - normalize before validating so that the check below compares like with like
         val validStartTimeMs = startTimeMs.normalizeTimestampAsMillis()
@@ -181,6 +167,7 @@ class SpanServiceImpl(
                 validEvents.forEach {
                     newSpan.addEvent(it.name, it.timestampNanos.nanosToMillis(), it.attributes)
                 }
+                action?.invoke(newSpan)
                 return newSpan.stopWithErrorCode(errorCode, endTimeMs)
             }
         }

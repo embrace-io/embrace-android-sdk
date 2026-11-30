@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.assertions.assertEmbraceSpanData
@@ -387,8 +389,9 @@ internal class TracingApiTest(
                         name = "pre-start-span",
                         startTimeMs = startTimeMs,
                         endTimeMs = startTimeMs + 50L,
-                        attributes = mapOf("key" to "value"),
-                    )
+                    ) {
+                        addAttribute("key", "value")
+                    }
                 )
             },
             testCaseAction = {

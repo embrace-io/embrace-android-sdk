@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 
 /**
@@ -59,10 +60,9 @@ interface SpanService {
         type: EmbType = EmbType.Performance.Default,
         internal: Boolean = true,
         private: Boolean = false,
-        attributes: Map<String, Any> = emptyMap(),
-        events: List<SpanEvent> = emptyList(),
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
-        code: () -> T,
+        startAction: (SpanStartDsl.() -> Unit)? = null,
+        code: (EmbraceSpan) -> T,
     ): T
 
     /**
@@ -80,6 +80,7 @@ interface SpanService {
         attributes: Map<String, Any> = emptyMap(),
         events: List<SpanEvent> = emptyList(),
         errorCode: ErrorCodeAttribute? = null,
+        action: (SpanDsl.() -> Unit)? = null,
     ): Boolean
 
     /**

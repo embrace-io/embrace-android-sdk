@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.instance
 
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
@@ -10,8 +12,10 @@ import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -301,6 +305,7 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `buffered spans are not affected by later changes to the caller's data`() {
         val attributes = mutableMapOf("key" to "value")
         val eventAttributes = mutableMapOf("eventKey" to "eventValue")
@@ -312,11 +317,31 @@ internal class BufferingSdkInstanceTest {
         events.clear()
         instance.drainCompletedSpans(target)
 
-        assertEquals(listOf(mapOf("key" to "value")), target.spanAttributes)
-        assertEquals(
-            listOf(listOf(Triple("event", TimeUnit.MILLISECONDS.toNanos(5L), mapOf("eventKey" to "eventValue")))),
-            target.spanEvents,
-        )
+        val span = target.spans.single()
+        assertEquals(mapOf("key" to "value"), span.attributes)
+        assertEquals(listOf(Triple("event", 5L, mapOf("eventKey" to "eventValue"))), span.events)
+    }
+
+    @Test
+    fun `buffered span action runs once when called and replays on drain`() {
+        val link = NoopEmbraceSdkSpan
+        val eventAttributes = mutableMapOf<String, Any>("eventKey" to "eventValue")
+        var invocations = 0
+        instance.recordCompletedSpan("span", 1, 2) {
+            invocations++
+            addAttribute("key", "value")
+            addEvent("event", attributes = eventAttributes)
+            addLink(link)
+        }
+        eventAttributes["eventKey"] = "changed"
+        clock.tick(100)
+        instance.drainCompletedSpans(target)
+
+        assertEquals(1, invocations)
+        val span = target.spans.single()
+        assertEquals(mapOf("key" to "value"), span.attributes)
+        assertEquals(listOf(Triple("event", 1000L, mapOf("eventKey" to "eventValue"))), span.events)
+        assertEquals(listOf(link), span.links)
     }
 
     @Test
@@ -340,6 +365,7 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `a throw while buffering a span does not use up the cap`() {
         val throwingAttributes = object : AbstractMap<String, String>() {
             override val entries: Set<Map.Entry<String, String>> get() = error("bad map")
@@ -421,12 +447,30 @@ internal class BufferingSdkInstanceTest {
         instance.drainExperimentCalls(target) { replayed.add(it) }
     }
 
+    private class CapturingSpanDsl : SpanDsl {
+        val attributes = mutableMapOf<String, Any>()
+        val events = mutableListOf<Triple<String, Long, Map<String, Any>>>()
+        val links = mutableListOf<io.embrace.android.embracesdk.context.SpanContext>()
+
+        override fun addAttribute(key: String, value: Any): Boolean {
+            attributes[key] = value
+            return true
+        }
+
+        override fun addLink(
+            linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+            attributes: Map<String, Any>,
+        ): Boolean = links.add(linkedSpanContext)
+
+        override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean =
+            events.add(Triple(name, checkNotNull(timestampMs), attributes.toMap()))
+    }
+
     private class RecordingSdkApi : SdkApi by NoopSdkInstance(FakeClock(), FakeErrorHandler(), "") {
         val calls = mutableListOf<Any>()
         var recordResult = true
         var onRecordCompletedSpan: () -> Unit = {}
-        val spanAttributes = mutableListOf<Map<String, Any>>()
-        val spanEvents = mutableListOf<List<Triple<String, Long, Map<String, Any>>>>()
+        val spans = mutableListOf<CapturingSpanDsl>()
 
         override fun recordCompletedSpan(
             name: String,
@@ -434,12 +478,10 @@ internal class BufferingSdkInstanceTest {
             endTimeMs: Long,
             errorCode: ErrorCode?,
             parent: io.embrace.android.embracesdk.context.SpanContext?,
-            attributes: Map<String, Any>,
-            events: List<EmbraceSpanEvent>,
+            action: (SpanDsl.() -> Unit)?,
         ): Boolean {
             calls.add("$name:$startTimeMs-$endTimeMs")
-            spanAttributes.add(attributes.toMap())
-            spanEvents.add(events.map { Triple(it.name, it.timestampNanos, it.attributes.toMap()) })
+            spans.add(CapturingSpanDsl().apply { action?.invoke(this) })
             onRecordCompletedSpan()
             return recordResult
         }

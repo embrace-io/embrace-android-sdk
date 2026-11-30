@@ -13,6 +13,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.createContext
 import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.context.rootContext
 
@@ -91,12 +92,11 @@ class FakeSpanService : SpanService {
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        attributes: Map<String, Any>,
-        events: List<SpanEvent>,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        startAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
-        return code()
+        return code(NoopEmbraceSdkSpan)
     }
 
     override fun recordCompletedSpan(
@@ -110,6 +110,7 @@ class FakeSpanService : SpanService {
         attributes: Map<String, Any>,
         events: List<SpanEvent>,
         errorCode: ErrorCodeAttribute?,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean {
         createdSpans.add(
             FakeEmbraceSdkSpan(
@@ -124,6 +125,7 @@ class FakeSpanService : SpanService {
                 events.forEach {
                     addEvent(it.name, it.timestampNanos, it.attributes)
                 }
+                action?.invoke(this)
                 stopWithErrorCode(errorCode, endTimeMs)
             }
         )

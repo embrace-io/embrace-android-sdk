@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.spans
 
 import io.embrace.android.embracesdk.annotation.InternalApi
 import io.embrace.android.embracesdk.context.SpanContext
+import java.util.concurrent.TimeUnit
 
 /**
  * The public API used to add traces to your application. Note that [recordCompletedSpan] can be used before the SDK is initialized.
@@ -47,6 +48,8 @@ public interface TracingApi {
      * the span will end at the point of the throw and the
      * [Throwable] will be rethrown.
      */
+    @Suppress("DEPRECATION")
+    @Deprecated("Use recordSpan() with action instead.", level = DeprecationLevel.HIDDEN)
     public fun <T> recordSpan(
         name: String,
         parent: SpanContext? = null,
@@ -54,6 +57,32 @@ public interface TracingApi {
         events: List<EmbraceSpanEvent> = emptyList(),
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
         code: () -> T,
+    ): T = recordSpan(
+        name = name,
+        parent = parent,
+        autoTerminationMode = autoTerminationMode,
+        initAction = if (attributes.isEmpty()) {
+            null
+        } else {
+            { attributes.forEach { addAttribute(it.key, it.value) } }
+        },
+    ) { span ->
+        events.forEach { span.addEvent(it.name, TimeUnit.NANOSECONDS.toMillis(it.timestampNanos), it.attributes) }
+        code()
+    }
+
+    /**
+     * Execute [code] and record a new span around it with the given name and parent. Passing in a parent that is null will result in
+     * a new trace with the new span as its root. [initAction] optionally configures the span before it starts so that samplers can see
+     * its attributes and links. [code] receives the span, which is a no-op instance if the span cannot be created, and still runs
+     * and returns correctly. If [code] throws, the span ends at the point of the throw and the [Throwable] is rethrown.
+     */
+    public fun <T> recordSpan(
+        name: String,
+        parent: SpanContext? = null,
+        autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
+        initAction: (SpanStartDsl.() -> Unit)? = null,
+        code: (EmbraceSpan) -> T,
     ): T
 
     /**
@@ -63,6 +92,8 @@ public interface TracingApi {
      * with [String] keys to be used as the attributes of the recorded span, or a [List] of [EmbraceSpanEvent] to be used
      * as the events of the recorded span.
      */
+    @Suppress("DEPRECATION")
+    @Deprecated("Use recordCompletedSpan() with action instead.")
     public fun recordCompletedSpan(
         name: String,
         startTimeMs: Long,
@@ -71,6 +102,35 @@ public interface TracingApi {
         parent: SpanContext? = null,
         attributes: Map<String, Any> = emptyMap(),
         events: List<EmbraceSpanEvent> = emptyList(),
+    ): Boolean = recordCompletedSpan(
+        name = name,
+        startTimeMs = startTimeMs,
+        endTimeMs = endTimeMs,
+        errorCode = errorCode,
+        parent = parent,
+        action = if (attributes.isEmpty() && events.isEmpty()) {
+            null
+        } else {
+            {
+                attributes.forEach { addAttribute(it.key, it.value) }
+                events.forEach { addEvent(it.name, TimeUnit.NANOSECONDS.toMillis(it.timestampNanos), it.attributes) }
+            }
+        },
+    )
+
+    /**
+     * Record a span with the given name, error code, parent, start time, and end time (epoch time in milliseconds). Passing in a parent
+     * that is null will result in a new trace with the new span as its root. A non-null [ErrorCode] can be passed in to denote the
+     * operation the span represents was ended unsuccessfully under the stated circumstances. [action] optionally adds attributes,
+     * events, and links to the span before it ends.
+     */
+    public fun recordCompletedSpan(
+        name: String,
+        startTimeMs: Long,
+        endTimeMs: Long,
+        errorCode: ErrorCode? = null,
+        parent: SpanContext? = null,
+        action: (SpanDsl.() -> Unit)? = null,
     ): Boolean
 
     /**

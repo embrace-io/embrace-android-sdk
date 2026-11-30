@@ -3,11 +3,10 @@ package io.embrace.android.embracesdk.internal.spans
 import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.toErrorCodeAttribute
-import io.embrace.android.embracesdk.internal.otel.spans.toSpanEvent
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.embrace.android.embracesdk.spans.TracingApi
 
@@ -47,17 +46,15 @@ class TracingApiDelegate(
     override fun <T> recordSpan(
         name: String,
         parent: SpanContext?,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        initAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T = spanService.recordSpan(
         name = name,
         parent = parent,
         internal = false,
-        attributes = attributes,
-        events = events.map { it.toSpanEvent() },
         autoTerminationMode = autoTerminationMode,
+        startAction = initAction,
         code = code,
     )
 
@@ -67,17 +64,15 @@ class TracingApiDelegate(
         endTimeMs: Long,
         errorCode: ErrorCode?,
         parent: SpanContext?,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean = spanService.recordCompletedSpan(
         name = name,
         startTimeMs = startTimeMs,
         endTimeMs = endTimeMs,
         parent = parent,
         internal = false,
-        attributes = attributes,
-        events = events.map { it.toSpanEvent() },
         errorCode = errorCode?.toErrorCodeAttribute(),
+        action = action,
     )
 
     override fun getSpan(spanId: String): EmbraceSpan? = spanService.getSpan(spanId = spanId)

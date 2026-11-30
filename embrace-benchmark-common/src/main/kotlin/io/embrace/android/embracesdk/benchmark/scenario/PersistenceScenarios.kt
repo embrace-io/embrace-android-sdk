@@ -52,7 +52,7 @@ object PersistenceScenarios {
         embrace.addUserSessionProperty("user.tier", "free", PropertyScope.UserSession)
 
         repeat(6) { page ->
-            embrace.recordSpan("feed-page-load", attributes = mapOf("feed.page" to page.toString())) {
+            embrace.recordSpan("feed-page-load", initAction = { addAttribute("feed.page", page.toString()) }) {
                 recordRequest("https://api.example.com/v1/feed?page=$page")
                 repeat(4) { index ->
                     recordRequest("https://cdn.example.com/thumb/$page-$index.webp", bytesReceived = 24_000)
@@ -63,7 +63,7 @@ object PersistenceScenarios {
 
             // user reads the page, then opens one item from it
             advanceTime(1_400)
-            embrace.recordSpan("item-detail-load", attributes = mapOf("item.id" to "$page-2")) {
+            embrace.recordSpan("item-detail-load", initAction = { addAttribute("item.id", "$page-2") }) {
                 recordRequest("https://api.example.com/v1/items/$page-2")
                 recordRequest("https://cdn.example.com/hero/$page-2.webp", bytesReceived = 180_000)
                 advanceTime(220)
@@ -80,7 +80,7 @@ object PersistenceScenarios {
         embrace.addUserSessionProperty("user.tier", "member", PropertyScope.UserSession)
         embrace.addUserSessionProperty("cart.currency", "GBP", PropertyScope.UserSession)
 
-        embrace.recordSpan("cart-load", attributes = mapOf("cart.items" to "3")) {
+        embrace.recordSpan("cart-load", initAction = { addAttribute("cart.items", "3") }) {
             recordRequest("https://api.example.com/v1/cart")
             advanceTime(240)
         }
@@ -121,7 +121,7 @@ object PersistenceScenarios {
         description = "session interrupted four times by leaving and returning to the app",
     ) {
         repeat(4) { visit ->
-            embrace.recordSpan("screen-load", attributes = mapOf("screen.name" to "inbox")) {
+            embrace.recordSpan("screen-load", initAction = { addAttribute("screen.name", "inbox") }) {
                 recordRequest("https://api.example.com/v1/messages?since=$visit")
                 advanceTime(170)
             }
@@ -143,7 +143,7 @@ object PersistenceScenarios {
         embrace.addUserSessionProperty("user.tier", "member", PropertyScope.UserSession)
 
         repeat(18) { step ->
-            embrace.recordSpan("screen-load", attributes = mapOf("screen.name" to "category-$step")) {
+            embrace.recordSpan("screen-load", initAction = { addAttribute("screen.name", "category-$step") }) {
                 recordRequest("https://api.example.com/v1/categories/$step")
                 repeat(3) { index ->
                     recordRequest("https://cdn.example.com/thumb/$step-$index.webp", bytesReceived = 24_000)
@@ -158,7 +158,7 @@ object PersistenceScenarios {
         backgroundAndReturn(ms = 1_500)
 
         repeat(18) { step ->
-            embrace.recordSpan("screen-load", attributes = mapOf("screen.name" to "saved-$step")) {
+            embrace.recordSpan("screen-load", initAction = { addAttribute("screen.name", "saved-$step") }) {
                 recordRequest("https://api.example.com/v1/saved/$step")
                 advanceTime(180)
             }

@@ -1,10 +1,10 @@
 package io.embrace.android.embracesdk.benchmark.fakes
 
-import io.embrace.android.embracesdk.internal.network.http.NetworkCaptureData
 import io.embrace.android.embracesdk.network.CompletedNetworkRequestDsl
 import io.embrace.android.embracesdk.network.IncompleteNetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.http.HttpMethod
+import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 
 internal class FakeNetworkRequest(
     val url: String,
@@ -14,7 +14,7 @@ internal class FakeNetworkRequest(
 ) : NetworkRequestDsl, CompletedNetworkRequestDsl, IncompleteNetworkRequestDsl {
     override var traceId: String? = null
     override var w3cTraceparent: String? = null
-    override var networkCaptureData: NetworkCaptureData? = null
+    override var networkCaptureData: NetworkCaptureInfo? = null
     override var statusCode: Int? = null
     override var bytesSent: Long? = null
     override var bytesReceived: Long? = null

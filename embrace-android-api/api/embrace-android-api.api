@@ -279,7 +279,7 @@ public final class io/embrace/android/embracesdk/internal/api/UserSessionApi$Def
 	public static synthetic fun addUserSessionProperty$default (Lio/embrace/android/embracesdk/internal/api/UserSessionApi;Ljava/lang/String;Ljava/lang/String;Lio/embrace/android/embracesdk/PropertyScope;ILjava/lang/Object;)Z
 }
 
-public final class io/embrace/android/embracesdk/internal/network/http/NetworkCaptureData {
+public final class io/embrace/android/embracesdk/internal/network/http/NetworkCaptureData : io/embrace/android/embracesdk/network/http/NetworkCaptureInfo {
 	public fun <init> (Ljava/util/Map;Ljava/lang/String;[BLjava/util/Map;[BLjava/lang/String;)V
 	public synthetic fun <init> (Ljava/util/Map;Ljava/lang/String;[BLjava/util/Map;[BLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/Map;
@@ -291,14 +291,14 @@ public final class io/embrace/android/embracesdk/internal/network/http/NetworkCa
 	public final fun copy (Ljava/util/Map;Ljava/lang/String;[BLjava/util/Map;[BLjava/lang/String;)Lio/embrace/android/embracesdk/internal/network/http/NetworkCaptureData;
 	public static synthetic fun copy$default (Lio/embrace/android/embracesdk/internal/network/http/NetworkCaptureData;Ljava/util/Map;Ljava/lang/String;[BLjava/util/Map;[BLjava/lang/String;ILjava/lang/Object;)Lio/embrace/android/embracesdk/internal/network/http/NetworkCaptureData;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCapturedRequestBody ()[B
-	public final fun getCapturedResponseBody ()[B
-	public final fun getDataCaptureErrorMessage ()Ljava/lang/String;
+	public fun getCapturedRequestBody ()[B
+	public fun getCapturedResponseBody ()[B
+	public fun getDataCaptureErrorMessage ()Ljava/lang/String;
 	public final fun getRequestBodySize ()I
-	public final fun getRequestHeaders ()Ljava/util/Map;
-	public final fun getRequestQueryParams ()Ljava/lang/String;
+	public fun getRequestHeaders ()Ljava/util/Map;
+	public fun getRequestQueryParams ()Ljava/lang/String;
 	public final fun getResponseBodySize ()I
-	public final fun getResponseHeaders ()Ljava/util/Map;
+	public fun getResponseHeaders ()Ljava/util/Map;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -361,11 +361,11 @@ public abstract interface class io/embrace/android/embracesdk/network/Incomplete
 
 public abstract interface class io/embrace/android/embracesdk/network/NetworkRequestDsl {
 	public abstract fun completed (Lkotlin/jvm/functions/Function1;)V
-	public abstract fun getNetworkCaptureData ()Lio/embrace/android/embracesdk/internal/network/http/NetworkCaptureData;
+	public abstract fun getNetworkCaptureData ()Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;
 	public abstract fun getTraceId ()Ljava/lang/String;
 	public abstract fun getW3cTraceparent ()Ljava/lang/String;
 	public abstract fun incomplete (Lkotlin/jvm/functions/Function1;)V
-	public abstract fun setNetworkCaptureData (Lio/embrace/android/embracesdk/internal/network/http/NetworkCaptureData;)V
+	public abstract fun setNetworkCaptureData (Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;)V
 	public abstract fun setTraceId (Ljava/lang/String;)V
 	public abstract fun setW3cTraceparent (Ljava/lang/String;)V
 }
@@ -457,6 +457,19 @@ public abstract interface class io/embrace/android/embracesdk/network/http/Mutab
 
 public final class io/embrace/android/embracesdk/network/http/MutableHttpRequestInfo$DefaultImpls {
 	public static fun getNativeRequest (Lio/embrace/android/embracesdk/network/http/MutableHttpRequestInfo;)Ljava/lang/Object;
+}
+
+public abstract interface class io/embrace/android/embracesdk/network/http/NetworkCaptureInfo {
+	public abstract fun getCapturedRequestBody ()[B
+	public abstract fun getCapturedResponseBody ()[B
+	public abstract fun getDataCaptureErrorMessage ()Ljava/lang/String;
+	public abstract fun getRequestHeaders ()Ljava/util/Map;
+	public abstract fun getRequestQueryParams ()Ljava/lang/String;
+	public abstract fun getResponseHeaders ()Ljava/util/Map;
+}
+
+public final class io/embrace/android/embracesdk/network/http/NetworkCaptureInfo$DefaultImpls {
+	public static fun getDataCaptureErrorMessage (Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;)Ljava/lang/String;
 }
 
 public abstract class io/embrace/android/embracesdk/spans/AutoTerminationMode {

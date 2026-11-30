@@ -1,8 +1,8 @@
 package io.embrace.android.embracesdk.internal.network
 
 import io.embrace.android.embracesdk.internal.instrumentation.network.DefaultTraceparentGenerator
-import io.embrace.android.embracesdk.internal.network.http.NetworkCaptureData
 import io.embrace.android.embracesdk.network.http.HttpMethod
+import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,7 +39,13 @@ internal class EmbraceNetworkRequestDslTest {
 
     @Test
     fun `a completed request keeps every property set`() {
-        val captureData = NetworkCaptureData(null, null, null, null, null)
+        val captureData = object : NetworkCaptureInfo {
+            override val requestHeaders: Map<String, String>? = null
+            override val requestQueryParams: String? = null
+            override val capturedRequestBody: ByteArray? = null
+            override val responseHeaders: Map<String, String>? = null
+            override val capturedResponseBody: ByteArray? = null
+        }
         val request = EmbraceNetworkRequestDsl(URL, HttpMethod.Patch, START_TIME, END_TIME).apply {
             traceId = TRACE_ID
             w3cTraceparent = traceParent

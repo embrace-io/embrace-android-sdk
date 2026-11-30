@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.assertions.assertMatches
@@ -474,7 +476,6 @@ internal class NetworkRequestApiTest(
         )
     }
 
-    @Suppress("DEPRECATION")
     private fun assertSingleNetworkRequestInSession(
         httpMethod: HttpMethod,
         url: String = URL,
@@ -503,7 +504,7 @@ internal class NetworkRequestApiTest(
                                 checkNotNull(expectedRequest.responseCode),
                                 expectedRequest.traceId,
                                 expectedRequest.w3cTraceparent,
-                                expectedRequest.networkCaptureData,
+                                expectedRequest.networkCaptureData as NetworkCaptureData?,
                             )
                         )
                     } else {
@@ -517,7 +518,7 @@ internal class NetworkRequestApiTest(
                                 checkNotNull(expectedRequest.errorMessage),
                                 expectedRequest.traceId,
                                 expectedRequest.w3cTraceparent,
-                                expectedRequest.networkCaptureData,
+                                expectedRequest.networkCaptureData as NetworkCaptureData?,
                             )
                         )
                     }

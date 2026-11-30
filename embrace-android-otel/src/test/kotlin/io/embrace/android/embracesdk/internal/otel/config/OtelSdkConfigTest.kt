@@ -119,6 +119,22 @@ internal class OtelSdkConfigTest {
     }
 
     @Test
+    fun `the process identifier on the resource is the SDK's whatever the app set under that name`() {
+        val external = ExternalOtelConfig().apply {
+            setResourceAttribute("emb.process_identifier", "set by the app")
+            setResourceAttribute("mine", "kept")
+        }
+        val withStates = config(external, StateAssociation(NoStates, DeadProcessStateStamps(), null))
+        val attributes = FakeAttributesMutator().apply(withStates.resourceAction).attributes
+        assertEquals(withStates.processIdentifier, attributes["emb.process_identifier"])
+        assertEquals("kept", attributes["mine"])
+
+        // with the newer state model off the SDK writes no such attribute, and the app's stays as it set it
+        val without = FakeAttributesMutator().apply(config(external).resourceAction).attributes
+        assertEquals("set by the app", without["emb.process_identifier"])
+    }
+
+    @Test
     fun `how app state is shown to an app depends on what the app registered`() {
         val association = StateAssociation(NoStates, DeadProcessStateStamps(), null)
 

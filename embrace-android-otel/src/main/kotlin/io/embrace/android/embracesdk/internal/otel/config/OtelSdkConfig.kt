@@ -118,13 +118,14 @@ class OtelSdkConfig(
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_NAME, sdkName)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_VERSION, sdkVersion)
 
-            if (stateAssociation != null) {
-                // what ties a state event to the rest of the process's telemetry
-                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
-            }
-
             externalConfig.getResourceAttributes().forEach {
                 setStringAttribute(it.key, it.value)
+            }
+
+            if (stateAssociation != null) {
+                // what ties a state event to the rest of the process's telemetry. It goes on after whatever the app set, so
+                // that an attribute of the same name from the app cannot stand in for it
+                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
             }
         }
 

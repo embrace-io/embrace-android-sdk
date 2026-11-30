@@ -363,6 +363,53 @@ internal class StateJournalTest {
         assertEquals(45L, highest(opening, change(41, "network", "a"), limitReached, close))
     }
 
+    @Test
+    fun `an entry that fails before any of its bytes are written leaves the file whole and still gets the marker`() {
+        val writer = writer()
+        var failNext = false
+        writer.fileOpener = { file, _ ->
+            object : StateJournalFile {
+                private val out = FileOutputStream(file, true)
+                private var length = file.length()
+                override val size: Long
+                    get() {
+                        if (failNext) {
+                            failNext = false
+                            error("failed ahead of the write")
+                        }
+                        return length
+                    }
+
+                override fun append(bytes: ByteArray) {
+                    out.write(bytes)
+                    length += bytes.size
+                }
+
+                override fun cutBackTo(length: Long) {
+                    out.channel.truncate(length)
+                    this.length = length
+                }
+
+                override fun close() = out.close()
+            }
+        }
+        writer.write(0, opening)
+        writer.write(1, change(41, "network", "a"))
+        val wholeLength = journalFile().length()
+        failNext = true
+        writer.write(2, change(42, "network", "b"))
+        writer.write(3, change(43, "network", "c"))
+
+        assertTrue(progress.stopped)
+        assertEquals(1, stopCalls)
+        assertEquals(1, progress.writtenOrdinal)
+        assertEquals(wholeLength + STATE_JOURNAL_STOP_FRAME.size, journalFile().length())
+        val result = read() as StateJournalRead.Readable
+        assertNull(result.corruption)
+        assertEquals(listOf(41L), result.contents.changes.map { it.sequence })
+        assertTrue(result.contents.stoppedWhileRunning)
+    }
+
     private fun writer(maxBytes: Long = MAX_PART_FILE_BYTES, maxRecordBytes: Long = MAX_RECORD_BYTES) = StateJournalWriter(
         target = SessionPartWriteTarget(lazy { sessionsDir }, FakeClock()) { directory },
         errorHandler = errorHandler,

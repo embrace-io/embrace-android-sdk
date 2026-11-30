@@ -45,6 +45,7 @@ class StateJournalWriter(
     internal var fileOpener: (File, FileWriteCounters) -> StateJournalFile = ::AppendOnlyJournalFile
 
     private var file: StateJournalFile? = null
+    private var stopSettled = false
 
     /**
      * Appends [record], the entry numbered [ordinal] in this journal, unless the journal has stopped.
@@ -57,8 +58,9 @@ class StateJournalWriter(
             val written = try {
                 append(frameOf(record.toEntry()))
             } catch (exc: Throwable) {
+                // whatever failed did so ahead of the entry's bytes, so a file with content still ends on a whole entry
+                stop(markOnDisk = holdsEntries())
                 target.reportWriteFailure(exc, ::trackFailure)
-                stop(markOnDisk = false)
                 false
             }
             if (written) {
@@ -106,7 +108,6 @@ class StateJournalWriter(
         } catch (exc: Throwable) {
             // whatever kind of failure it was, part of the entry may have landed, so the file is cut back to the last entry
             // that is whole before it is marked
-            target.reportWriteFailure(exc, ::trackFailure)
             val cutBack = try {
                 journal.cutBackTo(wholeEntriesEnd)
                 true
@@ -114,12 +115,24 @@ class StateJournalWriter(
                 false
             }
             stop(markOnDisk = cutBack && wholeEntriesEnd > 0L)
+            target.reportWriteFailure(exc, ::trackFailure)
             return false
         }
         return true
     }
 
+    private fun holdsEntries(): Boolean = try {
+        (file?.size ?: 0L) > 0L
+    } catch (exc: Throwable) {
+        false
+    }
+
     private fun stop(markOnDisk: Boolean) {
+        // settled a single time, so that a second failure while handling the first can never add to the file
+        if (stopSettled) {
+            return
+        }
+        stopSettled = true
         if (markOnDisk) {
             try {
                 file?.append(STATE_JOURNAL_STOP_FRAME)

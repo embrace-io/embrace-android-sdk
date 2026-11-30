@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
+import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.tracing.data.SpanData
@@ -216,11 +217,15 @@ internal class StateV2ExportTest {
             preSdkStartAction = { embrace.addSpanProcessor(processor) },
             testCaseAction = {
                 recordSession {
+                    // one span is dated ahead of every state value, so it has nothing to show for its start
+                    val early = embrace.createSpan("kept, early")
+                    early?.start(clock.now() - BEFORE_ANY_VALUE_MS)
                     reportTestState("a")
                     val span = embrace.startSpan("kept")
                     clock.tick(5)
                     reportTestState("b")
                     span?.stop()
+                    early?.stop()
 
                     // far more changes afterwards than the SDK keeps sets of recent values
                     val keyed = findDataSource<KeyedStateDataSource>()
@@ -236,6 +241,13 @@ internal class StateV2ExportTest {
                 assertEquals("b", shown["emb.app.state.end_value.test"])
                 // the snapshot of it agrees with the live view
                 assertEquals("b", kept.getValue("kept").toSpanData().attributes["emb.app.state.end_value.test"])
+
+                // with an end number alone, the values that go with that number are there all the same
+                val early = kept.getValue("kept, early").attributes
+                assertNull(early[SEQ])
+                assertEquals(changeLog.changeNumber("test", "b"), early[END_SEQ])
+                assertEquals("b", early["emb.app.state.end_value.test"])
+                assertTrue(early.keys.none { it.startsWith("emb.app.state.value.") })
             },
         )
     }
@@ -277,57 +289,7 @@ internal class StateV2ExportTest {
 
     @Test
     fun `a span processor cannot write under the reserved prefix through any setter`() {
-        val forged = "emb.app.state.forged"
-        val processor = FakeSpanProcessor(
-            onStartAction = { span ->
-                if (span.name == "target") {
-                    span.setStringAttribute("$forged.string", "x")
-                    span.setBooleanAttribute("$forged.boolean", true)
-                    span.setLongAttribute("$forged.long", 1L)
-                    span.setDoubleAttribute("$forged.double", 1.0)
-                    span.setStringListAttribute("$forged.strings", listOf("x"))
-                    span.setBooleanListAttribute("$forged.booleans", listOf(true))
-                    span.setLongListAttribute("$forged.longs", listOf(1L))
-                    span.setDoubleListAttribute("$forged.doubles", listOf(1.0))
-                    span.setByteArrayAttribute("$forged.bytes", byteArrayOf(1))
-                    span.setStringAttribute("emb.app.state.seq", "forged")
-                    span.setStringAttribute("mine.string", "kept")
-                    span.setLongAttribute("mine.long", 7L)
-                }
-            },
-        )
-        // the same holds whichever way the app's telemetry is rendered
-        listOf(AppStateRendering.ASSOCIATION, AppStateRendering.VERBOSE).forEach { rendering ->
-            spanExporter.exportedSpans.clear()
-            testRule.runTest(
-                instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(appStateRendering = rendering)),
-                persistedRemoteConfig = stateV2RemoteConfig(),
-                registerLogExporter = false,
-                preSdkStartAction = {
-                    embrace.addSpanExporter(spanExporter)
-                    embrace.addSpanProcessor(processor)
-                },
-                testCaseAction = {
-                    recordSession {
-                        reportTestState("a")
-                        embrace.startSpan("target")?.stop()
-                    }
-                },
-                assertAction = {
-                    val inPayload = getSingleSessionEnvelope().data.spans.orEmpty().single { it.name == "target" }
-                    val keys = inPayload.attributes.orEmpty().mapNotNull { it.key }
-                    assertTrue("$rendering $keys", keys.none { it.startsWith(forged) })
-                    assertTrue(checkNotNull(inPayload.attr(SEQ)).toLong() > 0)
-                    assertEquals("kept", inPayload.attr("mine.string"))
-                    assertEquals("7", inPayload.attr("mine.long"))
-
-                    val exported = spanExporter.exportedSpans.single { it.name == "target" }
-                    assertTrue("$rendering ${exported.attributes.keys}", exported.attributes.keys.none { it.startsWith(forged) })
-                    assertTrue(exported.attributes[SEQ] is Long)
-                    assertEquals("kept", exported.attributes["mine.string"])
-                },
-            )
-        }
+        assertProcessorCannotWriteUnderReservedPrefix(AppStateRendering.ASSOCIATION)
     }
 
     @Test
@@ -685,6 +647,76 @@ internal class StateV2ExportTest {
         )
     }
 
+    @Test
+    fun `with every state value shown on its spans an app's span processor still cannot write under the reserved prefix`() {
+        assertProcessorCannotWriteUnderReservedPrefix(AppStateRendering.VERBOSE)
+    }
+
+    private fun assertProcessorCannotWriteUnderReservedPrefix(rendering: AppStateRendering) {
+        val forged = "emb.app.state.forged"
+        val processor = FakeSpanProcessor(
+            onStartAction = { span ->
+                if (span.name == "target") {
+                    span.setStringAttribute("$forged.string", "x")
+                    span.setBooleanAttribute("$forged.boolean", true)
+                    span.setLongAttribute("$forged.long", 1L)
+                    span.setDoubleAttribute("$forged.double", 1.0)
+                    span.setStringListAttribute("$forged.strings", listOf("x"))
+                    span.setBooleanListAttribute("$forged.booleans", listOf(true))
+                    span.setLongListAttribute("$forged.longs", listOf(1L))
+                    span.setDoubleListAttribute("$forged.doubles", listOf(1.0))
+                    span.setByteArrayAttribute("$forged.bytes", byteArrayOf(1))
+                    span.setAnyValueAttribute("$forged.any", AnyValue.StringValue("x"))
+                    span.setStringAttribute("emb.app.state.seq", "forged")
+                    span.setStringAttribute("mine.string", "kept")
+                    span.setLongAttribute("mine.long", 7L)
+                }
+            },
+            // the span can also be written to as it ends
+            onEndingAction = { span ->
+                if (span.name == "target") {
+                    span.setStringAttribute("$forged.late", "x")
+                    span.setAnyValueAttribute("$forged.late.any", AnyValue.LongValue(1L))
+                    span.setStringAttribute("emb.app.state.end_seq", "forged")
+                    span.setStringAttribute("mine.late", "kept")
+                }
+            },
+        )
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(appStateRendering = rendering)),
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            registerLogExporter = false,
+            preSdkStartAction = {
+                embrace.addSpanExporter(spanExporter)
+                embrace.addSpanProcessor(processor)
+            },
+            testCaseAction = {
+                recordSession {
+                    reportTestState("a")
+                    embrace.startSpan("target")?.stop()
+                }
+            },
+            assertAction = {
+                assertEquals(listOf("target"), processor.endingSpanNames.filter { it == "target" })
+                val inPayload = getSingleSessionEnvelope().data.spans.orEmpty().single { it.name == "target" }
+                val keys = inPayload.attributes.orEmpty().mapNotNull { it.key }
+                assertTrue("$rendering $keys", keys.none { it.startsWith(forged) })
+                assertTrue(checkNotNull(inPayload.attr(SEQ)).toLong() > 0)
+                assertNull(inPayload.attr(END_SEQ))
+                assertEquals("kept", inPayload.attr("mine.string"))
+                assertEquals("7", inPayload.attr("mine.long"))
+                assertEquals("kept", inPayload.attr("mine.late"))
+
+                val exported = spanExporter.exportedSpans.single { it.name == "target" }
+                assertTrue("$rendering ${exported.attributes.keys}", exported.attributes.keys.none { it.startsWith(forged) })
+                assertTrue(exported.attributes[SEQ] is Long)
+                assertNull(exported.attributes[END_SEQ])
+                assertEquals("kept", exported.attributes["mine.string"])
+                assertEquals("kept", exported.attributes["mine.late"])
+            },
+        )
+    }
+
     private fun changeEvents(value: String): Int =
         logExporter.exportedLogs.count { it.eventName == CHANGE_EVENT && it.attributes[NEW_VALUE] == value }
 
@@ -708,6 +740,7 @@ internal class StateV2ExportTest {
         const val NEW_VALUE = "emb.app.state.new_value"
         const val CHANGE_EVENT = "emb.app.state.change"
         const val SNAPSHOT_EVENT = "emb.app.state.snapshot"
+        const val BEFORE_ANY_VALUE_MS = 3_600_000L
         const val MANY_CHANGES = 150
         const val QUEUE_CAPACITY = 1000
         const val OVERFLOW = 5

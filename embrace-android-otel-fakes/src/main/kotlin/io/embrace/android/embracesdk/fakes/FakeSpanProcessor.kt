@@ -9,6 +9,7 @@ import io.opentelemetry.kotlin.tracing.model.ReadableSpan
 class FakeSpanProcessor(
     private val onStartAction: (ReadWriteSpan) -> Unit = {},
     private val onEndAction: (ReadableSpan) -> Unit = {},
+    private val onEndingAction: ((ReadWriteSpan) -> Unit)? = null,
 ) : SpanProcessor {
 
     val startedSpanNames = mutableListOf<String>()
@@ -19,10 +20,11 @@ class FakeSpanProcessor(
 
     override fun isEndRequired(): Boolean = true
     override fun isStartRequired(): Boolean = true
-    override fun isOnEndingRequired(): Boolean = false
+    override fun isOnEndingRequired(): Boolean = onEndingAction != null
 
     override fun onEnding(span: ReadWriteSpan) {
         endingSpanNames.add(span.name)
+        onEndingAction?.invoke(span)
     }
 
     override fun onEnd(span: ReadableSpan) {

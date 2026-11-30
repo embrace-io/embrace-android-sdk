@@ -19,12 +19,12 @@ internal class SpanStateValues(private val snapshots: StateSnapshotSource) {
     private val running = ConcurrentHashMap<String, SpanStateView>()
 
     /**
-     * Begins keeping the values [span] started under, if it carries the number of a snapshot that is still held.
+     * Begins keeping the state values of [span]. Those it started under are fixed here, if it carries the number of a snapshot
+     * that is still held. Those it ends under are fixed later, and a span can come to have them without having the first.
      */
     fun onStart(span: SpanData) {
-        val number = span.attributes[StateAttributes.SEQ] as? Long ?: return
-        val snapshot = snapshots.numbered(number) ?: return
-        running[span.spanContext.spanId] = SpanStateView(snapshots, snapshot)
+        val number = span.attributes[StateAttributes.SEQ] as? Long
+        running[span.spanContext.spanId] = SpanStateView(snapshots, number?.let(snapshots::numbered))
     }
 
     /**

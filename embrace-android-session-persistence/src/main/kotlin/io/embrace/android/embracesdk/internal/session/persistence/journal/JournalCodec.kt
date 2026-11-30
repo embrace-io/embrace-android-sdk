@@ -145,14 +145,14 @@ object JournalCodec {
         val record = when (val kind = r.byte()) {
             KIND_OPEN -> {
                 val start = r.time()
-                val initialSeq = r.uvarint()
+                val initialSeq = r.seq()
                 val values = List(r.count()) { r.value() }
                 val counts = List(r.count()) { JournalCount(r.text(), r.int()) }
                 JournalRecord.Open(start, initialSeq, values, counts)
             }
 
             KIND_CHANGE -> {
-                val seq = r.uvarint()
+                val seq = r.seq()
                 val time = r.time()
                 val name = r.text()
                 val value = r.text()
@@ -163,11 +163,11 @@ object JournalCodec {
 
             KIND_LIMIT -> {
                 val name = if (r.bool()) r.text() else null
-                JournalRecord.LimitReached(name, r.int(), r.uvarint(), r.time())
+                JournalRecord.LimitReached(name, r.int(), r.seq(), r.time())
             }
 
             KIND_CLOSE -> {
-                val lastSeq = r.uvarint()
+                val lastSeq = r.seq()
                 val refused = r.int()
                 val global = if (r.bool()) r.int() else null
                 val states = List(r.count()) {
@@ -179,7 +179,7 @@ object JournalCodec {
                     var finalSeq: Long? = null
                     if (r.bool()) {
                         finalValue = r.value()
-                        finalSeq = r.uvarint()
+                        finalSeq = r.seq()
                     }
                     ClosedState(name, stateRefused, drops, ownLimit, finalValue, finalSeq)
                 }
@@ -250,20 +250,35 @@ object JournalCodec {
             var shift = 0
             while (true) {
                 val b = byte()
+                // the tenth byte holds the top bit of a long alone, so anything more is past the range of one
+                if (shift == MAX_SHIFT && b > 1) {
+                    throw JournalDecodeException("Number too long")
+                }
                 result = result or ((b and 0x7F).toLong() shl shift)
                 if (b and 0x80 == 0) {
                     return result
                 }
                 shift += 7
-                if (shift > 63) {
+                if (shift > MAX_SHIFT) {
                     throw JournalDecodeException("Number too long")
                 }
             }
         }
 
+        /**
+         * A sequence number, which is never negative.
+         */
+        fun seq(): Long {
+            val value = uvarint()
+            if (value < 0) {
+                throw JournalDecodeException("Number out of range")
+            }
+            return value
+        }
+
         fun int(): Int {
             val value = uvarint()
-            if (value > Int.MAX_VALUE) {
+            if (value < 0 || value > Int.MAX_VALUE) {
                 throw JournalDecodeException("Count too large")
             }
             return value.toInt()
@@ -293,6 +308,10 @@ object JournalCodec {
         }
 
         fun value(): JournalValue = JournalValue(text(), text(), bool())
+
+        private companion object {
+            const val MAX_SHIFT = 63
+        }
     }
 }
 

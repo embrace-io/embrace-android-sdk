@@ -146,9 +146,10 @@ object StateJournalReader {
             if (bytes.size - start < length) {
                 return null
             }
+            // any exception while decoding a record's bytes marks it undecodable
             return try {
                 JournalCodec.decode(bytes, start, length).also { pos = start + length }
-            } catch (exc: JournalDecodeException) {
+            } catch (exc: Exception) {
                 undecodable = true
                 null
             }

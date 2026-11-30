@@ -84,7 +84,12 @@ class SessionPartDecoder(
                 errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, exc)
                 return@trace JournalReadResult.Unread("read failed")
             }
-            StateJournalReader.read(bytes)
+            try {
+                StateJournalReader.read(bytes)
+            } catch (exc: Exception) {
+                errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, exc)
+                JournalReadResult.Unread("read failed")
+            }
         }
 
     /**

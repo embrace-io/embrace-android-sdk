@@ -14,6 +14,8 @@ import io.embrace.android.embracesdk.internal.state.AppStateKeys
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Adds what a session part's journal holds to the part as it is read for delivery: its change log, and for a part a dead
@@ -24,6 +26,8 @@ class StateDelivery(
     private val telemetryService: InternalTelemetryService,
     private val errorHandler: ErrorHandler,
 ) {
+
+    private val partsRead: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     /**
      * The part [envelope], with what [journal] holds added. [leftRunning] is the span ids of the spans a dead process
@@ -37,21 +41,21 @@ class StateDelivery(
         val read = when (journal) {
             null, JournalReadResult.Absent -> return Delivered(envelope, null, null)
             is JournalReadResult.Unread -> {
-                telemetryService.trackAppliedLimit(StateRecorder.JOURNAL_UNREAD, AppliedLimitType.DROP)
+                if (firstReadOf(envelope)) {
+                    telemetryService.trackAppliedLimit(StateRecorder.JOURNAL_UNREAD, AppliedLimitType.DROP)
+                }
                 return Delivered(envelope, null, null)
             }
             is JournalReadResult.Read -> journal.journal
         }
-        if (read.undecodable) {
+        if (read.undecodable && firstReadOf(envelope)) {
             errorHandler.trackSdkError(
                 SdkErrorType.StateJournalReadFail,
                 IllegalStateException("A state journal record did not decode"),
             )
         }
         val spans = envelope.data.spans.orEmpty()
-        val partSpan = spans.firstOrNull { span ->
-            span.attributes?.any { it.key == EmbType.Ux.Session.key && it.data == EmbType.Ux.Session.value } == true
-        } ?: return Delivered(envelope, null, null)
+        val partSpan = spans.firstOrNull(::isPartSpan) ?: return Delivered(envelope, null, null)
         val changeLog = StateChangeLog.build(partSpan, read) ?: return Delivered(envelope, null, null)
 
         var delivered = spans
@@ -64,13 +68,30 @@ class StateDelivery(
                 crashStamp = ForeignStateStamp(snapshot, stale)
             }
         }
-        val partId = partSpan.attributes?.firstOrNull { it.key == EmbSessionAttributes.EMB_SESSION_PART_ID }?.data
+        val partId = partSpan.partId()
         return Delivered(
             envelope.copy(data = envelope.data.copy(spans = delivered + changeLog)),
             crashStamp,
             partId,
         )
     }
+
+    /**
+     * Whether this launch is reading the part [envelope] holds for the first time. A part whose intake is retried is read
+     * again, and what its journal is counted for is counted once.
+     */
+    private fun firstReadOf(envelope: Envelope<SessionPartPayload>): Boolean {
+        // the part's own span names it: any other span carries the id of the part it started in
+        val partId = envelope.data.spans.orEmpty().firstOrNull(::isPartSpan)?.partId() ?: return true
+        return partsRead.add(partId)
+    }
+
+    private fun isPartSpan(span: Span): Boolean =
+        span.attributes?.any { it.key == EmbType.Ux.Session.key && it.data == EmbType.Ux.Session.value } == true
+
+    private fun Span.partId(): String? = attributes?.firstOrNull {
+        it.key == EmbSessionAttributes.EMB_SESSION_PART_ID
+    }?.data
 
     /**
      * Runs [send], during which a native crash log of the part [delivered] describes is stamped from its journal.

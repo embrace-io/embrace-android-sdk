@@ -78,9 +78,11 @@ internal class StateJournalTest {
             assertArrayEquals(before, after.copyOf(before.size))
             before = after
         }
-        val first = JournalCodec.encode(change(seq = 1, value = "wifi")).size
-        val thousandth = JournalCodec.encode(change(seq = 1000, value = "wifi")).size
-        assertTrue(thousandth - first <= 9)
+        // identical content grows only with the varint encoding of the sequence number; the length prefix is four bytes
+        val first = JournalCodec.encode(change(seq = 1, value = "wifi"))
+        val thousandth = JournalCodec.encode(change(seq = 1000, value = "wifi"))
+        assertEquals(varintWidth(1000) - varintWidth(1), thousandth.size - first.size)
+        assertEquals(4, JournalCodec.LENGTH_BYTES)
     }
 
     @Test
@@ -254,6 +256,29 @@ internal class StateJournalTest {
     }
 
     @Test
+    fun `a complete record with an overflowing varint in a length, count or sequence number is marked undecodable`() {
+        val overflow = byteArrayOf(-1, -1, -1, -1, -1, -1, -1, -1, -1, 1)
+        val earlier = JournalCodec.HEADER + JournalCodec.encode(open()) + JournalCodec.encode(change(41, "a"))
+        // a change whose name's length overflows, then one whose attribute count overflows
+        val badName = byteArrayOf(2, 42, 2) + overflow
+        val badCount = byteArrayOf(2, 42, 2, 1, 110, 1, 98, 0) + overflow
+        // a change whose sequence number reads past the range of a long
+        val badSeq = byteArrayOf(2) + overflow + byteArrayOf(2, 1, 110, 1, 98, 0, 0)
+        // an opening whose count of values overflows, as the first record
+        val badOpening = byteArrayOf(1, 2, 0) + overflow
+        listOf(badName, badCount, badSeq).forEach { body ->
+            val bytes = earlier + framed(body) + JournalCodec.encode(change(43, "c"))
+            val journal = (StateJournalReader.read(bytes) as JournalReadResult.Read).journal
+            assertEquals(listOf(41L), journal.changes.map { it.seq })
+            assertTrue(journal.undecodable)
+            assertTrue(journal.stopped)
+        }
+        assertTrue(StateJournalReader.read(JournalCodec.HEADER + framed(badOpening)) is JournalReadResult.Unread)
+        val unknownKind = earlier + framed(byteArrayOf(99, 1, 2, 3))
+        assertTrue((StateJournalReader.read(unknownKind) as JournalReadResult.Read).journal.undecodable)
+    }
+
+    @Test
     fun `the journal's highest sequence number includes the first change refused by each limit`() {
         val bytes = JournalCodec.HEADER + JournalCodec.encode(open()) + JournalCodec.encode(change(41, "a")) +
             JournalCodec.encode(JournalRecord.LimitReached("network", 1, 43, 1))
@@ -271,6 +296,11 @@ internal class StateJournalTest {
     private fun journalFile() = File(File(sessionsDir, directory.dirName), "state_journal.bin")
 
     private fun journalBytes() = journalFile().readBytes()
+
+    private fun varintWidth(value: Long): Int = (64 - java.lang.Long.numberOfLeadingZeros(value) + 6) / 7
+
+    private fun framed(body: ByteArray): ByteArray =
+        byteArrayOf(0, 0, (body.size shr 8).toByte(), body.size.toByte()) + body
 
     private fun callback(name: String) = object : AppendCallback {
         override fun onAppended() {

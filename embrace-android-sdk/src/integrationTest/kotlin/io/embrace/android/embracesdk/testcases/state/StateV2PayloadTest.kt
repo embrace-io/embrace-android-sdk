@@ -165,7 +165,7 @@ internal class StateV2PayloadTest {
     }
 
     @Test
-    fun `with background activity captured the first part of a process starts from zero and lists each first value as a change`() {
+    fun `when background activity is recorded, the opening part of a launch starts from zero and lists each first value as a change`() {
         testRule.runTest(
             instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(bgActivityCapture = true)),
             persistedRemoteConfig = stateV2RemoteConfig(),

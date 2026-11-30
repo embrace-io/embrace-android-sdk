@@ -29,16 +29,22 @@ import io.embrace.android.embracesdk.network.http.HttpRequestInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Before
 import org.junit.Test
 import java.io.File
 
 internal class InstrumentationFactoriesTest {
 
-    private val initServices = TestInitServices(otelSdkMode = OtelSdkMode.COMPAT)
+    private lateinit var initServices: TestInitServices
+
+    @Before
+    fun setUp() {
+        initServices = TestInitServices(otelSdkMode = OtelSdkMode.COMPAT)
+    }
 
     @Test
     fun `test default behavior`() {
-        val configService = FakeConfigService(stateV2Enabled = true)
+        val configService = FakeConfigService()
         val destination = FakeTelemetryDestination()
         val deliveredAeiStore = FakeDeliveredAeiStore()
         val networkCaptureRuleStore = FakeNetworkCaptureRuleStore()
@@ -50,8 +56,6 @@ internal class InstrumentationFactoriesTest {
             networkCaptureRuleStore = networkCaptureRuleStore,
             sdkStorage = sdkStorage,
         )
-        // here the platform dates the process's start at the present, which is after the SDK began, so the SDK's own start is
-        // what counts
         assertEquals(initServices.clock.now() - SDK_STARTED_AGO_MS, args.processStartTimeMs)
         assertSame(configService, args.configService)
         assertSame(destination, args.destination)
@@ -67,18 +71,23 @@ internal class InstrumentationFactoriesTest {
 
     @Test
     fun `the platform is asked for the process start only with the newer state model on and an OS version that has the figure`() {
-        // in these tests the platform's figure works out as the present, and the SDK is made out to have started after that
+        // in these tests the platform's figure works out as the present
         val now = initServices.clock.now()
-        val sdkStart = now + SDK_STARTED_AGO_MS
-        fun processStart(newerModel: Boolean, osHasFigure: Boolean) = createArgs(
+        fun processStart(newerModel: Boolean, osHasFigure: Boolean, sdkStart: Long) = createArgs(
             configService = FakeConfigService(stateV2Enabled = newerModel),
             versionChecker = FakeVersionChecker(osHasFigure),
             sdkStartTimeMs = sdkStart,
         ).processStartTimeMs
 
-        assertEquals(now, processStart(newerModel = true, osHasFigure = true))
-        assertEquals(sdkStart, processStart(newerModel = true, osHasFigure = false))
-        assertEquals(sdkStart, processStart(newerModel = false, osHasFigure = true))
+        // the platform's figure is taken when the SDK is made out to have started after it
+        val later = now + SDK_STARTED_AGO_MS
+        assertEquals(now, processStart(newerModel = true, osHasFigure = true, sdkStart = later))
+        assertEquals(later, processStart(newerModel = true, osHasFigure = false, sdkStart = later))
+        assertEquals(later, processStart(newerModel = false, osHasFigure = true, sdkStart = later))
+
+        // and is never taken when it is after the SDK's own start
+        val earlier = now - SDK_STARTED_AGO_MS
+        assertEquals(earlier, processStart(newerModel = true, osHasFigure = true, sdkStart = earlier))
     }
 
     private fun createArgs(

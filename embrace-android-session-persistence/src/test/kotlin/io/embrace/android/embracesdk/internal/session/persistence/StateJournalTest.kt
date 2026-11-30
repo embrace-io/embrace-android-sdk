@@ -269,33 +269,11 @@ internal class StateJournalTest {
 
     private fun assertPartialWriteIsCutBackAndMarked(failure: Throwable) {
         val writer = writer()
-        var failNext = false
-        writer.fileOpener = { file, _ ->
-            object : StateJournalFile {
-                private val out = FileOutputStream(file, true)
-                override var size: Long = file.length()
-                override fun append(bytes: ByteArray) {
-                    if (failNext) {
-                        failNext = false
-                        out.write(bytes, 0, bytes.size / 2)
-                        throw failure
-                    }
-                    out.write(bytes)
-                    size += bytes.size
-                }
-
-                override fun cutBackTo(length: Long) {
-                    out.channel.truncate(length)
-                    size = length
-                }
-
-                override fun close() = out.close()
-            }
-        }
+        val file = writer.withFaultyFile()
         writer.write(0, opening)
         writer.write(1, change(41, "network", "a"))
         val wholeLength = journalFile().length()
-        failNext = true
+        file().failNextAppendWith = failure
         writer.write(2, change(42, "network", "b"))
         writer.write(3, change(43, "network", "c"))
 
@@ -312,26 +290,11 @@ internal class StateJournalTest {
     @Test
     fun `a write that fails and cannot be cut back leaves no marker`() {
         val writer = writer()
-        writer.fileOpener = { file, _ ->
-            object : StateJournalFile {
-                private val out = FileOutputStream(file, true)
-                private var appends = 0
-                override var size: Long = file.length()
-                override fun append(bytes: ByteArray) {
-                    if (++appends > 2) {
-                        out.write(bytes, 0, bytes.size / 2)
-                        throw IOException("disk full")
-                    }
-                    out.write(bytes)
-                    size += bytes.size
-                }
-
-                override fun cutBackTo(length: Long) = throw IOException("cannot cut")
-                override fun close() = out.close()
-            }
-        }
+        val file = writer.withFaultyFile()
         writer.write(0, opening)
         writer.write(1, change(41, "network", "a"))
+        file().failNextAppendWith = IOException("disk full")
+        file().cutFails = true
         writer.write(2, change(42, "network", "b"))
         assertTrue(progress.stopped)
         // what is left looks like a journal a dying process cut short
@@ -366,37 +329,11 @@ internal class StateJournalTest {
     @Test
     fun `an entry that fails before any of its bytes are written leaves the file whole and still gets the marker`() {
         val writer = writer()
-        var failNext = false
-        writer.fileOpener = { file, _ ->
-            object : StateJournalFile {
-                private val out = FileOutputStream(file, true)
-                private var length = file.length()
-                override val size: Long
-                    get() {
-                        if (failNext) {
-                            failNext = false
-                            error("failed ahead of the write")
-                        }
-                        return length
-                    }
-
-                override fun append(bytes: ByteArray) {
-                    out.write(bytes)
-                    length += bytes.size
-                }
-
-                override fun cutBackTo(length: Long) {
-                    out.channel.truncate(length)
-                    this.length = length
-                }
-
-                override fun close() = out.close()
-            }
-        }
+        val file = writer.withFaultyFile()
         writer.write(0, opening)
         writer.write(1, change(41, "network", "a"))
         val wholeLength = journalFile().length()
-        failNext = true
+        file().failNextSizeRead = true
         writer.write(2, change(42, "network", "b"))
         writer.write(3, change(43, "network", "c"))
 
@@ -408,6 +345,87 @@ internal class StateJournalTest {
         assertNull(result.corruption)
         assertEquals(listOf(41L), result.contents.changes.map { it.sequence })
         assertTrue(result.contents.stoppedWhileRunning)
+    }
+
+    @Test
+    fun `a failure while a failed write is being dealt with adds nothing more to the file`() {
+        val writer = writer()
+        val file = writer.withFaultyFile()
+        writer.write(0, opening)
+        val openingLength = journalFile().length()
+        writer.write(1, change(41, "network", "a"))
+        val wholeLength = journalFile().length()
+
+        // half of the next entry lands, it cannot be cut away again, and then even reporting the failure fails
+        file().failNextAppendWith = IOException("disk full")
+        file().cutFails = true
+        errorHandler.throwOnSdkError = true
+        runCatching { writer.write(2, change(42, "network", "b")) }
+        errorHandler.throwOnSdkError = false
+
+        assertTrue(progress.stopped)
+        assertEquals(1, stopCalls)
+        // the next entry is as long as the one before it, and nothing follows the half of it that was written
+        assertEquals(wholeLength + (wholeLength - openingLength) / 2, journalFile().length())
+        val result = read() as StateJournalRead.Readable
+        assertEquals(listOf(41L), result.contents.changes.map { it.sequence })
+        assertFalse(result.contents.stoppedWhileRunning)
+    }
+
+    /**
+     * Makes [this] writer open a [FaultyJournalFile], and returns a way to reach that file once the first write has opened it.
+     */
+    private fun StateJournalWriter.withFaultyFile(): () -> FaultyJournalFile {
+        var opened: FaultyJournalFile? = null
+        fileOpener = { file, _ -> FaultyJournalFile(file).also { opened = it } }
+        return { checkNotNull(opened) }
+    }
+
+    /**
+     * A journal file that can be told to fail at its next append, at every cut or at the next read of its size.
+     */
+    private class FaultyJournalFile(file: File) : StateJournalFile {
+        private val out = FileOutputStream(file, true)
+        private var length = file.length()
+
+        /** Thrown by the next append, once half of its bytes have been written. */
+        var failNextAppendWith: Throwable? = null
+
+        /** Whether cutting the file back fails. */
+        var cutFails = false
+
+        /** Whether the next read of the size fails. */
+        var failNextSizeRead = false
+
+        override val size: Long
+            get() {
+                if (failNextSizeRead) {
+                    failNextSizeRead = false
+                    error("failed ahead of the write")
+                }
+                return length
+            }
+
+        override fun append(bytes: ByteArray) {
+            val failure = failNextAppendWith
+            if (failure != null) {
+                failNextAppendWith = null
+                out.write(bytes, 0, bytes.size / 2)
+                throw failure
+            }
+            out.write(bytes)
+            length += bytes.size
+        }
+
+        override fun cutBackTo(length: Long) {
+            if (cutFails) {
+                throw IOException("cannot cut")
+            }
+            out.channel.truncate(length)
+            this.length = length
+        }
+
+        override fun close() = out.close()
     }
 
     private fun writer(maxBytes: Long = MAX_PART_FILE_BYTES, maxRecordBytes: Long = MAX_RECORD_BYTES) = StateJournalWriter(

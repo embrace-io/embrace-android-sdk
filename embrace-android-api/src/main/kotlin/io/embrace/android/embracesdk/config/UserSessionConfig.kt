@@ -1,10 +1,13 @@
 package io.embrace.android.embracesdk.config
 
 import io.embrace.android.embracesdk.UserSessionListener
+import io.embrace.android.embracesdk.annotation.InternalApi
 
 /**
  * Configures how the app observes user sessions.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 @SdkConfigDsl
 public interface UserSessionConfig {
 

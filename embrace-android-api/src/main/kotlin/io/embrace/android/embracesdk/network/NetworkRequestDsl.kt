@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.network
 
+import io.embrace.android.embracesdk.annotation.InternalApi
 import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 
 /**
@@ -9,6 +10,8 @@ import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
  * Call [completed] when a HTTP response was returned, or [incomplete] when the request failed without one,
  * e.g. due to a connection error. Only the last of these calls is kept.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 @NetworkRequestDslMarker
 public interface NetworkRequestDsl {
 

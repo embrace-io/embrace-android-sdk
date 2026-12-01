@@ -1,10 +1,14 @@
 package io.embrace.android.embracesdk.spans
 
+import io.embrace.android.embracesdk.annotation.InternalApi
+
 /**
  * Mutates a span that has started. Unlike [SpanStartDsl], events can be added.
  *
  * Attribute values keep their type for OTel exporters where OTel has a matching attribute type, but are sent to Embrace as a String.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface SpanDsl : SpanStartDsl {
 
     /**

@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.config
 
+import io.embrace.android.embracesdk.annotation.InternalApi
+
 /**
  * Configures the SDK when it starts. Pass a block that receives this to `Embrace.start()`:
  *
@@ -15,6 +17,8 @@ package io.embrace.android.embracesdk.config
  * exception thrown by the block is logged rather than propagated, and the SDK still starts. Each call made before the
  * exception still applies.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 @SdkConfigDsl
 public interface SdkConfig {
 

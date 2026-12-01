@@ -30,6 +30,7 @@ import io.opentelemetry.kotlin.semconv.LogAttributes
 import io.opentelemetry.kotlin.semconv.ServiceAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -71,6 +72,7 @@ internal class ExternalOtelJavaLoggerTest(
     fun `record a log with java otel logging API during a session`() {
         var logTime: Long = -1L
         var observedTime: Long = -1L
+        var emitTime: Long = -1L
         var exportedOTelLog: OtelJavaLogRecordData?
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
@@ -85,6 +87,8 @@ internal class ExternalOtelJavaLoggerTest(
                 recordSession {
                     logTime = clock.now().millisToNanos()
                     embrace.addUserSessionProperty("session-attr", "blah", PropertyScope.PERMANENT)
+                    clock.tick(EMIT_DELAY_MS)
+                    emitTime = clock.now().millisToNanos()
                     otelLogger
                         .logRecordBuilder()
                         .setBody("test")
@@ -122,7 +126,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
+                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog, emitTime)
             }
         )
     }
@@ -131,6 +135,7 @@ internal class ExternalOtelJavaLoggerTest(
     fun `record an event with java otel logging API in the background with a span parent`() {
         var logTime: Long = -1L
         var observedTime: Long = -1L
+        var emitTime: Long = -1L
         var userSessionId = ""
         var sessionPartId = ""
         var parentContext: OtelJavaSpanContext? = null
@@ -153,6 +158,8 @@ internal class ExternalOtelJavaLoggerTest(
                 val span = embOpenTelemetry.getTracer("").spanBuilder("my-span").startSpan()
                 val logContext = span.storeInContext(OtelJavaContext.root())
                 parentContext = span.spanContext
+                clock.tick(EMIT_DELAY_MS)
+                emitTime = clock.now().millisToNanos()
                 otelLogger
                     .logRecordBuilder()
                     .setEventName("my.event")
@@ -189,7 +196,27 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
+                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog, emitTime)
+            },
+        )
+    }
+
+    @Test
+    fun `a record built with the java API and given no timestamp carries no emit time attribute`() {
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            preSdkStartAction = { setupExporter() },
+            testCaseAction = {
+                initializeOTel()
+                recordSession {
+                    otelLogger.logRecordBuilder().setBody("untimed").emit()
+                    clock.tick(2000L)
+                }
+            },
+            assertAction = {
+                val delivered = getSingleLogEnvelope().getLastLog()
+                assertEquals("untimed", delivered.body)
+                assertTrue(checkNotNull(delivered.attributes).none { it.key == "emb.observed_time_unix_nano" })
             },
         )
     }
@@ -273,7 +300,7 @@ internal class ExternalOtelJavaLoggerTest(
         }
     }
 
-    private fun Log.assertExpected(expectedOtelJavaLogRecordData: OtelJavaLogRecordData) {
+    private fun Log.assertExpected(expectedOtelJavaLogRecordData: OtelJavaLogRecordData, emitTimeNanos: Long) {
         assertEquals(expectedOtelJavaLogRecordData.bodyValue?.value, body)
         assertEquals(expectedOtelJavaLogRecordData.timestampEpochNanos, timeUnixNano)
         assertEquals(expectedOtelJavaLogRecordData.spanContext.spanId, spanId ?: OtelJavaSpanContext.getInvalid().spanId)
@@ -281,12 +308,19 @@ internal class ExternalOtelJavaLoggerTest(
         assertEquals(expectedOtelJavaLogRecordData.severity?.severityNumber, severityNumber)
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
         val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap()
-        checkNotNull(attributes).forEach { attr ->
+        // the log's timestamp was supplied, so Embrace's copy also carries the emit time, which differs from the timestamp
+        val delivered = checkNotNull(attributes)
+        val observed = delivered.single { it.key == "emb.observed_time_unix_nano" }
+        assertEquals(emitTimeNanos.toString(), observed.data)
+        assertNotEquals(expectedOtelJavaLogRecordData.timestampEpochNanos.toString(), observed.data)
+        delivered.minus(observed).forEach { attr ->
             assertEquals(expectedAttributes[attr.key], attr.data)
         }
     }
 
     internal companion object {
+        private const val EMIT_DELAY_MS = 250L
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun modes(): List<Array<Any>> = OtelSdkMode.parameters()

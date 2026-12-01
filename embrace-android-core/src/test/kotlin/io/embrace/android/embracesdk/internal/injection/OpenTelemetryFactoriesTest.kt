@@ -32,6 +32,7 @@ internal class OpenTelemetryFactoriesTest {
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
+                nowNanos = EmbClock(initServices.clock)::now,
             ),
         )
         val span = createCurrentSessionPartSpan(

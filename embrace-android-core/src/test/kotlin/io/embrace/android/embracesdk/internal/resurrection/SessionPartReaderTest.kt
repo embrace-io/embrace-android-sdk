@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeIntakeService
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeNativeCrashService
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
@@ -19,6 +20,7 @@ import io.embrace.android.embracesdk.internal.delivery.intake.IntakeResult
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
 import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_TYPE
 import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_VERSION
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Envelope
@@ -30,6 +32,7 @@ import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.persistence.CompletedSpansWriter
+import io.embrace.android.embracesdk.internal.session.persistence.FileStateJournalStorage
 import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadataWriter
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
@@ -37,6 +40,13 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
+import io.embrace.android.embracesdk.internal.state.StateCounts
+import io.embrace.android.embracesdk.internal.state.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
+import io.embrace.android.embracesdk.internal.state.StateValue
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import org.junit.Assert.assertEquals
@@ -48,6 +58,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -60,6 +71,7 @@ internal class SessionPartReaderTest {
         private const val PERSISTED_PROCESS_ID = "dddddddddddddddddddddddddddddddd"
         private const val METADATA_FILE_NAME = "metadata.pb"
         private const val TERMINATION_REASON = "inactivity"
+        private const val UNKNOWN_JOURNAL_VERSION = 9
 
         private val partDirectory = SessionPartDirectory(
             timestamp = FakeClock.DEFAULT_FAKE_CURRENT_TIME,
@@ -417,6 +429,57 @@ internal class SessionPartReaderTest {
     }
 
     @Test
+    fun `a journal with an unknown format version is counted once across a retried intake`() {
+        persistWithJournal()
+        RandomAccessFile(journalFile(partDirectory), "rw").use {
+            it.seek(1)
+            it.write(UNKNOWN_JOURNAL_VERSION)
+        }
+        intakeService.pendingResults.add(IntakeResult.RETRYABLE_FAILURE)
+        val telemetry = FakeInternalTelemetryService()
+        val reader = createReader(stateRecorderEnabled = true, telemetryService = telemetry)
+
+        reader.readPersistedSessionParts()
+        reader.readPersistedSessionParts()
+
+        assertEquals(ids(partDirectory, partDirectory), intakesAttempted())
+        assertEquals(listOf<Span?>(null, null), changeLogsDelivered())
+        assertEquals(listOf(StateCounts.JOURNAL_UNREAD to AppliedLimitType.DROP), telemetry.appliedLimits)
+        assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+    }
+
+    @Test
+    fun `a journal frame that fails to parse is reported on each read and the changes before it are still delivered`() {
+        val beforeSecondChange = persistWithJournal()
+        RandomAccessFile(journalFile(partDirectory), "rw").use {
+            it.seek(beforeSecondChange + 2)
+            it.write(byteArrayOf(0x7f, 0x7f, 0x7f, 0x7f))
+        }
+        intakeService.pendingResults.add(IntakeResult.RETRYABLE_FAILURE)
+        val telemetry = FakeInternalTelemetryService()
+        val reader = createReader(stateRecorderEnabled = true, telemetryService = telemetry)
+
+        reader.readPersistedSessionParts()
+        reader.readPersistedSessionParts()
+
+        val readFailures = errorHandler.sdkErrorMessages.filter { it.msg == SdkErrorType.StateJournalReadFail.toString() }
+        assertEquals(2, readFailures.size)
+        assertEquals(emptyList<Pair<String, AppliedLimitType>>(), telemetry.appliedLimits)
+        changeLogsDelivered().forEach { changeLog ->
+            assertEquals(1, checkNotNull(changeLog).events?.size)
+            assertEquals("true", changeLog.attributes?.single { it.key == "emb.app.state.truncated" }?.data)
+        }
+    }
+
+    @Test
+    fun `a journal is left unread when this launch does not run the recorder`() {
+        persistWithJournal()
+        createReader(stateRecorderEnabled = false).readPersistedSessionParts()
+        assertEquals(listOf<Span?>(null), changeLogsDelivered())
+        assertDeleted(partDirectory)
+    }
+
+    @Test
     fun `reading persisted session parts is a no-op when there is nothing on disk`() {
         createReader().readPersistedSessionParts()
 
@@ -653,6 +716,8 @@ internal class SessionPartReaderTest {
     private fun createReader(
         intakeService: IntakeService = this.intakeService,
         enabled: Boolean = true,
+        stateRecorderEnabled: Boolean = false,
+        telemetryService: InternalTelemetryService? = null,
     ) = SessionPartReader(
         sessionsDir = lazy { sessionsDir },
         directoryStore = directoryStore,
@@ -667,9 +732,33 @@ internal class SessionPartReaderTest {
         processIdProvider = { PROCESS_ID },
         configService = FakeConfigService(
             config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { enabled }) }),
+            stateRecorderEnabled = stateRecorderEnabled,
         ),
         errorHandler = errorHandler,
+        telemetryService = telemetryService,
     )
+
+    private fun journalFile(directory: SessionPartDirectory) = File(File(sessionsDir, directory.dirName), "state_journal.pb")
+
+    /**
+     * Persists [partDirectory] with a state journal holding an opening record and two changes, and returns the length of the
+     * journal before its second change.
+     */
+    private fun persistWithJournal(): Long {
+        persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
+        val file = journalFile(partDirectory)
+        val writer = StateJournalWriter(FileStateJournalStorage(file))
+        writer.append(StateJournalRecord.Open(0L, StateSnapshot.of(0, emptyList(), emptyList()), emptyList()))
+        writer.append(StateJournalRecord.Change(1L, 1L, "network", StateValue.of("a"), emptyList()))
+        val beforeSecondChange = file.length()
+        writer.append(StateJournalRecord.Change(2L, 2L, "network", StateValue.of("b"), emptyList()))
+        writer.close()
+        return beforeSecondChange
+    }
+
+    private fun changeLogsDelivered(): List<Span?> = intakeService.getIntakes<SessionPartPayload>().map { intake ->
+        intake.envelope.data.spans.orEmpty().singleOrNull { it.name == "emb-states" }
+    }
 
     /**
      * Persists [partDirectory] and [laterPartDirectory], the later one first so that the reader has to

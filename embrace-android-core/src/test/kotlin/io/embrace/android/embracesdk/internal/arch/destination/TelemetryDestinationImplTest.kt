@@ -25,6 +25,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.Log
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
+import io.embrace.android.embracesdk.internal.otel.state.logMark
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
@@ -33,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -186,6 +188,26 @@ internal class TelemetryDestinationImplTest {
             expectedSchemaType = expectedSchemaType,
             expectedIsPrivate = false,
         )
+    }
+
+    @Test
+    fun `a log given an earlier timestamp is observed when it is emitted, and one given none is observed at its timestamp`() {
+        val earlierMs = clock.now() - 5_000
+        impl.addLog(schemaType = Log(TelemetryAttributes()), severity = LogSeverity.INFO, message = "earlier", timestampMs = earlierMs)
+        impl.addLog(schemaType = Log(TelemetryAttributes()), severity = LogSeverity.INFO, message = "first")
+        impl.addLog(schemaType = Log(TelemetryAttributes()), severity = LogSeverity.INFO, message = "second")
+
+        val (earlier, first, second) = logger.logs
+        assertEquals(earlierMs.millisToNanos(), earlier.timestamp)
+        assertEquals(clock.now().millisToNanos(), earlier.observedTimestamp)
+        assertEquals(true, earlier.context?.logMark()?.timeGiven)
+        assertEquals(clock.now().millisToNanos(), earlier.context?.logMark()?.observedTimeNanos)
+
+        assertEquals(first.timestamp, first.observedTimestamp)
+        assertEquals(false, first.context?.logMark()?.timeGiven)
+
+        // nothing is allocated to mark a log that was given no time
+        assertSame(first.context, second.context)
     }
 
     @Test

@@ -15,6 +15,9 @@
       "className": "EnabledFeatureConfigImpl",
       "methods": [
         {
+          "signature": "getAppStateRendering()Ljava/lang/String;"
+        },
+        {
           "signature": "getWebViewBreadcrumbFragmentCapture()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/WebViewFragmentCapture;"
         },
         {

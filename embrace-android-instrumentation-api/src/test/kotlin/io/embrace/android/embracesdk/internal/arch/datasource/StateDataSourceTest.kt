@@ -1,9 +1,20 @@
 package io.embrace.android.embracesdk.internal.arch.datasource
 
+import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
+import io.embrace.android.embracesdk.fakes.TestState
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
+import io.embrace.android.embracesdk.fakes.UNPARSEABLE_HOSTED_TEXT
+import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
+import io.embrace.android.embracesdk.internal.state.StateChannels
+import io.embrace.android.embracesdk.internal.state.StateCounts
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Collections
@@ -116,9 +127,164 @@ internal class StateDataSourceTest {
     }
 
     private companion object {
+        const val PROCESS_START_MS = 1_000L
+        const val RACING_REPORTS = 2_000
         const val MAX_TRANSITIONS = 100
         const val CAPTURE_THREAD = "first-capture"
         const val PART_CHANGE_THREAD = "part-change"
         const val AWAIT_SECONDS = 5L
+    }
+
+    @Test
+    fun `with the recorder on a data source emits a declaration, an initial value and then only changes`() {
+        val declarations = mutableListOf<StateDeclaration>()
+        val updates = mutableListOf<StateUpdate>()
+        val recorded = recordedSource(declarations, updates)
+
+        // reported before capture starts: the state does not exist yet
+        recorded.onStateChange("too-early", args.clock.now())
+        assertTrue(updates.isEmpty())
+        assertEquals(1, limitCount(StateCounts.UNDECLARED_UPDATE))
+
+        recorded.onDataCaptureEnabled()
+        val declaration = declarations.single()
+        assertEquals("test", declaration.name)
+        assertEquals(100, declaration.changeLimit)
+        assertEquals("UNKNOWN", updates.single().value.text)
+        assertEquals(args.clock.now(), updates.single().timestampMs)
+
+        // a part boundary means nothing to it, and it makes no span of its own
+        recorded.onPreSessionEnd()
+        recorded.onPostSessionChange()
+        assertTrue(args.destination.createdStateTokens.isEmpty())
+        assertTrue(recorded.currentStateAttributes().isEmpty())
+
+        recorded.onStateChange("a", args.clock.now())
+        recorded.onStateChange("a", args.clock.now())
+        recorded.onStateChange("b", args.clock.now(), droppedTransitions = 2)
+        recorded.onStateChange("b", args.clock.now(), droppedTransitions = 3)
+        assertEquals(listOf("UNKNOWN", "a", "b", "b"), updates.map { it.value.text })
+        assertEquals(listOf(0, 0, 2, 3), updates.map { it.droppedCount })
+        assertTrue(updates.all { it.declaration === declaration })
+    }
+
+    @Test
+    fun `outgoing value attributes ride on the next update unless it reports dropped changes`() {
+        val updates = mutableListOf<StateUpdate>()
+        val recorded = recordedSource(mutableListOf(), updates)
+        recorded.onDataCaptureEnabled()
+
+        recorded.onStateChange("a", args.clock.now())
+        recorded.onStateChange("a", args.clock.now())
+        recorded.onStateChange("b", args.clock.now(), transitionAttributes = mapOf("extra" to "1"))
+        recorded.onStateChange("c", args.clock.now(), droppedTransitions = 1)
+        recorded.onStateChange("d", args.clock.now())
+
+        // outgoingValueAttributes ran once per change, including the one whose result was discarded, and not for the repeat
+        assertEquals(listOf("UNKNOWN", "a", "b", "c"), recorded.left)
+        assertEquals(
+            listOf(emptyMap(), mapOf("left" to "UNKNOWN"), mapOf("left" to "a", "extra" to "1"), emptyMap(), mapOf("left" to "c")),
+            updates.map { it.attributes },
+        )
+    }
+
+    @Test
+    fun `an update with an out-of-range timestamp is discarded but its dropped count is forwarded`() {
+        val updates = mutableListOf<StateUpdate>()
+        val recorded = recordedSource(mutableListOf(), updates)
+        recorded.onDataCaptureEnabled()
+        val now = args.clock.now()
+
+        recorded.onStateChange("from-the-future", now + 1)
+        recorded.onStateChange("from-before-the-process", PROCESS_START_MS - 1)
+        recorded.onStateChange("UNKNOWN", now + 1)
+        recorded.onStateChange("with-drops", now + 1, droppedTransitions = 4)
+        assertEquals(4, limitCount(StateCounts.TIME_REFUSED))
+        assertEquals(listOf("UNKNOWN", "UNKNOWN"), updates.map { it.value.text })
+        assertEquals(4, updates.last().droppedCount)
+
+        // at the edges the time is in range, and the value refused earlier is a change now
+        recorded.onStateChange("from-the-future", now)
+        recorded.onStateChange("at-process-start", PROCESS_START_MS)
+        assertEquals(listOf("from-the-future", "at-process-start"), updates.takeLast(2).map { it.value.text })
+        assertEquals(PROCESS_START_MS, updates.last().timestampMs)
+    }
+
+    @Test
+    fun `hosted values pass through the same checks, and unparseable text is counted separately`() {
+        val declarations = mutableListOf<StateDeclaration>()
+        val updates = mutableListOf<StateUpdate>()
+        val recorded = recordedSource(declarations, updates)
+        recorded.onDataCaptureEnabled()
+        val hosted = checkNotNull(declarations.single().hostedReports)
+
+        hosted.onHostedReport("Cart", args.clock.now())
+        hosted.onHostedReport("Cart", args.clock.now())
+        hosted.onHostedReport(UNPARSEABLE_HOSTED_TEXT, args.clock.now() + 10)
+        hosted.onHostedReport("Late", args.clock.now() + 10)
+        recorded.onStateChange("Cart", args.clock.now())
+        recorded.onStateChange("Home", args.clock.now())
+
+        assertEquals(listOf("UNKNOWN", "Cart", "Home"), updates.map { it.value.text })
+        assertEquals(mapOf("left" to "UNKNOWN"), updates[1].attributes)
+        assertEquals(1, limitCount(StateCounts.HOSTED_VALUE))
+        assertEquals(1, limitCount(StateCounts.TIME_REFUSED))
+    }
+
+    @Test
+    fun `updates from two racing threads are emitted in the order they were compared, each leaving the one before it`() {
+        val updates = mutableListOf<StateUpdate>()
+        val recorded = recordedSource(mutableListOf(), updates)
+        recorded.onDataCaptureEnabled()
+        val start = CountDownLatch(1)
+        val reporters = (0 until 2).map { reporter ->
+            thread {
+                start.await()
+                repeat(RACING_REPORTS) { recorded.onStateChange("r$reporter-$it", args.clock.now()) }
+            }
+        }
+        start.countDown()
+        reporters.forEach { it.join() }
+
+        // every update says which value it replaced, and that is always the value of the update emitted just before it
+        assertEquals(2 * RACING_REPORTS + 1, updates.size)
+        updates.zipWithNext().forEach { (before, after) ->
+            assertEquals(before.value.text, after.attributes["left"])
+        }
+        assertEquals(updates.last().value.text, recorded.getCurrentStateValue().toString())
+    }
+
+    private fun recordedSource(declarations: MutableList<StateDeclaration>, updates: MutableList<StateUpdate>): LeavingStateDataSource {
+        args = FakeInstrumentationArgs(
+            configService = FakeConfigService(stateRecorderEnabled = true),
+            processStartTimeMs = PROCESS_START_MS,
+        )
+        args.eventBus.addHandler(StateChannels.DECLARATION) { declarations.add(it) }
+        args.eventBus.addHandler(StateChannels.UPDATE) { updates.add(it) }
+        return LeavingStateDataSource(args)
+    }
+
+    private fun limitCount(name: String): Int =
+        (args.telemetryService as FakeInternalTelemetryService).appliedLimits.count { it == name to AppliedLimitType.DROP }
+
+    /**
+     * A state whose changes carry the value being left, and which records each time that is collected.
+     */
+    private class LeavingStateDataSource(args: InstrumentationArgs) : StateDataSource<Any>(
+        args = args,
+        stateTypeFactory = ::TestState,
+        defaultValue = "UNKNOWN",
+        changeAttributeKeys = listOf("left", "extra"),
+    ) {
+        val left = mutableListOf<String>()
+
+        override val acceptsHostedReports: Boolean = true
+
+        override fun hostedValue(text: String): Any? = text.takeUnless { it == UNPARSEABLE_HOSTED_TEXT }
+
+        override fun outgoingValueAttributes(value: Any): Map<String, String> {
+            left.add(value.toString())
+            return mapOf("left" to value.toString())
+        }
     }
 }

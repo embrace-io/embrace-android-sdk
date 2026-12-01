@@ -174,11 +174,11 @@ interface EnabledFeatureConfig {
     fun isEndStartupWithAppReadyEnabled(): Boolean = false
 
     /**
-     * Gates whether opentelemetry-kotlin-implementation should be used instead of opentelemetry-kotlin-compat. Defaults to false.
+     * Gates whether opentelemetry-kotlin-implementation should be used instead of opentelemetry-kotlin-compat. Defaults to true.
      *
      * sdk_config.otel.enable_otel_kotlin_sdk
      */
-    fun isOtelKotlinSdkEnabled(): Boolean = false
+    fun isOtelKotlinSdkEnabled(): Boolean = true
 
     /**
      * Gates whether the activity-callback-based process lifecycle tracker is used to detect

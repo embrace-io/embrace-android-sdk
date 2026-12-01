@@ -102,7 +102,7 @@ public fun SdkApi.addJavaLogRecordProcessor(logRecordProcessor: OtelJavaLogRecor
  * record spans that fit into the Embrace data model. Returns a no-op instance if it can't be created.
  *
  * Note: `sdk_config.otel.enable_otel_kotlin_sdk` must be set to `false` in your embrace-config.json file when using this method.
- * If it is set to `true`, the OtelJavaOpenTelemetry instance may behave inconsistently.
+ * It defaults to `true`, in which case the OtelJavaOpenTelemetry instance may behave inconsistently.
  */
 public fun SdkApi.getJavaOpenTelemetry(): OtelJavaOpenTelemetry =
     guardJavaInterop("create a Java OpenTelemetry instance", fallback = { OpenTelemetry.noop() }) {

@@ -18,7 +18,7 @@ internal class OtelBehaviorImplTest {
     @Test
     fun testDefault() {
         with(createOtelBehavior()) {
-            assertFalse(shouldUseKotlinSdk())
+            assertTrue(shouldUseKotlinSdk())
             assertEquals(DEFAULT_MAX_SPAN_EVENTS_PER_SESSION_PART, getMaxSpanEventsPerSessionPart())
         }
     }

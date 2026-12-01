@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.instrumentation.crash.ndk
 
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 
 /**
  * Service to retrieve and delivery native crash data
@@ -15,11 +16,14 @@ interface NativeCrashService {
     /**
      * Send the given native crash, reading its report from disk at send time. A crash that has been deleted
      * has already been handled and is not sent again; one whose report can't be read is sent without it.
+     *
+     * [deadProcessState] is the state the crashed process had, when what it left on disk says.
      */
     fun sendNativeCrash(
         nativeCrash: NativeCrashData,
         userSessionProperties: Map<String, String>,
         metadata: Map<String, String>,
+        deadProcessState: DeadProcessState? = null,
     )
 
     /**

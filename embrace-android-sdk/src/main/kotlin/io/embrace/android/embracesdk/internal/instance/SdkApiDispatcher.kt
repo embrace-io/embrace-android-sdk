@@ -32,7 +32,7 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
-import io.embrace.android.embracesdk.spans.SpanStartAction
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -133,6 +133,7 @@ internal class SdkApiDispatcher(
         get() = record("get_user_identifier", null) { target.userIdentifier }
         set(value) = record("set_user_identifier") { target.userIdentifier = value }
 
+    @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
     override fun createSpan(name: String, parent: EmbraceSpan?, autoTerminationMode: AutoTerminationMode): EmbraceSpan =
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
             target.createSpan(
@@ -147,21 +148,7 @@ internal class SdkApiDispatcher(
         parent: EmbraceSpan?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-    ): EmbraceSpan = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
-        target.startSpan(
-            name,
-            parent,
-            startTimeMs,
-            autoTerminationMode,
-        )
-    }
-
-    override fun startSpan(
-        name: String,
-        parent: EmbraceSpan?,
-        startTimeMs: Long?,
-        autoTerminationMode: AutoTerminationMode,
-        action: SpanStartAction.() -> Unit,
+        action: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
         target.startSpan(name, parent, startTimeMs, autoTerminationMode, action)
     }

@@ -8,7 +8,7 @@ import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
-import io.embrace.android.embracesdk.spans.SpanStartAction
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.attributes.AttributeContainer
 import io.opentelemetry.kotlin.context.Context
@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
 @RunWith(Parameterized::class)
-internal class SpanStartActionTest(
+internal class SpanStartDslTest(
     private val otelSdkMode: OtelSdkMode,
 ) {
 
@@ -82,7 +82,6 @@ internal class SpanStartActionTest(
             addAttribute("count", 3L)
             addAttribute("flag", true)
             addAttribute("password", "hunter2")
-            addEvent("event", attributes = mapOf("event-count" to 7L))
             addLink(linked, mapOf("link-key" to "link-value", "link-flag" to true))
         })
         assertTrue(span.isRecording)
@@ -107,9 +106,6 @@ internal class SpanStartActionTest(
         assertEquals(3L, exported.attributes["count"])
         assertEquals(true, exported.attributes["flag"])
         assertEquals(1, exported.links.size)
-        val event = exported.events.single()
-        assertEquals("event", event.name)
-        assertEquals(7L, event.attributes["event-count"])
     }
 
     @Test
@@ -124,7 +120,6 @@ internal class SpanStartActionTest(
         val linked = spanService.startSpan(name = "linked", internal = false)
         val span = spanService.startSpan(name = "test", internal = false, startAction = {
             addAttribute("key", "value")
-            addEvent("event")
             addLink(linked)
             error("boom")
         })
@@ -136,7 +131,6 @@ internal class SpanStartActionTest(
         val exported = endedSpans.single { it.name == "test" }
         assertTrue(exported.attributes.keys.none { it == "key" })
         assertTrue(exported.links.isEmpty())
-        assertTrue(exported.events.isEmpty())
         assertEquals("boom", errorHandler.warningMessages.single().throwable?.message)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
@@ -144,7 +138,7 @@ internal class SpanStartActionTest(
     @Test
     fun `start action respects attribute limits`() {
         val max = DataValidator(telemetryService = FakeInternalTelemetryService()).otelLimitsConfig.getMaxCustomAttributeCount()
-        val action: SpanStartAction.() -> Unit = {
+        val action: SpanStartDsl.() -> Unit = {
             repeat(max + 5) { addAttribute("key$it", "value") }
         }
         spanService.startSpan(name = "test", internal = false, startAction = action)

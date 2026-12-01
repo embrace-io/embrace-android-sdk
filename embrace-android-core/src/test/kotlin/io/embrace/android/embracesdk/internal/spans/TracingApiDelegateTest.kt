@@ -55,6 +55,7 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `create and use EmbraceSpan using public interface`() {
         val embraceSpan = checkNotNull(tracer.createSpan(name = "test-span"))
         assertNotNull(embraceSpan)
@@ -64,6 +65,7 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `start and stop EmbraceSpan with specific timestamps`() {
         val embraceSpan = checkNotNull(tracer.createSpan(name = "test-span"))
         assertNotNull(embraceSpan)
@@ -78,6 +80,7 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `stop EmbraceSpan with different error codes`() {
         ErrorCode.entries.forEach { errorCode ->
             val embraceSpan = checkNotNull(tracer.createSpan(name = "test-span"))
@@ -114,7 +117,6 @@ internal class TracingApiDelegateTest(
         val linked = checkNotNull(tracer.startSpan(name = "linked-span"))
         val span = tracer.startSpan(name = "test-span") {
             addAttribute("key", "value")
-            addEvent("event", clock.now())
             addLink(linked)
         }
         assertTrue(span.end())
@@ -122,12 +124,12 @@ internal class TracingApiDelegateTest(
         val spans = spanRepository.flushOtelSpans()
         with(spans.single { it.name == "test-span" }) {
             assertEquals("value", attributes?.findAttributeValue("key"))
-            assertEquals("event", events?.single()?.name)
             assertEquals(1, links?.count { it.spanId == linked.spanId })
         }
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `start action on a span that cannot start returns noop`() {
         val notStartedParent = checkNotNull(tracer.createSpan(name = "test-span"))
         val span = tracer.startSpan(name = "child-span", parent = notStartedParent) {
@@ -142,12 +144,14 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `cannot start a span if given parent has not started`() {
         val notStartedParent = checkNotNull(tracer.createSpan(name = "test-span"))
         assertEquals(NoopEmbraceSdkSpan, tracer.startSpan(name = "child-span", notStartedParent))
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `record lambda running as span`() {
         val expectedAttributes = mapOf(
             Pair("attribute1", "value1"),
@@ -228,6 +232,7 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `record completed child span`() {
         val parentSpan = checkNotNull(tracer.createSpan(name = "parent-span"))
         parentSpan.start()
@@ -251,6 +256,7 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `record completed abandoned child span`() {
         val parentSpan = checkNotNull(tracer.createSpan(name = "parent-span"))
         parentSpan.start()

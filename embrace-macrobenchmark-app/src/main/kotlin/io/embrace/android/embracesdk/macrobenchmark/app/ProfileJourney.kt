@@ -73,8 +73,7 @@ object ProfileJourney {
     private fun embraceSpans(iteration: Int) {
         val attributes = mapOf("iteration" to iteration.toString())
 
-        val parent = Embrace.createSpan("profile-parent")
-        parent.start()
+        val parent = Embrace.startSpan("profile-parent")
         parent.addAttribute("iteration", iteration.toString())
         parent.addEvent("profile-plain-event")
 

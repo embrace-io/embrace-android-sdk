@@ -31,7 +31,7 @@ import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.ErrorCode
-import io.embrace.android.embracesdk.spans.SpanStartAction
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
@@ -628,9 +628,9 @@ private class EmbraceSpanImpl(
      */
     private inline fun recordEvent(system: Boolean, max: Int, eventSupplier: () -> SpanEvent?): Boolean {
         var added = false
-        if (canAddCustomData() && eventCount(system) < max) {
+        if (isRecording && eventCount(system) < max) {
             synchronized(collectionLock) {
-                if (eventCount(system) < max && canAddCustomData()) {
+                if (eventCount(system) < max && isRecording) {
                     eventSupplier()?.let { event ->
                         if (system) {
                             systemEvents().add(event)
@@ -646,9 +646,7 @@ private class EmbraceSpanImpl(
         }
 
         if (added) {
-            if (!applyingStartAction) {
-                notifyChanged()
-            }
+            notifyChanged()
             return true
         }
 
@@ -719,10 +717,10 @@ private class EmbraceSpanImpl(
     /**
      * Runs [action] before the OTel span starts and returns what must be passed at its creation so samplers can see it.
      */
-    private fun applyStartAction(action: SpanStartAction.() -> Unit): (SpanCreationAction.() -> Unit)? {
+    private fun applyStartAction(action: SpanStartDsl.() -> Unit): (SpanCreationAction.() -> Unit)? {
         applyingStartAction = true
         val applied = guard(false) {
-            deps.errorHandler.guardUserCode { SpanStartActionAdapter(this).action() }
+            deps.errorHandler.guardUserCode { SpanStartDslAdapter(this).action() }
             true
         }
         applyingStartAction = false
@@ -730,8 +728,6 @@ private class EmbraceSpanImpl(
             // nothing else can add custom data before start, so this drops exactly what the failed action added
             customAttributes.clear()
             synchronized(collectionLock) {
-                customEvents = null
-                customEventCount = 0
                 customLinks = null
                 customLinkCount = 0
             }
@@ -812,20 +808,12 @@ private class EmbraceSpanImpl(
         )
 }
 
-private class SpanStartActionAdapter(private val span: EmbraceSpan) : SpanStartAction {
-    override fun addAttribute(key: String, value: Any) {
-        span.addAttribute(key, value)
-    }
+private class SpanStartDslAdapter(private val span: EmbraceSpan) : SpanStartDsl {
+    override fun addAttribute(key: String, value: Any): Boolean = span.addAttribute(key, value)
 
-    override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>) {
-        span.addEvent(name, timestampMs, attributes)
-    }
-
-    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, Any>) {
+    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, Any>): Boolean =
         span.addLink(linkedSpan, attributes)
-    }
 
-    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>) {
+    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean =
         span.addLink(linkedSpanContext, attributes)
-    }
 }

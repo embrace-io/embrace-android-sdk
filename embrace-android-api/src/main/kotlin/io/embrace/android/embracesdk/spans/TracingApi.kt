@@ -17,6 +17,7 @@ public interface TracingApi {
      *
      * Note: the [EmbraceSpan] created will not be started. For a method that creates and starts the span, use [startSpan]
      */
+    @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
     public fun createSpan(
         name: String,
         parent: EmbraceSpan? = null,
@@ -26,23 +27,14 @@ public interface TracingApi {
     /**
      * Create, start, and return a new [EmbraceSpan] with the given name, parent, and start time (epoch time in milliseconds).
      * Returns a noop instance if the span cannot be created or started, like if the parent has been started.
+     * [action] optionally configures the span before it starts so that samplers can see its attributes and links.
      */
     public fun startSpan(
         name: String,
         parent: EmbraceSpan? = null,
         startTimeMs: Long? = null,
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
-    ): EmbraceSpan
-
-    /**
-     * Equivalent to [startSpan], but [action] configures the span before it starts so that samplers can see its attributes and links.
-     */
-    public fun startSpan(
-        name: String,
-        parent: EmbraceSpan? = null,
-        startTimeMs: Long? = null,
-        autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
-        action: SpanStartAction.() -> Unit,
+        action: (SpanStartDsl.() -> Unit)? = null,
     ): EmbraceSpan
 
     /**

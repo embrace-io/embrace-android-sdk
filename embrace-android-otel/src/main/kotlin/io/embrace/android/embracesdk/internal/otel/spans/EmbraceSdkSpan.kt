@@ -22,6 +22,12 @@ import io.opentelemetry.kotlin.tracing.StatusData
 interface EmbraceSdkSpan : EmbraceSpan {
 
     /**
+     * Internal, non-deprecated equivalent of [EmbraceSpan.start].
+     */
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun start(startTimeMs: Long?): Boolean
+
+    /**
      * Stop the span with the given [ErrorCodeAttribute], the SDK's internal error-code representation. The public
      * [EmbraceSpan.stop] converts from the public [io.embrace.android.embracesdk.spans.ErrorCode] and delegates here, so
      * internal callers should use this directly to avoid a redundant round-trip conversion.

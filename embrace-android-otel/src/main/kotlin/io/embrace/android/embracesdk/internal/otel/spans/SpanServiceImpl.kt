@@ -8,7 +8,7 @@ import io.embrace.android.embracesdk.internal.clock.normalizeTimestampAsMillis
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.SpanStartAction
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -34,7 +34,7 @@ class SpanServiceImpl(
         internal: Boolean,
         private: Boolean,
         autoTerminationMode: AutoTerminationMode,
-        startAction: (SpanStartAction.() -> Unit)?,
+        startAction: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSdkSpan {
         return if (name.isNotBlank() && canStartNewSpan(parent, internal, type)) {
             embraceSpanFactory.create(
@@ -80,7 +80,7 @@ class SpanServiceImpl(
         private: Boolean,
         autoTerminationMode: AutoTerminationMode,
         parentSpanContext: SpanContext?,
-        startAction: (SpanStartAction.() -> Unit)?,
+        startAction: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSdkSpan {
         val newSpan = createSpan(
             name = name,

@@ -9,10 +9,9 @@ import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.LinkType
-import io.embrace.android.embracesdk.internal.otel.apiMethodNames
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
+import io.embrace.android.embracesdk.internal.otel.inheritedApiMethodNames
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.getTracer
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -151,7 +150,7 @@ internal class SpanChangeNotificationTest(
     }
 
     private fun declaredApi(): Set<String> =
-        EmbraceSdkSpan::class.java.apiMethodNames() + EmbraceSpan::class.java.apiMethodNames()
+        EmbraceSdkSpan::class.java.inheritedApiMethodNames()
 
     private fun startedSpanFor(mutator: String): EmbraceSdkSpan = createSpan().apply {
         if (mutator != "start") {

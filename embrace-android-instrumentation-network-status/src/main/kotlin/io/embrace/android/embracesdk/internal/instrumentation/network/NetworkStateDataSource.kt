@@ -23,27 +23,12 @@ class NetworkStateDataSource(
         when (this) {
             ConnectivityStatus.None -> Status.NotReachable
             ConnectivityStatus.Unverified -> Status.Unverified
-            is ConnectivityStatus.Unknown -> {
-                if (isConnected) {
-                    Status.Unknown
-                } else {
-                    Status.UnknownConnecting
-                }
-            }
-            is ConnectivityStatus.Wan -> {
-                if (isConnected) {
-                    Status.Wan
-                } else {
-                    Status.WanConnecting
-                }
-            }
-            is ConnectivityStatus.Wifi -> {
-                if (isConnected) {
-                    Status.Wifi
-                } else {
-                    Status.WifiConnecting
-                }
-            }
+            is ConnectivityStatus.Unknown if isConnected -> Status.Unknown
+            is ConnectivityStatus.Unknown -> Status.UnknownConnecting
+            is ConnectivityStatus.Wan if isConnected -> Status.Wan
+            is ConnectivityStatus.Wan -> Status.WanConnecting
+            is ConnectivityStatus.Wifi if isConnected -> Status.Wifi
+            is ConnectivityStatus.Wifi -> Status.WifiConnecting
         }
 }
 

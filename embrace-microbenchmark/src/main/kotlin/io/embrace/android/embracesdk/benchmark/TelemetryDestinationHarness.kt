@@ -107,6 +107,7 @@ internal class TelemetryDestinationHarness(
         redactionFunction = createRedactionFunction(SensitiveKeysBehavior(configService.config.sensitiveKeys)),
         telemetryService = initServices.telemetryService,
         errorHandler = initServices.errorHandler,
+        stateSupport = { otelSdkConfig.stateSupport },
     )
 
     val spanService: SpanService by lazy {

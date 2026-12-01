@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.otel.state
 
 import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
+import io.embrace.android.embracesdk.internal.otel.state.span.SpanStateLinkScope
 import io.embrace.android.embracesdk.internal.state.StateRecorder
 
 /**
@@ -15,6 +16,8 @@ class OtelStateSupport(
     private val externalConfig: ExternalOtelConfig,
     private val configuredRendering: String?,
 ) {
+
+    val spanLinkScope = SpanStateLinkScope()
 
     /**
      * Whether the app registered a log record processor or exporter.

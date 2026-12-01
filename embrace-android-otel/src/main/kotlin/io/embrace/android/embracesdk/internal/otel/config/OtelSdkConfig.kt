@@ -115,6 +115,7 @@ class OtelSdkConfig(
             userIdProvider,
             processIdentifier,
             spanExporter,
+            stateSupport?.spanLinkScope,
         )
     }
 

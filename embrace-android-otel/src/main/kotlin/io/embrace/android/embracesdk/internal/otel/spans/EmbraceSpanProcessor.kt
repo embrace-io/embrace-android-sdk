@@ -1,7 +1,9 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
+import io.embrace.android.embracesdk.internal.otel.state.span.SpanStateLinkScope
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
+import io.embrace.android.embracesdk.internal.state.StateKeys
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.export.OperationResultCode
@@ -16,6 +18,7 @@ internal class EmbraceSpanProcessor(
     private val userIdProvider: () -> String? = { null },
     private val processIdentifier: String,
     private val spanExporter: InlineExporter<SpanData>,
+    private val spanLinkScope: SpanStateLinkScope? = null,
 ) : SpanProcessor {
 
     override fun onStart(span: ReadWriteSpan, parentContext: Context) {
@@ -27,6 +30,13 @@ internal class EmbraceSpanProcessor(
         }
         userIdProvider()?.let { userId ->
             span.setStringAttribute(UserAttributes.USER_ID, userId)
+        }
+
+        // set here because this processor runs ahead of any externally registered one
+        spanLinkScope?.current()?.start?.sequence?.let { sequence ->
+            if (sequence > 0) {
+                span.setLongAttribute(StateKeys.SEQUENCE, sequence)
+            }
         }
     }
 

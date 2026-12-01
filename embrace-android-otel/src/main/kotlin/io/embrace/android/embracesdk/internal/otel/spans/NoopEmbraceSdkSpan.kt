@@ -16,9 +16,7 @@ import io.opentelemetry.kotlin.tracing.StatusData
 
 object NoopEmbraceSdkSpan : EmbraceSdkSpan {
 
-    override val spanContext: io.embrace.android.embracesdk.context.SpanContext? = null
-    override val traceId: String? = null
-    override val spanId: String? = null
+    override val spanContext: io.embrace.android.embracesdk.context.SpanContext = invalidEmbraceSpanContext
     override val isRecording: Boolean = false
     override val parent: EmbraceSpan? = null
     override val autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None
@@ -46,7 +44,10 @@ object NoopEmbraceSdkSpan : EmbraceSdkSpan {
 
     override fun updateName(newName: String): Boolean = false
 
-    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, Any>): Boolean = false
+    override fun addLink(
+        linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+        attributes: Map<String, Any>,
+    ): Boolean = false
 
     override fun addLink(
         linkedSpanContext: SpanContext,

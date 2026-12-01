@@ -102,6 +102,14 @@ interface EmbraceSdkSpan : EmbraceSpan {
     ): Boolean
 
     /**
+     * Add a custom link to the span with the given OTel [SpanContext].
+     */
+    fun addLink(
+        linkedSpanContext: SpanContext,
+        attributes: Map<String, Any> = emptyMap(),
+    ): Boolean
+
+    /**
      * Returns a read-only view of the attributes
      */
     fun attributes(): Map<String, Any>

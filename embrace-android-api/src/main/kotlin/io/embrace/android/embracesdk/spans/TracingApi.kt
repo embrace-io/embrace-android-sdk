@@ -1,10 +1,13 @@
 package io.embrace.android.embracesdk.spans
 
 import io.embrace.android.embracesdk.annotation.InternalApi
+import io.embrace.android.embracesdk.context.SpanContext
 
 /**
  * The public API used to add traces to your application. Note that [recordCompletedSpan] can be used before the SDK is initialized.
  * The actual trace won't be recorded until the SDK is started, but it's safe to use this prior to SDK initialization.
+ *
+ * A `parent` can be an [EmbraceSpan], which must have started, or the [SpanContext] of a span created elsewhere.
  */
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)
@@ -20,7 +23,7 @@ public interface TracingApi {
     @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
     public fun createSpan(
         name: String,
-        parent: EmbraceSpan? = null,
+        parent: SpanContext? = null,
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
     ): EmbraceSpan
 
@@ -31,7 +34,7 @@ public interface TracingApi {
      */
     public fun startSpan(
         name: String,
-        parent: EmbraceSpan? = null,
+        parent: SpanContext? = null,
         startTimeMs: Long? = null,
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
         action: (SpanStartDsl.() -> Unit)? = null,
@@ -46,7 +49,7 @@ public interface TracingApi {
      */
     public fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan? = null,
+        parent: SpanContext? = null,
         attributes: Map<String, Any> = emptyMap(),
         events: List<EmbraceSpanEvent> = emptyList(),
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
@@ -65,7 +68,7 @@ public interface TracingApi {
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode? = null,
-        parent: EmbraceSpan? = null,
+        parent: SpanContext? = null,
         attributes: Map<String, Any> = emptyMap(),
         events: List<EmbraceSpanEvent> = emptyList(),
     ): Boolean

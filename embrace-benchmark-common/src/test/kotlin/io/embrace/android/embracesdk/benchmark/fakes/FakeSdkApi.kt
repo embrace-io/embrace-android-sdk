@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.benchmark.fakes
 
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.logs.LogDsl
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
@@ -50,22 +51,22 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
         action: (SpanStartDsl.() -> Unit)?,
-    ): EmbraceSpan = newSpan(name, parent, autoTerminationMode, startTimeMs)
+    ): EmbraceSpan = newSpan(name, parent as? EmbraceSpan, autoTerminationMode, startTimeMs)
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
         autoTerminationMode: AutoTerminationMode,
         code: () -> T,
     ): T {
         check(events.isEmpty()) { "FakeSdkApi does not model the events passed to recordSpan" }
-        val span = newSpan(name, parent, autoTerminationMode, startTimeMs = null)
+        val span = newSpan(name, parent as? EmbraceSpan, autoTerminationMode, startTimeMs = null)
         attributes.forEach(span::addAttribute)
         try {
             return code().also { span.end() }

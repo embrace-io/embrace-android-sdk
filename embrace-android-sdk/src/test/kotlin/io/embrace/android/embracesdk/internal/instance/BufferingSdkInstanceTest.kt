@@ -10,7 +10,6 @@ import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.opentelemetry.kotlin.NoopOpenTelemetry
@@ -434,7 +433,7 @@ internal class BufferingSdkInstanceTest {
             startTimeMs: Long,
             endTimeMs: Long,
             errorCode: ErrorCode?,
-            parent: EmbraceSpan?,
+            parent: io.embrace.android.embracesdk.context.SpanContext?,
             attributes: Map<String, Any>,
             events: List<EmbraceSpanEvent>,
         ): Boolean {

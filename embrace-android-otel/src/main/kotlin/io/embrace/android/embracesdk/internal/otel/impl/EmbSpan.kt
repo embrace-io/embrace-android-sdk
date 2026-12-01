@@ -80,7 +80,7 @@ class EmbSpan(
     }
 
     override val spanContext: SpanContext
-        get() = guard(null) { impl.spanContext?.toOtelSpanContext() } ?: createInvalidSpanContext()
+        get() = guard(null) { impl.spanContext.toOtelSpanContext() } ?: createInvalidSpanContext()
 
     override fun isRecording(): Boolean = guard(false) { impl.isRecording }
 

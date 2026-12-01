@@ -1,12 +1,12 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanStartDsl
-import io.opentelemetry.kotlin.tracing.SpanContext
 
 /**
  * Internal service that supports the creation and recording of [EmbraceSpan]
@@ -15,13 +15,12 @@ interface SpanService {
 
     /**
      * Return an [EmbraceSpan] instance that can be used to record spans. Returns noop instance if at least one input parameter
-     * is not valid or if the SDK or session is not in a state where a new span can be recorded. [parentSpanContext] is used as
-     * the parent when [parent] is null.
+     * is not valid or if the SDK or session is not in a state where a new span can be recorded. [parent] can be an
+     * [EmbraceSpan] or a remote span context.
      */
     fun createSpan(
         name: String,
-        parent: EmbraceSpan? = null,
-        parentSpanContext: SpanContext? = null,
+        parent: SpanContext? = null,
         type: EmbType = EmbType.Performance.Default,
         internal: Boolean = true,
         private: Boolean = false,
@@ -40,13 +39,12 @@ interface SpanService {
      */
     fun startSpan(
         name: String,
-        parent: EmbraceSpan? = null,
+        parent: SpanContext? = null,
         startTimeMs: Long? = null,
         type: EmbType = EmbType.Performance.Default,
         internal: Boolean = true,
         private: Boolean = false,
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
-        parentSpanContext: SpanContext? = null,
         startAction: (SpanStartDsl.() -> Unit)? = null,
     ): EmbraceSdkSpan
 
@@ -57,7 +55,7 @@ interface SpanService {
      */
     fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan? = null,
+        parent: SpanContext? = null,
         type: EmbType = EmbType.Performance.Default,
         internal: Boolean = true,
         private: Boolean = false,
@@ -75,7 +73,7 @@ interface SpanService {
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        parent: EmbraceSpan? = null,
+        parent: SpanContext? = null,
         type: EmbType = EmbType.Performance.Default,
         internal: Boolean = true,
         private: Boolean = false,

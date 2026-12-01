@@ -278,7 +278,7 @@ class TracingApiBenchmarks(private val otelSdkMode: OtelSdkMode) {
 
             if (links && parent != null) {
                 repeat(LINKS_PER_SPAN) {
-                    addLink(linkedSpan = parent, attributes = extraAttributes)
+                    addLink(linkedSpanContext = parent, attributes = extraAttributes)
                 }
             }
         }

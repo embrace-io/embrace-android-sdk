@@ -134,7 +134,11 @@ internal class SdkApiDispatcher(
         set(value) = record("set_user_identifier") { target.userIdentifier = value }
 
     @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
-    override fun createSpan(name: String, parent: EmbraceSpan?, autoTerminationMode: AutoTerminationMode): EmbraceSpan =
+    override fun createSpan(
+        name: String,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        autoTerminationMode: AutoTerminationMode,
+    ): EmbraceSpan =
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
             target.createSpan(
                 name,
@@ -145,7 +149,7 @@ internal class SdkApiDispatcher(
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
         action: (SpanStartDsl.() -> Unit)?,
@@ -155,7 +159,7 @@ internal class SdkApiDispatcher(
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
         autoTerminationMode: AutoTerminationMode,
@@ -192,7 +196,7 @@ internal class SdkApiDispatcher(
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode?,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
     ): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {

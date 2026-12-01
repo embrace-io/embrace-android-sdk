@@ -147,9 +147,10 @@ internal class EmbraceSpanImplTest(
     @Test
     fun `validate default state`() {
         with(embraceSpan) {
-            assertNull(traceId)
-            assertNull(spanId)
-            assertNull(spanContext)
+            assertFalse(spanContext.isValid)
+            assertFalse(isValid)
+            assertEquals("0".repeat(32), traceId)
+            assertEquals("0".repeat(16), spanId)
             assertFalse(isRecording)
             assertFalse(addEvent("eventName"))
             assertFalse(addAttribute("first", "value"))
@@ -171,7 +172,7 @@ internal class EmbraceSpanImplTest(
             assertFalse(start())
             assertNotNull(traceId)
             assertNotNull(spanId)
-            with(checkNotNull(spanContext)) {
+            with(spanContext) {
                 assertEquals(embraceSpan.traceId, traceId)
                 assertEquals(embraceSpan.spanId, spanId)
                 assertTrue(isValid)
@@ -298,7 +299,7 @@ internal class EmbraceSpanImplTest(
         with(embraceSpan) {
             assertTrue(start())
             val linkedSpan = FakeEmbraceSdkSpan.stopped()
-            val spanContext = checkNotNull(linkedSpan.spanContext).toOtelSpanContext()
+            val spanContext = linkedSpan.spanContext.toOtelSpanContext()
             assertTrue(embraceSpan.addLink(spanContext))
             assertTrue(updateNotified)
         }
@@ -309,7 +310,7 @@ internal class EmbraceSpanImplTest(
         with(embraceSpan) {
             assertTrue(start())
             val linkedSpan = FakeEmbraceSdkSpan.stopped()
-            val spanContext = checkNotNull(linkedSpan.spanContext).toOtelSpanContext()
+            val spanContext = linkedSpan.spanContext.toOtelSpanContext()
             assertTrue(embraceSpan.addSystemLink(spanContext, LinkType.PreviousSessionPart))
             assertTrue(updateNotified)
         }
@@ -723,7 +724,7 @@ internal class EmbraceSpanImplTest(
 
             val linkedSpan = FakeEmbraceSdkSpan.stopped()
             val linkAttrs = mapOf("link-attr" to "value")
-            val spanContext = checkNotNull(linkedSpan.spanContext).toOtelSpanContext()
+            val spanContext = linkedSpan.spanContext.toOtelSpanContext()
             assertTrue(embraceSpan.addLink(spanContext, linkAttrs))
             assertTrue(embraceSpan.addSystemLink(spanContext, LinkType.PreviousSessionPart))
 

@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.spans
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.toErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.otel.spans.toSpanEvent
@@ -17,7 +18,7 @@ class TracingApiDelegate(
     @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
     override fun createSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         autoTerminationMode: AutoTerminationMode,
     ): EmbraceSpan =
         spanService.createSpan(
@@ -29,7 +30,7 @@ class TracingApiDelegate(
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
         action: (SpanStartDsl.() -> Unit)?,
@@ -45,7 +46,7 @@ class TracingApiDelegate(
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
         autoTerminationMode: AutoTerminationMode,
@@ -65,7 +66,7 @@ class TracingApiDelegate(
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode?,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
     ): Boolean = spanService.recordCompletedSpan(

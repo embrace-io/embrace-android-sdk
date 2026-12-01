@@ -168,14 +168,18 @@ internal class NoopSdkInstance(
         }
 
     @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
-    override fun createSpan(name: String, parent: EmbraceSpan?, autoTerminationMode: AutoTerminationMode): EmbraceSpan {
+    override fun createSpan(
+        name: String,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        autoTerminationMode: AutoTerminationMode,
+    ): EmbraceSpan {
         logDropped("create_span")
         return NoopEmbraceSdkSpan
     }
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
         action: (SpanStartDsl.() -> Unit)?,
@@ -186,7 +190,7 @@ internal class NoopSdkInstance(
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
         autoTerminationMode: AutoTerminationMode,
@@ -201,7 +205,7 @@ internal class NoopSdkInstance(
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode?,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
     ): Boolean {

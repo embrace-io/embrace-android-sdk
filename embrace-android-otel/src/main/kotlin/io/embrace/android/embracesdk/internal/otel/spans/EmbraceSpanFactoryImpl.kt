@@ -207,14 +207,8 @@ private class EmbraceSpanImpl(
     override val parent: EmbraceSpan? = parentContext.getEmbraceSpan()
 
     @Volatile
-    override var spanContext: io.embrace.android.embracesdk.context.SpanContext? = null
+    override var spanContext: io.embrace.android.embracesdk.context.SpanContext = invalidEmbraceSpanContext
         private set
-
-    override val traceId: String?
-        get() = startedSpan.get()?.spanContext?.traceId
-
-    override val spanId: String?
-        get() = startedSpan.get()?.spanContext?.spanId
 
     override val isRecording: Boolean
         get() = !discarded && startedSpan.get()?.isRecording() == true
@@ -297,7 +291,7 @@ private class EmbraceSpanImpl(
             }
 
             startedSpan.get()?.let { spanToStop ->
-                spanId?.let { deps.stopCallback?.invoke(it) }
+                deps.stopCallback?.invoke(spanId)
                 if (errorCode != null) {
                     setSpanStatus(ERROR_STATUS)
                     spanToStop.setEmbraceAttribute(errorCode)
@@ -477,9 +471,12 @@ private class EmbraceSpanImpl(
             EmbraceLinkData(linkedSpanContext, attrs)
         }
 
-    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, Any>): Boolean = guard(false) {
-        val linkedSpanContext = linkedSpan.spanContext ?: return@guard false
-        addLink(linkedSpanContext.toOtelSpanContext(), attributes)
+    override fun addLink(
+        linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+        attributes: Map<String, Any>,
+    ): Boolean = guard(false) {
+        val context = linkedSpanContext.resolveSpanContext() ?: return@guard false
+        addLink(context.toOtelSpanContext(), attributes)
     }
 
     override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean = guard(false) {
@@ -499,7 +496,7 @@ private class EmbraceSpanImpl(
             io.embrace.android.embracesdk.internal.payload.Span(
                 traceId = traceId,
                 spanId = spanId,
-                parentSpanId = parent?.spanId
+                parentSpanId = parent?.spanContext?.takeIf { it.isValid }?.spanId
                     ?: parentContext.span.spanContext.takeIf { it.isValid }?.spanId
                     ?: OtelIds.INVALID_SPAN_ID,
                 name = name(),
@@ -620,7 +617,7 @@ private class EmbraceSpanImpl(
     private fun getAttributesPayload(): List<Attribute> =
         systemAttributes.toEmbracePayload() + customAttributes.redactIfSensitive().toEmbracePayload()
 
-    private fun canSnapshot(): Boolean = spanId != null && spanStartTimeMs > UNSET_TIME
+    private fun canSnapshot(): Boolean = spanStarted() && spanStartTimeMs > UNSET_TIME
 
     /**
      * Adds the event from [eventSupplier] to the system or custom event collection, unless the span is not
@@ -811,9 +808,9 @@ private class EmbraceSpanImpl(
 private class SpanStartDslAdapter(private val span: EmbraceSpan) : SpanStartDsl {
     override fun addAttribute(key: String, value: Any): Boolean = span.addAttribute(key, value)
 
-    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, Any>): Boolean =
-        span.addLink(linkedSpan, attributes)
-
-    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean =
+    override fun addLink(
+        linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+        attributes: Map<String, Any>,
+    ): Boolean =
         span.addLink(linkedSpanContext, attributes)
 }

@@ -16,6 +16,8 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceLinkData
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
 import io.embrace.android.embracesdk.internal.otel.spans.getEmbraceSpan
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
+import io.embrace.android.embracesdk.internal.otel.spans.resolveSpanContext
 import io.embrace.android.embracesdk.internal.otel.spans.toErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
@@ -63,14 +65,8 @@ class FakeEmbraceSdkSpan(
     override val parent: EmbraceSpan?
         get() = parentContext.getEmbraceSpan()
 
-    override val spanContext: io.embrace.android.embracesdk.context.SpanContext?
-        get() = sdkSpan?.spanContext?.toEmbraceSpanContext()
-
-    override val traceId: String?
-        get() = sdkSpan?.spanContext?.traceId
-
-    override val spanId: String?
-        get() = sdkSpan?.spanContext?.spanId
+    override val spanContext: io.embrace.android.embracesdk.context.SpanContext
+        get() = sdkSpan?.spanContext?.toEmbraceSpanContext() ?: invalidEmbraceSpanContext
 
     var discarded: Boolean = false
         private set
@@ -90,7 +86,7 @@ class FakeEmbraceSdkSpan(
     private fun createFakeKotlinSdkSpan(timestampMs: Long): Span = FakeSpan(
         name = name,
         spanContext = createSpanContext(
-            traceId = parent?.traceId ?: Random.nextBytes(16).toHexString(),
+            traceId = parent?.spanContext?.takeIf { it.isValid }?.traceId ?: Random.nextBytes(16).toHexString(),
             spanId = Random.nextBytes(8).toHexString(),
         ),
         startTimestamp = timestampMs.millisToNanos(),
@@ -162,8 +158,10 @@ class FakeEmbraceSdkSpan(
         return true
     }
 
-    override fun addLink(linkedSpan: EmbraceSpan, attributes: Map<String, Any>): Boolean =
-        linkedSpan.spanContext?.let { addLink(it.toOtelSpanContext(), attributes) } ?: false
+    override fun addLink(
+        linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+        attributes: Map<String, Any>,
+    ): Boolean = linkedSpanContext.resolveSpanContext()?.let { addLink(it.toOtelSpanContext(), attributes) } ?: false
 
     override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean {
         links.add(EmbraceLinkData(linkedSpanContext, attributes))
@@ -184,13 +182,13 @@ class FakeEmbraceSdkSpan(
     override fun snapshot(): io.embrace.android.embracesdk.internal.payload.Span? {
         snapshotCount++
         snapshotFailure?.let { throw it }
-        return if (spanId == null) {
+        return if (!spanContext.isValid) {
             null
         } else {
             io.embrace.android.embracesdk.internal.payload.Span(
                 traceId = traceId,
                 spanId = spanId,
-                parentSpanId = parent?.spanId,
+                parentSpanId = parent?.spanContext?.takeIf { it.isValid }?.spanId,
                 name = name,
                 startTimeNanos = spanStartTimeMs?.millisToNanos(),
                 endTimeNanos = spanEndTimeMs?.millisToNanos(),

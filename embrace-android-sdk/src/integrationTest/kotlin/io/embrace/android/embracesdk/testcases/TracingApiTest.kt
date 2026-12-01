@@ -26,6 +26,7 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Span
@@ -405,7 +406,7 @@ internal class TracingApiTest(
     @Test
     fun `span links`() {
         val fakeSpan = FakeEmbraceSdkSpan.started()
-        val remoteSpanContext = checkNotNull(fakeSpan.spanContext).toOtelSpanContext()
+        val remoteSpanContext = fakeSpan.spanContext.toOtelSpanContext()
         testRule.runTest(
             testCaseAction = {
                 recordSession {
@@ -415,7 +416,7 @@ internal class TracingApiTest(
                     val op2 = checkNotNull(embrace.startSpan("my-op-2"))
                     clock.tick(100L)
                     op2.addLink(op, mapOf("test" to "value"))
-                    op2.addLink(remoteSpanContext)
+                    op2.addLink(remoteSpanContext.toEmbraceSpanContext())
                     op2.end()
                     op.end()
                 }
@@ -447,7 +448,7 @@ internal class TracingApiTest(
     @Test
     fun `start span with start action`() {
         val fakeSpan = FakeEmbraceSdkSpan.started()
-        val remoteSpanContext = checkNotNull(fakeSpan.spanContext).toOtelSpanContext()
+        val remoteSpanContext = fakeSpan.spanContext.toOtelSpanContext()
         testRule.runTest(
             testCaseAction = {
                 recordSession {
@@ -457,7 +458,7 @@ internal class TracingApiTest(
                     val op2 = embrace.startSpan("my-op-2") {
                         addAttribute("key", "value")
                         addLink(op, mapOf("test" to "value"))
-                        addLink(remoteSpanContext)
+                        addLink(remoteSpanContext.toEmbraceSpanContext())
                     }
                     clock.tick(100L)
                     op2.end()

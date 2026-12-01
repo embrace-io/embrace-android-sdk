@@ -33,8 +33,6 @@ import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.config.PersistedConfig
 import io.embrace.android.embracesdk.internal.config.remote.OtelKotlinSdkConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
-import io.embrace.android.embracesdk.internal.config.resolved.AutoDataCaptureConfig
-import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
 import io.embrace.android.embracesdk.internal.injection.ConfigLoadServices
 import io.embrace.android.embracesdk.internal.injection.PreStartServices
@@ -243,25 +241,12 @@ internal class RealSdkInstanceFactoryTest {
 
     /**
      * The integration tests replace the platform's lifecycle tracking, so this checks that a real tracker reaches an enabled
-     * instance. It uses the tracker driven by activity callbacks, as androidx's process lifecycle is not initialized here.
+     * instance.
      */
     @Test
     fun `real lifecycle tracking reports a foreground to the enabled instance`() {
-        val configService = FakeConfigService(
-            config = EmbraceConfig(
-                autoDataCapture = { AutoDataCaptureConfig(activityProcessLifecycleTrackerEnabled = { true }) },
-            ),
-        )
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        shadowOf(activityManager).setProcesses(
-            listOf(
-                RunningAppProcessInfo().apply {
-                    pid = Process.myPid()
-                    importance = RunningAppProcessInfo.IMPORTANCE_CACHED
-                },
-            ),
-        )
-        createInstance(configService = configService).runInit()
+        startProcessInBackground()
+        createInstance().runInit()
         assertEquals(ProcessState.Background.description, emittedLogState())
 
         Robolectric.buildActivity(Activity::class.java).setup()
@@ -280,6 +265,7 @@ internal class RealSdkInstanceFactoryTest {
                 limitResets++
             }
         }
+        startProcessInBackground()
         createInstance(countingErrorHandler).runInit()
         val resetsAtStart = limitResets
 
@@ -470,6 +456,19 @@ internal class RealSdkInstanceFactoryTest {
     private fun RealSdkInstance.runInit() {
         enable(context)
         onEnabled()
+    }
+
+    // Robolectric reports the process as foreground by default
+    private fun startProcessInBackground() {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        shadowOf(activityManager).setProcesses(
+            listOf(
+                RunningAppProcessInfo().apply {
+                    pid = Process.myPid()
+                    importance = RunningAppProcessInfo.IMPORTANCE_CACHED
+                },
+            ),
+        )
     }
 
     private fun storageDirs(): List<File> = TELEMETRY_DIRS.map {

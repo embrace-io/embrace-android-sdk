@@ -164,7 +164,7 @@ inline fun AutoDataCaptureConfig(
     override val smoothnessCaptureEnabled: Boolean = smoothnessCaptureEnabled() ?: false
     override val screenLoadCaptureEnabled: Boolean = screenLoadCaptureEnabled() ?: false
     override val interactionResponsivenessCaptureEnabled: Boolean = interactionResponsivenessCaptureEnabled() ?: false
-    override val activityProcessLifecycleTrackerEnabled: Boolean = activityProcessLifecycleTrackerEnabled() ?: false
+    override val activityProcessLifecycleTrackerEnabled: Boolean = activityProcessLifecycleTrackerEnabled() ?: true
     override val activityLeakDetectionEnabled: Boolean = activityLeakDetectionEnabled() ?: false
     override val fragmentLeakDetectionEnabled: Boolean = fragmentLeakDetectionEnabled() ?: false
     override val webViewLeakDetectionEnabled: Boolean = webViewLeakDetectionEnabled() ?: false

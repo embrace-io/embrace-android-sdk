@@ -174,6 +174,11 @@ internal class StateRecorderDeadPartTest {
             assertEquals(listedLast + 1, exported.attributes["emb.app.state.seq"])
             assertEquals(true, exported.attributes["emb.app.state.stale.test"])
             assertNull(exported.attributes["emb.app.state.packed"])
+
+            // on the record the flag is written ahead of every value, after the number
+            val stateKeys = exported.attributes.keys.filter { it.startsWith(STATE_STEM) }
+            assertEquals(listOf("emb.app.state.seq", "emb.app.state.stale.test"), stateKeys.take(2))
+            assertTrue(stateKeys.drop(2).all { it.startsWith("emb.app.state.value") })
             assertEquals(crashLog.attr("emb.observed_time_unix_nano"), exported.observedTimestamp.toString())
             assertNotEquals(exported.timestamp, exported.observedTimestamp)
 

@@ -295,11 +295,11 @@ internal class EmbraceLogRecordProcessorTest {
     }
 
     @Test
-    fun `state attributes are appended to the record in the order seq, values, stale flags`() {
+    fun `state attributes are appended to the record in the order seq, stale flags, values, each type before its value`() {
         val sink = LogSinkImpl(FakeErrorHandler())
         val stamping = stampingProcessor(sink, StateRecorder(FakeClock(), FakeInternalTelemetryService()))
         val dead = DeadProcessState(
-            StateSnapshot.of(7, listOf("network", "power"), listOf(StateValue.of("wifi"), StateValue.of("low"))),
+            StateSnapshot.of(7, listOf("network", "power"), listOf(StateValue.of("wifi"), StateValue.of("low", true))),
             setOf("power"),
         )
         val crash = FakeReadWriteLogRecord().apply {
@@ -311,9 +311,10 @@ internal class EmbraceLogRecordProcessorTest {
         val keys = crash.attributes.keys.toList()
         val expectedTail = listOf(
             "emb.app.state.seq",
-            "emb.app.state.value.network",
-            "emb.app.state.value.power",
             "emb.app.state.stale.power",
+            "emb.app.state.value.network",
+            "emb.app.state.value_type.power",
+            "emb.app.state.value.power",
         )
         assertEquals(expectedTail, keys.takeLast(expectedTail.size))
         assertTrue(keys.indexOf("own") < keys.indexOf("emb.app.state.seq"))

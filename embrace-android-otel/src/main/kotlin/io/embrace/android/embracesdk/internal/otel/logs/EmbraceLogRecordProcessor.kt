@@ -161,8 +161,9 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * Removes every attribute with the reserved prefix that [this] record came with, then sets `emb.app.state.seq`, one
-     * value attribute per state and the stale flags on it.
+     * Removes every attribute with the reserved prefix that [this] record came with, then sets `emb.app.state.seq`, the
+     * stale flags and one value attribute per state on it, in that order. A record keeps a limited number of attributes and
+     * drops the ones set last, so a stale flag and a value's type are each set before the value they qualify.
      */
     private fun ReadWriteLogRecord.stampForAppReceivers(snapshot: StateSnapshot?, stale: List<String>) {
         for (key in attributes.keys.filter(StateKeys::isReserved)) {
@@ -172,15 +173,15 @@ internal class EmbraceLogRecordProcessor(
             return
         }
         setLongAttribute(StateKeys.SEQ, snapshot.sequence)
+        for (name in stale) {
+            setBooleanAttribute(StateKeys.STALE_PREFIX + name, true)
+        }
         for (i in 0 until snapshot.size) {
             val value = snapshot.valueAt(i)
-            setStringAttribute(snapshot.valueKeyAt(i), value.text)
             if (value.generated) {
                 setStringAttribute(StateKeys.VALUE_TYPE_PREFIX + snapshot.nameAt(i), StateKeys.SYSTEM_VALUE_TYPE)
             }
-        }
-        for (name in stale) {
-            setBooleanAttribute(StateKeys.STALE_PREFIX + name, true)
+            setStringAttribute(snapshot.valueKeyAt(i), value.text)
         }
     }
 

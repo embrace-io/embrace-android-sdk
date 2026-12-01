@@ -73,6 +73,11 @@ internal class SessionPartReaderTest {
         private const val TERMINATION_REASON = "inactivity"
         private const val UNKNOWN_JOURNAL_VERSION = 9
 
+        /**
+         * How many bytes at the start of a journal file say which version it is.
+         */
+        private const val JOURNAL_VERSION_BYTES = 2
+
         private val partDirectory = SessionPartDirectory(
             timestamp = FakeClock.DEFAULT_FAKE_CURRENT_TIME,
             uuid = "c2610cd1-389f-422a-bfbc-25312c7a599a",
@@ -446,6 +451,25 @@ internal class SessionPartReaderTest {
         assertEquals(listOf<Span?>(null, null), changeLogsDelivered())
         assertEquals(listOf(StateCounts.JOURNAL_UNREAD to AppliedLimitType.DROP), telemetry.appliedLimits)
         assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+    }
+
+    @Test
+    fun `a journal whose first frame fails to parse gets one unread count and a read error per pass`() {
+        persistWithJournal()
+        val file = journalFile(partDirectory)
+        file.writeBytes(file.readBytes().copyOf(JOURNAL_VERSION_BYTES) + byteArrayOf(0x12, 0x02, 0x7f, 0x7f))
+        intakeService.pendingResults.add(IntakeResult.RETRYABLE_FAILURE)
+        val telemetry = FakeInternalTelemetryService()
+        val reader = createReader(stateRecorderEnabled = true, telemetryService = telemetry)
+
+        reader.readPersistedSessionParts()
+        reader.readPersistedSessionParts()
+
+        assertEquals(ids(partDirectory, partDirectory), intakesAttempted())
+        assertEquals(listOf<Span?>(null, null), changeLogsDelivered())
+        assertEquals(listOf(StateCounts.JOURNAL_UNREAD to AppliedLimitType.DROP), telemetry.appliedLimits)
+        val readFailures = errorHandler.sdkErrorMessages.filter { it.msg == SdkErrorType.StateJournalReadFail.toString() }
+        assertEquals(2, readFailures.size)
     }
 
     @Test

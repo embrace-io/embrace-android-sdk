@@ -308,7 +308,8 @@ class SessionPartReader(
 
     /**
      * Maps the reader's result to what can be built from: [ReadStateJournal.Contents] or null. Side effects: one
-     * `state_journal_unread` count per directory for an Unusable result, and a tracked error whenever Contents has a failure.
+     * `state_journal_unread` count per directory for an Unusable result, and a tracked error on every call whose result holds
+     * a frame that failed to parse, whether that is a failure in Contents or the first frame of an Unusable journal.
      */
     private fun usableStateJournal(
         directory: SessionPartDirectory,
@@ -321,6 +322,7 @@ class SessionPartReader(
             }
 
             is ReadStateJournal.Unusable -> {
+                journal.undecodedRecord?.let { errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, it) }
                 if (unusableJournals.add(directory)) {
                     telemetryService?.trackAppliedLimit(StateCounts.JOURNAL_UNREAD, AppliedLimitType.DROP)
                 }

@@ -7,6 +7,7 @@ import okio.buffer
 import okio.source
 import java.io.File
 import java.io.IOException
+import java.net.ProtocolException
 
 internal const val UNDECODABLE_STATE_RECORD_MSG = "State journal record does not decode"
 
@@ -21,9 +22,10 @@ sealed class ReadStateJournal {
     object Absent : ReadStateJournal()
 
     /**
-     * There is a file, and it cannot be used as a journal.
+     * There is a file, and it cannot be used as a journal. [undecodedRecord] is set when the reason is a first frame that is
+     * complete and fails to parse, which callers report separately from the file being unusable.
      */
-    class Unusable(val cause: Throwable?) : ReadStateJournal()
+    class Unusable(val cause: Throwable?, val undecodedRecord: Throwable? = null) : ReadStateJournal()
 
     /**
      * Every record that could be read, from the first one on with none missing in between.
@@ -134,16 +136,21 @@ private class StateJournalDecoder(private val frames: SpanCollectionReader) {
         if (unusable != null) {
             return unusable
         }
-        val firstTag = frames.nextTag() ?: return frames.absentOrUnusable()
+        val firstTag = frames.nextTag() ?: return frames.absentOrUndecoded()
         if (firstTag != STATE_JOURNAL_ENTRY_TAG) {
-            return ReadStateJournal.Unusable(IOException(UNDECODABLE_STATE_RECORD_MSG))
+            return undecoded(IOException(UNDECODABLE_STATE_RECORD_MSG))
         }
-        val firstBytes = frames.readRecord() ?: return frames.absentOrUnusable()
-        val open = try {
-            StateJournalEntry.ADAPTER.decode(firstBytes).part_open
+        val firstBytes = frames.readRecord() ?: return frames.absentOrUndecoded()
+        val first = try {
+            StateJournalEntry.ADAPTER.decode(firstBytes)
         } catch (exc: Exception) {
-            return ReadStateJournal.Unusable(exc)
-        } ?: return ReadStateJournal.Unusable(IOException("State journal does not start with an opening record"))
+            return undecoded(exc)
+        }
+        val open = first.part_open ?: return if (first.hasKnownKind()) {
+            ReadStateJournal.Unusable(IOException("State journal does not start with an opening record"))
+        } else {
+            undecoded(IOException(UNDECODABLE_STATE_RECORD_MSG))
+        }
 
         lastSequence = open.sequence
         while (close == null && !stopped) {
@@ -230,3 +237,20 @@ private fun SpanCollectionReader.failure(): Throwable? = when {
 
 private fun SpanCollectionReader.absentOrUnusable(): ReadStateJournal =
     failure()?.let { ReadStateJournal.Unusable(it) } ?: ReadStateJournal.Absent
+
+/**
+ * Result for a first frame that could not be returned: [ReadStateJournal.Absent] if the file ended part way through it,
+ * [ReadStateJournal.Unusable] with the parse failure attached if its bytes are malformed, and [ReadStateJournal.Unusable]
+ * alone if the source failed while it was read.
+ */
+private fun SpanCollectionReader.absentOrUndecoded(): ReadStateJournal {
+    val failure = failure() ?: return ReadStateJournal.Absent
+
+    // the frame reader reports malformed bytes as a ProtocolException. Anything else it caught is the source failing to read
+    return if (stoppedAtLimit || failure is ProtocolException) undecoded(failure) else ReadStateJournal.Unusable(failure)
+}
+
+private fun undecoded(cause: Throwable): ReadStateJournal = ReadStateJournal.Unusable(cause, undecodedRecord = cause)
+
+private fun StateJournalEntry.hasKnownKind(): Boolean =
+    part_open != null || change != null || limit_reached != null || part_close != null || stop != null

@@ -9,6 +9,10 @@ import io.embrace.android.embracesdk.internal.state.StateJournalRecord
 import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
+import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -241,17 +245,63 @@ internal class StateJournalTest {
         val opening = frameOf(open(sequence = 0).toEntry())
         val otherVersion = StateJournalFile.ADAPTER.encode(StateJournalFile(format_version = STATE_JOURNAL_FORMAT_VERSION + 1))
 
+        // in none of these does the first frame fail to parse, so undecodedRecord stays null
         file.writeBytes(otherVersion + opening)
-        assertTrue(read() is ReadStateJournal.Unusable)
+        assertNull((read() as ReadStateJournal.Unusable).undecodedRecord)
 
         file.writeBytes(opening)
-        assertTrue(read() is ReadStateJournal.Unusable)
+        assertNull((read() as ReadStateJournal.Unusable).undecodedRecord)
 
         file.writeBytes(STATE_JOURNAL_HEADER + frameOf(change(1, "network", "a").toEntry()))
-        assertTrue(read() is ReadStateJournal.Unusable)
+        assertNull((read() as ReadStateJournal.Unusable).undecodedRecord)
+    }
 
-        file.writeBytes(STATE_JOURNAL_HEADER + byteArrayOf(0x12, 0x02, 0x7f, 0x7f))
-        assertTrue(read() is ReadStateJournal.Unusable)
+    @Test
+    fun `a complete first frame that fails to parse reads as Unusable with undecodedRecord set`() {
+        val undecodable = listOf(
+            // a body that is not a record
+            byteArrayOf(0x12, 0x02, 0x7f, 0x7f),
+            // a record of no known kind
+            byteArrayOf(0x12, 0x00),
+            // a frame that is neither the version nor a record
+            byteArrayOf(0x1a, 0x00),
+            // a length prefix above MAX_RECORD_BYTES
+            byteArrayOf(0x12, 0xff.toByte(), 0xff.toByte(), 0xff.toByte(), 0x7f),
+            // a tag no frame can have
+            byteArrayOf(0x00, 0x00),
+        )
+        undecodable.forEach { first ->
+            file.writeBytes(STATE_JOURNAL_HEADER + first + frameOf(open(sequence = 0).toEntry()))
+            assertNotNull((read() as ReadStateJournal.Unusable).undecodedRecord)
+        }
+
+        // a file that ends part way through its first frame reads as Absent
+        file.writeBytes(STATE_JOURNAL_HEADER + byteArrayOf(0x12, 0x04, 0x7f))
+        assertTrue(read() is ReadStateJournal.Absent)
+    }
+
+    @Test
+    fun `a source that throws while the first frame is read gives Unusable without undecodedRecord`() {
+        // the version and the start of a frame arrive, and the next read fails
+        val failing = object : Source {
+            private var served = false
+
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                if (served) {
+                    throw IOException("read failed")
+                }
+                served = true
+                val bytes = STATE_JOURNAL_HEADER + byteArrayOf(0x12, 0x04, 0x7f)
+                sink.write(bytes)
+                return bytes.size.toLong()
+            }
+
+            override fun timeout(): Timeout = Timeout.NONE
+            override fun close() = Unit
+        }
+        val result = readStateJournal(failing.buffer()) as ReadStateJournal.Unusable
+        assertTrue(result.cause is IOException)
+        assertNull(result.undecodedRecord)
     }
 
     @Test

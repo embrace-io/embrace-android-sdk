@@ -67,6 +67,9 @@
       "capture_query_params": false,
       "fragment_capture": "redact"
     },
+    "app_state": {
+      "rendering": "verbose"
+    },
     "capture_fcm_pii_data": true
   }
 }

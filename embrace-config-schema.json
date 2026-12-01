@@ -97,6 +97,17 @@
           },
           "minProperties": 1
         },
+        "app_state": {
+          "type": "object",
+          "properties": {
+            "rendering": {
+              "description": "Experimental. Selects how app state is presented to the OpenTelemetry processors and exporters that the app registers. Leave unset to let the SDK choose.",
+              "type": "string",
+              "enum": ["association", "verbose"]
+            }
+          },
+          "minProperties": 1
+        },
         "crash_handler": {
           "type": "object",
           "properties": {

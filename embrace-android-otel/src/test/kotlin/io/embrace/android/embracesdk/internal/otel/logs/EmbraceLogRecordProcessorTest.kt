@@ -2,21 +2,42 @@
 
 package io.embrace.android.embracesdk.internal.otel.logs
 
+import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
+import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
+import io.embrace.android.embracesdk.internal.otel.sdk.StoreDataResult
+import io.embrace.android.embracesdk.internal.otel.state.OtelStateSupport
+import io.embrace.android.embracesdk.internal.otel.state.log.LogMark
+import io.embrace.android.embracesdk.internal.otel.state.log.SdkLogContextFactory
+import io.embrace.android.embracesdk.internal.otel.state.log.withLogMark
+import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateRecorder
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
+import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.semconv.LogAttributes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -24,6 +45,7 @@ internal class EmbraceLogRecordProcessorTest {
 
     private lateinit var logRecordExporter: FakeLogRecordExporter
     private lateinit var processor: EmbraceLogRecordProcessor
+    private val contextFactory = SdkLogContextFactory()
 
     @Before
     fun setup() {
@@ -191,6 +213,293 @@ internal class EmbraceLogRecordProcessorTest {
 
         assertEquals(OperationResultCode.Success, result)
         assertEquals(1, logRecordExporter.forceFlushCount)
+    }
+
+    @Test
+    fun `onEmit stamps the recorder's current snapshot and adds nothing while no state has a value`() {
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val stamping = stampingProcessor(sink, recorder)
+
+        stamping.onEmit(FakeReadWriteLogRecord(body = "before"))
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("wifi"), 0L))
+        val after = FakeReadWriteLogRecord(body = "after")
+        stamping.onEmit(after)
+
+        val (first, second) = sink.flushBatch()
+        assertTrue(checkNotNull(first.attributes).none { checkNotNull(it.key).startsWith("emb.app.state.") })
+        val stamp = checkNotNull(second.attributes).filter { checkNotNull(it.key).startsWith("emb.app.state.") }
+        assertEquals(
+            listOf("emb.app.state.packed" to "network=wifi", "emb.app.state.seq" to "1"),
+            stamp.map {
+                it.key to it.data
+            },
+        )
+
+        // the packed form is for the SDK's own copy alone: the record itself is given a value for each state
+        assertNull(after.attributes["emb.app.state.packed"])
+        assertEquals("wifi", after.attributes["emb.app.state.value.network"])
+        assertEquals(1L, after.attributes["emb.app.state.seq"])
+    }
+
+    @Test
+    fun `dead process state is used only for the record it was passed with, even if export fails`() {
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("this-process"), 0L))
+        val delegate = LogSinkImpl(FakeErrorHandler())
+        var failNext = true
+        val sink = object : LogSink by delegate {
+            override fun storeLogs(logs: List<Log>): StoreDataResult {
+                if (failNext) {
+                    failNext = false
+                    error("store failed")
+                }
+                return delegate.storeLogs(logs)
+            }
+        }
+        val stamping = stampingProcessor(sink, recorder)
+        val dead =
+            DeadProcessState(StateSnapshot.of(7, listOf("network"), listOf(StateValue.of("dead-process"))), setOf("network"))
+        val crash = FakeReadWriteLogRecord().apply {
+            setStringAttribute(EmbType.System.NativeCrash.key, EmbType.System.NativeCrash.value)
+        }
+
+        // the crash's log cannot be stored, and the failure reaches the caller
+        assertThrows(IllegalStateException::class.java) {
+            stamping.onEmit(crash, currentContext().withLogMark(LogMark(1L, timeGiven = true, deadProcessState = dead)))
+        }
+        assertEquals("dead-process", crash.attributes["emb.app.state.value.network"])
+
+        // a second crash log, with nothing known of its process, carries no state, and an ordinary log carries this process's
+        val unknown = FakeReadWriteLogRecord().apply {
+            setStringAttribute(EmbType.System.NativeCrash.key, EmbType.System.NativeCrash.value)
+        }
+        stamping.onEmit(unknown, currentContext().withLogMark(LogMark(2L, timeGiven = true, aboutEarlierProcess = true)))
+        stamping.onEmit(FakeReadWriteLogRecord(body = "own"))
+        val (crashCopy, ownCopy) = delegate.flushBatch()
+        assertTrue(checkNotNull(crashCopy.attributes).none { checkNotNull(it.key).startsWith("emb.app.state.") })
+        assertEquals("2", crashCopy.attributes?.single { it.key == "emb.observed_time_unix_nano" }?.data)
+        assertEquals("network=this-process", ownCopy.attributes?.single { it.key == "emb.app.state.packed" }?.data)
+
+        // stored, the same crash log carries the dead process's values and marks the state that may be stale
+        stamping.onEmit(crash, currentContext().withLogMark(LogMark(3L, timeGiven = true, deadProcessState = dead)))
+        val stored = checkNotNull(delegate.flushBatch().single().attributes).associate { it.key to it.data }
+        assertEquals("network=dead-process", stored["emb.app.state.packed"])
+        assertEquals("7", stored["emb.app.state.seq"])
+        assertEquals("true", stored["emb.app.state.stale.network"])
+        assertEquals(true, crash.attributes["emb.app.state.stale.network"])
+    }
+
+    @Test
+    fun `a record takes its state from the mark's earlier process, whatever type its attributes claim`() {
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("this-process"), 0L))
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val stamping = stampingProcessor(sink, recorder)
+        val types = listOf(EmbType.System.NativeCrash, EmbType.System.Exit)
+        val typed = { type: EmbType -> FakeReadWriteLogRecord().apply { setStringAttribute(type.key, type.value) } }
+
+        // a record of either type that the SDK did not mark is given the running process's values like any other
+        val claimed = types.map(typed)
+        claimed.forEach { stamping.onEmit(it) }
+        claimed.forEach { assertEquals("this-process", it.attributes["emb.app.state.value.network"]) }
+        sink.flushBatch().forEach { copy ->
+            assertEquals("network=this-process", copy.attributes?.single { it.key == "emb.app.state.packed" }?.data)
+        }
+
+        // marked by the SDK as about an earlier process, with nothing known of that process, it carries no state at all
+        val marked = types.map(typed)
+        val mark =
+            contextFactory.create(observedTimeNanos = 1L, timeGiven = false, deadProcessState = null, aboutEarlierProcess = true)
+        marked.forEach { stamping.onEmit(it, mark) }
+        marked.forEach { record -> assertTrue(record.attributes.keys.none { it.startsWith("emb.app.state.") }) }
+        sink.flushBatch().forEach { copy ->
+            assertTrue(checkNotNull(copy.attributes).none { checkNotNull(it.key).startsWith("emb.app.state.") })
+        }
+
+        // and so does a record of an ordinary type that is marked that way
+        val ordinary = FakeReadWriteLogRecord(body = "ordinary")
+        stamping.onEmit(ordinary, mark)
+        assertTrue(ordinary.attributes.keys.none { it.startsWith("emb.app.state.") })
+    }
+
+    @Test
+    fun `a DeadProcessState with an empty snapshot adds no state keys to the record or the payload copy`() {
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("this-process"), 0L))
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val stamping = stampingProcessor(sink, recorder)
+
+        // nothing was ever listed for the earlier process, or a number is known for it and no value
+        val known = listOf(
+            DeadProcessState(StateSnapshot.EMPTY, emptySet()),
+            DeadProcessState(StateSnapshot.of(4, emptyList(), emptyList()), setOf("network")),
+        )
+        known.forEach { dead ->
+            val crash = FakeReadWriteLogRecord().apply {
+                setStringAttribute(EmbType.System.NativeCrash.key, EmbType.System.NativeCrash.value)
+            }
+            stamping.onEmit(crash, currentContext().withLogMark(LogMark(1L, timeGiven = true, deadProcessState = dead)))
+            assertTrue(crash.attributes.keys.none { it.startsWith("emb.app.state.") })
+        }
+        sink.flushBatch().forEach { copy ->
+            assertTrue(checkNotNull(copy.attributes).none { checkNotNull(it.key).startsWith("emb.app.state.") })
+        }
+    }
+
+    @Test
+    fun `state attributes are appended to the record in the order seq, stale flags, values, each type before its value`() {
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val stamping = stampingProcessor(sink, StateRecorder(FakeClock(), FakeInternalTelemetryService()))
+        val dead = DeadProcessState(
+            StateSnapshot.of(7, listOf("network", "power"), listOf(StateValue.of("wifi"), StateValue.of("low", true))),
+            setOf("power"),
+        )
+        val crash = FakeReadWriteLogRecord().apply {
+            setStringAttribute(EmbType.System.NativeCrash.key, EmbType.System.NativeCrash.value)
+            setStringAttribute("own", "x")
+        }
+        stamping.onEmit(crash, currentContext().withLogMark(LogMark(1L, timeGiven = true, deadProcessState = dead)))
+
+        val keys = crash.attributes.keys.toList()
+        val expectedTail = listOf(
+            "emb.app.state.seq",
+            "emb.app.state.stale.power",
+            "emb.app.state.value.network",
+            "emb.app.state.value_type.power",
+            "emb.app.state.value.power",
+        )
+        assertEquals(expectedTail, keys.takeLast(expectedTail.size))
+        assertTrue(keys.indexOf("own") < keys.indexOf("emb.app.state.seq"))
+    }
+
+    @Test
+    fun `private logs and records without the SDK's mark are stamped too, and only the latter get the emit time`() {
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("wifi"), 0L))
+        val stamping = stampingProcessor(sink, recorder)
+
+        val private = FakeReadWriteLogRecord(body = "private", timestamp = 5L).apply {
+            setStringAttribute(PrivateSpan.key, PrivateSpan.value)
+        }
+        stamping.onEmit(private, contextFactory.create(observedTimeNanos = 5L, timeGiven = false, deadProcessState = null))
+        val fromTheApp = FakeReadWriteLogRecord(body = "app", timestamp = 5L).apply {
+            setStringAttribute("emb.observed_time_unix_nano", "set-by-the-app")
+        }
+        stamping.onEmit(fromTheApp)
+        val untimed = FakeReadWriteLogRecord(body = "untimed")
+        stamping.onEmit(untimed)
+
+        val copies = sink.flushBatch().map { log -> checkNotNull(log.attributes).associate { it.key to it.data } }
+        copies.forEach { assertEquals("network=wifi", it["emb.app.state.packed"]) }
+        val (privateCopy, appCopy, untimedCopy) = copies
+        assertNull(privateCopy["emb.observed_time_unix_nano"])
+        assertEquals("99", appCopy["emb.observed_time_unix_nano"])
+        assertNull(untimedCopy["emb.observed_time_unix_nano"])
+
+        // the record itself keeps what the app wrote under that key
+        assertEquals("set-by-the-app", fromTheApp.attributes["emb.observed_time_unix_nano"])
+    }
+
+    @Test
+    fun `keys under the state prefix set before onEmit are removed from the record and absent from the payload copy`() {
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val stamping = stampingProcessor(sink, recorder)
+        val forge: FakeReadWriteLogRecord.() -> Unit = {
+            setStringAttribute("emb.app.state.packed", "forged")
+            setStringAttribute("emb.app.state.seq", "forged")
+            setStringAttribute("emb.app.state.value.network", "forged")
+            setStringAttribute("emb.app.state.mine", "forged")
+            setStringAttribute("emb.state.mine", "kept")
+            setStringAttribute("own", "kept")
+        }
+
+        // with no state to write, what the app set is taken off and nothing takes its place
+        val before = FakeReadWriteLogRecord(body = "before").apply(forge)
+        stamping.onEmit(before)
+        assertEquals(setOf("emb.state.mine", "own", LogAttributes.LOG_RECORD_UID), before.attributes.keys)
+
+        // seq and value.network are set again by the processor, so they move to the end of the attribute list
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("wifi"), 0L))
+        val after = FakeReadWriteLogRecord(body = "after").apply(forge)
+        stamping.onEmit(after)
+        assertEquals(
+            listOf("emb.state.mine", "own", LogAttributes.LOG_RECORD_UID, "emb.app.state.seq", "emb.app.state.value.network"),
+            after.attributes.keys.toList(),
+        )
+        assertEquals(1L, after.attributes["emb.app.state.seq"])
+        assertEquals("wifi", after.attributes["emb.app.state.value.network"])
+
+        val copies = sink.flushBatch().map { log -> checkNotNull(log.attributes).associate { it.key to it.data } }
+        val (firstCopy, secondCopy) = copies
+        assertTrue(firstCopy.keys.none { checkNotNull(it).startsWith("emb.app.state.") })
+        assertEquals("kept", firstCopy["emb.state.mine"])
+        assertEquals(
+            mapOf("emb.app.state.packed" to "network=wifi", "emb.app.state.seq" to "1"),
+            secondCopy.filterKeys { checkNotNull(it).startsWith("emb.app.state.") },
+        )
+    }
+
+    @Test
+    fun `the app's receivers still get the state values when storing fails or export is off`() {
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("wifi"), 0L))
+        val delegate = LogSinkImpl(FakeErrorHandler())
+        val failing = object : LogSink by delegate {
+            override fun storeLogs(logs: List<Log>): StoreDataResult = StoreDataResult.FAILURE
+        }
+        val forge: FakeReadWriteLogRecord.() -> Unit = { setStringAttribute("emb.app.state.mine", "forged") }
+
+        val notStored = FakeReadWriteLogRecord(body = "not-stored").apply(forge)
+        stampingProcessor(failing, recorder).onEmit(notStored)
+
+        val skipped = FakeReadWriteLogRecord(body = "skipped").apply(forge)
+        stampingProcessor(delegate, recorder, exportCheck = { false }).onEmit(skipped)
+
+        listOf(notStored, skipped).forEach { record ->
+            assertEquals("wifi", record.attributes["emb.app.state.value.network"])
+            assertEquals(1L, record.attributes["emb.app.state.seq"])
+            assertFalse("emb.app.state.mine" in record.attributes)
+            assertFalse("emb.app.state.packed" in record.attributes)
+        }
+        assertEquals(0, delegate.storedLogCount())
+    }
+
+    private fun stampingProcessor(
+        sink: LogSink,
+        recorder: StateRecorder,
+        exportCheck: () -> Boolean = { true },
+    ): EmbraceLogRecordProcessor {
+        val errorHandler = FakeErrorHandler()
+        val external = ExternalOtelConfig().apply { addLogExporter(FakeLogRecordExporter()) }
+        return EmbraceLogRecordProcessor(
+            uuidSource = TestUuidSource(),
+            metadataProvider = { emptyMap() },
+            logRecordExporter = DefaultLogRecordExporter(
+                logSink = sink,
+                externalExporters = emptyList(),
+                exportCheck = exportCheck,
+                externalExportDispatcher = ExternalExportDispatcher(errorHandler) { Dispatchers.Unconfined },
+            ),
+            nowNanos = { 99L },
+            stateSupport = OtelStateSupport(recorder, external, null),
+        )
     }
 
     private fun EmbraceLogRecordProcessor.onEmit(log: FakeReadWriteLogRecord) =

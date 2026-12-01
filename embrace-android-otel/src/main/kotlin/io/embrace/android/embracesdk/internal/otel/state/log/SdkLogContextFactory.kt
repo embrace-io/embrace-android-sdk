@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.otel.state.log
 
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.context.rootContext
@@ -18,15 +19,21 @@ class SdkLogContextFactory {
     }
 
     /**
-     * [observedTimeNanos] is when the log is emitted and [timeGiven] whether its caller supplied the log's timestamp. With
-     * [timeGiven] false the result carries a shared [LogMark], and [observedTimeNanos] is not kept.
+     * [observedTimeNanos] is when the log is emitted, [timeGiven] whether its caller supplied the log's timestamp,
+     * [aboutEarlierProcess] whether the log reports on an earlier process, and [deadProcessState] the state that process had,
+     * if known. With [timeGiven] false and a log about the running process the result carries a shared [LogMark], and
+     * [observedTimeNanos] is not kept.
      */
     fun create(
         observedTimeNanos: Long,
         timeGiven: Boolean,
+        deadProcessState: DeadProcessState?,
+        aboutEarlierProcess: Boolean = deadProcessState != null,
     ): Context {
-        if (timeGiven) {
-            val mark = LogMark(observedTimeNanos, timeGiven)
+        val reportsOnEarlierProcess = aboutEarlierProcess || deadProcessState != null
+        if (timeGiven || reportsOnEarlierProcess) {
+            val mark =
+                LogMark(observedTimeNanos, timeGiven, deadProcessState, aboutEarlierProcess = reportsOnEarlierProcess)
             return currentContext().withLogMark(mark)
         }
         val current = currentContext()

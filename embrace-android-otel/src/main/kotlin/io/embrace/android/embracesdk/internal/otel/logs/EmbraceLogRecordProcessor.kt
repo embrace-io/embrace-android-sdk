@@ -7,10 +7,15 @@ import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
+import io.embrace.android.embracesdk.internal.otel.state.OtelStateSupport
 import io.embrace.android.embracesdk.internal.otel.state.log.LogMark
+import io.embrace.android.embracesdk.internal.otel.state.log.LogStateStamper
+import io.embrace.android.embracesdk.internal.otel.state.log.NoLogStateStamper
+import io.embrace.android.embracesdk.internal.otel.state.log.RecordedLogStateStamper
 import io.embrace.android.embracesdk.internal.otel.state.log.logMark
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.state.StateKeys
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
@@ -24,15 +29,20 @@ import io.opentelemetry.kotlin.semconv.LogAttributes
 
 /**
  * A [LogRecordProcessor] that adds the attributes Embrace requires on every log record, then exports it.
+ *
+ * With [stateSupport] present it also attaches state: the packed attribute and sequence go on the payload copy, and
+ * per-state attributes go on the record when external log receivers are registered.
  */
 internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
     private val logRecordExporter: InlineExporter<LogRecordData>,
     private val nowNanos: () -> Long,
+    private val stateSupport: OtelStateSupport? = null,
 ) : LogRecordProcessor {
 
     private val preparedExporter = logRecordExporter as? PreparedLogExporter
+    private val stateStamper: LogStateStamper = stateSupport?.let(::RecordedLogStateStamper) ?: NoLogStateStamper
 
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
 
@@ -77,15 +87,19 @@ internal class EmbraceLogRecordProcessor(
         val exporter = preparedExporter
         val attributes = log.attributes
         val observedNanos = observedTimeNanos(log, mark)
-        val unchanged = observedNanos == null && !attributes.hasReservedKeys()
+        val snapshot = stateStamper.snapshotFor(mark)
+        val unchanged = observedNanos == null && snapshot == null && !attributes.hasReservedKeys()
 
         if (exporter == null || unchanged) {
             logRecordExporter.exportInline(listOf(log))
             return
         }
 
-        val sdkCopy = log.toEmbracePayload(sdkCopyAttributes(attributes, observedNanos))
-        exporter.exportPrepared(log, sdkCopy)
+        val staleNames = mark?.deadProcessState?.possiblyStale?.filter { snapshot?.valueOf(it) != null }.orEmpty()
+        val sdkCopy = log.toEmbracePayload(sdkCopyAttributes(attributes, observedNanos, snapshot, staleNames))
+        exporter.exportPrepared(log, sdkCopy) {
+            stateStamper.stampForApp(log, snapshot, staleNames)
+        }
     }
 
     private fun observedTimeNanos(log: ReadWriteLogRecord, mark: LogMark?): Long? = when {
@@ -95,20 +109,29 @@ internal class EmbraceLogRecordProcessor(
     }
 
     private fun Map<String, Any>.hasReservedKeys(): Boolean =
-        containsKey(StateKeys.OBSERVED_TIME)
+        containsKey(StateKeys.OBSERVED_TIME) || stateStamper.hasReservedKeys(this)
 
     private fun sdkCopyAttributes(
         attributes: Map<String, Any>,
         observedNanos: Long?,
+        snapshot: StateSnapshot?,
+        staleNames: List<String>,
     ): List<Attribute> {
-        val copy = ArrayList<Attribute>(attributes.size + 1)
+        val copy = ArrayList<Attribute>(attributes.size + 3 + staleNames.size)
         for ((key, value) in attributes) {
-            if (key != StateKeys.OBSERVED_TIME) {
+            if (key != StateKeys.OBSERVED_TIME && !stateStamper.dropsFromSdkCopy(key)) {
                 copy.add(Attribute(key, value.toPayloadString()))
             }
         }
         if (observedNanos != null) {
             copy.add(Attribute(StateKeys.OBSERVED_TIME, observedNanos.toString()))
+        }
+        if (snapshot != null) {
+            copy.add(Attribute(StateKeys.PACKED, snapshot.packed()))
+            copy.add(Attribute(StateKeys.SEQUENCE, snapshot.sequence.toString()))
+            for (name in staleNames) {
+                copy.add(Attribute(StateKeys.STALE_PREFIX + name, "true"))
+            }
         }
         return copy
     }

@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.arch.datasource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 
 /**
  * Declares functions for capturing telemetry.
@@ -10,7 +11,8 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 interface TelemetryDestination {
 
     /**
-     * Captures a log.
+     * Captures a log. [deadProcessState] is for a log that reports on an earlier process: it supplies the state values to
+     * attach, in place of the running process's values.
      */
     fun addLog(
         schemaType: SchemaType,
@@ -18,6 +20,7 @@ interface TelemetryDestination {
         message: String,
         isPrivate: Boolean = false,
         timestampMs: Long? = null,
+        deadProcessState: DeadProcessState? = null,
     )
 
     /**

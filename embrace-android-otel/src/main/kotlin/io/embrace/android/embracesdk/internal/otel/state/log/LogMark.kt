@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.otel.state.log
 
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 import io.opentelemetry.kotlin.context.ContextKey
 import io.opentelemetry.kotlin.context.createContextKey
 
@@ -10,10 +11,16 @@ import io.opentelemetry.kotlin.context.createContextKey
  * @param observedTimeNanos when the SDK emitted the log. Only meaningful when [timeGiven] is true: the mark shared by logs
  * that were given no time holds 0 here
  * @param timeGiven whether the caller supplied the log's timestamp
+ * @param deadProcessState for a log about a process that has died, the state that process had, if known
+ * @param aboutEarlierProcess set by the SDK's log call for a log that reports on a process other than the one emitting it.
+ * When true the processor takes state from [deadProcessState] only and never from the recorder. No attribute of the record
+ * is read to decide this
  */
 class LogMark(
     val observedTimeNanos: Long,
     val timeGiven: Boolean,
+    val deadProcessState: DeadProcessState? = null,
+    val aboutEarlierProcess: Boolean = deadProcessState != null,
 ) {
 
     companion object {

@@ -20,6 +20,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
 import io.embrace.android.embracesdk.internal.otel.state.log.SdkLogContextFactory
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
@@ -47,6 +48,7 @@ class TelemetryDestinationImpl(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        deadProcessState: DeadProcessState?,
     ) {
         // one reading serves as the moment the log was made, wherever that is said
         val nowMs = clock.now()
@@ -65,6 +67,8 @@ class TelemetryDestinationImpl(
             context = sdkLogContextFactory.create(
                 observedTimeNanos = observedNanos,
                 timeGiven = timestampMs != null,
+                deadProcessState = deadProcessState,
+                aboutEarlierProcess = schemaType.reportsOnEarlierProcess,
             ),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),

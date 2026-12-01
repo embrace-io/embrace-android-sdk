@@ -211,6 +211,20 @@ internal class TelemetryDestinationImplTest {
     }
 
     @Test
+    fun `a native crash log and an exit record are marked as about an earlier process, and other logs are not`() {
+        val exitRecord = SchemaType.AeiLog(null, null, null, null, null, null, null, null, null, null, null, null, null)
+        impl.addLog(schemaType = SchemaType.NativeCrash(TelemetryAttributes()), severity = LogSeverity.ERROR, message = "")
+        impl.addLog(schemaType = exitRecord, severity = LogSeverity.INFO, message = "")
+        impl.addLog(schemaType = Log(TelemetryAttributes()), severity = LogSeverity.INFO, message = "own")
+        impl.addLog(schemaType = Log(TelemetryAttributes()), severity = LogSeverity.INFO, message = "own-timed", timestampMs = 1L)
+
+        assertEquals(
+            listOf(true, true, false, false),
+            logger.logs.map { it.context?.logMark()?.aboutEarlierProcess },
+        )
+    }
+
+    @Test
     fun `state capture records the value type only for system values`() {
         val initialValue = TestStateValue.SystemValue("init")
         val nonSystemValue = TestStateValue.NonSystemValue("foo")

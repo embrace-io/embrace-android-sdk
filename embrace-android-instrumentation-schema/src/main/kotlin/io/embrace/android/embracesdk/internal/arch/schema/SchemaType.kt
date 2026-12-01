@@ -37,6 +37,11 @@ sealed class SchemaType(
     protected abstract val schemaAttributes: Map<String, Any>
 
     /**
+     * Whether telemetry of this type reports on a process other than the one that emits it.
+     */
+    open val reportsOnEarlierProcess: Boolean get() = false
+
+    /**
      * The attributes defined for this schema that should be used to populate telemetry objects
      */
     fun attributes(): Map<String, Any> {
@@ -143,6 +148,8 @@ sealed class SchemaType(
         aeiNumber: Int?,
         userSessionId: String?,
     ) : SchemaType(EmbType.System.Exit) {
+        override val reportsOnEarlierProcess: Boolean get() = true
+
         override val schemaAttributes: Map<String, String> = mapOf(
             EmbAeiAttributes.AEI_SESSION_PART_ID to sessionPartId,
             EmbAeiAttributes.AEI_USER_SESSION_ID to userSessionId,
@@ -187,6 +194,8 @@ sealed class SchemaType(
     }
 
     class NativeCrash(attributes: TelemetryAttributes) : SchemaType(EmbType.System.NativeCrash) {
+        override val reportsOnEarlierProcess: Boolean get() = true
+
         override val schemaAttributes: Map<String, Any> = attributes.snapshot()
     }
 

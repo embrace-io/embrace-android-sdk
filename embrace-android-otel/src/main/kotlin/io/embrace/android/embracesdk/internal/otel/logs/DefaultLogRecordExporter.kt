@@ -32,8 +32,13 @@ internal class DefaultLogRecordExporter(
         return result.toResultCode()
     }
 
-    override fun exportPrepared(record: LogRecordData, sdkCopy: Log): OperationResultCode {
-        val result = if (exportCheck()) logSink.storeLogs(listOf(sdkCopy)) else null
+    override fun exportPrepared(record: LogRecordData, sdkCopy: Log, beforeExternal: () -> Unit): OperationResultCode {
+        val result = try {
+            if (exportCheck()) logSink.storeLogs(listOf(sdkCopy)) else null
+        } finally {
+            // after storing, so what is added for the app never reaches the stored copy, and even if storing failed
+            beforeExternal()
+        }
         if (result == StoreDataResult.SUCCESS) {
             exportExternally(listOf(record))
         }

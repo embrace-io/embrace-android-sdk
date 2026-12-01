@@ -133,6 +133,7 @@ class OtelSdkConfig(
             eventMetadataProvider,
             logRecordExporter,
             nowNanos,
+            stateSupport,
         )
     }
 

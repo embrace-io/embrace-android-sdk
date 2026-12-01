@@ -121,6 +121,17 @@ class UploadSharedObjectFilesTaskTest {
         assertOnlyHandshakeSent()
     }
 
+    @Test
+    fun `a symbol file is uploaded when the backend takes longer than OkHttp's default read timeout to respond`() {
+        enqueueHandshake("""{"archs":{"arm64-v8a":["libemb-crisps.so"]}}""")
+        server.enqueue(MockResponse().setResponseCode(204).setHeadersDelay(11, TimeUnit.SECONDS))
+        task.onRun()
+        assertEquals(2, server.requestCount)
+        server.takeRequest(0, TimeUnit.SECONDS)
+        val upload = checkNotNull(server.takeRequest(0, TimeUnit.SECONDS))
+        assertEquals("/api${EmbraceEndpoint.NDK.url}", upload.path)
+    }
+
     private fun enqueueHandshake(body: String) {
         server.enqueue(MockResponse().setBody(body))
     }

@@ -55,8 +55,8 @@ internal class ReactNativeInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
                     EmbraceInternalApi.internalInterface.addEnvelopeResource("javascript_patch_number", "666")
                 }
             },
@@ -77,8 +77,8 @@ internal class ReactNativeInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
                     EmbraceInternalApi.internalInterface.addEnvelopeResource("javascript_patch_number", "666")
                 }
 
@@ -101,14 +101,14 @@ internal class ReactNativeInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
                     EmbraceInternalApi.internalInterface.addEnvelopeResource("javascript_patch_number", "666")
                 }
 
                 recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedPlatformVersion("28.9.2")
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedSdkVersion("1.2.4")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.2")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.4")
                     EmbraceInternalApi.internalInterface.addEnvelopeResource("javascript_patch_number", "999")
                 }
             },

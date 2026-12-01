@@ -1,12 +1,8 @@
-package io.embrace.android.embracesdk.internal.api.delegate
+package io.embrace.android.embracesdk.internal
 
 import android.content.Context
-import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
 
-internal object NoopHostedSdkInternalInterface :
-    EmbraceInternalInterface,
-    ReactNativeInternalInterface {
+object NoopEmbraceInternalInterface : EmbraceInternalInterface {
 
     override fun isNetworkSpanForwardingEnabled(): Boolean = false
 

@@ -42,7 +42,7 @@ import io.opentelemetry.kotlin.tracing.SpanContext
  * An [SdkApi] implementation that forwards every call to [target], except [start] and [disable], which call [onStart]
  * and [onDisable]. [target] is volatile and read fresh on every call; it must only ever be changed by
  * [SdkStateHolder]. Setting [target] also points [EmbraceInternalApi] at it, so hosted SDKs always reach the current
- * instance's internal interfaces.
+ * instance's internal interface.
  */
 internal class SdkApiDispatcher(
     initialTarget: SdkInstance,
@@ -56,11 +56,11 @@ internal class SdkApiDispatcher(
     var target: SdkInstance = initialTarget
         set(value) {
             field = value
-            EmbraceInternalApi.internalInterfaceApi = value
+            EmbraceInternalApi.delegate = value.internalInterface
         }
 
     init {
-        EmbraceInternalApi.internalInterfaceApi = initialTarget
+        EmbraceInternalApi.delegate = initialTarget.internalInterface
     }
 
     private val openTelemetryKotlin = LateBindingOpenTelemetry {

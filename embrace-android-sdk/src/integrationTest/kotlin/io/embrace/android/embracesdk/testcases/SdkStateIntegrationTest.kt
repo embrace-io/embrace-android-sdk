@@ -26,7 +26,7 @@ import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
-import io.embrace.android.embracesdk.internal.NoopInternalInterfaceApi
+import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
@@ -677,15 +677,11 @@ internal class SdkStateIntegrationTest(
             .map { it.simpleName }
 
     private fun assertInternalApiIsNoop() {
-        val api = EmbraceInternalApi.internalInterfaceApi
-        assertSame(NoopInternalInterfaceApi.internalInterface, api.internalInterface)
-        assertSame(NoopInternalInterfaceApi.reactNativeInternalInterface, api.reactNativeInternalInterface)
+        assertSame(NoopEmbraceInternalInterface, EmbraceInternalApi.delegate)
     }
 
     private fun assertInternalApiIsLive() {
-        val api = EmbraceInternalApi.internalInterfaceApi
-        assertNotSame(NoopInternalInterfaceApi.internalInterface, api.internalInterface)
-        assertNotSame(NoopInternalInterfaceApi.reactNativeInternalInterface, api.reactNativeInternalInterface)
+        assertNotSame(NoopEmbraceInternalInterface, EmbraceInternalApi.delegate)
     }
 
     /**

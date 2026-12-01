@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.internal
 
+import android.content.Context
+
 /**
  * Provides an internal interface to Embrace that is intended for use by hosted SDKs as their sole source of communication
  * with the Android SDK. This is not publicly supported and methods can change at any time.
@@ -32,4 +34,19 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * Records a JavaScript exception that the React Native SDK reports as the cause of the crash that follows.
+     */
+    fun logUnhandledJsException(
+        name: String,
+        message: String,
+        type: String?,
+        stacktrace: String?,
+    )
+
+    /**
+     * Sets the React Native JavaScript bundle URL.
+     */
+    fun setJavaScriptBundleUrl(context: Context, url: String)
 }

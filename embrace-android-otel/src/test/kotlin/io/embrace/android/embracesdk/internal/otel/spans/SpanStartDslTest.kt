@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.attributes.AttributeContainer
@@ -51,6 +52,7 @@ internal class SpanStartDslTest(
         openTelemetry = createSdkOtelInstance(
             clock = otelClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 sampler { CapturingSampler(alwaysOn()) }
                 export { FakeSpanProcessor(onEndAction = { endedSpans.add(it) }) }

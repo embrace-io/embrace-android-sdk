@@ -45,6 +45,7 @@ import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
@@ -107,6 +108,7 @@ internal class EmbraceSpanImplTest(
         tracer = createSdkOtelInstance(
             clock = otelClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 export {
                     EmbraceSpanProcessor(

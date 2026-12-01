@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
 import io.embrace.android.embracesdk.internal.otel.inheritedApiMethodNames
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactory
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
@@ -84,6 +85,7 @@ internal class EmbSpanChangeNotificationTest(
         otelInstance = createSdkOtelInstance(
             clock = otelClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 export { FakeSpanProcessor() }
             },

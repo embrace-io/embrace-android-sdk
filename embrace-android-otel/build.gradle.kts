@@ -6,7 +6,6 @@ description = "Embrace Android SDK: OTel"
 
 android {
     namespace = "io.embrace.android.embracesdk.otel"
-    defaultConfig.consumerProguardFiles("embrace-proguard.cfg")
 }
 
 dependencies {
@@ -23,11 +22,15 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.opentelemetry.kotlin.api)
     implementation(libs.opentelemetry.kotlin.api.ext)
-    implementation(libs.opentelemetry.kotlin.sdk)
-    implementation(libs.opentelemetry.kotlin.compat)
+    implementation(libs.opentelemetry.kotlin.sdk.api)
+    implementation(libs.opentelemetry.kotlin.exporters.core)
     implementation(libs.opentelemetry.kotlin.semconv)
-    implementation(libs.opentelemetry.java.aliases)
 
+    testImplementation(project(":embrace-android-otel-kotlin"))
+    testImplementation(project(":embrace-android-otel-java"))
+    testImplementation(libs.opentelemetry.kotlin.sdk)
+    testImplementation(libs.opentelemetry.kotlin.compat)
+    testImplementation(libs.opentelemetry.java.aliases)
     testImplementation(platform(libs.opentelemetry.bom))
     testImplementation(project(":embrace-test-common"))
     testImplementation(project(":embrace-android-otel-fakes"))

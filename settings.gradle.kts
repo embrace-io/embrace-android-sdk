@@ -44,6 +44,7 @@ include(
     ":embrace-android-otel",
     ":embrace-android-otel-fakes",
     ":embrace-android-otel-java",
+    ":embrace-android-otel-kotlin",
     ":embrace-lint",
     ":embrace-perfetto-analysis",
     ":embrace-test-common",

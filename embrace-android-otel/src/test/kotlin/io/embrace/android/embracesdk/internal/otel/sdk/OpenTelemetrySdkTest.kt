@@ -21,6 +21,7 @@ import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.context.rootContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -140,9 +141,24 @@ internal class OpenTelemetrySdkTest(
     }
 
     @Test
+    fun `sdk factory selection`() {
+        val factories = loadOtelSdkFactories(FakeErrorHandler())
+        assertEquals(setOf(true, false), factories.map(OtelSdkFactory::isKotlinSdk).toSet())
+        assertEquals(otelSdkMode.useKotlinSdk, sdk.useKotlinSdk)
+
+        val available = factories.filter { it.isKotlinSdk != otelSdkMode.useKotlinSdk }
+        assertEquals(!otelSdkMode.useKotlinSdk, selectOtelSdkFactory(available, otelSdkMode.useKotlinSdk).isKotlinSdk)
+        assertThrows(IllegalStateException::class.java) { selectOtelSdkFactory(emptyList(), otelSdkMode.useKotlinSdk) }
+    }
+
+    @Test
     fun `implicit context is confined to the thread that attached it`() {
         // creating the SDK installs its context storage
-        createSdkOtelInstance(useKotlinSdk = otelSdkMode.useKotlinSdk, clock = FakeOtelKotlinClock(FakeClock()))
+        createSdkOtelInstance(
+            useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
+            clock = FakeOtelKotlinClock(FakeClock()),
+        )
         val key = createContextKey<String>("test-key")
         val root = rootContext()
         val attached = root.set(key, "value")

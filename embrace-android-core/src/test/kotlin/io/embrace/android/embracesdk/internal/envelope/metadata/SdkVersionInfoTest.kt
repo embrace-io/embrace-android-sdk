@@ -19,16 +19,14 @@ internal class SdkVersionInfoTest {
         info.updateAll()
         assertEquals("4.1.0", store.state.hostedSdkVersion)
         assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertEquals("5092abc", store.state.unityBuildIdNumber)
         assertNull(store.state.javaScriptPatchNumber)
     }
 
     @Test
-    fun `react native stores every value except the unity build id`() {
+    fun `react native stores every value`() {
         SdkVersionInfo(store, errorHandler, AppFramework.ReactNative).updateAll()
         assertEquals("4.1.0", store.state.hostedSdkVersion)
         assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertNull(store.state.unityBuildIdNumber)
         assertEquals("53", store.state.javaScriptPatchNumber)
     }
 
@@ -37,7 +35,6 @@ internal class SdkVersionInfoTest {
         SdkVersionInfo(store, errorHandler, AppFramework.Flutter).updateAll()
         assertEquals("4.1.0", store.state.hostedSdkVersion)
         assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertNull(store.state.unityBuildIdNumber)
         assertNull(store.state.javaScriptPatchNumber)
     }
 
@@ -89,7 +86,6 @@ internal class SdkVersionInfoTest {
         info.update {
             hostedPlatformVersion = "19"
             hostedSdkVersion = "1.2.0"
-            unityBuildIdNumber = "5092abc"
         }
         assertEquals(1, count)
 
@@ -114,7 +110,6 @@ internal class SdkVersionInfoTest {
     private fun SdkVersionInfo.updateAll() = update {
         hostedSdkVersion = "4.1.0"
         hostedPlatformVersion = "0.72"
-        unityBuildIdNumber = "5092abc"
         javaScriptPatchNumber = "53"
     }
 }

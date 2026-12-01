@@ -17,7 +17,7 @@ internal class EnvelopeResourceMapperTest {
 
     @Test
     fun `the proto holds every resource field`() {
-        assertEquals(payloadFieldNames(), protoFieldNames())
+        assertEquals(payloadFieldNames(), protoFieldNames() - "unityBuildId")
     }
 
     @Test
@@ -124,6 +124,18 @@ internal class EnvelopeResourceMapperTest {
         assertEquals(0, resource.numCores)
         assertEquals(0, resource.sdkSimpleVersion)
         assertEquals(0L, resource.diskTotalCapacity)
+    }
+
+    @Test
+    fun `a legacy unity build id maps back into extras`() {
+        val resource = ResourceProto(unity_build_id = "legacy", extras = mapOf("a" to "1")).toPayload()
+        assertEquals(mapOf("unity_build_id" to "legacy", "a" to "1"), resource.extras)
+    }
+
+    @Test
+    fun `an extras unity build id wins over a legacy one`() {
+        val resource = ResourceProto(unity_build_id = "legacy", extras = mapOf("unity_build_id" to "new")).toPayload()
+        assertEquals(mapOf("unity_build_id" to "new"), resource.extras)
     }
 
     @Test

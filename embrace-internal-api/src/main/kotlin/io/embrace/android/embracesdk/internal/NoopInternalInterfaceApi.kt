@@ -5,5 +5,4 @@ import io.embrace.android.embracesdk.internal.api.delegate.NoopHostedSdkInternal
 object NoopInternalInterfaceApi : InternalInterfaceApi {
     override val internalInterface: EmbraceInternalInterface = NoopHostedSdkInternalInterface
     override val reactNativeInternalInterface: ReactNativeInternalInterface = NoopHostedSdkInternalInterface
-    override val unityInternalInterface: UnityInternalInterface = NoopHostedSdkInternalInterface
 }

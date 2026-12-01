@@ -90,22 +90,21 @@ internal class LegacyPrefsReaderTest {
             "io.embrace.javascript.patch" to "js-patch",
             "io.embrace.unity.sdk.version" to "unity-sdk",
             "io.embrace.unity.version" to "unity",
-            "io.embrace.unity.build.id" to "unity-build",
             "io.embrace.flutter.sdk.version" to "flutter-sdk",
             "io.embrace.dart.sdk.version" to "dart",
         )
         val expected = mapOf(
-            AppFramework.Native to listOf(null, null, null, null),
-            AppFramework.ReactNative to listOf("rn-sdk", "rn", null, "js-patch"),
-            AppFramework.Unity to listOf("unity-sdk", "unity", "unity-build", null),
-            AppFramework.Flutter to listOf("flutter-sdk", "dart", null, null),
+            AppFramework.Native to listOf(null, null, null),
+            AppFramework.ReactNative to listOf("rn-sdk", "rn", "js-patch"),
+            AppFramework.Unity to listOf("unity-sdk", "unity", null),
+            AppFramework.Flutter to listOf("flutter-sdk", "dart", null),
         )
         expected.forEach { (framework, values) ->
             val state = readSnapshot(framework).persistedSdkState
             assertEquals(
                 framework.name,
                 values,
-                listOf(state.hostedSdkVersion, state.hostedPlatformVersion, state.unityBuildIdNumber, state.javaScriptPatchNumber),
+                listOf(state.hostedSdkVersion, state.hostedPlatformVersion, state.javaScriptPatchNumber),
             )
         }
     }

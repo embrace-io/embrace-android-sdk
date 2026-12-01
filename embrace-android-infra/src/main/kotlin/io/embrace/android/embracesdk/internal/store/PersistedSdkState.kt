@@ -59,11 +59,6 @@ data class PersistedSdkState(
     val hostedPlatformVersion: String? = null,
 
     /**
-     * The Unity build ID.
-     */
-    val unityBuildIdNumber: String? = null,
-
-    /**
      * The React Native JavaScript patch number.
      */
     val javaScriptPatchNumber: String? = null,

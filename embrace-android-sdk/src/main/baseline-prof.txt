@@ -176,7 +176,6 @@ HSPLio/embrace/android/embracesdk/internal/SystemInfoKt;->getPrimaryAbi$default(
 HSPLio/embrace/android/embracesdk/internal/SystemInfoKt;->getPrimaryAbi$lambda$0()[Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/SystemInfoKt;->getPrimaryAbi(Lkotlin/jvm/functions/Function0;)Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/SystemInfoKt;->isEmulator(Lio/embrace/android/embracesdk/internal/SystemInfo;)Z
-Lio/embrace/android/embracesdk/internal/UnityInternalInterface;
 Lio/embrace/android/embracesdk/internal/api/BreadcrumbApi;
 Lio/embrace/android/embracesdk/internal/api/EmbraceAndroidApi;
 Lio/embrace/android/embracesdk/internal/api/ExperimentApi$DefaultImpls;
@@ -2150,7 +2149,6 @@ HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->ad
 HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->getHostedPlatformVersion()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->getHostedSdkVersion()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->getJavaScriptPatchNumber()Ljava/lang/String;
-HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->getUnityBuildIdNumber()Ljava/lang/String;
 Lio/embrace/android/embracesdk/internal/envelope/resource/Device;
 Lio/embrace/android/embracesdk/internal/envelope/resource/DeviceImpl$$ExternalSyntheticLambda0;
 HSPLio/embrace/android/embracesdk/internal/envelope/resource/DeviceImpl$$ExternalSyntheticLambda0;-><init>()V
@@ -4941,7 +4939,6 @@ HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getReactNa
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getScreenResolution()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getSdkSimpleVersion()Ljava/lang/Integer;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getSdkVersion()Ljava/lang/String;
-HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getUnityBuildId()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getUsesEmmcStorage()Ljava/lang/Boolean;
 Lio/embrace/android/embracesdk/internal/payload/Link$$ExternalSyntheticLambda0;
 HSPLio/embrace/android/embracesdk/internal/payload/Link$$ExternalSyntheticLambda0;-><init>()V
@@ -5870,7 +5867,6 @@ HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getJavaScri
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getRnBundleId()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getRnBundleUrl()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getSessionProperties()Ljava/util/Map;
-HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getUnityBuildIdNumber()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getUserEmail()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getUserId()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getUserName()Ljava/lang/String;

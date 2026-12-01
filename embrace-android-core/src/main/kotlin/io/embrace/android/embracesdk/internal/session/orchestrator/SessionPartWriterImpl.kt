@@ -16,13 +16,16 @@ import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionPartWriterImpl.Companion.MAX_CARRIED_OVER_SPANS
 import io.embrace.android.embracesdk.internal.session.orchestrator.TelemetryWriteScheduler.WriteStrategy
 import io.embrace.android.embracesdk.internal.session.persistence.CompletedSpansWriter
+import io.embrace.android.embracesdk.internal.session.persistence.QueuedStateJournal
 import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadataWriter
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.openStateJournalWriter
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
@@ -51,6 +54,7 @@ class SessionPartWriterImpl(
         SessionPartDirectoryStore(sessionsDir, worker, clock, errorHandler),
     private val writeTracker: SessionPartWriteTracker = SessionPartWriteTracker(),
     private val onWritesComplete: () -> Unit = {},
+    private val stateRecorder: StateRecorder? = null,
 ) : SessionPartWriter {
 
     internal companion object {
@@ -87,6 +91,12 @@ class SessionPartWriterImpl(
     private val bufferLock = Any()
     private val carriedOverSpans = ArrayDeque<Span>()
 
+    /**
+     * The ended part whose sealing is deferred until its state journal's close has been queued. Guarded by [bufferLock].
+     * Cleared by [finishAwaitingJournalClose].
+     */
+    private var awaitingJournalClose: EndedPart? = null
+
     override fun onSessionPartStarted(timestamp: Long, userSessionId: String, sessionPartId: String) {
         if (!acceptingWrites()) {
             return
@@ -110,8 +120,21 @@ class SessionPartWriterImpl(
                 current?.let { orphan ->
                     current = null
                     reportMissedEnd("Session part started before the previous one ended")
-                    finish(orphan, crashing = false)
+                    if (orphan.stateJournal != null && awaitingJournalClose == null) {
+                        awaitingJournalClose = EndedPart(orphan, crashing = false)
+                    } else {
+                        finish(orphan, crashing = false)
+                    }
                 }
+                // beginJournal swaps journals inside one critical section of the recorder, so a concurrent update lands in
+                // exactly one of them. The ended part is sealed afterwards, behind its journal's close on the same worker
+                writers.stateJournal?.let { journal ->
+                    // the part starts when its span does, which for the first part of a process is before this call
+                    val partStartMs = currentSessionPartSpan.current()?.getStartTimeMs() ?: timestamp
+                    stateRecorder?.beginJournal(journal, partStartMs)
+                }
+                finishAwaitingJournalClose()
+
                 // Change what `current` is and queue the metadata write for the new session part, then the spans to be carried over
                 current = writers
                 queueMetadataWrite(writers, WriteStrategy.IMMEDIATE)
@@ -146,10 +169,32 @@ class SessionPartWriterImpl(
                     return
                 }
                 current = null
+                if (ref.stateJournal != null) {
+                    awaitingJournalClose = EndedPart(ref, crashing)
+                    return
+                }
                 ref
             }
             finish(writers, crashing)
         }
+    }
+
+    override fun onSessionPartChangeComplete() {
+        if (stateRecorder == null || !persistenceEnabled()) {
+            return
+        }
+        synchronized(bufferLock) {
+            if (awaitingJournalClose != null) {
+                stateRecorder.endJournal()
+                finishAwaitingJournalClose()
+            }
+        }
+    }
+
+    private fun finishAwaitingJournalClose() {
+        val ended = awaitingJournalClose ?: return
+        awaitingJournalClose = null
+        finish(ended.writers, ended.crashing)
     }
 
     private fun finish(writers: PartWriters, crashing: Boolean) {
@@ -234,7 +279,11 @@ class SessionPartWriterImpl(
 
     override fun close() {
         closed = true
-        val writers = synchronized(bufferLock) { current.also { current = null } } ?: return
+        val writers = synchronized(bufferLock) {
+            stateRecorder?.endJournal()
+            finishAwaitingJournalClose()
+            current.also { current = null }
+        } ?: return
         writers.flushPendingWrites()
         if (!processTerminating) {
             worker.submit { writers.seal() }
@@ -362,6 +411,8 @@ class SessionPartWriterImpl(
      */
     private fun acceptingWrites(): Boolean = persistenceEnabled() && !processTerminating
 
+    private class EndedPart(val writers: PartWriters, val crashing: Boolean)
+
     private inner class PartWriters(val directory: SessionPartDirectory) {
 
         @Volatile
@@ -390,6 +441,19 @@ class SessionPartWriterImpl(
 
         val completedSpans = CompletedSpansWriter(target, errorHandler)
         val spanSnapshots = SpanSnapshotsWriter(target, errorHandler)
+
+        /**
+         * Where the state recorder hands this part's changes, appended to the part's journal file on the [worker].
+         */
+        val stateJournal: QueuedStateJournal? = stateRecorder?.let { recorder ->
+            QueuedStateJournal(
+                worker = worker,
+                writerProvider = {
+                    openStateJournalWriter(target) { errorHandler.trackSdkError(SdkErrorType.StateJournalWriteFail, it) }
+                },
+                onStopped = recorder::onJournalStopped,
+            )
+        }
 
         val metadataWrites = TelemetryWriteScheduler(
             worker = worker,
@@ -450,6 +514,7 @@ class SessionPartWriterImpl(
             sealed = true
             completedSpans.close()
             spanSnapshots.close()
+            stateJournal?.release()
         }
     }
 }

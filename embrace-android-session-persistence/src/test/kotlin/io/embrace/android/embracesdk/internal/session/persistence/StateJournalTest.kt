@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.internal.state.StateCount
 import io.embrace.android.embracesdk.internal.state.StateJournalRecord
 import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.state.StateValue
+import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +23,9 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 internal class StateJournalTest {
 
@@ -362,6 +366,63 @@ internal class StateJournalTest {
         other.append(open(sequence = 0))
         other.append(StateJournalRecord.LimitReached("network", 1, 2, START_MS))
         assertEquals(setOf("network"), (read() as ReadStateJournal.Contents).possiblyStaleStates())
+    }
+
+    @Test
+    fun `queued records are appended in offer order on one worker and each resolves exactly once`() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val stops = mutableListOf<QueuedStateJournal>()
+        val journal = QueuedStateJournal(BackgroundWorker(executor), { writer(maxBytes = 400) }, stops::add)
+        val outcomes = java.util.concurrent.CopyOnWriteArrayList<Pair<Long, Boolean>>()
+        val opening = open(sequence = 0, values = emptyList())
+        assertTrue(journal.offer(opening))
+        val records = (1L..40L).map { change(it, "network", "value-$it") }
+        records.forEach { record ->
+            record.onResolved { outcomes.add(record.sequence to it) }
+            journal.offer(record)
+        }
+        executor.shutdown()
+        assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS))
+
+        // the file filled up part way through: everything before that is written, in order, and nothing after it
+        val contents = read() as ReadStateJournal.Contents
+        val written = contents.changeSequences()
+        assertTrue(written.isNotEmpty() && written.size < records.size)
+        assertEquals((1L..written.size).toList(), written)
+        assertTrue(contents.stopped)
+        assertEquals(records.map { it.sequence to (it.sequence <= written.size) }, outcomes.sortedBy { it.first })
+        assertEquals(listOf(journal), stops)
+    }
+
+    @Test
+    fun `offer returns false without throwing when the worker rejects the task`() {
+        // an executor whose rejection handler cancels the task, like the SDK's closed worker pool
+        val shutDown =
+            ScheduledThreadPoolExecutor(1) { task, _ -> (task as? java.util.concurrent.Future<*>)?.cancel(false) }
+        shutDown.shutdown()
+        var journal = QueuedStateJournal(BackgroundWorker(shutDown), { writer() })
+        val first = open(sequence = 0)
+        assertFalse(journal.offer(first))
+        var settled: Boolean? = null
+        first.onResolved { settled = it }
+        assertEquals(false, settled)
+        assertFalse(journal.offer(change(1, "network", "a")))
+        assertFalse(file.exists())
+
+        // a worker that throws
+        val throwing = ScheduledThreadPoolExecutor(1)
+        throwing.shutdown()
+        journal = QueuedStateJournal(BackgroundWorker(throwing), { writer() })
+        assertFalse(journal.offer(open(sequence = 0)))
+
+        // a part whose directory is gone has nothing to write to
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val stops = mutableListOf<QueuedStateJournal>()
+        journal = QueuedStateJournal(BackgroundWorker(executor), { null }, stops::add)
+        assertTrue(journal.offer(open(sequence = 0)))
+        executor.shutdown()
+        assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS))
+        assertEquals(1, stops.size)
     }
 
     private fun writer(maxBytes: Long = MAX_PART_FILE_BYTES, maxRecordBytes: Long = MAX_RECORD_BYTES) =

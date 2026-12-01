@@ -15,14 +15,23 @@ import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
 import io.embrace.android.embracesdk.internal.envelope.metadata.EnvelopeMetadataSource
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.session.persistence.ReadStateJournal
 import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadata
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SpanCollection
 import io.embrace.android.embracesdk.internal.session.persistence.SpanProto
+import io.embrace.android.embracesdk.internal.session.persistence.readStateJournal
+import io.embrace.android.embracesdk.internal.session.persistence.toChangeLogSpan
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateRecorder
+import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
@@ -47,6 +56,7 @@ internal class SessionPartWriterImplTest {
         private const val USER_SESSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         private const val SESSION_PART_ID = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         private const val OTHER_SESSION_PART_ID = "cccccccccccccccccccccccccccccccc"
+        private val TEST_STATE = StateDeclaration("test", 100)
         private const val METADATA_FILE_NAME = "metadata.pb"
         private const val SPAN_SNAPSHOTS_FILE_NAME = "span_snapshots.pb"
         private const val COMPLETED_SPANS_FILE_NAME = "completed_spans.pb"
@@ -1708,6 +1718,44 @@ internal class SessionPartWriterImplTest {
         }
     }
 
+    @Test
+    fun `closing the writer while a part is open ends its state journal with a close record`() {
+        val stateRecorder = recorderWithTestState()
+        val writer = createWriter(stateRecorder = stateRecorder)
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        stateRecorder.set("a")
+        writer.close()
+
+        val changeLog = changeLogIn(sessionPartDirs().single())
+        assertEquals(listOf<String?>("a"), changeLog.newValues())
+        assertNull(changeLog.attr("emb.app.state.truncated"))
+
+        // nothing is journaled once the writer is closed, though the recorder goes on numbering
+        stateRecorder.set("b")
+        drain()
+        assertEquals(listOf<String?>("a"), changeLogIn(partDirs().single()).newValues())
+        assertEquals(2L, stateRecorder.current().sequence)
+    }
+
+    @Test
+    fun `a part started while another is open closes that part's state journal before opening its own`() {
+        val stateRecorder = recorderWithTestState()
+        val writer = createWriter(stateRecorder = stateRecorder)
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        stateRecorder.set("a")
+        clock.tick(1000)
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, OTHER_SESSION_PART_ID)
+        stateRecorder.set("b")
+
+        val (first, second) = sessionPartDirs().map(::changeLogIn)
+        assertEquals(listOf<String?>("a"), first.newValues())
+        assertNull(first.attr("emb.app.state.truncated"))
+        assertEquals(listOf<String?>("b"), second.newValues())
+        assertEquals("1", second.attr("emb.app.state.initial_seq"))
+        assertEquals("a", second.attr("emb.app.state.initial_value.test"))
+        assertEquals(SdkErrorType.SessionPartEndMissed.toString(), errorHandler.sdkErrorMessages.single().msg)
+    }
+
     private fun inFlightSpan(name: String) =
         FakeEmbraceSdkSpan(name = name).apply { start(clock.now()) }
 
@@ -1734,6 +1782,7 @@ internal class SessionPartWriterImplTest {
         sessionsDir: File = this.sessionsDir,
         worker: BackgroundWorker = BackgroundWorker(executor),
         onWritesComplete: () -> Unit = {},
+        stateRecorder: StateRecorder? = null,
     ) = SessionPartWriterImpl(
         lazy { sessionsDir },
         worker,
@@ -1750,7 +1799,31 @@ internal class SessionPartWriterImplTest {
         },
         telemetryService,
         onWritesComplete = onWritesComplete,
+        stateRecorder = stateRecorder,
     )
+
+    private fun recorderWithTestState() = StateRecorder(clock, telemetryService).apply { onDeclaration(TEST_STATE) }
+
+    private fun StateRecorder.set(value: String) = onUpdate(StateUpdate(TEST_STATE, StateValue.of(value), clock.now()))
+
+    /**
+     * The span built from the state journal in [directory], against a session span that carries the part's id.
+     */
+    private fun changeLogIn(directory: SessionPartDirectory): Span {
+        val journal = readStateJournal(File(sessionsDir, directory.dirName)) as ReadStateJournal.Contents
+        val partSpan = Span(
+            startTimeNanos = 1,
+            endTimeNanos = 2,
+            attributes = listOf(Attribute("emb.session_part_id", directory.sessionPartId)),
+        )
+        return checkNotNull(journal.toChangeLogSpan(partSpan))
+    }
+
+    private fun Span.attr(key: String): String? = attributes?.singleOrNull { it.key == key }?.data
+
+    private fun Span.newValues(): List<String?> = events.orEmpty().map { event ->
+        event.attributes?.single { it.key == "emb.app.state.new_value" }?.data
+    }
 
     private fun configService(
         enabled: Boolean,

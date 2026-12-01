@@ -43,7 +43,6 @@ import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertEquals
@@ -243,9 +242,9 @@ internal class SpanServiceImplTest(
             Pair("attribute1", "value1"),
             Pair("attribute2", "value2"),
         )
-        val expectedEvents = listOfNotNull(
-            EmbraceSpanEvent.create(name = "event1", timestampMs = 1_000_000L.nanosToMillis(), expectedAttributes),
-            EmbraceSpanEvent.create(name = "event2", timestampMs = 5_000_000L.nanosToMillis(), expectedAttributes),
+        val expectedEvents = listOf(
+            SpanEventImpl(name = "event1", timestampNanos = 1_000_000L, attributes = expectedAttributes),
+            SpanEventImpl(name = "event2", timestampNanos = 5_000_000L, attributes = expectedAttributes),
         )
 
         spansService.recordCompletedSpan(
@@ -255,7 +254,7 @@ internal class SpanServiceImplTest(
             type = expectedType,
             private = false,
             attributes = expectedAttributes,
-            events = expectedEvents.map { it.toSpanEvent() },
+            events = expectedEvents,
         )
 
         with(verifyAndReturnSoleCompletedSpan("emb-$expectedName")) {
@@ -267,7 +266,7 @@ internal class SpanServiceImplTest(
             expectedAttributes.forEach {
                 assertEquals(it.value, attributes?.findAttributeValue(it.key))
             }
-            assertEquals(expectedEvents.map(EmbraceSpanEvent::toEmbracePayload), events)
+            assertEquals(expectedEvents.map { it.toEmbracePayload() }, events)
         }
     }
 

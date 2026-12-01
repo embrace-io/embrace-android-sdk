@@ -13,7 +13,8 @@ import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanPare
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
+import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -214,11 +215,10 @@ internal class SdkApiDispatcherTest {
         override fun <T> recordSpan(
             name: String,
             parent: io.embrace.android.embracesdk.context.SpanContext?,
-            attributes: Map<String, Any>,
-            events: List<EmbraceSpanEvent>,
             autoTerminationMode: AutoTerminationMode,
-            code: () -> T,
-        ): T = impl(code) as T
+            initAction: (SpanStartDsl.() -> Unit)?,
+            code: (EmbraceSpan) -> T,
+        ): T = impl { code(NoopEmbraceSdkSpan) } as T
     }
 }
 

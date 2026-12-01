@@ -19,6 +19,7 @@ import io.embrace.android.embracesdk.internal.api.delegate.TrackedFeatureFlagImp
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.logging.guardUserCode
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -32,6 +33,7 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
@@ -160,18 +162,17 @@ internal class SdkApiDispatcher(
     override fun <T> recordSpan(
         name: String,
         parent: io.embrace.android.embracesdk.context.SpanContext?,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        initAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
         var userCodeReturned = false
         var userCodeResult: T? = null
         var userCodeError: Throwable? = null
         return try {
-            target.recordSpan(name, parent, attributes, events, autoTerminationMode) {
+            target.recordSpan(name, parent, autoTerminationMode, initAction) { span ->
                 try {
-                    code().also {
+                    code(span).also {
                         userCodeResult = it
                         userCodeReturned = true
                     }
@@ -187,7 +188,7 @@ internal class SdkApiDispatcher(
             userCodeError?.let { throw it }
             // run user code if it hasn't run already
             @Suppress("UNCHECKED_CAST")
-            if (userCodeReturned) userCodeResult as T else code()
+            if (userCodeReturned) userCodeResult as T else code(NoopEmbraceSdkSpan)
         }
     }
 
@@ -197,10 +198,13 @@ internal class SdkApiDispatcher(
         endTimeMs: Long,
         errorCode: ErrorCode?,
         parent: io.embrace.android.embracesdk.context.SpanContext?,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
-        target.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, attributes, events)
+        target.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, action?.let(::guardSpanAction))
+    }
+
+    private fun guardSpanAction(action: SpanDsl.() -> Unit): SpanDsl.() -> Unit = {
+        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { errorHandler.guardUserCode { action() } }
     }
 
     override fun getSpan(spanId: String): EmbraceSpan? =

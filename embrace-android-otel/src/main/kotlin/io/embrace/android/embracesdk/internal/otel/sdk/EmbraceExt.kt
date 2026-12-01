@@ -4,11 +4,7 @@ import io.embrace.android.embracesdk.internal.arch.attrs.EmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
-
-fun EmbraceSpanEvent.hasEmbraceAttribute(embraceAttribute: EmbraceAttribute): Boolean =
-    embraceAttribute.value == attributes[embraceAttribute.key]
 
 /**
  * Return the appropriate name used for telemetry created by Embrace given the current value

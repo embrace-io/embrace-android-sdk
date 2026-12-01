@@ -107,7 +107,7 @@ internal class SdkStateHolderTest {
         createHolder(instance).start(context)
         assertEquals(emptyList<BufferingSdkInstance>(), instance.handedOver)
         assertEquals(listOf(buffer), failed.handedOver)
-        assertEquals(listOf("failed:recordCompletedSpan/7"), failed.drained)
+        assertEquals(listOf("failed:recordCompletedSpan/6"), failed.drained)
     }
 
     @Test
@@ -432,7 +432,7 @@ internal class SdkStateHolderTest {
         val instance = FakeInstance(calls)
         createHolder(instance).start(context)
         buffer.recordCompletedSpan("span", 1, 2)
-        assertEquals(listOf("recordCompletedSpan/7"), instance.drained)
+        assertEquals(listOf("recordCompletedSpan/6"), instance.drained)
     }
 
     @Test

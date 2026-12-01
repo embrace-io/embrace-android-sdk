@@ -31,6 +31,7 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
@@ -191,13 +192,12 @@ internal class NoopSdkInstance(
     override fun <T> recordSpan(
         name: String,
         parent: io.embrace.android.embracesdk.context.SpanContext?,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        initAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
         logDropped("record_span")
-        return code()
+        return code(NoopEmbraceSdkSpan)
     }
 
     override fun recordCompletedSpan(
@@ -206,8 +206,7 @@ internal class NoopSdkInstance(
         endTimeMs: Long,
         errorCode: ErrorCode?,
         parent: io.embrace.android.embracesdk.context.SpanContext?,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean {
         logDropped("record_completed_span")
         return false

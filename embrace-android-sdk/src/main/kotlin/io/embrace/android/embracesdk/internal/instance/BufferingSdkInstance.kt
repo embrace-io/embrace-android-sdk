@@ -25,10 +25,10 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.TracingApi
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
-import java.util.concurrent.TimeUnit
 
 /**
  * An [SdkApi] implementation for use before the SDK has started. Calls whose effect can be applied later are buffered
@@ -66,8 +66,7 @@ internal class BufferingSdkInstance(
                     call.endTimeMs,
                     call.errorCode,
                     call.parent,
-                    call.attributes,
-                    call.events,
+                    call.action,
                 )
             }
         }
@@ -114,6 +113,7 @@ internal class BufferingSdkInstance(
         experimentCalls.close()
     }
 
+    @Deprecated("Use recordCompletedSpan() with action instead.")
     override fun recordCompletedSpan(
         name: String,
         startTimeMs: Long,
@@ -122,7 +122,17 @@ internal class BufferingSdkInstance(
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
+    ): Boolean = super<InternalSdkApi>.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, attributes, events)
+
+    override fun recordCompletedSpan(
+        name: String,
+        startTimeMs: Long,
+        endTimeMs: Long,
+        errorCode: ErrorCode?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean {
+        val recorded = action?.let { SpanDslRecorder(clock).apply(it).replay() }
         return completedSpanCalls.submit(
             buffer = { calls ->
                 if (bufferedSpanCount >= MAX_BUFFERED_SPAN_CALLS) {
@@ -134,15 +144,14 @@ internal class BufferingSdkInstance(
                         endTimeMs = endTimeMs,
                         errorCode = errorCode,
                         parent = parent,
-                        attributes = attributes.toMap(),
-                        events = events.map(::copyEvent),
+                        action = recorded,
                     )
                     bufferedSpanCount++
                     calls.add(call)
                     true
                 }
             },
-            forward = { it.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, attributes, events) },
+            forward = { it.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, recorded) },
         ) ?: false
     }
 
@@ -202,14 +211,6 @@ internal class BufferingSdkInstance(
         )
     }
 
-    private fun copyEvent(event: EmbraceSpanEvent): EmbraceSpanEvent = checkNotNull(
-        EmbraceSpanEvent.create(
-            name = event.name,
-            timestampMs = TimeUnit.NANOSECONDS.toMillis(event.timestampNanos),
-            attributes = event.attributes.toMap(),
-        ),
-    )
-
     private fun track(calls: MutableList<ExperimentApiCall>, entries: List<TrackedEntry>, kind: ExperimentKind) {
         val admitted = admitExperimentEntries(entries) ?: return
         val call = ExperimentApiCall.Track(
@@ -250,9 +251,38 @@ internal class BufferingSdkInstance(
         val endTimeMs: Long,
         val errorCode: ErrorCode?,
         val parent: io.embrace.android.embracesdk.context.SpanContext?,
-        val attributes: Map<String, Any>,
-        val events: List<EmbraceSpanEvent>,
+        val action: (SpanDsl.() -> Unit)?,
     )
+
+    /**
+     * Captures what an action does so it can be replayed later, using the current time for events without a timestamp.
+     */
+    private class SpanDslRecorder(private val clock: Clock) : SpanDsl {
+        private val ops = mutableListOf<SpanDsl.() -> Unit>()
+
+        override fun addAttribute(key: String, value: Any): Boolean {
+            ops.add { addAttribute(key, value) }
+            return true
+        }
+
+        override fun addLink(
+            linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+            attributes: Map<String, Any>,
+        ): Boolean {
+            val copy = attributes.toMap()
+            ops.add { addLink(linkedSpanContext, copy) }
+            return true
+        }
+
+        override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean {
+            val time = timestampMs ?: clock.now()
+            val copy = attributes.toMap()
+            ops.add { addEvent(name, time, copy) }
+            return true
+        }
+
+        fun replay(): SpanDsl.() -> Unit = { ops.forEach { it() } }
+    }
 
     /**
      * Buffers calls of type [C] until [drain] supplies a target of type [T], after which calls are forwarded to that

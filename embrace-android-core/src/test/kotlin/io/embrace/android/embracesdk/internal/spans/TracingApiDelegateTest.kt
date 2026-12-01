@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.spans
 
 import io.embrace.android.embracesdk.assertions.assertError
@@ -214,9 +216,9 @@ internal class TracingApiDelegateTest(
         val lambdaReturn = tracer.recordSpan(
             name = "lambda-test-span",
             parent = parentSpan,
-            attributes = expectedAttributes,
-            events = expectedEvents,
-        ) {
+            initAction = { expectedAttributes.forEach { addAttribute(it.key, it.value) } },
+        ) { span ->
+            expectedEvents.forEach { span.addEvent(it.name, it.timestampNanos.nanosToMillis(), it.attributes) }
             clock.tick(10)
             returnThis
         }
@@ -325,6 +327,53 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    fun `record span with an action and span parameter`() {
+        val linked = checkNotNull(tracer.startSpan(name = "linked-span"))
+        val result = tracer.recordSpan(
+            name = "test-span",
+            initAction = {
+                addAttribute("key", "value")
+                addLink(linked)
+            },
+        ) { span ->
+            assertTrue(span.isRecording)
+            assertTrue(span.addEvent("event", clock.now()))
+            span.spanId
+        }
+        assertTrue(linked.end())
+        with(spanRepository.flushOtelSpans().single { it.name == "test-span" }) {
+            assertEquals(spanId, result)
+            assertEquals("value", attributes?.findAttributeValue("key"))
+            assertEquals(1, links?.count { it.spanId == linked.spanId })
+            assertEquals("event", events?.single()?.name)
+        }
+    }
+
+    @Test
+    fun `record completed span with an action`() {
+        val linked = checkNotNull(tracer.startSpan(name = "linked-span"))
+        val startTimeMs = clock.now()
+        assertTrue(
+            tracer.recordCompletedSpan(name = "test-span", startTimeMs = startTimeMs, endTimeMs = startTimeMs + 100L) {
+                addAttribute("key", "value")
+                addEvent("event", startTimeMs + 10L, mapOf("a" to "b"))
+                addLink(linked)
+            },
+        )
+        assertTrue(linked.end())
+        with(spanRepository.flushOtelSpans().single { it.name == "test-span" }) {
+            assertEquals(startTimeMs + 100L, endTimeNanos?.nanosToMillis())
+            assertEquals("value", attributes?.findAttributeValue("key"))
+            assertEquals(1, links?.count { it.spanId == linked.spanId })
+            with(checkNotNull(events?.single())) {
+                assertEquals("event", name)
+                assertEquals(startTimeMs + 10L, timestampNanos?.nanosToMillis())
+            }
+        }
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
     fun `record completed span with all the fixings`() {
         val expectedName = "test-span"
         val expectedStartTimeMs = clock.now()

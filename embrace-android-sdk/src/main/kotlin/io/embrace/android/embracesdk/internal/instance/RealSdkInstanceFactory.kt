@@ -897,7 +897,6 @@ internal fun createRealSdkInstance(
             ),
             logsApiDelegate = logsApiDelegate,
             hostedSdkInternalInterface = HostedSdkInternalInterfaceImpl(
-                logsApi = logsApiDelegate,
                 configService = configService,
                 resourceSource = resourceSource,
                 instrumentationRegistry = instrumentationRegistry,

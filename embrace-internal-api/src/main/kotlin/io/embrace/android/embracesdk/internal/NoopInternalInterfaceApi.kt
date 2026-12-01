@@ -6,5 +6,4 @@ object NoopInternalInterfaceApi : InternalInterfaceApi {
     override val internalInterface: EmbraceInternalInterface = NoopHostedSdkInternalInterface
     override val reactNativeInternalInterface: ReactNativeInternalInterface = NoopHostedSdkInternalInterface
     override val unityInternalInterface: UnityInternalInterface = NoopHostedSdkInternalInterface
-    override val flutterInternalInterface: FlutterInternalInterface = NoopHostedSdkInternalInterface
 }

@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.internal.FlutterInternalInterface
 import io.embrace.android.embracesdk.internal.InternalInterfaceApi
 import io.embrace.android.embracesdk.internal.NoopInternalInterfaceApi
 import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
@@ -50,11 +49,6 @@ internal class ForwardingInternalInterfaceTest {
         assertFollowsTarget(EmbraceInternalApi.unityInternalInterface, UnityInternalInterface::class.java)
     }
 
-    @Test
-    fun `held flutter interface follows the target`() {
-        assertFollowsTarget(EmbraceInternalApi.flutterInternalInterface, FlutterInternalInterface::class.java)
-    }
-
     /**
      * Invokes every method of [type] on [held] before and after the target is swapped, asserting each call reaches
      * whichever target is current at the time.
@@ -81,7 +75,6 @@ internal class ForwardingInternalInterfaceTest {
         override val internalInterface: EmbraceInternalInterface = recorder()
         override val reactNativeInternalInterface: ReactNativeInternalInterface = recorder()
         override val unityInternalInterface: UnityInternalInterface = recorder()
-        override val flutterInternalInterface: FlutterInternalInterface = recorder()
 
         /**
          * Records each call against the interface it was made on, so calls routed to the wrong interface are caught.

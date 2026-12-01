@@ -15,10 +15,6 @@ object EmbraceInternalApi : InternalInterfaceApi {
     @Volatile
     var internalInterfaceApi: InternalInterfaceApi = NoopInternalInterfaceApi
 
-    @JvmStatic
-    @Deprecated("", replaceWith = ReplaceWith("EmbraceInternalApi"))
-    fun getInstance(): EmbraceInternalApi = this
-
     private val forwarder = ForwardingInternalInterface { internalInterfaceApi }
 
     override val internalInterface: EmbraceInternalInterface = forwarder
@@ -26,6 +22,4 @@ object EmbraceInternalApi : InternalInterfaceApi {
     override val reactNativeInternalInterface: ReactNativeInternalInterface = forwarder
 
     override val unityInternalInterface: UnityInternalInterface = forwarder
-
-    override val flutterInternalInterface: FlutterInternalInterface = forwarder
 }

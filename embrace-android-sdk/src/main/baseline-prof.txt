@@ -89,7 +89,6 @@ HSPLio/embrace/android/embracesdk/internal/EmbraceInternalApi;-><clinit>()V
 HSPLio/embrace/android/embracesdk/internal/EmbraceInternalApi;-><init>()V
 HSPLio/embrace/android/embracesdk/internal/EmbraceInternalApi;->setInternalInterfaceApi(Lio/embrace/android/embracesdk/internal/InternalInterfaceApi;)V
 Lio/embrace/android/embracesdk/internal/EmbraceInternalInterface;
-Lio/embrace/android/embracesdk/internal/FlutterInternalInterface;
 Lio/embrace/android/embracesdk/internal/Initializable;
 Lio/embrace/android/embracesdk/internal/InstrumentationArgsImpl$$ExternalSyntheticLambda0;
 HSPLio/embrace/android/embracesdk/internal/InstrumentationArgsImpl$$ExternalSyntheticLambda0;-><init>(Lkotlin/jvm/functions/Function0;)V

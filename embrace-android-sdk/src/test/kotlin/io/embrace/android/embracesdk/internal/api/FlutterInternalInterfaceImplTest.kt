@@ -21,7 +21,6 @@ internal class FlutterInternalInterfaceImplTest {
     fun setUp() {
         hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.Flutter, FakePersistedSdkStateStore(), FakeErrorHandler())
         impl = HostedSdkInternalInterfaceImpl(
-            logsApi = unimplemented(),
             configService = unimplemented(),
             resourceSource = unimplemented(),
             instrumentationRegistry = unimplemented(),

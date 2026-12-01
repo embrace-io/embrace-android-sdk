@@ -681,7 +681,6 @@ internal class SdkStateIntegrationTest(
         assertSame(NoopInternalInterfaceApi.internalInterface, api.internalInterface)
         assertSame(NoopInternalInterfaceApi.reactNativeInternalInterface, api.reactNativeInternalInterface)
         assertSame(NoopInternalInterfaceApi.unityInternalInterface, api.unityInternalInterface)
-        assertSame(NoopInternalInterfaceApi.flutterInternalInterface, api.flutterInternalInterface)
     }
 
     private fun assertInternalApiIsLive() {
@@ -689,7 +688,6 @@ internal class SdkStateIntegrationTest(
         assertNotSame(NoopInternalInterfaceApi.internalInterface, api.internalInterface)
         assertNotSame(NoopInternalInterfaceApi.reactNativeInternalInterface, api.reactNativeInternalInterface)
         assertNotSame(NoopInternalInterfaceApi.unityInternalInterface, api.unityInternalInterface)
-        assertNotSame(NoopInternalInterfaceApi.flutterInternalInterface, api.flutterInternalInterface)
     }
 
     /**

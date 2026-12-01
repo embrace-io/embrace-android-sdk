@@ -25,18 +25,6 @@ interface ReactNativeInternalInterface : EmbraceInternalInterface {
     fun setJavaScriptPatchNumber(number: String?)
 
     /**
-     * @suppress
-     */
-    @Deprecated("Use setHostedSdkVersion() instead.", ReplaceWith("setHostedSdkVersion(version)"))
-    fun setReactNativeSdkVersion(version: String?)
-
-    /**
-     * @suppress
-     */
-    @Deprecated("Use setHostedPlatformVersion() instead.", ReplaceWith("setHostedPlatformVersion(version)"))
-    fun setReactNativeVersionNumber(version: String?)
-
-    /**
      * Sets the React Native Bundle URL.
      * @param context the context
      * @param url the JavaScript bundle URL

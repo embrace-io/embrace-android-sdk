@@ -12,7 +12,6 @@ import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.fakeApplication
 import io.embrace.android.embracesdk.fakes.fakeContext
-import io.embrace.android.embracesdk.fakes.unimplemented
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
@@ -49,7 +48,6 @@ internal class ReactNativeInternalInterfaceImplTest {
         instrumentationRegistry = InstrumentationRegistryImpl(FakeErrorHandler())
         instrumentationArgs = FakeInstrumentationArgs(fakeApplication())
         impl = HostedSdkInternalInterfaceImpl(
-            logsApi = unimplemented(),
             configService = FakeConfigService(),
             resourceSource = FakeEnvelopeResourceSource(),
             instrumentationRegistry = instrumentationRegistry,
@@ -98,7 +96,6 @@ internal class ReactNativeInternalInterfaceImplTest {
     @Test
     fun testSetJavaScriptBundleURLForOtherOTAs() {
         impl = HostedSdkInternalInterfaceImpl(
-            logsApi = unimplemented(),
             configService = FakeConfigService(),
             resourceSource = FakeEnvelopeResourceSource(),
             instrumentationRegistry = instrumentationRegistry,

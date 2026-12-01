@@ -127,7 +127,7 @@ internal abstract class MultiFilePersistenceParityTestBase(
      */
     protected fun EmbraceActionInterface.changeEnvelopeMetadata(token: String) {
         embrace.userIdentifier = "$token-id"
-        EmbraceInternalApi.flutterInternalInterface.setHostedSdkVersion("$token-sdk")
+        EmbraceInternalApi.internalInterface.setHostedSdkVersion("$token-sdk")
     }
 
     protected fun Envelope<SessionPartPayload>.assertEnvelopeMetadata(token: String) {

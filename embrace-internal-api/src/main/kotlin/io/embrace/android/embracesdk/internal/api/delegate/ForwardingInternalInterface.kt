@@ -2,7 +2,6 @@ package io.embrace.android.embracesdk.internal.api.delegate
 
 import android.content.Context
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.internal.FlutterInternalInterface
 import io.embrace.android.embracesdk.internal.InternalInterfaceApi
 import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
 import io.embrace.android.embracesdk.internal.UnityInternalInterface
@@ -11,8 +10,7 @@ internal class ForwardingInternalInterface(
     private val target: () -> InternalInterfaceApi,
 ) : EmbraceInternalInterface,
     ReactNativeInternalInterface,
-    UnityInternalInterface,
-    FlutterInternalInterface {
+    UnityInternalInterface {
 
     override fun isNetworkSpanForwardingEnabled(): Boolean =
         target().internalInterface.isNetworkSpanForwardingEnabled()
@@ -32,35 +30,9 @@ internal class ForwardingInternalInterface(
     override fun setJavaScriptPatchNumber(number: String?) =
         target().reactNativeInternalInterface.setJavaScriptPatchNumber(number)
 
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override fun setReactNativeSdkVersion(version: String?) =
-        target().reactNativeInternalInterface.setReactNativeSdkVersion(version)
-
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override fun setReactNativeVersionNumber(version: String?) =
-        target().reactNativeInternalInterface.setReactNativeVersionNumber(version)
-
     override fun setJavaScriptBundleUrl(context: Context, url: String) =
         target().reactNativeInternalInterface.setJavaScriptBundleUrl(context, url)
 
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override fun setUnityMetaData(unityVersion: String?, buildGuid: String?, unitySdkVersion: String?) =
-        target().unityInternalInterface.setUnityMetaData(unityVersion, buildGuid, unitySdkVersion)
-
     override fun setUnityBuildGuid(buildGuid: String?) =
         target().unityInternalInterface.setUnityBuildGuid(buildGuid)
-
-    override fun logUnhandledUnityException(name: String, message: String, stacktrace: String?) =
-        target().unityInternalInterface.logUnhandledUnityException(name, message, stacktrace)
-
-    override fun logHandledUnityException(name: String, message: String, stacktrace: String?) =
-        target().unityInternalInterface.logHandledUnityException(name, message, stacktrace)
-
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override fun setEmbraceFlutterSdkVersion(version: String?) =
-        target().flutterInternalInterface.setEmbraceFlutterSdkVersion(version)
-
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override fun setDartVersion(version: String?) =
-        target().flutterInternalInterface.setDartVersion(version)
 }

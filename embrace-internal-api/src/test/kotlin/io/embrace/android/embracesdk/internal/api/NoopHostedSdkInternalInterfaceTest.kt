@@ -22,8 +22,6 @@ internal class NoopHostedSdkInternalInterfaceTest {
             setJavaScriptPatchNumber("number")
             setJavaScriptBundleUrl(Application(), "url")
             setUnityBuildGuid("buildGuid")
-            logUnhandledUnityException("name", "message", "stacktrace")
-            logHandledUnityException("name", "message", "stacktrace")
         }
     }
 }

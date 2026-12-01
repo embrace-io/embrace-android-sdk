@@ -24,11 +24,4 @@ interface InternalInterfaceApi {
      * @suppress
      */
     val unityInternalInterface: UnityInternalInterface
-
-    /**
-     * Gets the [FlutterInternalInterface] that should be used as the sole source of
-     * communication with the Android SDK for Flutter. Not part of the supported public API.
-     * @suppress
-     */
-    val flutterInternalInterface: FlutterInternalInterface
 }

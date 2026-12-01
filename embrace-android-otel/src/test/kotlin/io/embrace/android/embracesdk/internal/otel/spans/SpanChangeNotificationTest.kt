@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.LinkType
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
 import io.embrace.android.embracesdk.internal.otel.inheritedApiMethodNames
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.getTracer
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -101,6 +102,7 @@ internal class SpanChangeNotificationTest(
         otelInstance = createSdkOtelInstance(
             clock = otelClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 export { FakeSpanProcessor() }
             },

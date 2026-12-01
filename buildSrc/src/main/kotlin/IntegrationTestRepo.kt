@@ -42,6 +42,7 @@ val integrationTestPublishedProjects: Set<String> = setOf(
     ":embrace-android-limits",
     ":embrace-android-otel",
     ":embrace-android-otel-java",
+    ":embrace-android-otel-kotlin",
     ":embrace-android-payload",
     ":embrace-android-sdk",
     ":embrace-android-semconv",

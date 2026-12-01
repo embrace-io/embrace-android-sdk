@@ -37,6 +37,7 @@ class OkHttpNetworkService(
     @Transient
     private val client = OkHttpClient().newBuilder()
         .writeTimeout(NETWORK_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(NETWORK_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
 
     private val logger = EmbraceLogger(OkHttpNetworkService::class.java)
@@ -224,5 +225,9 @@ class OkHttpNetworkService(
 
     companion object {
         private const val NETWORK_WRITE_TIMEOUT_SECONDS = 300L
+
+        // The backend responds to a symbol upload only once it has stored the file, which for a large
+        // file takes longer than OkHttp's 10 s default read timeout.
+        private const val NETWORK_READ_TIMEOUT_SECONDS = 300L
     }
 }

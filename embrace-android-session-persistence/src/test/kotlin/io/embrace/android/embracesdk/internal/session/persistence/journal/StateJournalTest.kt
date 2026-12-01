@@ -1,11 +1,15 @@
 package io.embrace.android.embracesdk.internal.session.persistence.journal
 
+import io.embrace.android.embracesdk.internal.payload.Attribute
+import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.persistence.MAX_PART_FILE_BYTES
 import io.embrace.android.embracesdk.internal.session.persistence.MAX_RECORD_BYTES
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalFile
+import io.embrace.android.embracesdk.internal.state.StateKeys
 import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.state.StateValue
 import io.embrace.android.embracesdk.internal.state.journal.StateAttribute
+import io.embrace.android.embracesdk.internal.state.journal.StateCloseEntry
 import io.embrace.android.embracesdk.internal.state.journal.StateCount
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import okio.Buffer
@@ -44,6 +48,86 @@ internal class StateJournalTest {
     }
 
     @Test
+    fun `a closed journal round-trips and its span reports refused counts and final values`() {
+        val writer = writer()
+        val records = listOf(
+            open(sequence = 40, counts = listOf(StateCount("network", 2))),
+            change(41, "screen-automatic", "Cart", attributes = listOf(StateAttribute("frames", "7"))),
+            change(42, "network", "none"),
+            StateJournalRecord.LimitReached("network", 1, 43, START_MS + 43),
+            change(45, "screen-automatic", "Initializing", generated = true),
+            StateJournalRecord.Close(
+                lastSequence = 46,
+                refusedChanges = 2,
+                globalLimit = null,
+                states = listOf(
+                    StateCloseEntry("network", 2, 3, 1, StateValue.of("wifi"), 46),
+                    StateCloseEntry("power", 0, 4, null, null, null),
+                ),
+            ),
+        )
+        records.forEach { assertTrue(writer.append(it)) }
+        assertFalse(writer.stopped)
+
+        val contents = read() as StateJournalContents
+        assertTrue(contents.closed)
+        assertFalse(contents.stopped)
+        assertNull(contents.failure)
+        assertEquals(46L, contents.highestSequence)
+
+        val span = checkNotNull(contents.toChangeLogSpan(sessionPartSpan()))
+        assertEquals("emb-states", span.name)
+        assertEquals("8bd9d313dc519ba702139df1dd81bdde", span.traceId)
+        assertEquals("09e207cbde6c29d8", span.spanId)
+        assertEquals("0000000000000000", span.parentSpanId)
+        assertNull(span.links)
+        assertEquals(Span.Status.UNSET, span.status)
+        assertEquals(PART_START_NANOS, span.startTimeNanos)
+        assertEquals(PART_END_NANOS, span.endTimeNanos)
+        assertEquals(
+            mapOf(
+                "emb.type" to "state",
+                "emb.private" to "true",
+                "emb.process_identifier" to "pid",
+                "emb.session_part_id" to PART_ID,
+                "emb.user_session_id" to "user",
+                "emb.app.state.initial_seq" to "40",
+                "emb.app.state.initial_value.network" to "wifi",
+                "emb.app.state.initial_value.screen-automatic" to "Home",
+                "emb.app.state.initial_value.power" to "unknown",
+                "emb.app.state.not_in_session_count.network" to "2",
+                "emb.app.state.dropped_changes" to "2",
+                "emb.app.state.dropped_count.network" to "5",
+                "emb.app.state.change_limit.network" to "1",
+                "emb.app.state.final_value.network" to "wifi",
+                "emb.app.state.final_seq.network" to "46",
+                "emb.app.state.dropped_count.power" to "4",
+            ),
+            span.attributeMap(),
+        )
+        assertEquals(
+            listOf("emb-state-screen-automatic", "emb-state-network", "emb-state-screen-automatic"),
+            checkNotNull(span.events).map { it.name },
+        )
+        val events = checkNotNull(span.events).map { event -> checkNotNull(event.attributes).associate { it.key to it.data } }
+        assertEquals(mapOf("emb.app.state.seq" to "41", "emb.app.state.new_value" to "Cart", "frames" to "7"), events[0])
+        assertEquals(mapOf("emb.app.state.seq" to "42", "emb.app.state.new_value" to "none"), events[1])
+        assertEquals(
+            mapOf(
+                "emb.app.state.seq" to "45",
+                "emb.app.state.new_value" to "Initializing",
+                "emb.app.state.new_value_type" to "system",
+            ),
+            events[2],
+        )
+        assertEquals((START_MS + 41) * 1_000_000, checkNotNull(span.events)[0].timestampNanos)
+
+        // building it again from the same files gives the same span, and without a part id there is nothing to build
+        assertEquals(span, (read() as StateJournalContents).toChangeLogSpan(sessionPartSpan()))
+        assertNull(contents.toChangeLogSpan(Span(attributes = emptyList())))
+    }
+
+    @Test
     fun `each append leaves earlier bytes identical and adds a frame of constant size`() {
         val writer = writer()
         writer.append(open(sequence = 0, values = emptyList()))
@@ -75,6 +159,7 @@ internal class StateJournalTest {
         // the process died while the last record was being written
         truncate(full - 5)
         var contents = read() as StateJournalContents
+        assertEquals((8L..12L).toList(), contents.changeSequences())
         assertFalse(contents.closed)
         assertFalse(contents.stopped)
         assertNull(contents.failure)
@@ -82,9 +167,17 @@ internal class StateJournalTest {
         assertEquals("v12", checkNotNull(contents.lastListedValues().valueOf("network")).text)
         assertTrue(contents.possiblyStaleStates().isEmpty())
 
+        val span = checkNotNull(contents.toChangeLogSpan(sessionPartSpan()))
+        assertEquals(Span.Status.ERROR, span.status)
+        assertEquals("true", span.attributeMap()["emb.app.state.truncated"])
+        assertEquals("failure", span.attributeMap()["emb.error_code"])
+        assertNull(span.attributeMap()["emb.app.state.dropped_changes"])
+        assertEquals(5, checkNotNull(span.events).size)
+
         // cut just after its length is declared: still the same journal
         truncate(whole + 2)
         contents = read() as StateJournalContents
+        assertEquals((8L..12L).toList(), contents.changeSequences())
 
         // header plus three bytes of the first frame: Absent
         truncate(StateJournalFormat.HEADER.size + 3L)
@@ -112,6 +205,7 @@ internal class StateJournalTest {
             randomAccessFile.write(byteArrayOf(0x7f, 0x7f, 0x7f, 0x7f))
         }
         val contents = read() as StateJournalContents
+        assertEquals(listOf(1L), contents.changeSequences())
         assertTrue(contents.stopped)
         assertNotNull(contents.failure)
         assertEquals(setOf("network", "screen-automatic", "power"), contents.possiblyStaleStates())
@@ -120,6 +214,7 @@ internal class StateJournalTest {
         truncate(goodEnd)
         file.appendBytes(byteArrayOf(0x12, 0xff.toByte(), 0xff.toByte(), 0xff.toByte(), 0x7f))
         val oversized = StateJournalReader().read(partDir) as StateJournalContents
+        assertEquals(listOf(1L), oversized.changeSequences())
         assertTrue(oversized.stopped)
         assertNotNull(oversized.failure)
     }
@@ -135,6 +230,7 @@ internal class StateJournalTest {
                 change(10, "network", "d").toEntry().toFrame(),
         )
         val contents = read() as StateJournalContents
+        assertEquals(listOf(6L, 9L), contents.changeSequences())
         assertTrue(contents.stopped)
         assertNull(contents.failure)
 
@@ -142,6 +238,7 @@ internal class StateJournalTest {
         file.writeBytes(
             StateJournalFormat.HEADER + open(sequence = 5).toEntry().toFrame() + change(5, "network", "a").toEntry().toFrame(),
         )
+        assertTrue((read() as StateJournalContents).changeSequences().isEmpty())
         assertTrue((read() as StateJournalContents).stopped)
     }
 
@@ -155,6 +252,7 @@ internal class StateJournalTest {
                 change(2, "network", "b").toEntry().toFrame(),
         )
         val reopened = read() as StateJournalContents
+        assertEquals(listOf(1L), reopened.changeSequences())
         assertTrue(reopened.stopped)
         assertNotNull(reopened.failure)
 
@@ -168,6 +266,7 @@ internal class StateJournalTest {
                 change(2, "network", "b").toEntry().toFrame(),
         )
         val closed = read() as StateJournalContents
+        assertEquals(listOf(1L), closed.changeSequences())
         assertTrue(closed.closed)
         assertFalse(closed.stopped)
         assertNull(closed.failure)
@@ -252,6 +351,7 @@ internal class StateJournalTest {
         assertEquals(limit, file.length())
 
         val contents = read() as StateJournalContents
+        assertEquals(listOf(1L, 2L), contents.changeSequences())
         assertTrue(contents.stopped)
         assertFalse(contents.closed)
 
@@ -285,6 +385,7 @@ internal class StateJournalTest {
         assertEquals(1, failures.size)
         assertEquals(whole + StateJournalFormat.STOP_FRAME.size, file.length())
         var contents = read() as StateJournalContents
+        assertEquals(listOf(1L), contents.changeSequences())
         assertTrue(contents.stopped)
 
         // truncate() also throws: no stop frame, and the reader sees a torn tail
@@ -296,6 +397,7 @@ internal class StateJournalTest {
         assertFalse(writer.append(change(2, "network", "b")))
         assertTrue(file.length() > whole)
         contents = read() as StateJournalContents
+        assertEquals(listOf(1L), contents.changeSequences())
         assertFalse(contents.stopped)
 
         // where the mark cannot be written either, the cut alone stands
@@ -318,6 +420,36 @@ internal class StateJournalTest {
         assertSame(ReadStateJournal.Absent, read())
     }
 
+    @Test
+    fun `a limit record is surfaced on the span when no close record exists`() {
+        val writer = writer()
+        writer.append(open(sequence = 0, values = emptyList(), counts = listOf(StateCount("power", 1))))
+        writer.append(change(1, "network", "a"))
+        writer.append(StateJournalRecord.LimitReached("network", 1, 2, START_MS))
+        writer.append(change(3, "power", "low"))
+        writer.append(StateJournalRecord.LimitReached(null, 10_000, 9, START_MS))
+
+        val contents = read() as StateJournalContents
+        assertEquals(9L, contents.highestSequence)
+        assertEquals(setOf("network", "power"), contents.possiblyStaleStates())
+        val attributes = checkNotNull(contents.toChangeLogSpan(sessionPartSpan())).attributeMap()
+        assertEquals("true", attributes["emb.app.state.truncated"])
+        assertEquals("1", attributes["emb.app.state.change_limit.network"])
+        assertEquals("10000", attributes["emb.app.state.global_change_limit"])
+        assertEquals("1", attributes["emb.app.state.not_in_session_count.power"])
+        assertEquals("0", attributes["emb.app.state.initial_seq"])
+        val keys = attributes.keys.filterNotNull()
+        assertFalse(keys.any { it.startsWith("emb.app.state.initial_value.") })
+        assertFalse(keys.any { it.startsWith("emb.app.state.final_") || it.startsWith("emb.app.state.dropped_") })
+
+        // with only a state's own limit reached, only that state may be stale
+        file.delete()
+        val other = writer()
+        other.append(open(sequence = 0))
+        other.append(StateJournalRecord.LimitReached("network", 1, 2, START_MS))
+        assertEquals(setOf("network"), (read() as StateJournalContents).possiblyStaleStates())
+    }
+
     private fun writer(maxBytes: Long = MAX_PART_FILE_BYTES, maxRecordBytes: Long = MAX_RECORD_BYTES) =
         StateJournalWriter(FileStateJournalStorage(file), maxBytes, maxRecordBytes, onFailure = failures::add)
 
@@ -326,6 +458,11 @@ internal class StateJournalTest {
     private fun truncate(size: Long) {
         RandomAccessFile(file, "rw").use { it.setLength(size) }
     }
+
+    private fun StateJournalContents.changeSequences(): List<Long> =
+        checkNotNull(toChangeLogSpan(sessionPartSpan())).events.orEmpty().map { event ->
+            checkNotNull(checkNotNull(event.attributes).first { it.key == StateKeys.SEQUENCE }.data).toLong()
+        }
 
     private fun open(
         sequence: Long,
@@ -345,6 +482,20 @@ internal class StateJournalTest {
         attributes: List<StateAttribute> = emptyList(),
         timestampMs: Long = START_MS + sequence,
     ) = StateJournalRecord.Change(sequence, timestampMs, name, StateValue.of(value, generated), attributes)
+
+    private fun sessionPartSpan() = Span(
+        startTimeNanos = PART_START_NANOS,
+        endTimeNanos = PART_END_NANOS,
+        attributes = listOf(
+            Attribute("emb.type", "ux.session"),
+            Attribute("emb.process_identifier", "pid"),
+            Attribute("emb.session_part_id", PART_ID),
+            Attribute("emb.user_session_id", "user"),
+            Attribute("emb.cold_start", "true"),
+        ),
+    )
+
+    private fun Span.attributeMap(): Map<String?, String?> = checkNotNull(attributes).associate { it.key to it.data }
 
     /**
      * Writes to a real file, failing one append after half its bytes are down, and optionally failing the repair too.
@@ -383,6 +534,9 @@ internal class StateJournalTest {
 
     private companion object {
         const val START_MS = 1_700_000_000_000L
+        const val PART_START_NANOS = 1_700_000_000_000_000_000L
+        const val PART_END_NANOS = 1_700_000_100_000_000_000L
+        const val PART_ID = "1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D"
         val DEFAULT_VALUES = listOf(
             "network" to StateValue.of("wifi"),
             "screen-automatic" to StateValue.of("Home"),

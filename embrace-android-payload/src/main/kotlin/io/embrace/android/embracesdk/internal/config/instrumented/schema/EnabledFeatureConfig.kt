@@ -111,6 +111,13 @@ interface EnabledFeatureConfig {
     fun getWebViewBreadcrumbFragmentCapture(): WebViewFragmentCapture = WebViewFragmentCapture.KEEP
 
     /**
+     * How app state is rendered, or null if the app did not choose.
+     *
+     * sdk_config.app_state.rendering
+     */
+    fun getStateRendering(): StateRendering? = null
+
+    /**
      * Gates whether the FCM feature should capture PII data
      *
      * sdk_config.capture_fcm_pii_data

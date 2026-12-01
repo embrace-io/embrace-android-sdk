@@ -16,6 +16,7 @@ import io.embrace.android.embracesdk.internal.network.http.HttpRequestInfoModifi
 import io.embrace.android.embracesdk.internal.network.parent.NetworkSpanParents
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
+import io.embrace.android.embracesdk.internal.state.StateV2Context
 import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -186,6 +187,12 @@ interface InstrumentationArgs {
      * Service where navigation controllers and navigation event listeners can be registered
      */
     val navigationTrackingService: NavigationTrackingService
+
+    /**
+     * Present only when the second version of state capture runs in this process.
+     */
+    val stateV2: StateV2Context?
+        get() = null
 
     /**
      * Sets a listener that is invoked after a session changes.

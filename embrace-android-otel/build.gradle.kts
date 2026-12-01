@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":embrace-android-payload"))
     implementation(project(":embrace-android-instrumentation-schema"))
     implementation(project(":embrace-android-semconv"))
+    api(project(":embrace-android-state"))
     compileOnly(project(":embrace-android-api"))
     testImplementation(project(":embrace-android-payload"))
     testImplementation(project(":embrace-android-api"))

@@ -74,6 +74,26 @@ internal class ConfigServiceImplTest {
         }
     }
 
+    @Test
+    fun `state v2 rollout reported only when partial, inside the rollout and active`() {
+        val active = RemoteConfig(
+            pctStateV2Enabled = 50f,
+            pctMultiFilePersistenceEnabled = 100f,
+            otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100f),
+        )
+        val activeService = createService(persisted = active)
+        assertTrue(activeService.stateV2Active)
+        assertTrue("ast" in activeService.enabledPctRollouts)
+
+        val inactiveService = createService(persisted = active.copy(pctMultiFilePersistenceEnabled = 0f))
+        assertFalse(inactiveService.stateV2Active)
+        assertFalse("ast" in inactiveService.enabledPctRollouts)
+
+        val fullService = createService(persisted = active.copy(pctStateV2Enabled = 100f))
+        assertTrue(fullService.stateV2Active)
+        assertFalse("ast" in fullService.enabledPctRollouts)
+    }
+
     /**
      * Create a new instance of the [ConfigServiceImpl]
      */

@@ -76,6 +76,17 @@
           },
           "minProperties": 1
         },
+        "app_state": {
+          "type": "object",
+          "properties": {
+            "rendering": {
+              "description": "How app state is rendered in telemetry. One of association or verbose. Any other value fails the build. When absent, the SDK decides.",
+              "type": "string",
+              "enum": ["association", "verbose"]
+            }
+          },
+          "minProperties": 1
+        },
         "webview": {
           "type": "object",
           "properties": {

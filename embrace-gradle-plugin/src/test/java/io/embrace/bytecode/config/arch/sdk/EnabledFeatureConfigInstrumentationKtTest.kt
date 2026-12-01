@@ -2,6 +2,7 @@ package io.embrace.bytecode.config.arch.sdk
 
 import io.embrace.bytecode.config.model.AppExitInfoLocalConfig
 import io.embrace.bytecode.config.model.AppLocalConfig
+import io.embrace.bytecode.config.model.AppStateLocalConfig
 import io.embrace.bytecode.config.model.AutomaticDataCaptureLocalConfig
 import io.embrace.bytecode.config.model.BackgroundActivityLocalConfig
 import io.embrace.bytecode.config.model.ComposeLocalConfig
@@ -46,6 +47,11 @@ class EnabledFeatureConfigInstrumentationKtTest {
             "getWebViewBreadcrumbFragmentCapture",
             "()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/WebViewFragmentCapture;",
             "REDACT",
+        ),
+        ConfigMethod(
+            "getStateRendering",
+            "()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/StateRendering;",
+            "VERBOSE",
         ),
         ConfigMethod("isFcmPiiDataCaptureEnabled", "()Z", true),
         ConfigMethod("isRequestContentLengthCaptureEnabled", "()Z", true),
@@ -120,6 +126,9 @@ class EnabledFeatureConfigInstrumentationKtTest {
                         sigHandlerDetection = true,
                         taps = TapsLocalConfig(
                             captureCoordinates = true,
+                        ),
+                        appState = AppStateLocalConfig(
+                            rendering = AppStateLocalConfig.Rendering.VERBOSE,
                         ),
                         webViewConfig = WebViewLocalConfig(
                             captureWebViews = true,

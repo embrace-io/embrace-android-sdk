@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.state.journal.ReadJournal
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import java.io.File
@@ -60,6 +61,7 @@ class SessionPartReader(
     private val processIdProvider: () -> String,
     private val configService: ConfigService,
     private val errorHandler: ErrorHandler,
+    private val stateJournal: StateJournalDelivery? = null,
 ) {
     /**
      * The session parts whose intake attempt has failed at least once.
@@ -170,15 +172,18 @@ class SessionPartReader(
                 directoryStore.delete(directory)
                 return true
             }
+            val journal = readStateJournal(directory)
             val deliverable = deliverable(
                 envelope = part.envelope,
                 directory = directory,
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 performingResurrection = performingResurrection,
                 lastWrittenMs = part.lastWrittenMs,
+                journal = journal,
             ) ?: return true
+            val envelope = withChangeLog(deliverable.envelope, journal)
             val task = intakeService.take(
-                intake = deliverable.envelope,
+                intake = envelope,
                 metadata = directory.createMetadata(deliverable.processIdentifier),
                 onStored = { directoryStore.delete(directory) },
             )
@@ -245,6 +250,21 @@ class SessionPartReader(
     }
 
     /**
+     * The part's state journal, read only in a launch where the second version of state capture runs. Otherwise a journal is
+     * left unread and goes with the part's folder.
+     */
+    private fun readStateJournal(directory: SessionPartDirectory): ReadJournal? = stateJournal?.let { delivery ->
+        errorHandler.guardSdkCode(SdkErrorType.StateRecorderFail, null) {
+            delivery.read(File(sessionsDir.value, directory.dirName))
+        }
+    }
+
+    private fun withChangeLog(envelope: Envelope<SessionPartPayload>, journal: ReadJournal?): Envelope<SessionPartPayload> {
+        val delivery = stateJournal ?: return envelope
+        return journal?.let { delivery.withChangeLog(envelope, it) } ?: envelope
+    }
+
+    /**
      * If [intake] stored its part, does what waited on that, such as sending the part's native crash.
      */
     private fun runAfterStored(intake: PendingIntake, result: IntakeResult) {
@@ -274,6 +294,7 @@ class SessionPartReader(
         isLastPartOfUserSession: Boolean,
         performingResurrection: Boolean,
         lastWrittenMs: Long?,
+        journal: ReadJournal?,
     ): Deliverable? {
         val recordedProcessIdentifier = envelope.findProcessIdentifier()
         val processIdentifier = recordedProcessIdentifier ?: processIdProvider()
@@ -283,7 +304,7 @@ class SessionPartReader(
             recordedProcessIdentifier != processIdProvider()
         }
         return if (isDead) {
-            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs)?.let {
+            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs, journal)?.let {
                 Deliverable(it.envelope, processIdentifier, it.afterStored)
             }
         } else {
@@ -301,6 +322,7 @@ class SessionPartReader(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        journal: ReadJournal?,
     ): MultiFileDeadPartResurrector.ResurrectedPart? {
         val resurrected = errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, null) {
             deadPartResurrector.resurrect(
@@ -309,6 +331,8 @@ class SessionPartReader(
                 processIdentifier = processIdentifier,
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 lastWrittenMs = lastWrittenMs,
+                stateEndSeq = journal?.highestSeq(),
+                stateStamp = journal?.let { stateJournal?.deadStamp(it) },
             )
         }
         if (resurrected == null) {

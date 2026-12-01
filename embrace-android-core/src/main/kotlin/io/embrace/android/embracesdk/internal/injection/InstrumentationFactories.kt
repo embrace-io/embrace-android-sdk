@@ -18,6 +18,7 @@ import io.embrace.android.embracesdk.internal.network.parent.NetworkSpanParents
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
+import io.embrace.android.embracesdk.internal.state.StateV2Context
 import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -54,6 +55,7 @@ fun createInstrumentationArgs(
     sdkStorage: SdkStorage,
     eventBus: EventBus,
     networkSpanParents: NetworkSpanParents,
+    stateV2: StateV2Context? = null,
 ): InstrumentationArgs = InstrumentationArgsImpl(
     configService = configService,
     destination = destination,
@@ -81,4 +83,5 @@ fun createInstrumentationArgs(
     sdkStorage = sdkStorage,
     eventBus = eventBus,
     networkSpanParents = networkSpanParents,
+    stateV2 = stateV2,
 )

@@ -18,10 +18,13 @@ import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
+import io.embrace.android.embracesdk.internal.otel.state.StateOtel
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.DeadProcessStamp
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.tracing.createSpanContext
@@ -45,17 +48,49 @@ class TelemetryDestinationImpl(
         isPrivate: Boolean,
         timestampMs: Long?,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        emitLog(schemaType, severity, message, isPrivate, timestampMs, null)
+    }
+
+    override fun addLogAboutDeadProcess(
+        schemaType: SchemaType,
+        severity: LogSeverity,
+        message: String,
+        timestampMs: Long,
+        stamp: DeadProcessStamp?,
+    ) {
+        emitLog(schemaType, severity, message, false, timestampMs, stamp)
+    }
+
+    private fun emitLog(
+        schemaType: SchemaType,
+        severity: LogSeverity,
+        message: String,
+        isPrivate: Boolean,
+        timestampMs: Long?,
+        deadStamp: DeadProcessStamp?,
+    ) {
+        // one reading of the clock is both when the log was logged and, for a log given a time, the attribute that says so
+        val nowNanos = TimeUnit.MILLISECONDS.toNanos(clock.now())
+        val logTimeNanos = timestampMs?.let { TimeUnit.MILLISECONDS.toNanos(it) } ?: nowNanos
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
-        val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
+        val context = when {
+            timestampMs == null && deadStamp == null -> null
+            else -> {
+                var ctx = rootContext()
+                if (timestampMs != null) ctx = ctx.set(StateOtel.GIVEN_TIME_KEY, nowNanos)
+                if (deadStamp != null) ctx = ctx.set(StateOtel.DEAD_STAMP_KEY, deadStamp)
+                ctx
+            }
+        }
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            observedTimestamp = nowNanos,
+            context = context,
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

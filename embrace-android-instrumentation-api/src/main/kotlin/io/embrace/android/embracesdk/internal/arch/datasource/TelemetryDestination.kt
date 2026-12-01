@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.arch.datasource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.state.DeadProcessStamp
 
 /**
  * Declares functions for capturing telemetry.
@@ -19,6 +20,19 @@ interface TelemetryDestination {
         isPrivate: Boolean = false,
         timestampMs: Long? = null,
     )
+
+    /**
+     * Captures a log about a process that has died, stamped with what that process recorded of state, if anything.
+     */
+    fun addLogAboutDeadProcess(
+        schemaType: SchemaType,
+        severity: LogSeverity,
+        message: String,
+        timestampMs: Long,
+        stamp: DeadProcessStamp?,
+    ) {
+        addLog(schemaType, severity, message, timestampMs = timestampMs)
+    }
 
     /**
      * Add a span event for the given [schemaType] to the session part span. If [startTimeMs] is null, the

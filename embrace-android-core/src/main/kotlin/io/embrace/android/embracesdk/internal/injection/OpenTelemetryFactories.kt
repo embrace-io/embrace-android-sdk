@@ -34,6 +34,7 @@ fun createOtelSdkConfig(
     sessionIdsProvider: () -> SessionIdsProvider? = { null },
     userIdProvider: () -> String? = { null },
     eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
+    sdkClock: io.embrace.android.embracesdk.internal.clock.Clock? = null,
 ): OtelSdkConfig = OtelSdkConfig(
     spanRepository = spanRepository,
     logSink = logSink,
@@ -49,6 +50,7 @@ fun createOtelSdkConfig(
     processIdentifierProvider = IdGenerator.Companion::generateLaunchInstanceId,
     externalExportDispatcher = ExternalExportDispatcher(errorHandler),
     externalConfig = externalOtelConfig,
+    clock = sdkClock,
 )
 
 fun createCurrentSessionPartSpan(

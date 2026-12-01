@@ -8,6 +8,13 @@ import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.state.HostedReportResult
+import io.embrace.android.embracesdk.internal.state.HostedStateReceiver
+import io.embrace.android.embracesdk.internal.state.StateBus
+import io.embrace.android.embracesdk.internal.state.StateCounter
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.state.StateValue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -47,6 +54,37 @@ abstract class StateDataSource<T : Any>(
     private val unrecordedTransitions = AtomicReference(noUnrecordedTransitions)
     private val stateCaptureActive = AtomicBoolean(false)
 
+    private val maxTransitionsPerPart = maxTransitions
+    private val stateName: String = stateTypeFactory(defaultValue).stateName
+
+    /**
+     * Set when the second version of state capture runs: the data source then judges each report itself and sends changes to
+     * the recorder over the event bus, and makes no span of its own.
+     */
+    private val v2 = args.stateV2
+
+    /** Held across a whole v2 report: reading the held value, judging the report, and the recorder recording it. */
+    private val v2Lock = Any()
+
+    // guarded by v2Lock
+    private var v2Declaration: StateDeclaration? = null
+    private var v2Value: StateValue? = null
+
+    /**
+     * The attribute keys a change of this state may carry under the second version of state capture.
+     */
+    protected open val declaredAttributeKeys: List<String> = emptyList()
+
+    /**
+     * Whether a hosted SDK may report this state under the second version of state capture.
+     */
+    protected open val acceptsHostedReports: Boolean = false
+
+    /**
+     * Turns text a hosted SDK reported into a value of this state, or returns null if the text is not one.
+     */
+    protected open fun valueFromHostedText(text: String): T? = null
+
     /**
      * Held while state capture begins and while a part change takes or starts the part's state span. The first capture can
      * run on any thread, as an async source's does, so this orders it against a part change: either it begins capture first
@@ -72,6 +110,10 @@ abstract class StateDataSource<T : Any>(
         transitionAttributes: Map<String, String> = emptyMap(),
         droppedTransitions: Int = 0,
     ) {
+        if (v2 != null) {
+            reportV2(newState, transitionTimeMs, transitionAttributes, droppedTransitions)
+            return
+        }
         if (!stateCaptureActive.get()) {
             startStateCapture()
         }
@@ -130,6 +172,9 @@ abstract class StateDataSource<T : Any>(
      * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable.
      */
     fun currentStateAttributes(): Map<String, Any> {
+        if (v2 != null) {
+            return emptyMap()
+        }
         val value = currentState.get()
         return buildMap {
             put(stateAttributeKey, value)
@@ -151,6 +196,10 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onDataCaptureEnabled() {
+        if (v2 != null) {
+            declareV2()
+            return
+        }
         if (captureStateOnCreation) {
             startStateCapture()
         }
@@ -158,6 +207,9 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPreSessionEnd() {
+        if (v2 != null) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = true
             partStateToken.getAndSet(null)
@@ -168,11 +220,100 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPostSessionChange() {
+        if (v2 != null) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = false
             createSessionStateSpan(currentState.get())
         }
     }
+
+    private fun declareV2() {
+        synchronized(v2Lock) {
+            if (v2Declaration != null) {
+                return
+            }
+            val declaration = StateDeclaration(
+                name = stateName,
+                limit = maxTransitionsPerPart,
+                attributeKeys = declaredAttributeKeys,
+                hostedReceiver = if (acceptsHostedReports) HostedStateReceiver(::onHostedReport) else null,
+            )
+            v2Declaration = declaration
+            stateCaptureActive.set(true)
+            args.eventBus.emit(StateBus.DECLARATION, declaration)
+            val initial = currentState.get()
+            val value = toStateValue(initial)
+            v2Value = value
+            args.eventBus.emit(StateBus.UPDATE, StateUpdate(declaration, value, clock.now()))
+        }
+    }
+
+    private fun reportV2(newState: T, timeMs: Long, attributes: Map<String, String>, dropped: Int) {
+        val context = v2 ?: return
+        synchronized(v2Lock) {
+            val declaration = v2Declaration
+            if (declaration == null) {
+                context.counter.count(StateCounter.UNDECLARED_UPDATE)
+                return
+            }
+            judgeLocked(declaration, newState, toStateValue(newState), timeMs, attributes, dropped)
+        }
+    }
+
+    /**
+     * Judges one report under [v2Lock], emitting an update to the recorder when it changes the value or carries drops.
+     * Returns false when the report's time was out of range.
+     */
+    private fun judgeLocked(
+        declaration: StateDeclaration,
+        newState: T,
+        value: StateValue,
+        timeMs: Long,
+        attributes: Map<String, String>,
+        dropped: Int,
+    ): Boolean {
+        val context = checkNotNull(v2)
+        val held = v2Value
+        if (timeMs < context.processStartMs || timeMs > clock.now()) {
+            context.counter.count(StateCounter.CHANGE_TIME)
+            if (dropped > 0 && held != null) {
+                args.eventBus.emit(StateBus.UPDATE, StateUpdate(declaration, held, clock.now(), emptyMap(), dropped))
+            }
+            return false
+        }
+        if (value == held) {
+            if (dropped > 0) {
+                args.eventBus.emit(StateBus.UPDATE, StateUpdate(declaration, value, timeMs, emptyMap(), dropped))
+            }
+            return true
+        }
+        val oldState = currentState.getAndSet(newState)
+        val gathered = outgoingValueAttributes(oldState)
+        val kept = when {
+            dropped > 0 -> emptyMap()
+            gathered.isEmpty() -> attributes
+            attributes.isEmpty() -> gathered
+            else -> gathered + attributes
+        }
+        v2Value = value
+        args.eventBus.emit(StateBus.UPDATE, StateUpdate(declaration, value, timeMs, kept, dropped))
+        return true
+    }
+
+    private fun onHostedReport(text: String, timestampMs: Long): HostedReportResult {
+        synchronized(v2Lock) {
+            val declaration = v2Declaration ?: return HostedReportResult.VALUE_NOT_ACCEPTED
+            val newState = valueFromHostedText(text) ?: return HostedReportResult.VALUE_NOT_ACCEPTED
+            val accepted =
+                judgeLocked(declaration, newState, StateValue.of(text, generated = false), timestampMs, emptyMap(), 0)
+            return if (accepted) HostedReportResult.ACCEPTED else HostedReportResult.TIME_OUT_OF_RANGE
+        }
+    }
+
+    private fun toStateValue(value: T): StateValue =
+        StateValue.of(value.toString(), generated = SchemaType.State.valueType(value) != null)
 
     private fun startStateCapture() {
         synchronized(partStateLock) {

@@ -100,6 +100,11 @@ sealed class SdkErrorType(private val severity: Severity) {
     object StorageMigrationFail : SdkErrorType(ERROR)
     object PrefsMigrationFail : SdkErrorType(ERROR)
     object EnvelopeResourceKeyConflict : SdkErrorType(ERROR)
+    object StateJournalWriteFail : SdkErrorType(ERROR)
+    object StateJournalDecodeFail : SdkErrorType(ERROR)
+    object StateJournalStartedTwice : SdkErrorType(ERROR)
+    object StateReplayEmitFail : SdkErrorType(ERROR)
+    object StateRecorderFail : SdkErrorType(ERROR)
 
     /**
      * A failure that can be ignored.

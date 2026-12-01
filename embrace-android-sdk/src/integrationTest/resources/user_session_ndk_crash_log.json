@@ -11,6 +11,10 @@
           "value": "1"
         },
         {
+          "key": "emb.observed_time_unix_nano",
+          "value": "__EMBRACE_TEST_IGNORE__"
+        },
+        {
           "key": "emb.private.send_mode",
           "value": "DEFER"
         },

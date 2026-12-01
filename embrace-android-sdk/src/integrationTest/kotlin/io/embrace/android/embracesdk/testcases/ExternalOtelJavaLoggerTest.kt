@@ -122,7 +122,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
+                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog, logTime)
             }
         )
     }
@@ -189,7 +189,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
+                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog, logTime)
             },
         )
     }
@@ -273,14 +273,16 @@ internal class ExternalOtelJavaLoggerTest(
         }
     }
 
-    private fun Log.assertExpected(expectedOtelJavaLogRecordData: OtelJavaLogRecordData) {
+    private fun Log.assertExpected(expectedOtelJavaLogRecordData: OtelJavaLogRecordData, handledAtNanos: Long) {
         assertEquals(expectedOtelJavaLogRecordData.bodyValue?.value, body)
         assertEquals(expectedOtelJavaLogRecordData.timestampEpochNanos, timeUnixNano)
         assertEquals(expectedOtelJavaLogRecordData.spanContext.spanId, spanId ?: OtelJavaSpanContext.getInvalid().spanId)
         assertEquals(expectedOtelJavaLogRecordData.spanContext.traceId, traceId ?: OtelJavaSpanContext.getInvalid().traceId)
         assertEquals(expectedOtelJavaLogRecordData.severity?.severityNumber, severityNumber)
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
-        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap()
+        // a log that set its own time also says, in Embrace's copy only, when the SDK handled it
+        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap() +
+            ("emb.observed_time_unix_nano" to handledAtNanos.toString())
         checkNotNull(attributes).forEach { attr ->
             assertEquals(expectedAttributes[attr.key], attr.data)
         }

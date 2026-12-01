@@ -4,6 +4,8 @@ import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatch
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
 import io.embrace.android.embracesdk.internal.otel.sdk.StoreDataResult
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbracePayload
+import io.embrace.android.embracesdk.internal.otel.state.StateOtel
+import io.embrace.android.embracesdk.internal.otel.state.StateValuesSpanData
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.tracing.data.SpanData
 import io.opentelemetry.kotlin.tracing.export.SpanExporter
@@ -16,6 +18,7 @@ internal class DefaultSpanExporter(
     private val externalExporters: List<SpanExporter>,
     private val exportCheck: () -> Boolean,
     private val externalExportDispatcher: ExternalExportDispatcher,
+    private val state: StateOtel? = null,
 ) : SpanExporter, InlineExporter<SpanData> {
 
     override fun exportInline(telemetry: List<SpanData>): OperationResultCode {
@@ -25,7 +28,13 @@ internal class DefaultSpanExporter(
         val result = spanRepository.storeCompletedOtelSpans(telemetry.map(SpanData::toEmbracePayload))
 
         if (result == StoreDataResult.SUCCESS && externalExporters.isNotEmpty()) {
-            externalExportDispatcher.dispatch(externalExporters) { it.export(telemetry) }
+            // the verbose state values are added only to what the app's exporters are handed, after Embrace's copy is stored
+            val forApp = state?.holds?.let { holds ->
+                telemetry.map { span ->
+                    holds[span.spanContext.spanId]?.let { StateValuesSpanData(span, it.verboseValues()) } ?: span
+                }
+            } ?: telemetry
+            externalExportDispatcher.dispatch(externalExporters) { it.export(forApp) }
         }
 
         return when (result) {

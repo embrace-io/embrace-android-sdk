@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
+import io.embrace.android.embracesdk.internal.state.DeadProcessStamp
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -38,6 +39,7 @@ internal class NativeCrashDataSourceImpl(
         nativeCrash: NativeCrashData,
         userSessionProperties: Map<String, String>,
         metadata: Map<String, String>,
+        stateStamp: DeadProcessStamp?,
     ) {
         captureTelemetry {
             val fullCrash = nativeCrashProcessor.loadNativeCrash(nativeCrash) ?: return@captureTelemetry
@@ -84,11 +86,12 @@ internal class NativeCrashDataSourceImpl(
                     setAttribute(key = it.key, it.value)
                 }
             }
-            addLog(
+            addLogAboutDeadProcess(
                 schemaType = SchemaType.NativeCrash(crashAttributes),
                 severity = LogSeverity.ERROR,
                 message = "",
                 timestampMs = fullCrash.timestamp,
+                stamp = stateStamp,
             )
         }
     }

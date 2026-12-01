@@ -22,6 +22,9 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.internal.payload.JsException
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.state.HostedReportResult
+import io.embrace.android.embracesdk.internal.state.StateCounter
+import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.encodeToUTF8String
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
@@ -38,6 +41,8 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
+    private val stateRecorder: StateRecorder? = null,
+    private val stateCounter: StateCounter? = null,
 ) : EmbraceInternalInterface,
     ReactNativeInternalInterface,
     UnityInternalInterface,
@@ -55,6 +60,19 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun addEnvelopeResource(key: String, value: String) = record("add_envelope_resource") {
         resourceSource.add(key, value)
+    }
+
+    override fun reportState(name: String, value: String, timestampMs: Long) {
+        // with the second version of state capture off the call does nothing, and is not counted as a use
+        val recorder = stateRecorder ?: return
+        record("report_state") {
+            val receiver = recorder.declarationFor(name)?.hostedReceiver
+            if (receiver == null) {
+                stateCounter?.count(StateCounter.UNDECLARED_UPDATE)
+            } else if (receiver.onHostedReport(value, timestampMs) == HostedReportResult.VALUE_NOT_ACCEPTED) {
+                stateCounter?.count(StateCounter.HOSTED_VALUE)
+            }
+        }
     }
 
     override fun setHostedSdkVersion(version: String?) = record("set_hosted_sdk_version") {

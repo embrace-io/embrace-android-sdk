@@ -46,4 +46,9 @@ interface SessionPartWriter {
      * The SDK is shutting down. Releases the files held open for the current session part.
      */
     fun close()
+
+    /**
+     * Called once a change of session part is over, whether or not a part followed the one that ended.
+     */
+    fun onPartChangeComplete() {}
 }

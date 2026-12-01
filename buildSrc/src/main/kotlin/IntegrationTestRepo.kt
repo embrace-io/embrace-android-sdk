@@ -41,6 +41,7 @@ val integrationTestPublishedProjects: Set<String> = setOf(
     ":embrace-android-instrumentation-vitals",
     ":embrace-android-instrumentation-webview",
     ":embrace-android-limits",
+    ":embrace-android-state",
     ":embrace-android-otel",
     ":embrace-android-otel-java",
     ":embrace-android-payload",

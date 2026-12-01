@@ -200,6 +200,7 @@ internal fun createRealSdkInstance(
                     sessionIdsProvider = otelSignalContext::getSessionIdsProvider,
                     userIdProvider = otelSignalContext::getUserId,
                     eventMetadataProvider = otelSignalContext::getEventMetadata,
+                    sdkClock = clock,
                 )
             }
         }
@@ -216,6 +217,28 @@ internal fun createRealSdkInstance(
                     useKotlinSdk = configService.otelBehavior.shouldUseKotlinSdk(),
                 )
             }
+        }
+    }
+
+    // read once as the SDK starts, so that one process never runs both versions of state capture
+    val stateV2Runtime: StateV2Runtime? = init("state-v2-runtime") {
+        if (configService.stateV2Active) {
+            createStateV2Runtime(
+                clock = clock,
+                sdkStartTimeMs = sdkStartTimeMs,
+                telemetryService = telemetryService,
+                errorHandler = errorHandler,
+                externalOtelConfig = preStartServices.externalOtelConfig,
+                rendering = instrumentedConfig.enabledFeatures.getStateRendering(),
+                replayWorker = workerThreadPool.backgroundWorker(Worker.Background.StateReplayWorker),
+                loggerProvider = { otelSdkWrapper.value.sdkLogger },
+                processIdentifierProvider = { otelSdkConfig.value.processIdentifier },
+            ).also { runtime ->
+                // set before the OpenTelemetry SDK is built from the config
+                otelSdkConfig.value.state = runtime.otel
+            }
+        } else {
+            null
         }
     }
 
@@ -268,6 +291,7 @@ internal fun createRealSdkInstance(
             redactionFunction = createRedactionFunction(sensitiveKeysBehavior),
             telemetryService = telemetryService,
             errorHandler = errorHandler,
+            stateProvider = { stateV2Runtime?.otel },
         )
     }
 
@@ -296,7 +320,9 @@ internal fun createRealSdkInstance(
     val ordinalStore: OrdinalStore by configLoadServices.ordinalStore
 
     val eventBus: EventBus by lazy {
-        EmbTrace.trace("event-bus-init") { overrides?.eventBus.resolve { EventBus(errorHandler) } }
+        EmbTrace.trace("event-bus-init") {
+            overrides?.eventBus.resolve { EventBus(errorHandler) }.also { bus -> stateV2Runtime?.listenOn(bus) }
+        }
     }
 
     val activityLifecycleRelay = ActivityLifecycleRelay(appContext as Application, eventBus, errorHandler)
@@ -433,6 +459,7 @@ internal fun createRealSdkInstance(
                         NetworkSpanParent.USE_DEFAULT
                     }
             },
+            stateV2 = stateV2Runtime?.context,
         )
     }
 
@@ -759,6 +786,7 @@ internal fun createRealSdkInstance(
                 },
                 restoreDecisionProvider = { sessionOrchestrator.userSessionRestoreDecision },
                 processIdProvider = processIdProvider,
+                stateJournal = stateV2Runtime?.delivery,
             )
         } else {
             null
@@ -802,6 +830,7 @@ internal fun createRealSdkInstance(
                 sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.SessionPersistenceWorker),
                 sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 sessionPartReader = sessionPartReader,
+                stateJournals = stateV2Runtime?.journals,
             )
         }
     }
@@ -900,6 +929,8 @@ internal fun createRealSdkInstance(
                 hostedSdkVersionInfo = hostedSdkVersionInfo,
                 errorHandler = errorHandler,
                 telemetryService = telemetryService,
+                stateRecorder = stateV2Runtime?.recorder,
+                stateCounter = stateV2Runtime?.counter,
             ),
             viewTrackingApiDelegate = ViewTrackingApiDelegate(
                 registry = instrumentationRegistry,

@@ -51,6 +51,11 @@ interface ConfigService {
     val enabledPctRollouts: List<String>
 
     /**
+     * Whether the second-generation state capture runs on this device. Computed once.
+     */
+    val stateV2Active: Boolean
+
+    /**
      * The app framework that is currently in use.
      */
     val appFramework: AppFramework

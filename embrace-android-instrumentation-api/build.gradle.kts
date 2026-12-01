@@ -18,6 +18,7 @@ dependencies {
     api(project(":embrace-android-config"))
     api(project(":embrace-android-payload"))
     api(project(":embrace-android-semconv"))
+    api(project(":embrace-android-state"))
     api(libs.opentelemetry.kotlin.semconv)
     api(libs.androidx.annotation)
 

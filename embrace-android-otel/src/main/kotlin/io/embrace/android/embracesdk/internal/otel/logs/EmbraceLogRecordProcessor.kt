@@ -5,6 +5,7 @@ package io.embrace.android.embracesdk.internal.otel.logs
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
+import io.embrace.android.embracesdk.internal.otel.state.LogStamping
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
@@ -23,6 +24,7 @@ internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
     private val logRecordExporter: InlineExporter<LogRecordData>,
+    private val logStamping: LogStamping = LogStamping(null, null, null),
 ) : LogRecordProcessor {
 
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
@@ -34,7 +36,14 @@ internal class EmbraceLogRecordProcessor(
             log.setStringAttribute(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
         }
 
-        if (!attributes.ignoreCurrentProcessMetadata()) {
+        // a replayed state event is for the app's own processors and exporters only, and carries nothing of the pipeline's
+        if (logStamping.isReplay(context)) {
+            (logRecordExporter as? LogExporterWithCopy)?.forwardOnly(log)
+            return
+        }
+
+        val skipCurrentProcess = attributes.ignoreCurrentProcessMetadata()
+        if (!skipCurrentProcess) {
             // the experiment records attribute is reserved for the SDK, so any value found here should be erased.
             if (attributes.containsKey(EmbCommonAttributes.EMB_EXPERIMENTS)) {
                 log.setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "")
@@ -56,9 +65,22 @@ internal class EmbraceLogRecordProcessor(
             }
         }
 
+        val prepared = logStamping.prepare(log, context, skipCurrentProcess, attributes.isExitRecord())
+        val exporter = logRecordExporter
         // exported on the calling thread: a crash log has to reach the sink before crash teardown
         // persists the payload and the process dies. See [InlineExporter].
-        logRecordExporter.exportInline(listOf(log))
+        when {
+            prepared == null -> exporter.exportInline(listOf(log))
+            exporter is LogExporterWithCopy -> exporter.exportWithCopy(
+                log = log,
+                embraceCopy = { logStamping.embraceCopy(it, prepared) },
+                beforeExternal = { logStamping.applyToRecord(log, prepared) },
+            )
+            else -> {
+                logStamping.applyToRecord(log, prepared)
+                exporter.exportInline(listOf(log))
+            }
+        }
     }
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
@@ -71,6 +93,9 @@ internal class EmbraceLogRecordProcessor(
      */
     private fun Map<String, Any>.ignoreCurrentProcessMetadata(): Boolean =
         get(EmbType.System.NativeCrash.key) == EmbType.System.NativeCrash.value
+
+    private fun Map<String, Any>.isExitRecord(): Boolean =
+        get(EmbType.System.Exit.key) == EmbType.System.Exit.value
 
     private fun Map<String, Any>.isPrivate(): Boolean =
         get(PrivateSpan.key) == PrivateSpan.value

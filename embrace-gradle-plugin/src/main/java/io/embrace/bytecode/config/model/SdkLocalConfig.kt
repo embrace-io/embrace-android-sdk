@@ -36,6 +36,12 @@ data class SdkLocalConfig(
     val viewConfig: ViewLocalConfig? = null,
 
     /**
+     * App state settings
+     */
+    @SerialName("app_state")
+    val appState: AppStateLocalConfig? = null,
+
+    /**
      * Webview settings
      */
     @SerialName("webview")

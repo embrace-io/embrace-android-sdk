@@ -10,6 +10,7 @@ include(
     ":embrace-android-infra",
     ":embrace-android-storage",
     ":embrace-android-limits",
+    ":embrace-android-state",
     ":embrace-android-utils",
     ":embrace-android-instrumentation-vitals",
     ":embrace-android-instrumentation-api",

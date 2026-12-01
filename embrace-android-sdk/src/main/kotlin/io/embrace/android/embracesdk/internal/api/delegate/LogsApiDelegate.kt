@@ -1,7 +1,7 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.Severity
-import io.embrace.android.embracesdk.internal.api.LogsApi
+import io.embrace.android.embracesdk.internal.api.LoggingApi
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.Exception
@@ -26,6 +26,7 @@ import io.embrace.android.embracesdk.internal.session.orchestrator.PayloadStore
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.getSafeStackTrace
+import io.embrace.android.embracesdk.logs.LogDsl
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
@@ -37,21 +38,19 @@ internal class LogsApiDelegate(
     private val payloadStore: PayloadStore?,
     private val serializer: PlatformSerializer,
     private val telemetryService: InternalTelemetryService,
-) : LogsApi {
-
-    override fun logInfo(message: String) = logMessage(message, Severity.Info)
-    override fun logWarning(message: String) = logMessage(message, Severity.Warning)
-    override fun logError(message: String) = logMessage(message, Severity.Error)
+) : LoggingApi {
 
     override fun logMessage(
         message: String,
         severity: Severity,
         properties: Map<String, Any>,
+        action: (LogDsl.() -> Unit)?,
     ) {
         logMessageImpl(
             severity = severity,
             message = message,
             attributes = properties,
+            exceptionData = action?.let { EmbraceLogDsl().apply(it).toExceptionData(message) },
         )
     }
 
@@ -101,43 +100,24 @@ internal class LogsApiDelegate(
         errorHandler.log(msg, RuntimeException(msg), severity = ErrorHandler.Severity.ERROR)
     }
 
-    override fun logException(
-        throwable: Throwable,
-        severity: Severity,
-        properties: Map<String, Any>,
-        message: String?,
-    ) {
-        val exceptionMessage = throwable.message ?: ""
-        logMessageImpl(
-            severity = severity,
-            message = message ?: exceptionMessage,
-            attributes = properties,
-            exceptionData = ExceptionData(
-                name = throwable.javaClass.simpleName,
-                message = exceptionMessage,
-                stacktrace = throwable.getSafeStackTrace()?.let(::serializeStacktrace),
+    private fun EmbraceLogDsl.toExceptionData(message: String): ExceptionData? {
+        throwable?.let {
+            return ExceptionData(
+                name = it.javaClass.simpleName,
+                message = it.message.orEmpty(),
+                stacktrace = it.getSafeStackTrace()?.let(::serializeStacktrace),
                 logExceptionType = LogExceptionType.HANDLED,
-            ),
-        )
-    }
-
-    override fun logCustomStacktrace(
-        stacktraceElements: Array<StackTraceElement>,
-        severity: Severity,
-        properties: Map<String, Any>,
-        message: String?,
-    ) {
-        logMessageImpl(
-            severity = severity,
-            message = message ?: "",
-            attributes = properties,
-            exceptionData = ExceptionData(
+            )
+        }
+        stacktraceElements?.let {
+            return ExceptionData(
                 name = null,
                 message = message,
-                stacktrace = serializeStacktrace(stacktraceElements),
+                stacktrace = serializeStacktrace(it),
                 logExceptionType = LogExceptionType.HANDLED,
-            ),
-        )
+            )
+        }
+        return null
     }
 
     fun logMessageImpl(

@@ -22,6 +22,7 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
+import io.embrace.android.embracesdk.logs.LogDsl
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
@@ -68,8 +69,12 @@ internal class SdkApiDispatcher(
     override fun start(context: Context, config: (SdkConfig.() -> Unit)?) =
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { onStart(context, config) }
 
-    override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>) =
-        record("log_message") { target.logMessage(message, severity, properties) }
+    override fun logMessage(
+        message: String,
+        severity: Severity,
+        properties: Map<String, Any>,
+        action: (LogDsl.() -> Unit)?,
+    ) = record("log_message") { target.logMessage(message, severity, properties, action) }
 
     @Deprecated("Log attachments are deprecated and will be removed in a future release.")
     override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>, attachment: ByteArray) =
@@ -83,22 +88,6 @@ internal class SdkApiDispatcher(
         attachmentId: String,
         attachmentUrl: String,
     ) = record("log_message") { target.logMessage(message, severity, properties, attachmentId, attachmentUrl) }
-
-    override fun logInfo(message: String) = record("log_message") { target.logInfo(message) }
-
-    override fun logWarning(message: String) = record("log_message") { target.logWarning(message) }
-
-    override fun logError(message: String) = record("log_message") { target.logError(message) }
-
-    override fun logException(throwable: Throwable, severity: Severity, properties: Map<String, Any>, message: String?) =
-        record("log_message") { target.logException(throwable, severity, properties, message) }
-
-    override fun logCustomStacktrace(
-        stacktraceElements: Array<StackTraceElement>,
-        severity: Severity,
-        properties: Map<String, Any>,
-        message: String?,
-    ) = record("log_message") { target.logCustomStacktrace(stacktraceElements, severity, properties, message) }
 
     override fun recordNetworkRequest(
         url: String,

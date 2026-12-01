@@ -76,19 +76,19 @@ internal class SdkApiDispatcherTest {
 
     @Test
     fun `calls reach the target`() {
-        sdk.logInfo("message")
+        sdk.logMessage("message")
         sdk.userIdentifier = "user"
         sdk.addUserSessionProperty("key", "value", PropertyScope.Permanent)
-        assertEquals(listOf("logInfo/1", "setUserIdentifier/1", "addUserSessionProperty/3"), calls)
+        assertEquals(listOf("logMessage/4", "setUserIdentifier/1", "addUserSessionProperty/3"), calls)
     }
 
     @Test
     fun `calls reach a replaced target`() {
         val replacementCalls = mutableListOf<String>()
         sdk.target = recordingSdkApi(replacementCalls)
-        sdk.logInfo("message")
+        sdk.logMessage("message")
         assertEquals(emptyList<String>(), calls)
-        assertEquals(listOf("logInfo/1"), replacementCalls)
+        assertEquals(listOf("logMessage/4"), replacementCalls)
     }
 
     @Test
@@ -115,8 +115,8 @@ internal class SdkApiDispatcherTest {
 
     @Test
     fun `public api usage is recorded`() {
-        sdk.logInfo("message")
-        sdk.logException(RuntimeException())
+        sdk.logMessage("message")
+        sdk.logMessage("message") { setException(RuntimeException()) }
         sdk.userIdentifier = "user"
         sdk.endUserSession()
         sdk.trackExperiment("exp")
@@ -162,7 +162,7 @@ internal class SdkApiDispatcherTest {
     @Test
     fun `sdk exceptions are reported and a fallback is returned`() {
         sdk.target = throwingSdkApi()
-        sdk.logInfo("message")
+        sdk.logMessage("message")
         assertFalse(sdk.startView("view"))
         assertSame(NoopEmbraceSdkSpan, sdk.startSpan("span"))
         assertEquals("", sdk.deviceId)

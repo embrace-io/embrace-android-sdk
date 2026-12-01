@@ -96,7 +96,7 @@ object PersistenceScenarios {
 
         embrace.recordSpan("payment-submit") {
             recordRequest("https://pay.example.com/v1/charge", method = HttpMethod.Post, statusCode = 503)
-            embrace.logWarning("payment gateway unavailable, retrying")
+            embrace.logMessage("payment gateway unavailable, retrying", Severity.Warning)
             advanceTime(1_400)
             recordRequest("https://pay.example.com/v1/charge", method = HttpMethod.Post)
             advanceTime(900)
@@ -104,11 +104,9 @@ object PersistenceScenarios {
         embrace.addBreadcrumb("payment accepted")
 
         // the receipt fails to render from cache, which the app handles and logs
-        embrace.logException(
-            IOException("receipt cache miss"),
-            severity = Severity.Warning,
-            properties = mapOf("order.id" to "A-99213"),
-        )
+        embrace.logMessage("receipt cache miss", Severity.Warning, mapOf("order.id" to "A-99213")) {
+            setException(IOException("receipt cache miss"))
+        }
         advanceTime(2_500)
 
         embrace.recordSpan("order-confirmation-load") {

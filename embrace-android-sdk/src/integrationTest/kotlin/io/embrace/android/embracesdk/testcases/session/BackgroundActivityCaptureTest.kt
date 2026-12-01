@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.testcases.session
 
+import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.assertions.assertMatches
 import io.embrace.android.embracesdk.assertions.findEventsOfType
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
@@ -84,18 +85,18 @@ internal class BackgroundActivityCaptureTest(
                 assertFalse(embrace.currentUserSessionId.isNullOrBlank())
                 assertTrue(embrace.deviceId.isNotBlank())
                 assertEquals(NoopEmbraceSdkSpan, embrace.startSpan("test"))
-                embrace.logError("error")
+                embrace.logMessage("error", Severity.Error)
 
                 embrace.addBreadcrumb("not-logged")
                 clock.tick(10_000L)
 
-                embrace.logInfo("info")
+                embrace.logMessage("info")
 
                 recordSession {
                     assertFalse(embrace.currentUserSessionId.isNullOrBlank())
                     embrace.addBreadcrumb("logged")
-                    embrace.logWarning("warning")
-                    embrace.logError("sent-after-session")
+                    embrace.logMessage("warning", Severity.Warning)
+                    embrace.logMessage("sent-after-session", Severity.Error)
                 }
             },
             assertAction = {

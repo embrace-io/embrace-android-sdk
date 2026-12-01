@@ -303,7 +303,7 @@ internal class NativeCrashFeatureTest(
             },
             testCaseAction = {
                 recordSession {
-                    embrace.logInfo("test")
+                    embrace.logMessage("test")
                 }
             },
             assertAction = {

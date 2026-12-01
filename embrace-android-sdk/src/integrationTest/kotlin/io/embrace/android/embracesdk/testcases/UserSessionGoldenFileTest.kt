@@ -55,7 +55,7 @@ internal class UserSessionGoldenFileTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    embrace.logInfo("Hi")
+                    embrace.logMessage("Hi")
                 }
             },
             assertAction = {

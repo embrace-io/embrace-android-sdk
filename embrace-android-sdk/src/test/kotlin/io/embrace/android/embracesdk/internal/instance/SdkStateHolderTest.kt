@@ -39,7 +39,7 @@ internal class SdkStateHolderTest {
     @Test
     fun `calls before start are not routed to the instance`() {
         val holder = createHolder(FakeInstance(calls))
-        holder.api.logInfo("message")
+        holder.api.logMessage("message")
         assertEquals(emptyList<String>(), calls)
     }
 
@@ -48,10 +48,10 @@ internal class SdkStateHolderTest {
         val instance = FakeInstance(calls)
         val holder = createHolder(instance)
         holder.start(context)
-        holder.api.logInfo("message")
+        holder.api.logMessage("message")
         assertEquals(SdkState.ENABLED, holder.state)
         assertSame(instance, holder.api.target)
-        assertEquals(listOf("instantiate", "enable", "onTransition", "logInfo/1"), calls)
+        assertEquals(listOf("instantiate", "enable", "onTransition", "logMessage/4"), calls)
     }
 
     @Test
@@ -71,10 +71,10 @@ internal class SdkStateHolderTest {
         assertEquals(SdkState.FAILED, holder.state)
         instance.startSucceeds = true
         holder.start(context)
-        holder.api.logInfo("message")
+        holder.api.logMessage("message")
         assertEquals(SdkState.FAILED, holder.state)
         assertSame(failed, holder.api.target)
-        assertEquals(listOf("instantiate", "enable", "close", "failed:onTransition", "failed:logInfo/1"), calls)
+        assertEquals(listOf("instantiate", "enable", "close", "failed:onTransition", "failed:logMessage/4"), calls)
     }
 
     @Test
@@ -126,10 +126,10 @@ internal class SdkStateHolderTest {
         val holder = createHolder(instance)
         holder.start(context)
         holder.close()
-        holder.api.logInfo("message")
+        holder.api.logMessage("message")
         assertEquals(SdkState.DISABLED, holder.state)
         assertSame(disabled, holder.api.target)
-        assertEquals(listOf("instantiate", "enable", "onTransition", "disable", "disabled:logInfo/1"), calls)
+        assertEquals(listOf("instantiate", "enable", "onTransition", "disable", "disabled:logMessage/4"), calls)
     }
 
     @Test
@@ -137,9 +137,9 @@ internal class SdkStateHolderTest {
         val instance = FakeInstance(calls)
         val holder = createHolder(instance)
         holder.start(context)
-        instance.onDisable = { holder.api.logInfo("message") }
+        instance.onDisable = { holder.api.logMessage("message") }
         holder.close()
-        assertEquals(listOf("instantiate", "enable", "onTransition", "disable", "disabled:logInfo/1"), calls)
+        assertEquals(listOf("instantiate", "enable", "onTransition", "disable", "disabled:logMessage/4"), calls)
     }
 
     @Test
@@ -263,12 +263,12 @@ internal class SdkStateHolderTest {
         val holder = createHolder(FakeInstance(calls))
         holder.api.start(context)
         assertEquals(SdkState.ENABLED, holder.state)
-        holder.api.logInfo("message")
+        holder.api.logMessage("message")
         holder.api.disable()
         assertEquals(SdkState.DISABLED, holder.state)
         holder.api.start(context)
         assertEquals(SdkState.DISABLED, holder.state)
-        assertEquals(listOf("instantiate", "enable", "onTransition", "logInfo/1", "disable"), calls)
+        assertEquals(listOf("instantiate", "enable", "onTransition", "logMessage/4", "disable"), calls)
     }
 
     @Test
@@ -554,11 +554,11 @@ internal class SdkStateHolderTest {
         lateinit var holder: SdkStateHolder
         val instance = FakeInstance(
             calls = calls,
-            onEnabledHook = { thread { holder.api.logInfo("message") }.join() },
+            onEnabledHook = { thread { holder.api.logMessage("message") }.join() },
         )
         holder = createHolder(instance)
         holder.start(context)
-        assertTrue(calls.contains("logInfo/1"))
+        assertTrue(calls.contains("logMessage/4"))
     }
 
     /**

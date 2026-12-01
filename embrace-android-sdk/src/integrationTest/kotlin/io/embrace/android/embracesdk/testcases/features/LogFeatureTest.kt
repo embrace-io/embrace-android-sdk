@@ -57,7 +57,7 @@ internal class LogFeatureTest(
             testCaseAction = {
                 logTimestamps.add(
                     recordSession {
-                        embrace.logInfo("test message")
+                        embrace.logMessage("test message")
                     }.actionTimeMs
                 )
             },
@@ -81,7 +81,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logWarning("test message")
+                embrace.logMessage("test message", Severity.Warning)
                 clock.tick(2000L)
             },
             assertAction = {
@@ -103,7 +103,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logError("test message")
+                embrace.logMessage("test message", Severity.Error)
                 clock.tick(2000L)
 
             },
@@ -184,7 +184,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logException(testException)
+                embrace.logMessage(checkNotNull(testException.message), Severity.Error) { setException(testException) }
                 clock.tick(2000L)
             },
             assertAction = {
@@ -211,7 +211,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logException(testException, Severity.Info)
+                embrace.logMessage(checkNotNull(testException.message), Severity.Info) { setException(testException) }
                 clock.tick(2000L)
             },
             assertAction = {
@@ -239,10 +239,9 @@ internal class LogFeatureTest(
             testCaseAction = {
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
-                    embrace.logException(
-                        testException, severity,
-                        customProperties
-                    )
+                    embrace.logMessage(checkNotNull(testException.message), severity, customProperties) {
+                        setException(testException)
+                    }
                 }
                 clock.tick(2000L)
             },
@@ -276,7 +275,7 @@ internal class LogFeatureTest(
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
                     val expectedMessage = "test message ${severity.name}"
-                    embrace.logException(testException, severity, customProperties, expectedMessage)
+                    embrace.logMessage(expectedMessage, severity, customProperties) { setException(testException) }
                 }
                 clock.tick(2000L)
             },
@@ -309,7 +308,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logCustomStacktrace(stacktrace)
+                embrace.logMessage("", Severity.Error) { setCustomStacktrace(stacktrace) }
                 clock.tick(2000L)
             },
             assertAction = {
@@ -335,7 +334,7 @@ internal class LogFeatureTest(
             testCaseAction = {
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
-                    embrace.logCustomStacktrace(stacktrace, severity)
+                    embrace.logMessage("", severity) { setCustomStacktrace(stacktrace) }
                 }
                 clock.tick(2000L)
             },
@@ -365,7 +364,7 @@ internal class LogFeatureTest(
             testCaseAction = {
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
-                    embrace.logCustomStacktrace(stacktrace, severity, customProperties)
+                    embrace.logMessage("", severity, customProperties) { setCustomStacktrace(stacktrace) }
                 }
                 clock.tick(2000L)
             },
@@ -397,12 +396,9 @@ internal class LogFeatureTest(
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
                     val expectedMessage = "test message ${severity.name}"
-                    embrace.logCustomStacktrace(
-                        stacktrace,
-                        severity,
-                        customProperties,
-                        expectedMessage
-                    )
+                    embrace.logMessage(expectedMessage, severity, customProperties) {
+                        setCustomStacktrace(stacktrace)
+                    }
                 }
                 clock.tick(2000L)
             },

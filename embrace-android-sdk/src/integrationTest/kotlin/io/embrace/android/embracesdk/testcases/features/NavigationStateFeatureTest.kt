@@ -90,14 +90,14 @@ internal class NavigationStateFeatureTest(
                 }
             },
             testCaseAction = {
-                embrace.logInfo("navigation")
+                embrace.logMessage("navigation")
                 firstSessionTimestamps = simulateOpeningActivities(
                     addStartupActivity = false,
                     startInBackground = true,
                     activitiesAndActions = listOf(
                         loadedActivities[0] to {
                             foregroundTimes.add(clock.now())
-                            embrace.logInfo("navigation")
+                            embrace.logMessage("navigation")
                         },
                         loadedActivities[1] to {
                             foregroundTimes.add(clock.now())

@@ -119,7 +119,7 @@ internal class UseAfterDisableTest(
                 )
                 recordSession {
                     embrace.startSpan("span").end()
-                    embrace.logInfo("log")
+                    embrace.logMessage("log")
                     embrace.addBreadcrumb("breadcrumb")
                 }
                 testRule.setup.getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).runCurrentlyBlocked()

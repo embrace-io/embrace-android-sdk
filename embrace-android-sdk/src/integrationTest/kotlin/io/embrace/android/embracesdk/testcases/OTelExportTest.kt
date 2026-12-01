@@ -542,7 +542,7 @@ internal class OTelExportTest(
             },
             testCaseAction = {
                 recordSession {
-                    embrace.logInfo(msg)
+                    embrace.logMessage(msg)
                 }
             },
             otelExportAssertion = {

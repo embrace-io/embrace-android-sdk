@@ -9,7 +9,7 @@ import io.embrace.android.embracesdk.spans.TracingApi
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)
 public interface SdkApi :
-    LogsApi,
+    LoggingApi,
     NetworkRequestApi,
     UserSessionApi,
     UserApi,

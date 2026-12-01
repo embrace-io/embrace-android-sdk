@@ -4,7 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import io.embrace.android.embracesdk.core.BuildConfig
-import io.embrace.android.embracesdk.internal.InternalInterfaceApi
+import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.api.BreadcrumbApi
 import io.embrace.android.embracesdk.internal.api.ExperimentApi
 import io.embrace.android.embracesdk.internal.api.InstrumentationApi
@@ -17,7 +17,6 @@ import io.embrace.android.embracesdk.internal.api.UserSessionApi
 import io.embrace.android.embracesdk.internal.api.ViewTrackingApi
 import io.embrace.android.embracesdk.internal.api.delegate.BreadcrumbApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.ExperimentApiDelegate
-import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
 import io.embrace.android.embracesdk.internal.api.delegate.InstrumentationApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.LogsApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.NetworkRequestApiDelegate
@@ -138,7 +137,7 @@ internal class RealSdkInstance(
     sessionApiDelegate: UserSessionApiDelegate,
     networkRequestApiDelegate: NetworkRequestApiDelegate,
     logsApiDelegate: LogsApiDelegate,
-    hostedSdkInternalInterface: HostedSdkInternalInterfaceImpl,
+    override val internalInterface: EmbraceInternalInterface,
     viewTrackingApiDelegate: ViewTrackingApiDelegate,
     sdkStateApiDelegate: SdkStateApiDelegate,
     private val otelApiDelegate: OTelApiDelegate,
@@ -157,7 +156,6 @@ internal class RealSdkInstance(
     BreadcrumbApi by breadcrumbApiDelegate,
     InstrumentationApi by instrumentationApiDelegate,
     ExperimentApi by experimentApiDelegate,
-    InternalInterfaceApi by hostedSdkInternalInterface,
     TracingApi by tracingApi {
 
     @Volatile

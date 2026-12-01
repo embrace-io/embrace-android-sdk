@@ -896,7 +896,7 @@ internal fun createRealSdkInstance(
                 networkSpanParentService = networkSpanParentService,
             ),
             logsApiDelegate = logsApiDelegate,
-            hostedSdkInternalInterface = HostedSdkInternalInterfaceImpl(
+            internalInterface = HostedSdkInternalInterfaceImpl(
                 configService = configService,
                 resourceSource = resourceSource,
                 instrumentationRegistry = instrumentationRegistry,

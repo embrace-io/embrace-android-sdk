@@ -2,29 +2,21 @@ package io.embrace.android.embracesdk.internal.api.delegate
 
 import android.content.Context
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.internal.InternalInterfaceApi
-import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
 
 internal class ForwardingInternalInterface(
-    private val target: () -> InternalInterfaceApi,
-) : EmbraceInternalInterface,
-    ReactNativeInternalInterface {
+    private val target: () -> EmbraceInternalInterface,
+) : EmbraceInternalInterface {
 
-    override fun isNetworkSpanForwardingEnabled(): Boolean =
-        target().internalInterface.isNetworkSpanForwardingEnabled()
+    override fun isNetworkSpanForwardingEnabled(): Boolean = target().isNetworkSpanForwardingEnabled()
 
-    override fun addEnvelopeResource(key: String, value: String) =
-        target().internalInterface.addEnvelopeResource(key, value)
+    override fun addEnvelopeResource(key: String, value: String) = target().addEnvelopeResource(key, value)
 
-    override fun setHostedSdkVersion(version: String?) =
-        target().internalInterface.setHostedSdkVersion(version)
+    override fun setHostedSdkVersion(version: String?) = target().setHostedSdkVersion(version)
 
-    override fun setHostedPlatformVersion(version: String?) =
-        target().internalInterface.setHostedPlatformVersion(version)
+    override fun setHostedPlatformVersion(version: String?) = target().setHostedPlatformVersion(version)
 
     override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) =
-        target().reactNativeInternalInterface.logUnhandledJsException(name, message, type, stacktrace)
+        target().logUnhandledJsException(name, message, type, stacktrace)
 
-    override fun setJavaScriptBundleUrl(context: Context, url: String) =
-        target().reactNativeInternalInterface.setJavaScriptBundleUrl(context, url)
+    override fun setJavaScriptBundleUrl(context: Context, url: String) = target().setJavaScriptBundleUrl(context, url)
 }

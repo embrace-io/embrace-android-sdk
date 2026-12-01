@@ -3,12 +3,12 @@ package io.embrace.android.embracesdk.internal.instance
 import android.app.Activity
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.config.SdkConfig
+import io.embrace.android.embracesdk.fakes.FakeEmbraceInternalInterface
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeSpanContext
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
-import io.embrace.android.embracesdk.internal.InternalInterfaceApi
-import io.embrace.android.embracesdk.internal.NoopInternalInterfaceApi
+import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.network.NetworkSpanParent
@@ -173,11 +173,13 @@ internal class SdkApiDispatcherTest {
     }
 
     @Test
-    fun `internal interface api follows the target`() {
-        assertSame(sdk.target, EmbraceInternalApi.internalInterfaceApi)
-        val replacement = recordingSdkApi(mutableListOf())
+    fun `internal interface follows the target`() {
+        assertSame(sdk.target.internalInterface, EmbraceInternalApi.delegate)
+        val replacement = object : SdkInstance by recordingSdkApi(mutableListOf()) {
+            override val internalInterface = FakeEmbraceInternalInterface()
+        }
         sdk.target = replacement
-        assertSame(replacement, EmbraceInternalApi.internalInterfaceApi)
+        assertSame(replacement.internalInterface, EmbraceInternalApi.delegate)
     }
 
     @Test
@@ -226,21 +228,20 @@ private fun throwingSdkApi(): SdkInstance = Proxy.newProxyInstance(
     SdkInstance::class.java.classLoader,
     arrayOf(SdkInstance::class.java),
 ) { _, method, _ ->
-    throw IllegalStateException(method.name)
+    if (method.name == "getInternalInterface") NoopEmbraceInternalInterface else throw IllegalStateException(method.name)
 } as SdkInstance
 
 /**
- * An [SdkInstance] that records each call as `name/argumentCount`, so that overloads are told apart. Internal
- * interfaces are served by [NoopInternalInterfaceApi].
+ * An [SdkInstance] that records each call as `name/argumentCount`, so that overloads are told apart. Its internal
+ * interface is [NoopEmbraceInternalInterface], and reading it isn't recorded.
  */
 internal fun recordingSdkApi(calls: MutableList<String>, prefix: String = ""): SdkInstance = Proxy.newProxyInstance(
     SdkInstance::class.java.classLoader,
     arrayOf(SdkInstance::class.java),
 ) { _, method, _ ->
-    calls += "$prefix${method.name}/${method.parameterCount}"
-    when {
-        method.declaringClass == InternalInterfaceApi::class.java -> method.invoke(NoopInternalInterfaceApi)
-        method.returnType == Boolean::class.javaPrimitiveType -> false
-        else -> null
+    if (method.name == "getInternalInterface") {
+        return@newProxyInstance NoopEmbraceInternalInterface
     }
+    calls += "$prefix${method.name}/${method.parameterCount}"
+    if (method.returnType == Boolean::class.javaPrimitiveType) false else null
 } as SdkInstance

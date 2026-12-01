@@ -11,8 +11,8 @@ import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
-import io.embrace.android.embracesdk.internal.InternalInterfaceApi
-import io.embrace.android.embracesdk.internal.NoopInternalInterfaceApi
+import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
+import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.internal.api.SdkLifecycleApi
 import io.embrace.android.embracesdk.internal.api.delegate.TrackedExperimentImpl
@@ -46,13 +46,15 @@ internal class NoopSdkInstance(
     private val clock: Clock,
     private val errorHandler: ErrorHandler,
     private val message: String,
-) : SdkInstance, SdkApi, InternalInterfaceApi by NoopInternalInterfaceApi {
+) : SdkInstance, SdkApi {
 
     companion object {
         const val SDK_NOT_INITIALIZED: String = "Embrace SDK is not initialized yet"
         const val SDK_DISABLED: String = "Embrace SDK is disabled"
         const val SDK_START_FAILED: String = "Embrace SDK failed to start"
     }
+
+    override val internalInterface: EmbraceInternalInterface = NoopEmbraceInternalInterface
 
     @Volatile
     private var logged: Boolean = false

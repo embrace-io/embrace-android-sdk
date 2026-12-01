@@ -230,7 +230,7 @@ internal class StateRecorderExportTest {
     }
 
     @Test
-    fun `app writes to reserved state keys are dropped from spans and blanked on logs`() {
+    fun `app writes to reserved state keys are dropped from spans and from logs`() {
         val writers = listOf<Pair<String, ReadWriteSpan.(String) -> Unit>>(
             "string" to { setStringAttribute(it, "x") },
             "long" to { setLongAttribute(it, 1L) },
@@ -291,15 +291,15 @@ internal class StateRecorderExportTest {
                 val event = spanExporter.exportedSpans.single { it.name == "written-to" }.events.first { it.name == "app-event" }
                 assertEquals("kept", event.attributes["emb.app.state.on-an-event"])
 
-                // log: forged keys absent from the payload copy; on the exported record they are blank or hold the SDK's value
+                // log: forged keys absent from the payload copy; on the exported record they are gone or hold the SDK's value
                 val embraceLog = checkNotNull(getSingleLogEnvelope().data.logs).single()
                 assertEquals("a", embraceLog.stateValues()["test"])
                 assertTrue(embraceLog.stateSequence() in 1..998)
                 assertNull(embraceLog.attr("emb.app.state.mine"))
                 val appLog = logExporter.exportedLogs.single { it.body == "with-forged-attributes" }.attributes
                 assertEquals(embraceLog.stateSequence(), appLog["emb.app.state.seq"])
-                assertEquals("", appLog["emb.app.state.packed"])
-                assertEquals("", appLog["emb.app.state.mine"])
+                assertFalse("emb.app.state.packed" in appLog)
+                assertFalse("emb.app.state.mine" in appLog)
                 assertEquals("a", appLog["emb.app.state.value.test"])
             },
         )

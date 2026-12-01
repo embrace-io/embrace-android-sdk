@@ -351,6 +351,48 @@ internal class EmbraceLogRecordProcessorTest {
     }
 
     @Test
+    fun `keys under the state prefix set before onEmit are removed from the record and absent from the payload copy`() {
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val stamping = stampingProcessor(sink, recorder)
+        val forge: FakeReadWriteLogRecord.() -> Unit = {
+            setStringAttribute("emb.app.state.packed", "forged")
+            setStringAttribute("emb.app.state.seq", "forged")
+            setStringAttribute("emb.app.state.value.network", "forged")
+            setStringAttribute("emb.app.state.mine", "forged")
+            setStringAttribute("emb.state.mine", "kept")
+            setStringAttribute("own", "kept")
+        }
+
+        // with no state to write, what the app set is taken off and nothing takes its place
+        val before = FakeReadWriteLogRecord(body = "before").apply(forge)
+        stamping.onEmit(before)
+        assertEquals(setOf("emb.state.mine", "own", LogAttributes.LOG_RECORD_UID), before.attributes.keys)
+
+        // seq and value.network are set again by the processor, so they move to the end of the attribute list
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("wifi"), 0L))
+        val after = FakeReadWriteLogRecord(body = "after").apply(forge)
+        stamping.onEmit(after)
+        assertEquals(
+            listOf("emb.state.mine", "own", LogAttributes.LOG_RECORD_UID, "emb.app.state.seq", "emb.app.state.value.network"),
+            after.attributes.keys.toList(),
+        )
+        assertEquals(1L, after.attributes["emb.app.state.seq"])
+        assertEquals("wifi", after.attributes["emb.app.state.value.network"])
+
+        val copies = sink.flushBatch().map { log -> checkNotNull(log.attributes).associate { it.key to it.data } }
+        val (firstCopy, secondCopy) = copies
+        assertTrue(firstCopy.keys.none { checkNotNull(it).startsWith("emb.app.state.") })
+        assertEquals("kept", firstCopy["emb.state.mine"])
+        assertEquals(
+            mapOf("emb.app.state.packed" to "network=wifi", "emb.app.state.seq" to "1"),
+            secondCopy.filterKeys { checkNotNull(it).startsWith("emb.app.state.") },
+        )
+    }
+
+    @Test
     fun `ordinary SDK logs share one context while nothing is attached to the current one`() {
         val first = contextForSdkLog(observedTimeNanos = 1L, timeGiven = false, deadProcessState = null)
         val second = contextForSdkLog(observedTimeNanos = 2L, timeGiven = false, deadProcessState = null)

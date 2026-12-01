@@ -161,12 +161,12 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * Sets `emb.app.state.seq`, one value attribute per state and the stale flags on [this] record. Any other key with the
-     * reserved prefix is set to "" first.
+     * Removes every attribute with the reserved prefix that [this] record came with, then sets `emb.app.state.seq`, one
+     * value attribute per state and the stale flags on it.
      */
     private fun ReadWriteLogRecord.stampForAppReceivers(snapshot: StateSnapshot?, stale: List<String>) {
         for (key in attributes.keys.filter(StateKeys::isReserved)) {
-            setStringAttribute(key, "")
+            removeAttribute(key)
         }
         if (snapshot == null) {
             return

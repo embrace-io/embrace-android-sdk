@@ -20,6 +20,7 @@ import io.embrace.android.embracesdk.internal.capture.metadata.MetadataService
 import io.embrace.android.embracesdk.internal.capture.user.UserService
 import io.embrace.android.embracesdk.internal.config.resolved.BackgroundActivityConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
+import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
 import io.embrace.android.embracesdk.internal.envelope.session.SessionPartPayloadSourceImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.session.message.PayloadFactoryImpl
@@ -67,6 +68,7 @@ internal class PayloadFactoryBaTest(
         configService = FakeConfigService(
             config = EmbraceConfig(
                 backgroundActivity = { BackgroundActivityConfig(captureEnabled = { true }) },
+                persistence = { PersistenceConfig(multiFileEnabled = { false }) },
             ),
         )
         blockingExecutorService = BlockingScheduledExecutorService(blockingMode = false)

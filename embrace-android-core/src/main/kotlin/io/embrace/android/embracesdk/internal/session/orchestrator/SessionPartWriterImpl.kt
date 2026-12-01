@@ -103,6 +103,7 @@ class SessionPartWriterImpl(
 
             writeTracker.markWriting(writers.directory)
             directoryStore.create(writers.directory)
+            registerResourceChangeListener()
 
             synchronized(bufferLock) {
                 // a part should always end before the next one starts. the orphan is dropped before
@@ -122,7 +123,6 @@ class SessionPartWriterImpl(
             }
 
             queueSpanSnapshotsSeed(writers)
-            registerResourceChangeListener()
         }
     }
 

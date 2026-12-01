@@ -180,7 +180,7 @@ Without rebuilding the APK, via global settings the app reads before starting th
 ```bash
 adb shell settings put global embrace_pct_multi_file_persistence 100   # multi-file mode
 adb shell settings put global embrace_pct_multi_file_persistence 0     # single-file mode
-adb shell settings delete global embrace_pct_multi_file_persistence    # SDK default (single-file)
+adb shell settings delete global embrace_pct_multi_file_persistence    # SDK default (multi-file)
 
 adb shell settings put global embrace_pct_otel_kotlin_sdk 100          # regular opentelemetry-kotlin
 adb shell settings put global embrace_pct_otel_kotlin_sdk 0            # compat opentelemetry-kotlin

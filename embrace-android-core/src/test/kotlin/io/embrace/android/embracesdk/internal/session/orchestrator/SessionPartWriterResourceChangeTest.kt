@@ -52,12 +52,18 @@ internal class SessionPartWriterResourceChangeTest {
 
     private var bundleId = INITIAL_BUNDLE_ID
     private var resourceReads = 0
+    private var afterFirstRead: (() -> Unit)? = null
     private val resourceListeners = mutableListOf<(EnvelopeResource) -> Unit>()
 
     private val resourceSource = object : EnvelopeResourceSource {
         override fun getEnvelopeResource(): EnvelopeResource {
             resourceReads++
-            return EnvelopeResource(appVersion = APP_VERSION, reactNativeBundleId = bundleId)
+            val resource = EnvelopeResource(appVersion = APP_VERSION, reactNativeBundleId = bundleId)
+            afterFirstRead?.let {
+                afterFirstRead = null
+                it()
+            }
+            return resource
         }
 
         override fun add(key: String, value: String) = Unit
@@ -76,6 +82,7 @@ internal class SessionPartWriterResourceChangeTest {
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
         bundleId = INITIAL_BUNDLE_ID
         resourceReads = 0
+        afterFirstRead = null
         resourceListeners.clear()
         currentSessionPartSpan = FakeCurrentSessionPartSpan(clock).apply {
             sessionPartSpan = FakeEmbraceSdkSpan().apply { start(clock.now()) }
@@ -97,6 +104,20 @@ internal class SessionPartWriterResourceChangeTest {
             assertEquals(USER_SESSION_ID, user_session_id)
             assertEquals(FIRST_PART_ID, session_part_id)
         }
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `a resource change racing the first resource read reaches a part that ends straight away`() {
+        val writer = createWriter()
+        afterFirstRead = {
+            changeResource(CHANGED_BUNDLE_ID)
+            endPart(writer, FIRST_PART_ID)
+        }
+        startPart(writer, FIRST_PART_ID)
+        drain()
+
+        assertEquals(CHANGED_BUNDLE_ID, bundleIdOnDisk(FIRST_PART_ID))
         assertNoSdkErrors()
     }
 
@@ -166,12 +187,12 @@ internal class SessionPartWriterResourceChangeTest {
         val writer = createWriter()
         startPart(writer, FIRST_PART_ID)
         drain()
-        assertEquals(3, resourceReads)
+        assertEquals(2, resourceReads)
 
         repeat(3) { changeResource("bundle-2.$it") }
         drain()
 
-        assertEquals(4, resourceReads)
+        assertEquals(3, resourceReads)
         assertEquals("bundle-2.2", bundleIdOnDisk(FIRST_PART_ID))
         assertNoSdkErrors()
     }

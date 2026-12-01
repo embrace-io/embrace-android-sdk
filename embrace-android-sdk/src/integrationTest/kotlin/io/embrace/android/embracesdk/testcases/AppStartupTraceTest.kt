@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.assertions.findSpansOfType
 import io.embrace.android.embracesdk.fakes.FakeActivity
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.FakeSplashScreenActivity
+import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
@@ -34,6 +35,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterfac
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface.Companion.LIFECYCLE_EVENT_GAP
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface.Companion.POST_ACTIVITY_ACTION_DWELL
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
+import io.embrace.android.embracesdk.testframework.persistedSessionParts
 import io.opentelemetry.kotlin.aliases.OtelJavaSpanData
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
@@ -47,13 +49,14 @@ import java.util.zip.GZIPInputStream
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 internal class AppStartupTraceTest(
+    private val persistenceMode: PersistenceMode,
     private val otelSdkMode: OtelSdkMode,
 ) {
     private lateinit var payloadStorageService: FakePayloadStorageService
 
     @Rule
     @JvmField
-    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode) {
+    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode, persistenceMode) {
         EmbraceSetupInterface(
             fakeStorageLayer = true,
             simulatedSdkInt = Build.VERSION_CODES.LOLLIPOP,
@@ -548,14 +551,7 @@ internal class AppStartupTraceTest(
     private fun Map<String, OtelJavaSpanData?>.getSpan(name: String) = this[name] ?: error("Span missing")
 
     private fun FakePayloadStorageService.getPersistedCrashedSession(): Envelope<SessionPartPayload> {
-        return storedPayloadMetadata()
-            .filter { it.payloadType == PayloadType.Session && it.complete }
-            .map { metadata ->
-                testSerializer.fromJson(
-                    GZIPInputStream(loadPayloadAsStream(metadata)),
-                    Envelope.sessionEnvelopeSerializer
-                )
-            }
+        return persistedSessionParts()
             .single { envelope ->
                 envelope.getSessionPartSpan()?.attributes?.findAttributeValue(EmbSessionAttributes.EMB_CRASH_ID) != null
             }
@@ -563,7 +559,7 @@ internal class AppStartupTraceTest(
 
     internal companion object {
         @JvmStatic
-        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun modes(): List<Array<Any>> = OtelSdkMode.parameters()
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
+        fun modes(): List<Array<Any>> = PersistenceMode.parameters(OtelSdkMode.entries)
     }
 }

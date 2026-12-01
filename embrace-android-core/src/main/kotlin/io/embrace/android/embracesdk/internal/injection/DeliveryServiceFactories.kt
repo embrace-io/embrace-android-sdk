@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.injection
 
 import io.embrace.android.embracesdk.core.BuildConfig
@@ -8,6 +10,7 @@ import io.embrace.android.embracesdk.internal.config.instrumented.schema.Instrum
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.caching.PayloadCachingService
 import io.embrace.android.embracesdk.internal.delivery.caching.PayloadCachingServiceImpl
+import io.embrace.android.embracesdk.internal.delivery.caching.SINGLE_FILE_PERSISTENCE_DEPRECATION
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
 import io.embrace.android.embracesdk.internal.delivery.execution.OkHttpRequestExecutionService
 import io.embrace.android.embracesdk.internal.delivery.execution.RequestExecutionService
@@ -81,6 +84,7 @@ fun createPayloadStore(
     sessionIdsProvider: () -> SessionIdsSnapshot,
 ): PayloadStore = PayloadStoreImpl(intakeService, clock, processIdProvider, uuidSource, sessionIdsProvider)
 
+@Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
 fun createPayloadCachingService(
     worker: BackgroundWorker,
     errorHandler: ErrorHandler,

@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
+import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.config.remote.UserSessionRemoteConfig
@@ -20,6 +21,7 @@ import io.embrace.android.embracesdk.testframework.assertions.SessionPartDiff
 import io.embrace.android.embracesdk.testframework.assertions.UserSessionDiff
 import io.embrace.android.embracesdk.testframework.assertions.assertLogPayloadMatchesGoldenFile
 import io.embrace.android.embracesdk.testframework.assertions.assertPayloadsMatchGoldenFiles
+import io.embrace.android.embracesdk.testframework.persistedSessionParts
 import kotlinx.serialization.KSerializer
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +35,7 @@ import java.util.zip.GZIPInputStream
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 internal class UserSessionGoldenFileTest(
+    private val persistenceMode: PersistenceMode,
     private val otelSdkMode: OtelSdkMode,
 ) {
 
@@ -41,7 +44,7 @@ internal class UserSessionGoldenFileTest(
 
     @Rule
     @JvmField
-    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode) {
+    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode, persistenceMode) {
         EmbraceSetupInterface(fakeStorageLayer = true).also {
             payloadStorageService = checkNotNull(it.fakePayloadStorageService)
         }
@@ -116,7 +119,7 @@ internal class UserSessionGoldenFileTest(
                 assertPayloadsMatchGoldenFiles(
                     UserSessionDiff(
                         SessionPartDiff(
-                            envelope = payloadStorageService.getPersistedCrashedSession(),
+                            envelope = payloadStorageService.persistedSessionParts().single(),
                             goldenFile = "user_session_jvm_crash_span.json",
                             logs = listOf(
                                 LogDiff(
@@ -128,16 +131,6 @@ internal class UserSessionGoldenFileTest(
                     ),
                 )
             }
-        )
-    }
-
-    private fun FakePayloadStorageService.getPersistedCrashedSession(): Envelope<SessionPartPayload> {
-        val metadata = storedPayloadMetadata().single {
-            it.payloadType == PayloadType.Session && it.complete
-        }
-        return testSerializer.fromJson(
-            GZIPInputStream(loadPayloadAsStream(metadata)),
-            Envelope.sessionEnvelopeSerializer,
         )
     }
 
@@ -264,7 +257,7 @@ internal class UserSessionGoldenFileTest(
 
     internal companion object {
         @JvmStatic
-        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun modes(): List<Array<Any>> = OtelSdkMode.parameters()
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
+        fun modes(): List<Array<Any>> = PersistenceMode.parameters(OtelSdkMode.entries)
     }
 }

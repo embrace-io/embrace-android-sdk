@@ -61,8 +61,8 @@
           "minProperties": 1
         },
         "multi_file_persistence_enabled": {
-          "description": "Persists session telemetry using the multi-file layout, written in parallel with the existing single-file payload writer. Can be overridden by remote config.",
-          "default": false,
+          "description": "Persists session telemetry using the multi-file layout instead of the single-file payload cache. Can be overridden by remote config.",
+          "default": true,
           "type": "boolean"
         },
         "view_config": {

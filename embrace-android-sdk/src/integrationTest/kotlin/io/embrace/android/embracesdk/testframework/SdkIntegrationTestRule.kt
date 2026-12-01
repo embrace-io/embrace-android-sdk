@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
+import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.config.FakeBaseUrlConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
@@ -95,6 +96,11 @@ internal class SdkIntegrationTestRule(
      * The opentelemetry-kotlin implementation to run against.
      */
     val otelSdkMode: OtelSdkMode,
+
+    /**
+     * The persistence mode to run against, or null to leave it to each test's remote config.
+     */
+    val persistenceMode: PersistenceMode? = null,
     private val embraceSetupInterfaceSupplier: Provider<EmbraceSetupInterface> = { EmbraceSetupInterface() },
 ) : ExternalResource() {
 
@@ -150,9 +156,10 @@ internal class SdkIntegrationTestRule(
         assertAction: EmbracePayloadAssertionInterface.() -> Unit = {},
         otelExportAssertion: EmbraceOtelExportAssertionInterface.() -> Unit = {},
     ) {
+        Thread.setDefaultUncaughtExceptionHandler(null)
         val localConfig = otelSdkMode.applyTo(instrumentedConfig)
-        val persistedConfig = otelSdkMode.applyTo(persistedRemoteConfig)
-        val serverConfig = otelSdkMode.applyTo(serverResponseConfig)
+        val persistedConfig = persistenceMode.applyTo(otelSdkMode.applyTo(persistedRemoteConfig))
+        val serverConfig = persistenceMode.applyTo(otelSdkMode.applyTo(serverResponseConfig))
         setup = embraceSetupInterfaceSupplier()
         val deliveryTracer = DeliveryTracer()
         val deliveryDecoder = SdkDeliveryDecoder(deliveryTracer)
@@ -227,6 +234,13 @@ internal class SdkIntegrationTestRule(
                         otelSdkMode.useKotlinSdk,
                         services.otelSdkWrapper.useKotlinSdk,
                     )
+                    persistenceMode?.let { mode ->
+                        assertEquals(
+                            "SDK did not select the $mode persistence mode.",
+                            mode.multiFileEnabled,
+                            services.configService.config.persistence.multiFileEnabled,
+                        )
+                    }
                     // a start that fails releases the worker threads, so there is nothing to await
                     awaitAsyncInstrumentation()
                     awaitUserSessionEvents()

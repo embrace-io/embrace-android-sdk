@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 @file:OptIn(ExperimentalSemconv::class)
 
 package io.embrace.android.embracesdk.internal.session.orchestrator

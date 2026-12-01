@@ -1,6 +1,6 @@
 package io.embrace.android.embracesdk.internal.network
 
-import io.embrace.android.embracesdk.internal.network.http.NetworkCaptureData
+import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 
 /**
  * A network request that the app recorded manually.
@@ -17,5 +17,5 @@ internal class EmbraceNetworkRequest(
     val errorMessage: String?,
     val traceId: String?,
     val w3cTraceparent: String?,
-    val networkCaptureData: NetworkCaptureData?,
+    val networkCaptureData: NetworkCaptureInfo?,
 )

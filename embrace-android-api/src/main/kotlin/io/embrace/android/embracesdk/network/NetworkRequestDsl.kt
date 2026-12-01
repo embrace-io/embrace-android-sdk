@@ -1,6 +1,6 @@
 package io.embrace.android.embracesdk.network
 
-import io.embrace.android.embracesdk.internal.network.http.NetworkCaptureData
+import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 
 /**
  * Sets the optional properties of a network request recorded with
@@ -25,7 +25,7 @@ public interface NetworkRequestDsl {
     /**
      * Network capture data for the request.
      */
-    public var networkCaptureData: NetworkCaptureData?
+    public var networkCaptureData: NetworkCaptureInfo?
 
     /**
      * Marks the request as one where a HTTP response was returned.

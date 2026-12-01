@@ -108,7 +108,13 @@ internal class FocalMomentTracker(
     private var pendingDownProcessedMs = 0L
 
     @WorkerThread
-    override fun onFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, expectedFrames: Int) {
+    override fun onFrame(
+        vsyncNanos: Long,
+        frameDispatchNanos: Long,
+        jankNanos: Long,
+        stuckNanos: Long,
+        expectedFrames: Int,
+    ) {
         when (state) {
             State.Open, State.Settling -> continueWithFrame(vsyncNanos, frameDispatchNanos)
             State.Settled -> if (vsyncNanos - settledEndNanos < idleThresholdMs.millisToNanos()) {

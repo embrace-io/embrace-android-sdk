@@ -117,7 +117,8 @@ internal class SmoothnessCaptureTest {
         FocalMomentStart(0L, 0L, FocalMomentStart.NO_INPUT, FocalMomentStart.NO_INPUT),
     )
 
-    private fun frame(jankNanos: Long) = capture.onFrame(vsyncNanos = 0L, frameDispatchNanos = 0L, jankNanos, expectedFrames = 1)
+    private fun frame(jankNanos: Long) =
+        capture.onFrame(vsyncNanos = 0L, frameDispatchNanos = 0L, jankNanos, stuckNanos = 0L, expectedFrames = 1)
 
     /** Ends the moment, which started at [startEpochMs] on the wall clock and ran for [durationMs]. */
     private fun end(outcome: FocalOutcome, startEpochMs: Long, durationMs: Long) {

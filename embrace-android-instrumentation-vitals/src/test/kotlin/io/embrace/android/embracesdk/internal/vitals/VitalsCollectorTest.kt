@@ -83,7 +83,7 @@ internal class VitalsCollectorTest {
     }
 
     private fun frame(jankNanos: Long, expectedFrames: Int) {
-        collector.onFrame(vsyncNanos = 0L, frameDispatchNanos = 0L, jankNanos = jankNanos, expectedFrames = expectedFrames)
+        collector.onFrame(vsyncNanos = 0L, frameDispatchNanos = 0L, jankNanos = jankNanos, stuckNanos = 0L, expectedFrames = expectedFrames)
     }
 
     private fun block(durationMs: Long) = eventBus.emit(MainThreadBlock.KEY, MainThreadBlock(durationMs))

@@ -108,7 +108,7 @@ internal class VitalsDataSource(
 
     // Counts every frame for the session part and screen frame counts.
     private val frameCountListener =
-        FrameListener { _, _, jankNanos, expectedFrames -> countFrames(jankNanos > 0L, expectedFrames) }
+        FrameListener { _, _, jankNanos, _, expectedFrames -> countFrames(jankNanos > 0L, expectedFrames) }
 
     @Volatile
     @VisibleForTesting

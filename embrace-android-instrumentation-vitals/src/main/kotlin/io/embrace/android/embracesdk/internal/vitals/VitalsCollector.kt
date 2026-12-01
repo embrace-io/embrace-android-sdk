@@ -62,7 +62,13 @@ internal class VitalsCollector(
     }
 
     @WorkerThread
-    override fun onFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, expectedFrames: Int) {
+    override fun onFrame(
+        vsyncNanos: Long,
+        frameDispatchNanos: Long,
+        jankNanos: Long,
+        stuckNanos: Long,
+        expectedFrames: Int,
+    ) {
         val expected = expectedFrames.coerceAtLeast(1).toLong()
         synchronized(lock) {
             frameCount++

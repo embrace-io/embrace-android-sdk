@@ -52,7 +52,13 @@ internal class SmoothnessCapture(
     }
 
     @WorkerThread
-    override fun onFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, expectedFrames: Int) {
+    override fun onFrame(
+        vsyncNanos: Long,
+        frameDispatchNanos: Long,
+        jankNanos: Long,
+        stuckNanos: Long,
+        expectedFrames: Int,
+    ) {
         if (open) {
             frameCount++
             normalizedDroppedFrames += jankNanos.toDouble() / REFERENCE_FRAME_NANOS

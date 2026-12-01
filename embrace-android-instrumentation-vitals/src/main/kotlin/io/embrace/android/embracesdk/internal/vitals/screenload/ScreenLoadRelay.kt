@@ -59,6 +59,7 @@ internal class ScreenLoadRelay(
         vsyncNanos: Long,
         frameDispatchNanos: Long,
         jankNanos: Long,
+        stuckNanos: Long,
         expectedFrames: Int,
     ) = tracker.onFrame(vsyncNanos)
 

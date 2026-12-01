@@ -529,7 +529,7 @@ internal class FocalMomentTrackerTest {
      * the vsync (an instantaneous frame); pass an earlier value to model a frame whose render took time.
      */
     private fun redraw(vsyncNanos: Long, frameDispatchNanos: Long = vsyncNanos, target: FocalMomentTracker = tracker) =
-        target.onFrame(vsyncNanos, frameDispatchNanos, jankNanos = 0L, expectedFrames = 1)
+        target.onFrame(vsyncNanos, frameDispatchNanos, jankNanos = 0L, stuckNanos = 0L, expectedFrames = 1)
 
     /** The length of the moment's final window. */
     private val FocalMomentEnd.durationMs: Long get() = (endUptimeNanos - startUptimeNanos) / 1_000_000L

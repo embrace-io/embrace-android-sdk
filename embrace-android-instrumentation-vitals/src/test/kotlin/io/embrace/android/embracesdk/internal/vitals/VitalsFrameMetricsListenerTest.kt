@@ -79,6 +79,19 @@ internal class VitalsFrameMetricsListenerTest {
     }
 
     @Test
+    fun `a janky frame is stuck for its whole duration, and an on-time frame not at all`() {
+        forEachSdk(N, O, S) { sdkInt ->
+            val callbacks = FakeSignalListener()
+            val listener = listener(callbacks, strategy(sdkInt = sdkInt))
+
+            listener.frame(startNanos = 0L, totalNanos = 100_000_000L)
+            listener.frame(startNanos = 200_000_000L, totalNanos = 20_000_000L) // within the 2x budget
+
+            assertEquals(listOf(100_000_000L, 0L), callbacks.stuckNanos)
+        }
+    }
+
+    @Test
     fun `a frame within the buffered budget is not counted as jank`() {
         val strategy = strategy(sdkInt = O) // 60Hz, budget 33.3ms with the 2x buffer
         // 20ms: past one interval but within the buffer -> not jank
@@ -151,6 +164,19 @@ internal class VitalsFrameMetricsListenerTest {
 
         // 8 vsyncs of wall time, from 0 to 8 intervals, for 3 frames: 5 missed. Counted alone, each frame would be 6.
         assertEquals(listOf(4 * SIXTY_HZ to 6, SIXTY_HZ to 1, SIXTY_HZ to 1), callbacks.frames)
+        assertEquals(listOf(6 * SIXTY_HZ, SIXTY_HZ, SIXTY_HZ), callbacks.stuckNanos)
+    }
+
+    @Test
+    fun `overlapping stuck frames that end between vsyncs are stuck for the wall time they cover once`() {
+        val callbacks = FakeSignalListener()
+        val listener = listener(callbacks)
+
+        // 0-90ms and 50-180ms: the first frame's vsyncs run to 100ms, but only 180ms of wall time is covered
+        listener.frame(startNanos = 0L, totalNanos = 90_000_000L)
+        listener.frame(startNanos = 50_000_000L, totalNanos = 130_000_000L)
+
+        assertEquals(listOf(90_000_000L, 90_000_000L), callbacks.stuckNanos)
     }
 
     @Test
@@ -162,6 +188,7 @@ internal class VitalsFrameMetricsListenerTest {
         listener.frame(startNanos = 2 * SIXTY_HZ, totalNanos = 3 * SIXTY_HZ)
 
         assertEquals(0L to 1, callbacks.frames.last())
+        assertEquals(0L, callbacks.stuckNanos.last())
     }
 
     @Test
@@ -197,9 +224,9 @@ internal class VitalsFrameMetricsListenerTest {
         val second = FakeSignalListener()
         val listener = VitalsFrameMetricsListener(
             arrayOf(
-                FrameListener { _, _, _, _ -> order += "first" },
+                FrameListener { _, _, _, _, _ -> order += "first" },
                 first,
-                FrameListener { _, _, _, _ -> order += "second" },
+                FrameListener { _, _, _, _, _ -> order += "second" },
                 second,
             ),
             strategy(),

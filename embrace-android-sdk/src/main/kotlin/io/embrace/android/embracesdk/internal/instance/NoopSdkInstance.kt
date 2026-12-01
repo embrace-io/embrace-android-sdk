@@ -29,7 +29,6 @@ import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
@@ -279,9 +278,8 @@ internal class NoopSdkInstance(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
+        action: (SpanDsl.() -> Unit)?,
     ) {
         logDropped("add_load_trace_child_span")
     }
@@ -294,9 +292,8 @@ internal class NoopSdkInstance(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
+        action: (SpanDsl.() -> Unit)?,
     ) {
         logDropped("add_startup_trace_child_span")
     }

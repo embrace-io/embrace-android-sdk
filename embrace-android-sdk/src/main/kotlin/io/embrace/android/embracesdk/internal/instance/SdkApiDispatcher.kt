@@ -31,7 +31,6 @@ import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
@@ -254,36 +253,28 @@ internal class SdkApiDispatcher(
     override fun addLoadTraceAttribute(activity: Activity, key: String, value: Any) =
         record("add_load_trace_attribute") { target.addLoadTraceAttribute(activity, key, value) }
 
-    override fun addLoadTraceChildSpan(activity: Activity, name: String, startTimeMs: Long, endTimeMs: Long) =
-        record("add_load_trace_child_span") { target.addLoadTraceChildSpan(activity, name, startTimeMs, endTimeMs) }
-
     override fun addLoadTraceChildSpan(
         activity: Activity,
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
+        action: (SpanDsl.() -> Unit)?,
     ) = record("add_load_trace_child_span") {
-        target.addLoadTraceChildSpan(activity, name, startTimeMs, endTimeMs, attributes, events, errorCode)
+        target.addLoadTraceChildSpan(activity, name, startTimeMs, endTimeMs, errorCode, action?.let(::guardSpanAction))
     }
 
     override fun addStartupTraceAttribute(key: String, value: Any) =
         record("add_startup_trace_attribute") { target.addStartupTraceAttribute(key, value) }
 
-    override fun addStartupTraceChildSpan(name: String, startTimeMs: Long, endTimeMs: Long) =
-        record("add_startup_trace_child_span") { target.addStartupTraceChildSpan(name, startTimeMs, endTimeMs) }
-
     override fun addStartupTraceChildSpan(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
+        action: (SpanDsl.() -> Unit)?,
     ) = record("add_startup_trace_child_span") {
-        target.addStartupTraceChildSpan(name, startTimeMs, endTimeMs, attributes, events, errorCode)
+        target.addStartupTraceChildSpan(name, startTimeMs, endTimeMs, errorCode, action?.let(::guardSpanAction))
     }
 
     override fun observeNavigation(activity: Activity, navigationController: Any) =

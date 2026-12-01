@@ -1,19 +1,15 @@
-@file:Suppress("DEPRECATION")
-
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import android.app.Activity
 import io.embrace.android.embracesdk.internal.api.InstrumentationApi
-import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
-import io.embrace.android.embracesdk.internal.arch.datasource.SpanEventImpl
 import io.embrace.android.embracesdk.internal.arch.navigation.NavigationTrackingService
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.instrumentation.startup.AppStartupDataCollector
 import io.embrace.android.embracesdk.internal.instrumentation.startup.activity.UiLoadDataListener
 import io.embrace.android.embracesdk.internal.instrumentation.startup.activity.traceInstanceId
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 
 internal class InstrumentationApiDelegate(
     private val clock: Clock,
@@ -41,17 +37,17 @@ internal class InstrumentationApiDelegate(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
+        action: (SpanDsl.() -> Unit)?,
     ) {
+        val data = collect(action)
         uiLoadTraceEmitter?.addChildSpan(
             instanceId = traceInstanceId(activity),
             name = name,
             startTimeMs = startTimeMs,
             endTimeMs = endTimeMs,
-            attributes = attributes,
-            events = events.map(::toSpanEvent),
+            attributes = data.attributes,
+            events = data.events,
             errorCode = errorCode.toErrorCodeAttribute(),
         )
     }
@@ -64,16 +60,16 @@ internal class InstrumentationApiDelegate(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, Any>,
-        events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
+        action: (SpanDsl.() -> Unit)?,
     ) {
+        val data = collect(action)
         appStartupDataCollector.addTrackedInterval(
             name = name,
             startTimeMs = startTimeMs,
             endTimeMs = endTimeMs,
-            attributes = attributes,
-            events = events.map(::toSpanEvent),
+            attributes = data.attributes,
+            events = data.events,
             errorCode = errorCode?.toErrorCodeAttribute(),
         )
     }
@@ -82,11 +78,8 @@ internal class InstrumentationApiDelegate(
         navigationTrackingService.trackNavigation(activity, navigationController)
     }
 
-    private fun toSpanEvent(event: EmbraceSpanEvent): SpanEvent = SpanEventImpl(
-        name = event.name,
-        timestampNanos = event.timestampNanos,
-        attributes = event.attributes.toMap(),
-    )
+    private fun collect(action: (SpanDsl.() -> Unit)?): ChildSpanDataCollector =
+        ChildSpanDataCollector(clock).apply { action?.invoke(this) }
 
     private fun ErrorCode?.toErrorCodeAttribute(): ErrorCodeAttribute? {
         return when (this) {

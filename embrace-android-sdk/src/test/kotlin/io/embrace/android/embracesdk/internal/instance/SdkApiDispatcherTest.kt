@@ -93,21 +93,35 @@ internal class SdkApiDispatcherTest {
 
     @Test
     fun `members with default bodies are forwarded rather than expanded`() {
-        val activity = Activity()
         sdk.trackExperiment("exp")
         sdk.untrackExperiment("exp")
         sdk.trackFeatureFlag("flag")
         sdk.untrackFeatureFlag("flag")
-        sdk.addLoadTraceChildSpan(activity, "span", 1, 2)
-        sdk.addStartupTraceChildSpan("span", 1, 2)
         assertEquals(
             listOf(
                 "trackExperiment/3",
                 "untrackExperiment/2",
                 "trackFeatureFlag/3",
                 "untrackFeatureFlag/2",
-                "addLoadTraceChildSpan/4",
-                "addStartupTraceChildSpan/3",
+            ),
+            calls,
+        )
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `deprecated child span overloads reach the target through the action overload`() {
+        val activity = Activity()
+        sdk.addLoadTraceChildSpan(activity, "span", 1, 2)
+        sdk.addLoadTraceChildSpan(activity, "span", 1, 2, mapOf("key" to "value"), emptyList(), null)
+        sdk.addStartupTraceChildSpan("span", 1, 2)
+        sdk.addStartupTraceChildSpan("span", 1, 2, mapOf("key" to "value"), emptyList(), null)
+        assertEquals(
+            listOf(
+                "addLoadTraceChildSpan/6",
+                "addLoadTraceChildSpan/6",
+                "addStartupTraceChildSpan/5",
+                "addStartupTraceChildSpan/5",
             ),
             calls,
         )

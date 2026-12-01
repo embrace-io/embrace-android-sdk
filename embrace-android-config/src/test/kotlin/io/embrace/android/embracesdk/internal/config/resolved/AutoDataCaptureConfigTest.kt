@@ -36,7 +36,7 @@ internal class AutoDataCaptureConfigTest {
             assertFalse(smoothnessCaptureEnabled)
             assertFalse(screenLoadCaptureEnabled)
             assertFalse(interactionResponsivenessCaptureEnabled)
-            assertFalse(activityProcessLifecycleTrackerEnabled)
+            assertTrue(activityProcessLifecycleTrackerEnabled)
             assertFalse(activityLeakDetectionEnabled)
             assertFalse(fragmentLeakDetectionEnabled)
             assertFalse(webViewLeakDetectionEnabled)
@@ -93,10 +93,10 @@ internal class AutoDataCaptureConfigTest {
 
     @Test
     fun `activity process lifecycle tracker falls back to local flag`() {
-        val local = FakeEnabledFeatureConfig(activityProcessLifecycleTracker = true)
-        assertTrue(resolve(local, RemoteConfig()).activityProcessLifecycleTrackerEnabled)
-        val remote = RemoteConfig(pctActivityProcessLifecycleTrackerEnabled = 0f)
-        assertFalse(resolve(local, remote).activityProcessLifecycleTrackerEnabled)
+        val local = FakeEnabledFeatureConfig(activityProcessLifecycleTracker = false)
+        assertFalse(resolve(local, RemoteConfig()).activityProcessLifecycleTrackerEnabled)
+        val remote = RemoteConfig(pctActivityProcessLifecycleTrackerEnabled = 100f)
+        assertTrue(resolve(local, remote).activityProcessLifecycleTrackerEnabled)
     }
 
     @Test

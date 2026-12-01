@@ -37,7 +37,7 @@ class LegacyStorageMigrator(
             errorHandler.guardSdkCodeEach(SdkErrorType.StorageMigrationFail, LEGACY_DIR_NAMES.entries) {
                 stage(filesDir / it.value, layout.path(it.key))
             }
-            stripLegacyPrefixes(layout.path(SdkDir.INSTALL_STATE))
+            stripLegacyPrefixes(layout.path(SdkDir.InstallState))
             fileSystem.atomicMove(staging, root)
             true
         }

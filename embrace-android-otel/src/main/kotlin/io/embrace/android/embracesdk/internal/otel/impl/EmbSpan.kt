@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
 import io.opentelemetry.kotlin.Clock
@@ -29,43 +30,43 @@ class EmbSpan(
 ) : Span, SpanCreationAction {
 
     override fun setStringAttribute(key: String, value: String) = guard {
-        impl.addCustomAttribute(key, value)
+        impl.addAttribute(key, value)
     }
 
     override fun setStringListAttribute(key: String, value: List<String>) = guard {
-        impl.addCustomAttribute(key, value.toList())
+        impl.addAttribute(key, value.toList())
     }
 
     override fun setLongListAttribute(key: String, value: List<Long>) = guard {
-        impl.addCustomAttribute(key, value.toList())
+        impl.addAttribute(key, value.toList())
     }
 
     override fun setLongAttribute(key: String, value: Long) = guard {
-        impl.addCustomAttribute(key, value)
+        impl.addAttribute(key, value)
     }
 
     override fun setDoubleListAttribute(key: String, value: List<Double>) = guard {
-        impl.addCustomAttribute(key, value.toList())
+        impl.addAttribute(key, value.toList())
     }
 
     override fun setDoubleAttribute(key: String, value: Double) = guard {
-        impl.addCustomAttribute(key, value)
+        impl.addAttribute(key, value)
     }
 
     override fun setBooleanListAttribute(key: String, value: List<Boolean>) = guard {
-        impl.addCustomAttribute(key, value.toList())
+        impl.addAttribute(key, value.toList())
     }
 
     override fun setBooleanAttribute(key: String, value: Boolean) = guard {
-        impl.addCustomAttribute(key, value)
+        impl.addAttribute(key, value)
     }
 
     override fun setByteArrayAttribute(key: String, value: ByteArray) = guard {
-        impl.addCustomAttribute(key, value)
+        impl.addAttribute(key, value)
     }
 
     override fun setAnyValueAttribute(key: String, value: AnyValue) = guard {
-        impl.addCustomAttribute(key, value)
+        impl.addAttribute(key, value)
     }
 
     override fun end(): Unit = guard {
@@ -74,12 +75,12 @@ class EmbSpan(
 
     override fun end(timestamp: Long) = guard {
         if (isRecording()) {
-            impl.stop(endTimeMs = timestamp.nanosToMillis())
+            impl.end(endTimeMs = timestamp.nanosToMillis())
         }
     }
 
     override val spanContext: SpanContext
-        get() = guard(null) { impl.spanContext } ?: createInvalidSpanContext()
+        get() = guard(null) { impl.spanContext.toOtelSpanContext() } ?: createInvalidSpanContext()
 
     override fun isRecording(): Boolean = guard(false) { impl.isRecording }
 
@@ -87,7 +88,7 @@ class EmbSpan(
         val container = EmbAttributesMutator()
         attributes?.invoke(container)
         guard {
-            impl.addCustomEvent(name, timestamp.takeIf { it > 0 }, container.attributes)
+            impl.addEvent(name, timestamp.takeIf { it > 0 }, container.attributes)
         }
     }
 
@@ -95,7 +96,7 @@ class EmbSpan(
         val container = EmbAttributesMutator()
         attributes?.invoke(container)
         guard {
-            impl.addCustomLink(spanContext, container.attributes)
+            impl.addLink(spanContext, container.attributes)
         }
     }
 
@@ -110,7 +111,7 @@ class EmbSpan(
     }
 
     override val parent: SpanContext
-        get() = guard(null) { impl.parent?.spanContext } ?: createInvalidSpanContext()
+        get() = guard(null) { impl.parent?.spanContext?.toOtelSpanContext() } ?: createInvalidSpanContext()
 
     val spanKind: SpanKind
         get() = guard(SpanKind.INTERNAL) { impl.spanKind }

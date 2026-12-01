@@ -55,7 +55,7 @@ internal class UserSessionGoldenFileTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    embrace.logInfo("Hi")
+                    embrace.logMessage("Hi")
                 }
             },
             assertAction = {
@@ -82,7 +82,7 @@ internal class UserSessionGoldenFileTest(
         var pendingUserSessionId: String? = null
         testRule.runTest(
             testCaseAction = {
-                embrace.logMessage("Hi", Severity.INFO, mapOf(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to "immediate"))
+                embrace.logMessage("Hi", Severity.Info, mapOf(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to "immediate"))
                 pendingUserSessionId = checkNotNull(
                     testRule.services.sessionOrchestrator.currentUserSession()
                 ).userSessionId
@@ -133,7 +133,7 @@ internal class UserSessionGoldenFileTest(
 
     private fun FakePayloadStorageService.getPersistedCrashedSession(): Envelope<SessionPartPayload> {
         val metadata = storedPayloadMetadata().single {
-            it.payloadType == PayloadType.SESSION && it.complete
+            it.payloadType == PayloadType.Session && it.complete
         }
         return testSerializer.fromJson(
             GZIPInputStream(loadPayloadAsStream(metadata)),

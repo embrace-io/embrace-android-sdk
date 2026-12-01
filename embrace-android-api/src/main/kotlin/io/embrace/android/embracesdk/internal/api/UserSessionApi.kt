@@ -7,7 +7,8 @@ import io.embrace.android.embracesdk.annotation.InternalApi
 /**
  * The public API that is used to interact with user sessions.
  */
-@InternalApi
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface UserSessionApi {
 
     /**
@@ -18,9 +19,10 @@ public interface UserSessionApi {
      * that exceeds the maximum length will be truncated.
      * @param value     The value associated with the given key. The maximum length for this is 1024 characters. A value passed in that
      * exceeds the maximum length will be truncated.
-     * @param scope     The lifetime scope of the property. Use [PropertyScope.USER_SESSION] for properties that are cleared
-     * at the end of the user session, [PropertyScope.PROCESS] for properties that survive user session boundaries but not process
-     * death, or [PropertyScope.PERMANENT] for properties that persist through app launches.
+     * @param scope     The lifetime scope of the property. Use [PropertyScope.UserSession] for properties that are cleared
+     * at the end of the user session, [PropertyScope.Process] for properties that survive user session boundaries but not process
+     * death, or [PropertyScope.Permanent] for properties that persist through app launches. Defaults to
+     * [PropertyScope.UserSession].
      *
      * @return True if the property was successfully added. Reasons this may fail include an invalid key or value, or if the
      * session has exceeded its total properties limit.
@@ -28,7 +30,7 @@ public interface UserSessionApi {
     public fun addUserSessionProperty(
         key: String,
         value: String,
-        scope: PropertyScope,
+        scope: PropertyScope = PropertyScope.UserSession,
     ): Boolean
 
     /**
@@ -44,12 +46,9 @@ public interface UserSessionApi {
     public fun endUserSession()
 
     /**
-     * Registers a listener that is invoked for user session lifecycle events.
-     */
-    public fun addUserSessionListener(listener: UserSessionListener)
-
-    /**
-     * Unregisters a listener previously registered with [addUserSessionListener].
+     * Unregisters a listener that was registered with
+     * [UserSessionConfig.addListener][io.embrace.android.embracesdk.config.UserSessionConfig.addListener] when the SDK
+     * started. Has no effect if the listener is not registered.
      */
     public fun removeUserSessionListener(listener: UserSessionListener)
 }

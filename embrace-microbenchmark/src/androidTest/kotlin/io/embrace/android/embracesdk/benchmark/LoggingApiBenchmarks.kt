@@ -68,7 +68,7 @@ class LoggingApiBenchmarks(private val otelSdkMode: OtelSdkMode) {
                     }
                 )
             ),
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             message = message,
         )
     }

@@ -78,7 +78,7 @@ internal class ConfigLoadServices(
             val storage = superiorStorageSystem.value
             FilePersistedSdkStateStore(
                 fileSystem = storage.fileSystem,
-                path = storage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME,
+                path = storage.dir(SdkDir.InstallState) / SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME,
                 worker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 errorHandler = preStartServices.errorHandler,
                 clock = preStartServices.clock,
@@ -89,7 +89,7 @@ internal class ConfigLoadServices(
                 keyValueStore.value,
                 preStartServices.clock,
                 uuidSource,
-                AppFramework.fromString(instrumentedConfig.project.getAppFramework()) ?: AppFramework.NATIVE,
+                AppFramework.fromString(instrumentedConfig.project.getAppFramework()) ?: AppFramework.Native,
             )
         }
     }
@@ -117,7 +117,7 @@ internal class ConfigLoadServices(
             val storage = superiorStorageSystem.value
             FileDeliveredAeiStore(
                 fileSystem = storage.fileSystem,
-                path = storage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.AEI_DELIVERED_FILE_NAME,
+                path = storage.dir(SdkDir.InstallState) / SdkStorageLayout.AEI_DELIVERED_FILE_NAME,
                 worker = workerThreadPool.backgroundWorker(Worker.Background.NonIoRegWorker),
                 errorHandler = preStartServices.errorHandler,
             )
@@ -131,7 +131,7 @@ internal class ConfigLoadServices(
             val storage = superiorStorageSystem.value
             FileNetworkCaptureRuleStore(
                 fileSystem = storage.fileSystem,
-                path = storage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.NETWORK_CAPTURE_FILE_NAME,
+                path = storage.dir(SdkDir.InstallState) / SdkStorageLayout.NETWORK_CAPTURE_FILE_NAME,
                 worker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 errorHandler = preStartServices.errorHandler,
                 liveRuleIds = { configService.networkBehavior.getNetworkCaptureRules().mapTo(HashSet()) { it.id } },
@@ -147,7 +147,7 @@ internal class ConfigLoadServices(
     ) {
         PersistedConfig(
             serializer = jsonSerializer,
-            storageDir = sdkStorage.path(SdkDir.REMOTE_CONFIG).toFile(),
+            storageDir = sdkStorage.path(SdkDir.RemoteConfig).toFile(),
             instrumentedConfig = instrumentedConfig,
             stateStore = persistedSdkStateStore,
             clock = preStartServices.clock,
@@ -198,7 +198,7 @@ internal class ConfigLoadServices(
 
     private fun createFileOrdinalStore(errorHandler: ErrorHandler): OrdinalStore {
         val storage = superiorStorageSystem.value
-        val path = storage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.ORDINALS_FILE_NAME
+        val path = storage.dir(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME
         errorHandler.guardSdkCode(SdkErrorType.OrdinalStoreOpenFail, Unit) {
             if (!storage.fileSystem.exists(path)) {
                 MmapOrdinalStore.create(storage.fileSystem, path, emptyMap())

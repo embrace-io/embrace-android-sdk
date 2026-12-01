@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.LastRunEndState
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.UserSessionListener
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
@@ -18,24 +19,25 @@ import io.embrace.android.embracesdk.internal.api.delegate.TrackedFeatureFlagImp
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.logging.guardUserCode
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
-import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
+import io.embrace.android.embracesdk.logs.LogDsl
+import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
+import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
-import io.opentelemetry.kotlin.logging.export.LogRecordExporter
-import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.tracing.SpanContext
-import io.opentelemetry.kotlin.tracing.export.SpanExporter
-import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 
 /**
  * An [SdkApi] implementation that forwards every call to [target], except [start] and [disable], which call [onStart]
@@ -47,7 +49,7 @@ internal class SdkApiDispatcher(
     initialTarget: SdkInstance,
     private val telemetryService: InternalTelemetryService,
     private val errorHandler: ErrorHandler,
-    private val onStart: (Context) -> Unit,
+    private val onStart: (Context, (SdkConfig.() -> Unit)?) -> Unit,
     private val onDisable: () -> Unit,
 ) : SdkApi {
 
@@ -63,17 +65,24 @@ internal class SdkApiDispatcher(
     }
 
     private val openTelemetryKotlin = LateBindingOpenTelemetry {
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopOpenTelemetry) { target.getOpenTelemetryKotlin() }
+        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopOpenTelemetry) { target.getOpenTelemetry() }
     }
 
-    override fun start(context: Context) = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { onStart(context) }
+    override fun start(context: Context, config: (SdkConfig.() -> Unit)?) =
+        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { onStart(context, config) }
 
-    override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>) =
-        record("log_message") { target.logMessage(message, severity, properties) }
+    override fun logMessage(
+        message: String,
+        severity: Severity,
+        properties: Map<String, Any>,
+        action: (LogDsl.() -> Unit)?,
+    ) = record("log_message") { target.logMessage(message, severity, properties, action) }
 
+    @Deprecated("Log attachments are deprecated and will be removed in a future release.")
     override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>, attachment: ByteArray) =
         record("log_message") { target.logMessage(message, severity, properties, attachment) }
 
+    @Deprecated("Log attachments are deprecated and will be removed in a future release.")
     override fun logMessage(
         message: String,
         severity: Severity,
@@ -82,47 +91,13 @@ internal class SdkApiDispatcher(
         attachmentUrl: String,
     ) = record("log_message") { target.logMessage(message, severity, properties, attachmentId, attachmentUrl) }
 
-    override fun logInfo(message: String) = record("log_message") { target.logInfo(message) }
-
-    override fun logWarning(message: String) = record("log_message") { target.logWarning(message) }
-
-    override fun logError(message: String) = record("log_message") { target.logError(message) }
-
-    override fun logException(throwable: Throwable, severity: Severity, properties: Map<String, Any>, message: String?) =
-        record("log_message") { target.logException(throwable, severity, properties, message) }
-
-    override fun logCustomStacktrace(
-        stacktraceElements: Array<StackTraceElement>,
-        severity: Severity,
-        properties: Map<String, Any>,
-        message: String?,
-    ) = record("log_message") { target.logCustomStacktrace(stacktraceElements, severity, properties, message) }
-
-    @Deprecated("This API is deprecated and will be removed in a future release.Use logMessage() instead.")
-    override fun logPushNotification(
-        title: String?,
-        body: String?,
-        topic: String?,
-        id: String?,
-        notificationPriority: Int?,
-        messageDeliveredPriority: Int?,
-        isNotification: Boolean?,
-        hasData: Boolean?,
-    ) = record("log_push_notification") {
-        target.logPushNotification(
-            title,
-            body,
-            topic,
-            id,
-            notificationPriority,
-            messageDeliveredPriority,
-            isNotification,
-            hasData,
-        )
-    }
-
-    override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) =
-        record("record_network_request") { target.recordNetworkRequest(networkRequest) }
+    override fun recordNetworkRequest(
+        url: String,
+        httpMethod: HttpMethod,
+        startTime: Long,
+        endTime: Long,
+        action: NetworkRequestDsl.() -> Unit,
+    ) = record("record_network_request") { target.recordNetworkRequest(url, httpMethod, startTime, endTime, action) }
 
     override fun addHttpRequestInfoModifier(modifier: HttpRequestInfoModifier) =
         record("add_http_request_info_modifier") { target.addHttpRequestInfoModifier(modifier) }
@@ -145,10 +120,6 @@ internal class SdkApiDispatcher(
     override fun setNetworkSpanParentProvider(provider: NetworkSpanParentProvider) =
         record("set_network_span_parent_provider") { target.setNetworkSpanParentProvider(provider) }
 
-    @Deprecated("This is no longer supported")
-    override fun generateW3cTraceparent(): String? =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, null) { target.generateW3cTraceparent() }
-
     override fun addUserSessionProperty(key: String, value: String, scope: PropertyScope): Boolean =
         record("add_session_property", false) { target.addUserSessionProperty(key, value, scope) }
 
@@ -157,35 +128,19 @@ internal class SdkApiDispatcher(
 
     override fun endUserSession() = record("end_session") { target.endUserSession() }
 
-    override fun addUserSessionListener(listener: UserSessionListener) =
-        record("add_user_session_listener") { target.addUserSessionListener(listener) }
-
     override fun removeUserSessionListener(listener: UserSessionListener) =
         record("remove_user_session_listener") { target.removeUserSessionListener(listener) }
 
-    override fun setUserIdentifier(userId: String?) = record("set_user_identifier") { target.setUserIdentifier(userId) }
+    override var userIdentifier: String?
+        get() = record("get_user_identifier", null) { target.userIdentifier }
+        set(value) = record("set_user_identifier") { target.userIdentifier = value }
 
-    override fun clearUserIdentifier() = record("clear_user_identifier") { target.clearUserIdentifier() }
-
-    @Deprecated("Use discouraged. Personal identifying information shouldn't be stored in telemetry.")
-    override fun setUserEmail(email: String?) = record("set_user_email") { target.setUserEmail(email) }
-
-    @Deprecated("Use discouraged. Personal identifying information shouldn't be stored in telemetry.")
-    override fun clearUserEmail() = record("clear_user_email") { target.clearUserEmail() }
-
-    override fun addUserPersona(persona: String) = record("add_user_persona") { target.addUserPersona(persona) }
-
-    override fun clearUserPersona(persona: String) = record("clear_user_persona") { target.clearUserPersona(persona) }
-
-    override fun clearAllUserPersonas() = record("clear_user_personas") { target.clearAllUserPersonas() }
-
-    @Deprecated("Use discouraged. Personal identifying information shouldn't be stored in telemetry.")
-    override fun setUsername(username: String?) = record("set_username") { target.setUsername(username) }
-
-    @Deprecated("Use discouraged. Personal identifying information shouldn't be stored in telemetry.")
-    override fun clearUsername() = record("clear_username") { target.clearUsername() }
-
-    override fun createSpan(name: String, parent: EmbraceSpan?, autoTerminationMode: AutoTerminationMode): EmbraceSpan =
+    @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
+    override fun createSpan(
+        name: String,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        autoTerminationMode: AutoTerminationMode,
+    ): EmbraceSpan =
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
             target.createSpan(
                 name,
@@ -196,33 +151,28 @@ internal class SdkApiDispatcher(
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
+        action: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
-        target.startSpan(
-            name,
-            parent,
-            startTimeMs,
-            autoTerminationMode,
-        )
+        target.startSpan(name, parent, startTimeMs, autoTerminationMode, action)
     }
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
-        attributes: Map<String, String>,
-        events: List<EmbraceSpanEvent>,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        initAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
         var userCodeReturned = false
         var userCodeResult: T? = null
         var userCodeError: Throwable? = null
         return try {
-            target.recordSpan(name, parent, attributes, events, autoTerminationMode) {
+            target.recordSpan(name, parent, autoTerminationMode, initAction) { span ->
                 try {
-                    code().also {
+                    code(span).also {
                         userCodeResult = it
                         userCodeReturned = true
                     }
@@ -238,7 +188,7 @@ internal class SdkApiDispatcher(
             userCodeError?.let { throw it }
             // run user code if it hasn't run already
             @Suppress("UNCHECKED_CAST")
-            if (userCodeReturned) userCodeResult as T else code()
+            if (userCodeReturned) userCodeResult as T else code(NoopEmbraceSdkSpan)
         }
     }
 
@@ -247,11 +197,14 @@ internal class SdkApiDispatcher(
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode?,
-        parent: EmbraceSpan?,
-        attributes: Map<String, String>,
-        events: List<EmbraceSpanEvent>,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
-        target.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, attributes, events)
+        target.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, action?.let(::guardSpanAction))
+    }
+
+    private fun guardSpanAction(action: SpanDsl.() -> Unit): SpanDsl.() -> Unit = {
+        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { errorHandler.guardUserCode { action() } }
     }
 
     override fun getSpan(spanId: String): EmbraceSpan? =
@@ -280,25 +233,10 @@ internal class SdkApiDispatcher(
 
     override val lastRunEndState: LastRunEndState get() = errorHandler.guardSdkCode(
         SdkErrorType.PublicApiFail,
-        LastRunEndState.INVALID,
+        LastRunEndState.Invalid,
     ) { target.lastRunEndState }
 
-    override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.addLogRecordExporter(logRecordExporter) }
-
-    override fun addSpanExporter(spanExporter: SpanExporter) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.addSpanExporter(spanExporter) }
-
-    override fun addSpanProcessor(spanProcessor: SpanProcessor) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.addSpanProcessor(spanProcessor) }
-
-    override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.addLogRecordProcessor(logRecordProcessor) }
-
-    override fun getOpenTelemetryKotlin(): OpenTelemetry = openTelemetryKotlin
-
-    override fun setResourceAttribute(key: String, value: String) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.setResourceAttribute(key, value) }
+    override fun getOpenTelemetry(): OpenTelemetry = openTelemetryKotlin
 
     override fun addBreadcrumb(message: String) = record("add_breadcrumb") { target.addBreadcrumb(message) }
 
@@ -309,7 +247,7 @@ internal class SdkApiDispatcher(
     override fun getSdkCurrentTimeMs(): Long =
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, System.currentTimeMillis()) { target.getSdkCurrentTimeMs() }
 
-    override fun addLoadTraceAttribute(activity: Activity, key: String, value: String) =
+    override fun addLoadTraceAttribute(activity: Activity, key: String, value: Any) =
         record("add_load_trace_attribute") { target.addLoadTraceAttribute(activity, key, value) }
 
     override fun addLoadTraceChildSpan(activity: Activity, name: String, startTimeMs: Long, endTimeMs: Long) =
@@ -320,14 +258,14 @@ internal class SdkApiDispatcher(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
     ) = record("add_load_trace_child_span") {
         target.addLoadTraceChildSpan(activity, name, startTimeMs, endTimeMs, attributes, events, errorCode)
     }
 
-    override fun addStartupTraceAttribute(key: String, value: String) =
+    override fun addStartupTraceAttribute(key: String, value: Any) =
         record("add_startup_trace_attribute") { target.addStartupTraceAttribute(key, value) }
 
     override fun addStartupTraceChildSpan(name: String, startTimeMs: Long, endTimeMs: Long) =
@@ -337,7 +275,7 @@ internal class SdkApiDispatcher(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
     ) = record("add_startup_trace_child_span") {

@@ -56,8 +56,8 @@ class TraceProcessorShell(
 
     /** The platforms the tools run on, macOS on Apple silicon or Intel, by the [key] Perfetto publishes them under. */
     enum class Platform(val key: String) {
-        MAC_ARM64("mac-arm64"),
-        MAC_AMD64("mac-amd64"),
+        MacArm64("mac-arm64"),
+        MacAmd64("mac-amd64"),
         ;
 
         companion object {
@@ -72,8 +72,8 @@ class TraceProcessorShell(
             ): Platform {
                 val mac = osName.lowercase().startsWith("mac")
                 return when {
-                    mac && osArch in setOf("aarch64", "arm64") -> MAC_ARM64
-                    mac && osArch in setOf("x86_64", "amd64") -> MAC_AMD64
+                    mac && osArch in setOf("aarch64", "arm64") -> MacArm64
+                    mac && osArch in setOf("x86_64", "amd64") -> MacAmd64
                     else -> error("the startup tools run on macOS, not $osName on $osArch")
                 }
             }

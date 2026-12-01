@@ -43,7 +43,7 @@ internal class UserSessionPropertiesServiceImplTest {
 
     @Test
     fun testAddSessionProp() {
-        service.addProperty("key", "value", PropertyScope.USER_SESSION)
+        service.addProperty("key", "value", PropertyScope.UserSession)
         val expected = mapOf("key" to "value")
         assertEquals(expected, propState)
         assertEquals(expected, service.getProperties())
@@ -56,7 +56,7 @@ internal class UserSessionPropertiesServiceImplTest {
 
     @Test
     fun testAddRedactedSessionProp() {
-        service.addProperty("password", "value", PropertyScope.USER_SESSION)
+        service.addProperty("password", "value", PropertyScope.UserSession)
         val expected = mapOf("password" to REDACTED_LABEL)
         assertEquals(expected, service.getProperties())
         assertEquals(1, destination.attributes.size)
@@ -68,21 +68,21 @@ internal class UserSessionPropertiesServiceImplTest {
     @Test
     fun `populate session part span with all set properties`() {
         assertEquals(0, destination.attributes.size)
-        service.addProperty("temp", "value", PropertyScope.USER_SESSION)
-        service.addProperty("perm", "value", PropertyScope.PERMANENT)
+        service.addProperty("temp", "value", PropertyScope.UserSession)
+        service.addProperty("perm", "value", PropertyScope.Permanent)
         assertEquals(2, destination.attributes.size)
     }
 
     @Test
     fun addSessionPropertyInvalidKey() {
-        assertFalse(service.addProperty("", "value", PropertyScope.USER_SESSION))
+        assertFalse(service.addProperty("", "value", PropertyScope.UserSession))
         assertTrue(service.getProperties().isEmpty())
     }
 
     @Test
     fun addSessionPropertyKeyTooLong() {
         val longKey = "a".repeat(129)
-        assertTrue(service.addProperty(longKey, "value", PropertyScope.USER_SESSION))
+        assertTrue(service.addProperty(longKey, "value", PropertyScope.UserSession))
         assertEquals(1, service.getProperties().size.toLong())
         val key = "a".repeat(125) + "..."
         assertEquals("value", service.getProperties()[key])
@@ -90,13 +90,13 @@ internal class UserSessionPropertiesServiceImplTest {
         // Verify telemetry tracked
         assertEquals(1, telemetryService.appliedLimits.size)
         assertEquals("session_property_key", telemetryService.appliedLimits[0].first)
-        assertEquals(AppliedLimitType.TRUNCATE_STRING, telemetryService.appliedLimits[0].second)
+        assertEquals(AppliedLimitType.TruncateString, telemetryService.appliedLimits[0].second)
     }
 
     @Test
     fun addSessionPropertyValueTooLong() {
         val longValue = "a".repeat(1025)
-        assertTrue(service.addProperty("key", longValue, PropertyScope.USER_SESSION))
+        assertTrue(service.addProperty("key", longValue, PropertyScope.UserSession))
         assertEquals(1, service.getProperties().size.toLong())
         val value = "a".repeat(1021) + "..."
         assertEquals(value, service.getProperties()["key"])
@@ -104,6 +104,6 @@ internal class UserSessionPropertiesServiceImplTest {
         // Verify telemetry tracked
         assertEquals(1, telemetryService.appliedLimits.size)
         assertEquals("session_property_value", telemetryService.appliedLimits[0].first)
-        assertEquals(AppliedLimitType.TRUNCATE_STRING, telemetryService.appliedLimits[0].second)
+        assertEquals(AppliedLimitType.TruncateString, telemetryService.appliedLimits[0].second)
     }
 }

@@ -41,7 +41,7 @@ internal class BreadcrumbFeatureTest(
             assertAction = {
                 val message = getSessionEnvelopes(2)
                 message.first().assertBreadcrumbWithMessage("Hello, world!")
-                val bas = getSessionEnvelopes(2, ProcessState.BACKGROUND)
+                val bas = getSessionEnvelopes(2, ProcessState.Background)
                 bas.last().assertBreadcrumbWithMessage("Bye, world!")
             }
         )

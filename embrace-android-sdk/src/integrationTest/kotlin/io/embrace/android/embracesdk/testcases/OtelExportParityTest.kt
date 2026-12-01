@@ -53,7 +53,7 @@ internal class OtelExportParityTest(
                     embrace.startSpan(SPAN_NAME).apply {
                         addAttribute("my-attribute", "my-value")
                         addEvent("my-event")
-                    }.stop()
+                    }.end()
                 }
             },
             otelExportAssertion = {
@@ -70,7 +70,7 @@ internal class OtelExportParityTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    embrace.logMessage(LOG_MESSAGE, Severity.WARNING, mapOf("my-attribute" to "my-value"))
+                    embrace.logMessage(LOG_MESSAGE, Severity.Warning, mapOf("my-attribute" to "my-value"))
                 }
             },
             otelExportAssertion = {
@@ -317,7 +317,7 @@ internal class OtelExportParityTest(
     ) {
         testRule.runTest(
             testCaseAction = {
-                otel = embrace.getOpenTelemetryKotlin()
+                otel = embrace.getOpenTelemetry()
                 tracer = otel.tracerProvider.getTracer(name = TRACER_NAME, version = "1.0.0")
                 logger = otel.loggerProvider.getLogger(name = LOGGER_NAME, version = "1.1.0")
                 testCaseAction()

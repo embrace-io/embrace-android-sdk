@@ -2,10 +2,8 @@ package io.embrace.android.embracesdk.internal.vitals
 
 import android.content.Context
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.os.Looper
 import android.view.Display
-import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.WorkerThread
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
@@ -34,7 +32,6 @@ import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
  * feeding the single tracker. The tracker scopes a focal moment to a user interaction and reports
  * framerate quality over it.
  */
-@RequiresApi(Build.VERSION_CODES.N)
 internal class VitalsDataSource(
     private val args: InstrumentationArgs,
 ) : DataSourceImpl(
@@ -68,8 +65,8 @@ internal class VitalsDataSource(
         val now = frameCounts
         val counts = now - screenStart
         screenStart = now
-        sink(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, counts.dropped.toString())
-        sink(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, counts.expected.toString())
+        sink(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, counts.dropped)
+        sink(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, counts.expected)
     }
 
     // Extracts per-frame jank against the display's refresh interval.
@@ -180,8 +177,8 @@ internal class VitalsDataSource(
         }
         val counts = frameCounts - sessionPartStart
         // not via captureTelemetry: that would count this against the span limit
-        destination.addSessionPartAttribute(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, counts.dropped.toString())
-        destination.addSessionPartAttribute(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, counts.expected.toString())
+        destination.addSessionPartAttribute(EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES, counts.dropped)
+        destination.addSessionPartAttribute(EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES, counts.expected)
     }
 
     override fun onPostSessionChange() {
@@ -197,7 +194,7 @@ internal class VitalsDataSource(
     // Decided when the part starts: by the time it ends, the process state may already reflect the next part.
     private fun startSessionPart() {
         sessionPartStart = frameCounts
-        foregroundSessionPart = args.processStateTracker.getAppState() == ProcessState.FOREGROUND
+        foregroundSessionPart = args.processStateTracker.getAppState() == ProcessState.Foreground
     }
 
     private fun emitSmoothnessResult(result: SmoothnessResult) {
@@ -270,7 +267,7 @@ internal class VitalsDataSource(
                 private = true,
                 attributes = SchemaType.ScreenLoad(
                     screenName = result.screenName,
-                    outcome = result.outcome.name.lowercase(),
+                    outcome = result.outcome.value,
                     navStartDelayMs = result.navStartDelayMs,
                     navDurationMs = result.navDurationMs,
                     firstFrameDurationMs = result.firstFrameDurationMs,

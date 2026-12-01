@@ -2,13 +2,15 @@ package io.embrace.android.embracesdk.internal.api
 
 import android.content.Context
 import io.embrace.android.embracesdk.annotation.InternalApi
+import io.embrace.android.embracesdk.config.SdkConfig
 
 /**
  * Declares the functions of Embrace's public API that start and disable the SDK. You should not use
  * the interface [SdkLifecycleApi] directly or implement it in your own custom classes, as new functions
  * may be added in the future. Use the Embrace class instead.
  */
-@InternalApi
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface SdkLifecycleApi {
 
     /**
@@ -20,8 +22,9 @@ public interface SdkLifecycleApi {
      * the Embrace SDK must be initialized after any other SDK.
      *
      * @param context an instance of the application context
+     * @param config configures the SDK before it starts. Only the configuration of the first start is applied.
      */
-    public fun start(context: Context)
+    public fun start(context: Context, config: (SdkConfig.() -> Unit)? = null)
 
     /**
      * If a user wishes to opt-out of exporting data to Embrace, you should:

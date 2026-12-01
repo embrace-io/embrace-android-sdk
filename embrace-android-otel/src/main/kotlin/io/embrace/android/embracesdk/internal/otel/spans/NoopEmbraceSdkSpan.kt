@@ -16,17 +16,14 @@ import io.opentelemetry.kotlin.tracing.StatusData
 
 object NoopEmbraceSdkSpan : EmbraceSdkSpan {
 
-    override val spanContext: SpanContext? = null
-    override val traceId: String? = null
-    override val spanId: String? = null
+    override val spanContext: io.embrace.android.embracesdk.context.SpanContext = invalidEmbraceSpanContext
     override val isRecording: Boolean = false
     override val parent: EmbraceSpan? = null
-    override val terminationMode: SpanTerminationMode = SpanTerminationMode.None
-    override val autoTerminationMode: AutoTerminationMode = AutoTerminationMode.NONE
+    override val autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None
 
     override fun start(startTimeMs: Long?): Boolean = false
 
-    override fun stop(errorCode: ErrorCode?, endTimeMs: Long?): Boolean = false
+    override fun end(errorCode: ErrorCode?, endTimeMs: Long?): Boolean = false
 
     override fun stopWithErrorCode(errorCode: ErrorCodeAttribute?, endTimeMs: Long?): Boolean = false
 
@@ -35,21 +32,26 @@ object NoopEmbraceSdkSpan : EmbraceSdkSpan {
     override fun addEvent(
         name: String,
         timestampMs: Long?,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
     ): Boolean = false
 
     override fun recordException(
         exception: Throwable,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
     ): Boolean = false
 
-    override fun addAttribute(key: String, value: String): Boolean = false
+    override fun addAttribute(key: String, value: Any): Boolean = false
 
     override fun updateName(newName: String): Boolean = false
 
     override fun addLink(
+        linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+        attributes: Map<String, Any>,
+    ): Boolean = false
+
+    override fun addLink(
         linkedSpanContext: SpanContext,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
     ): Boolean = false
 
     override fun asNewContext(): Context? = null
@@ -76,12 +78,6 @@ object NoopEmbraceSdkSpan : EmbraceSdkSpan {
         timestampMs: Long?,
         attributes: Map<String, Any>?,
     ): Boolean = false
-
-    override fun addCustomAttribute(key: String, value: Any): Boolean = false
-
-    override fun addCustomEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean = false
-
-    override fun addCustomLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean = false
 
     override fun getStartTimeMs(): Long? = null
 

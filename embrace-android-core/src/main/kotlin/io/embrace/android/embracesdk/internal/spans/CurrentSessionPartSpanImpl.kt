@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactory
 import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -85,7 +86,7 @@ internal class CurrentSessionPartSpanImpl(
      */
     override fun canStartNewSpan(parent: EmbraceSpan?, internal: Boolean, type: EmbType): Boolean {
         val state = sessionPartState ?: return false
-        if (!state.isReady || (parent != null && parent.spanId == null)) {
+        if (!state.isReady || (parent != null && !parent.spanContext.isValid)) {
             return false
         }
 
@@ -134,7 +135,7 @@ internal class CurrentSessionPartSpanImpl(
 
     private fun checkCount(counter: AtomicInteger, limit: Int, limitType: String): Boolean {
         return if (counter.get() >= limit) {
-            telemetryService.trackAppliedLimit(limitType, AppliedLimitType.DROP)
+            telemetryService.trackAppliedLimit(limitType, AppliedLimitType.Drop)
             false
         } else {
             counter.getAndIncrement() < limit
@@ -150,7 +151,7 @@ internal class CurrentSessionPartSpanImpl(
 
         if (currentSessionPartSpan != spanToStop) {
             val linkAttrs = state?.cachedPartLinkAttrs() ?: emptyMap()
-            spanToStop?.spanContext?.let { spanToStopContext ->
+            spanToStop?.spanContext?.takeIf { it.isValid }?.toOtelSpanContext()?.let { spanToStopContext ->
                 if (currentSessionPartSpan != null) {
                     currentSessionPartSpan.addSystemLink(
                         linkedSpanContext = spanToStopContext,
@@ -167,7 +168,7 @@ internal class CurrentSessionPartSpanImpl(
                 }
             }
 
-            currentSessionPartSpan?.spanContext?.let { sessionPartSpanContext ->
+            currentSessionPartSpan?.spanContext?.takeIf { it.isValid }?.toOtelSpanContext()?.let { sessionPartSpanContext ->
                 spanToStop?.addSystemLink(
                     linkedSpanContext = sessionPartSpanContext,
                     type = LinkType.EndSessionPart,
@@ -202,8 +203,8 @@ internal class CurrentSessionPartSpanImpl(
                 }
 
                 if (appTerminationCause == null) {
-                    endingSessionPartSpan.stop()
-                    lastSessionPartLink = endingSessionPartSpan.spanContext?.let {
+                    endingSessionPartSpan.end()
+                    lastSessionPartLink = endingSessionPartSpan.spanContext.takeIf { it.isValid }?.toOtelSpanContext()?.let {
                         EmbraceLinkData(it, endingState.cachedPartLinkAttrs())
                     }
                     spanRepository.clearCompletedEmbraceSpans()

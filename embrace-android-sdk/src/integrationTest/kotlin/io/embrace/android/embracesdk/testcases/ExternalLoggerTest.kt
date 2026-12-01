@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.getLastLog
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
@@ -22,7 +23,6 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.embrace.android.embracesdk.testframework.actions.EmbraceOtelExportAssertionInterface
-import io.embrace.android.embracesdk.testframework.actions.EmbracePreSdkStartInterface
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.getTracer
@@ -82,9 +82,11 @@ internal class ExternalLoggerTest(
         var exportedOTelLog: LogRecordData? = null
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
-                embrace.setResourceAttribute("my-resource-attr", "foo")
+                otel {
+                    setResourceAttribute("my-resource-attr", "foo")
+                }
             },
             testCaseAction = {
                 initializeOTel()
@@ -94,7 +96,7 @@ internal class ExternalLoggerTest(
                     trackStartMs = clock.now()
                     embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAt = trackStartMs)
                     logTime = clock.now().millisToNanos()
-                    embrace.addUserSessionProperty("session-attr", "blah", PropertyScope.PERMANENT)
+                    embrace.addUserSessionProperty("session-attr", "blah", PropertyScope.Permanent)
                     embLogger.emit(
                         body = "test",
                         eventName = null,
@@ -131,7 +133,7 @@ internal class ExternalLoggerTest(
                         expectedSeverityText = "DANG",
                         expectedUserSessionId = userSessionId,
                         expectedSessionPartId = session.getSessionPartId(),
-                        expectedProcessState = ProcessState.FOREGROUND,
+                        expectedProcessState = ProcessState.Foreground,
                         expectedSessionProperties = mapOf("session-attr" to "blah"),
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
@@ -161,16 +163,18 @@ internal class ExternalLoggerTest(
         var exportedOTelLog: LogRecordData? = null
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
-                embrace.setResourceAttribute("my-resource-attr", "foo")
+                otel {
+                    setResourceAttribute("my-resource-attr", "foo")
+                }
             },
             testCaseAction = {
                 initializeOTel()
                 observedTime = clock.now().millisToNanos()
                 clock.tick()
                 logTime = clock.now().millisToNanos()
-                embrace.addUserSessionProperty("bg-attr", "blah", PropertyScope.PERMANENT)
+                embrace.addUserSessionProperty("bg-attr", "blah", PropertyScope.Permanent)
                 val sessionIds = testRule.services.sessionIdsProvider.getActiveSessionIds()
                 userSessionId = sessionIds.userSessionId
                 sessionPartId = sessionIds.sessionPartId
@@ -208,7 +212,7 @@ internal class ExternalLoggerTest(
                         expectedSeverityText = "",
                         expectedUserSessionId = userSessionId,
                         expectedSessionPartId = sessionPartId,
-                        expectedProcessState = ProcessState.BACKGROUND,
+                        expectedProcessState = ProcessState.Background,
                         expectedSessionProperties = mapOf("bg-attr" to "blah"),
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
@@ -225,16 +229,16 @@ internal class ExternalLoggerTest(
     fun `user id is stamped on exported log when set`() {
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
             },
             testCaseAction = {
                 initializeOTel()
                 recordSession {
                     embLogger.emit(body = "no-user")
-                    embrace.setUserIdentifier("user-abc")
+                    embrace.userIdentifier = "user-abc"
                     embLogger.emit(body = "with-user")
-                    embrace.setUserIdentifier(null)
+                    embrace.userIdentifier = null
                     embLogger.emit(body = "without-user")
                 }
             },
@@ -251,7 +255,7 @@ internal class ExternalLoggerTest(
     fun `exception passed to the otel logging API is recorded on the exported log`() {
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
             },
             testCaseAction = {
@@ -273,12 +277,14 @@ internal class ExternalLoggerTest(
         )
     }
 
-    private fun EmbracePreSdkStartInterface.setupExporter() {
-        embrace.addLogRecordExporter(logExporter)
+    private fun SdkConfig.setupExporter() {
+        otel {
+            addLogRecordExporter(logExporter)
+        }
     }
 
     private fun EmbraceActionInterface.initializeOTel() {
-        embOpenTelemetry = embrace.getOpenTelemetryKotlin()
+        embOpenTelemetry = embrace.getOpenTelemetry()
         embLogger = embOpenTelemetry.loggerProvider.getLogger(name = "external-logger", version = "1.1.0")
     }
 

@@ -66,8 +66,8 @@ internal class UserSessionInactivityTimeoutGoldenFileTest(
                 recordSession()
             },
             assertAction = {
-                val sessionPartEnvelopes = getSessionEnvelopes(2, ProcessState.FOREGROUND)
-                val bgPartEnvelopes = getSessionEnvelopes(3, ProcessState.BACKGROUND)
+                val sessionPartEnvelopes = getSessionEnvelopes(2, ProcessState.Foreground)
+                val bgPartEnvelopes = getSessionEnvelopes(3, ProcessState.Background)
 
                 assertPayloadsMatchGoldenFiles(
                     UserSessionDiff(

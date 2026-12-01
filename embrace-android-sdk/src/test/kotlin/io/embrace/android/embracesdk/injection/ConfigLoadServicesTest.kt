@@ -82,8 +82,8 @@ internal class ConfigLoadServicesTest {
             fileSystem = FileSystem.SYSTEM,
         )
         val store = configLoadServices.ordinalStore.value
-        assertEquals(1, store.incrementAndGet(Ordinal.SESSION))
-        assertEquals(2, store.incrementAndGet(Ordinal.SESSION))
+        assertEquals(1, store.incrementAndGet(Ordinal.Session))
+        assertEquals(2, store.incrementAndGet(Ordinal.Session))
 
         val installState = File(context.noBackupFilesDir, "${SdkStorageLayout.ROOT_DIR_NAME}/install_state")
         assertTrue(File(installState, SdkStorageLayout.ORDINALS_FILE_NAME).exists())

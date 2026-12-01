@@ -7,7 +7,7 @@ import io.embrace.android.embracesdk.internal.FlutterInternalInterface
 import io.embrace.android.embracesdk.internal.InternalInterfaceApi
 import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
 import io.embrace.android.embracesdk.internal.UnityInternalInterface
-import io.embrace.android.embracesdk.internal.api.LogsApi
+import io.embrace.android.embracesdk.internal.api.LoggingApi
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.ReactNativeCrash.embAndroidReactNativeCrashJsException
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
@@ -29,7 +29,7 @@ import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 
 internal class HostedSdkInternalInterfaceImpl(
-    private val logsApi: LogsApi,
+    private val logsApi: LoggingApi,
     private val configService: ConfigService,
     private val resourceSource: EnvelopeResourceSource,
     private val instrumentationRegistry: InstrumentationRegistry,
@@ -116,7 +116,7 @@ internal class HostedSdkInternalInterfaceImpl(
                 "Unity metadata is corrupted or malformed. Unity version is " +
                     unityVersion + ", Unity build id is " + buildGuid +
                     " and Unity SDK version is " + sdkVersionMessage,
-                severity = ErrorHandler.Severity.ERROR,
+                severity = ErrorHandler.Severity.Error,
             )
         } else if (unitySdkVersion != null) {
             hostedSdkVersionInfo.update {
@@ -135,12 +135,12 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun logUnhandledUnityException(name: String, message: String, stacktrace: String?) =
         record("log_unhandled_unity_exception") {
-            logUnityException(name, message, stacktrace, LogExceptionType.UNHANDLED)
+            logUnityException(name, message, stacktrace, LogExceptionType.Unhandled)
         }
 
     override fun logHandledUnityException(name: String, message: String, stacktrace: String?) =
         record("log_handled_unity_exception") {
-            logUnityException(name, message, stacktrace, LogExceptionType.HANDLED)
+            logUnityException(name, message, stacktrace, LogExceptionType.Handled)
         }
 
     private fun logUnityException(
@@ -159,12 +159,12 @@ internal class HostedSdkInternalInterfaceImpl(
         name?.let { attrs[ExceptionAttributes.EXCEPTION_TYPE] = it }
         stacktrace?.let { attrs[ExceptionAttributes.EXCEPTION_STACKTRACE] = it }
 
-        if (exceptionType != LogExceptionType.NONE) {
+        if (exceptionType != LogExceptionType.None) {
             attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING] = exceptionType.value
         }
 
         logsApi.logMessage(
-            severity = Severity.ERROR,
+            severity = Severity.Error,
             message = "Unity exception",
             properties = attrs,
         )

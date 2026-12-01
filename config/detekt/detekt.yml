@@ -47,6 +47,10 @@ formatting:
 potential-bugs:
   ElseCaseInsteadOfExhaustiveWhen:
     active: true
+naming:
+  EnumNaming:
+    active: true
+    enumEntryPattern: '(?!.*[A-Z]{2})[A-Z][a-zA-Z0-9]*'
 style:
   ForbiddenImport:
     active: true

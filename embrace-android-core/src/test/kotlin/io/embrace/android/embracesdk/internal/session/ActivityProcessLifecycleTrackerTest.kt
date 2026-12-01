@@ -42,7 +42,7 @@ internal class ActivityProcessLifecycleTrackerTest {
     fun `an application context with a backgrounded process counts as background`() {
         val tracker = createTracker()
 
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
         assertEquals(0, listener.foregroundCount.get())
         assertEquals(0, listener.backgroundCount.get())
     }
@@ -53,7 +53,7 @@ internal class ActivityProcessLifecycleTrackerTest {
 
         val tracker = createTracker(startupContext = buildActivity().get())
 
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
     }
 
     @Test
@@ -61,7 +61,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         // an Activity that stopped before the SDK started is neither finishing nor destroyed
         val tracker = createTracker(startupContext = buildActivity().get())
 
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
         assertEquals(0, listener.foregroundCount.get())
 
         val next = buildActivity().start()
@@ -70,7 +70,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         next.stop()
         elapseDebounce()
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -79,7 +79,7 @@ internal class ActivityProcessLifecycleTrackerTest {
 
         val tracker = createTracker(startupContext = buildActivity().get())
 
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
     }
 
     @Test
@@ -88,7 +88,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         val activity = buildActivity().get()
         val tracker = createTracker(startupContext = TestContextWrapper(TestContextWrapper(activity)))
 
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
     }
 
     @Test
@@ -99,7 +99,7 @@ internal class ActivityProcessLifecycleTrackerTest {
 
         val tracker = createTracker(startupContext = controller.get())
 
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -111,7 +111,7 @@ internal class ActivityProcessLifecycleTrackerTest {
 
         val tracker = createTracker(startupContext = activity)
 
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -120,7 +120,7 @@ internal class ActivityProcessLifecycleTrackerTest {
 
         val tracker = createTracker()
 
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
     }
 
     @Test
@@ -129,7 +129,7 @@ internal class ActivityProcessLifecycleTrackerTest {
 
         val tracker = createTracker()
 
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -138,7 +138,7 @@ internal class ActivityProcessLifecycleTrackerTest {
 
         val tracker = createTracker()
 
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -157,7 +157,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         buildActivity().start()
 
         assertEquals(0, listener.foregroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -168,13 +168,13 @@ internal class ActivityProcessLifecycleTrackerTest {
         controller.start()
         assertEquals(1, listener.foregroundCount.get())
         assertEquals(0, listener.backgroundCount.get())
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
 
         controller.stop()
         elapseDebounce()
         assertEquals(1, listener.foregroundCount.get())
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -187,7 +187,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         elapse(0)
 
         assertEquals(0, listener.backgroundCount.get())
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
     }
 
     @Test
@@ -201,7 +201,7 @@ internal class ActivityProcessLifecycleTrackerTest {
 
         assertEquals(1, listener.foregroundCount.get())
         assertEquals(0, listener.backgroundCount.get())
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
     }
 
     @Test
@@ -222,7 +222,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         elapseDebounce()
 
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -247,7 +247,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         elapseDebounce()
 
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -261,7 +261,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         elapseDebounce()
 
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -276,7 +276,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         elapseDebounce()
 
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -289,7 +289,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         elapseDebounce()
 
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -303,12 +303,12 @@ internal class ActivityProcessLifecycleTrackerTest {
         next.destroy()
         elapseDebounce()
         assertEquals(0, listener.backgroundCount.get())
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
 
         startup.destroy()
         elapseDebounce()
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -321,7 +321,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         startup.destroy()
         elapseDebounce()
         assertEquals(0, listener.backgroundCount.get())
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
 
         next.stop()
         elapseDebounce()
@@ -346,7 +346,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         elapseDebounce()
 
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -363,12 +363,12 @@ internal class ActivityProcessLifecycleTrackerTest {
         // the tracker still reports subsequent transitions
         val next = buildActivity().start()
         assertEquals(2, listener.foregroundCount.get())
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
 
         next.stop()
         elapseDebounce()
         assertEquals(2, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
@@ -377,7 +377,7 @@ internal class ActivityProcessLifecycleTrackerTest {
         tracker.close()
         buildActivity().start()
         assertEquals(0, listener.foregroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test

@@ -12,15 +12,16 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.clock.Clock
-import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
+import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
-import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
+import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
+import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
@@ -47,9 +48,9 @@ class TelemetryDestinationImpl(
     ) {
         val logTimeMs = timestampMs ?: clock.now()
         val severityNumber = when (severity) {
-            LogSeverity.INFO -> SeverityNumber.INFO
-            LogSeverity.WARNING -> SeverityNumber.WARN
-            LogSeverity.ERROR -> SeverityNumber.ERROR
+            LogSeverity.Info -> SeverityNumber.INFO
+            LogSeverity.Warning -> SeverityNumber.WARN
+            LogSeverity.Error -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
         loggerSupplier().emit(
@@ -66,7 +67,7 @@ class TelemetryDestinationImpl(
             with(schemaType) {
                 setStringAttribute(telemetryType.key, telemetryType.value)
                 attributes().forEach {
-                    setStringAttribute(it.key, it.value.toPayloadString().orEmpty())
+                    setTypedAttribute(it.key, it.value)
                 }
             }
         }
@@ -85,9 +86,9 @@ class TelemetryDestinationImpl(
         timeoutMs: Long?,
     ): SpanToken {
         val mode = when {
-            timeoutMs != null -> SpanTerminationMode.Timeout(timeoutMs)
-            autoTerminate -> SpanTerminationMode.OnBackground
-            else -> SpanTerminationMode.None
+            timeoutMs != null -> AutoTerminationMode.Timeout(timeoutMs)
+            autoTerminate -> AutoTerminationMode.OnBackground
+            else -> AutoTerminationMode.None
         }
 
         val parent = parentSpanId?.let(spanService::getSpan)?.takeIf { parentTraceId == null || it.traceId == parentTraceId }
@@ -103,15 +104,14 @@ class TelemetryDestinationImpl(
 
         val span = spanService.startSpan(
             name = name,
-            parent = parent,
+            parent = parent ?: remoteParent?.toEmbraceSpanContext(),
             startTimeMs = startTimeMs,
-            terminationMode = mode,
+            autoTerminationMode = mode,
             private = private,
             type = schemaType.telemetryType,
-            parentSpanContext = remoteParent,
         ).apply {
             schemaType.attributes().forEach {
-                addCustomAttribute(it.key, it.value)
+                addAttribute(it.key, it.value)
             }
             sessionUpdateAction?.invoke()
         }
@@ -193,7 +193,7 @@ class TelemetryDestinationImpl(
         }
     }
 
-    override fun addSessionPartAttribute(key: String, value: String) {
+    override fun addSessionPartAttribute(key: String, value: Any) {
         val currentSession = currentSessionPartSpan.current() ?: return
         currentSession.addSystemAttribute(key, value)
         sessionUpdateAction?.invoke()
@@ -228,9 +228,9 @@ class TelemetryDestinationImpl(
 
         override fun isRecording() = span.isRecording
 
-        override fun isValid() = span.spanContext?.isValid == true
+        override fun isValid() = span.spanContext.isValid
 
-        override fun addAttribute(key: String, value: String) {
+        override fun addAttribute(key: String, value: Any) {
             span.addAttribute(key, value)
         }
 
@@ -238,9 +238,9 @@ class TelemetryDestinationImpl(
 
         override fun asW3cTraceparent(): String? = span.asW3cTraceParent()
 
-        override fun setSystemAttribute(key: String, value: String) = span.setSystemAttribute(key, value)
+        override fun setSystemAttribute(key: String, value: Any) = span.setSystemAttribute(key, value)
 
-        override fun addSystemEvent(name: String, eventTimeMs: Long, attributes: Map<String, String>) {
+        override fun addSystemEvent(name: String, eventTimeMs: Long, attributes: Map<String, Any>) {
             span.addSystemEvent(
                 name = name,
                 timestampMs = eventTimeMs,
@@ -257,7 +257,7 @@ class TelemetryDestinationImpl(
         override fun update(
             newValue: T,
             transitionTimeMs: Long,
-            transitionAttributes: Map<String, String>,
+            transitionAttributes: Map<String, Any>,
             unrecordedTransitions: UnrecordedTransitions,
         ): Boolean {
             if (!spanToken.isRecording()) {
@@ -289,7 +289,7 @@ class TelemetryDestinationImpl(
             )
             spanToken.setSystemAttribute(
                 EmbStateTransitionAttributes.EMB_STATE_TRANSITION_COUNT,
-                transitionCount.incrementAndGet().toString(),
+                transitionCount.incrementAndGet(),
             )
             return true
         }
@@ -298,13 +298,13 @@ class TelemetryDestinationImpl(
             if (unrecordedTransitions.notInSession > 0) {
                 spanToken.setSystemAttribute(
                     EmbStateTransitionAttributes.EMB_STATE_NOT_IN_SESSION,
-                    unrecordedTransitions.notInSession.toString(),
+                    unrecordedTransitions.notInSession,
                 )
             }
             if (unrecordedTransitions.droppedByInstrumentation > 0) {
                 spanToken.setSystemAttribute(
                     EmbStateTransitionAttributes.EMB_STATE_DROPPED_BY_INSTRUMENTATION,
-                    unrecordedTransitions.droppedByInstrumentation.toString(),
+                    unrecordedTransitions.droppedByInstrumentation,
                 )
             }
             spanToken.stop()

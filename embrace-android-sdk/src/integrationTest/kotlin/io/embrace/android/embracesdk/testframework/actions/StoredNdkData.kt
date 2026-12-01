@@ -33,7 +33,7 @@ internal data class StoredNativeCrashData(
 
     fun getCrashFile(): File {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val outputDir = testSdkStorage(ctx).dir(SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES).toFile().apply {
+        val outputDir = testSdkStorage(ctx).dir(SdkDir.TelemetryPendingNativeCrashes).toFile().apply {
             mkdirs()
         }
         return File(outputDir, crashMetadata.filename)
@@ -61,7 +61,7 @@ internal fun createStoredNativeCrashData(
                 uuid = nativeCrashData.sessionPartId,
                 processIdentifier = crashMetadata.processIdentifier,
                 complete = false,
-                envelopeType = SupportedEnvelopeType.CRASH,
+                envelopeType = SupportedEnvelopeType.Crash,
             )
         } else {
             null

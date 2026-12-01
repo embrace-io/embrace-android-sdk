@@ -23,7 +23,7 @@ internal class EmbracePreSdkStartInterface(
      */
     internal fun assertNoConfigPersisted() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val storageDir = testSdkStorage(ctx).path(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = testSdkStorage(ctx).path(SdkDir.RemoteConfig).toFile()
         if (storageDir.exists()) {
             throw IllegalStateException("Did not expect config storage directory to exist.")
         }

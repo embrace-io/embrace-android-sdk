@@ -3,17 +3,17 @@ package io.embrace.android.embracesdk.internal.capture.connectivity
 sealed class ConnectivityStatus(
     val connectionType: ConnectionType,
 ) {
-    class Wifi(override val isConnected: Boolean) : ConnectivityStatus(ConnectionType.WIFI)
+    class Wifi(override val isConnected: Boolean) : ConnectivityStatus(ConnectionType.Wifi)
 
-    class Wan(override val isConnected: Boolean) : ConnectivityStatus(ConnectionType.WAN)
+    class Wan(override val isConnected: Boolean) : ConnectivityStatus(ConnectionType.Wan)
 
-    class Unknown(override val isConnected: Boolean) : ConnectivityStatus(ConnectionType.UNKNOWN)
+    class Unknown(override val isConnected: Boolean) : ConnectivityStatus(ConnectionType.Unknown)
 
-    object Unverified : ConnectivityStatus(ConnectionType.UNKNOWN) {
+    object Unverified : ConnectivityStatus(ConnectionType.Unknown) {
         override val isConnected: Boolean = true
     }
 
-    object None : ConnectivityStatus(ConnectionType.NONE) {
+    object None : ConnectivityStatus(ConnectionType.None) {
         override val isConnected: Boolean = false
     }
 

@@ -100,7 +100,7 @@ class ConfigServiceImpl(
 
     override val appFramework: AppFramework = instrumentedConfig.project.getAppFramework()?.let {
         AppFramework.fromString(it)
-    } ?: AppFramework.NATIVE
+    } ?: AppFramework.Native
 
     override val nativeSymbolMap: Map<String, String>? by lazy {
         getNativeSymbols()?.let {

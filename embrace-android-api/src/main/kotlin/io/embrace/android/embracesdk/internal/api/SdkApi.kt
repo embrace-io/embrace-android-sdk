@@ -4,11 +4,12 @@ import io.embrace.android.embracesdk.annotation.InternalApi
 import io.embrace.android.embracesdk.spans.TracingApi
 
 /**
- * @suppress
+ * The full Embrace SDK API, as exposed by the Embrace object.
  */
-@InternalApi
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface SdkApi :
-    LogsApi,
+    LoggingApi,
     NetworkRequestApi,
     UserSessionApi,
     UserApi,

@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.LastRunEndState
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.UserSessionListener
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.internal.InternalInterfaceApi
@@ -20,21 +21,21 @@ import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
-import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
+import io.embrace.android.embracesdk.logs.LogDsl
+import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
+import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
-import io.opentelemetry.kotlin.logging.export.LogRecordExporter
-import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.tracing.SpanContext
-import io.opentelemetry.kotlin.tracing.export.SpanExporter
-import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 
 /**
  * A no-op implementation of [SdkApi]. The first API call that gets dropped logs [message] along
@@ -64,7 +65,7 @@ internal class NoopSdkInstance(
                 errorHandler.log(msg, Throwable(msg))
             } else {
                 val msg = "$message, cannot $action. Subsequent dropped calls will not be logged."
-                errorHandler.log(msg, Throwable(msg), severity = ErrorHandler.Severity.INFO)
+                errorHandler.log(msg, Throwable(msg), severity = ErrorHandler.Severity.Info)
             }
         }
     }
@@ -75,16 +76,23 @@ internal class NoopSdkInstance(
 
     override fun onEnabled() {}
 
-    override fun start(context: Context) {}
+    override fun start(context: Context, config: (SdkConfig.() -> Unit)?) {}
 
-    override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>) {
+    override fun logMessage(
+        message: String,
+        severity: Severity,
+        properties: Map<String, Any>,
+        action: (LogDsl.() -> Unit)?,
+    ) {
         logDropped("log_message")
     }
 
+    @Deprecated("Log attachments are deprecated and will be removed in a future release.")
     override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>, attachment: ByteArray) {
         logDropped("log_message")
     }
 
+    @Deprecated("Log attachments are deprecated and will be removed in a future release.")
     override fun logMessage(
         message: String,
         severity: Severity,
@@ -95,46 +103,13 @@ internal class NoopSdkInstance(
         logDropped("log_message")
     }
 
-    override fun logInfo(message: String) {
-        logDropped("log_message")
-    }
-
-    override fun logWarning(message: String) {
-        logDropped("log_message")
-    }
-
-    override fun logError(message: String) {
-        logDropped("log_message")
-    }
-
-    override fun logException(throwable: Throwable, severity: Severity, properties: Map<String, Any>, message: String?) {
-        logDropped("log_message")
-    }
-
-    override fun logCustomStacktrace(
-        stacktraceElements: Array<StackTraceElement>,
-        severity: Severity,
-        properties: Map<String, Any>,
-        message: String?,
+    override fun recordNetworkRequest(
+        url: String,
+        httpMethod: HttpMethod,
+        startTime: Long,
+        endTime: Long,
+        action: NetworkRequestDsl.() -> Unit,
     ) {
-        logDropped("log_message")
-    }
-
-    @Deprecated("This API is deprecated and will be removed in a future release.Use logMessage() instead.")
-    override fun logPushNotification(
-        title: String?,
-        body: String?,
-        topic: String?,
-        id: String?,
-        notificationPriority: Int?,
-        messageDeliveredPriority: Int?,
-        isNotification: Boolean?,
-        hasData: Boolean?,
-    ) {
-        logDropped("log_push_notification")
-    }
-
-    override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) {
         logDropped("record_network_request")
     }
 
@@ -169,9 +144,6 @@ internal class NoopSdkInstance(
         logDropped("set_network_span_parent_provider")
     }
 
-    @Deprecated("This is no longer supported")
-    override fun generateW3cTraceparent(): String? = null
-
     override fun addUserSessionProperty(key: String, value: String, scope: PropertyScope): Boolean {
         logDropped("add_session_property")
         return false
@@ -186,64 +158,32 @@ internal class NoopSdkInstance(
         logDropped("end_session")
     }
 
-    override fun addUserSessionListener(listener: UserSessionListener) {
-        logDropped("add_user_session_listener")
-    }
-
     override fun removeUserSessionListener(listener: UserSessionListener) {
         logDropped("remove_user_session_listener")
     }
 
-    override fun setUserIdentifier(userId: String?) {
-        logDropped("set_user_identifier")
-    }
+    override var userIdentifier: String?
+        get() = null
+        set(value) {
+            logDropped("set_user_identifier")
+        }
 
-    override fun clearUserIdentifier() {
-        logDropped("clear_user_identifier")
-    }
-
-    @Deprecated("Use discouraged. Personal identifying information shouldn't be stored in telemetry.")
-    override fun setUserEmail(email: String?) {
-        logDropped("set_user_email")
-    }
-
-    @Deprecated("Use discouraged. Personal identifying information shouldn't be stored in telemetry.")
-    override fun clearUserEmail() {
-        logDropped("clear_user_email")
-    }
-
-    override fun addUserPersona(persona: String) {
-        logDropped("add_user_persona")
-    }
-
-    override fun clearUserPersona(persona: String) {
-        logDropped("clear_user_persona")
-    }
-
-    override fun clearAllUserPersonas() {
-        logDropped("clear_user_personas")
-    }
-
-    @Deprecated("Use discouraged. Personal identifying information shouldn't be stored in telemetry.")
-    override fun setUsername(username: String?) {
-        logDropped("set_username")
-    }
-
-    @Deprecated("Use discouraged. Personal identifying information shouldn't be stored in telemetry.")
-    override fun clearUsername() {
-        logDropped("clear_username")
-    }
-
-    override fun createSpan(name: String, parent: EmbraceSpan?, autoTerminationMode: AutoTerminationMode): EmbraceSpan {
+    @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
+    override fun createSpan(
+        name: String,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        autoTerminationMode: AutoTerminationMode,
+    ): EmbraceSpan {
         logDropped("create_span")
         return NoopEmbraceSdkSpan
     }
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
+        action: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan {
         logDropped("start_span")
         return NoopEmbraceSdkSpan
@@ -251,14 +191,13 @@ internal class NoopSdkInstance(
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
-        attributes: Map<String, String>,
-        events: List<EmbraceSpanEvent>,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        initAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
         logDropped("record_span")
-        return code()
+        return code(NoopEmbraceSdkSpan)
     }
 
     override fun recordCompletedSpan(
@@ -266,9 +205,8 @@ internal class NoopSdkInstance(
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode?,
-        parent: EmbraceSpan?,
-        attributes: Map<String, String>,
-        events: List<EmbraceSpanEvent>,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean {
         logDropped("record_completed_span")
         return false
@@ -307,31 +245,11 @@ internal class NoopSdkInstance(
 
     override val currentUserSessionId: String? = null
 
-    override val lastRunEndState: LastRunEndState = LastRunEndState.INVALID
+    override val lastRunEndState: LastRunEndState = LastRunEndState.Invalid
 
-    override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) {
-        logDropped("add_log_record_exporter")
-    }
-
-    override fun addSpanExporter(spanExporter: SpanExporter) {
-        logDropped("add_span_exporter")
-    }
-
-    override fun addSpanProcessor(spanProcessor: SpanProcessor) {
-        logDropped("add_span_processor")
-    }
-
-    override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) {
-        logDropped("add_log_record_processor")
-    }
-
-    override fun getOpenTelemetryKotlin(): OpenTelemetry {
-        logDropped("get_opentelemetry_kotlin")
+    override fun getOpenTelemetry(): OpenTelemetry {
+        logDropped("get_opentelemetry")
         return NoopOpenTelemetry
-    }
-
-    override fun setResourceAttribute(key: String, value: String) {
-        logDropped("set_resource_attribute")
     }
 
     override fun addBreadcrumb(message: String) {
@@ -348,7 +266,7 @@ internal class NoopSdkInstance(
 
     override fun getSdkCurrentTimeMs(): Long = clock.now()
 
-    override fun addLoadTraceAttribute(activity: Activity, key: String, value: String) {
+    override fun addLoadTraceAttribute(activity: Activity, key: String, value: Any) {
         logDropped("add_load_trace_attribute")
     }
 
@@ -357,14 +275,14 @@ internal class NoopSdkInstance(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
     ) {
         logDropped("add_load_trace_child_span")
     }
 
-    override fun addStartupTraceAttribute(key: String, value: String) {
+    override fun addStartupTraceAttribute(key: String, value: Any) {
         logDropped("add_startup_trace_attribute")
     }
 
@@ -372,7 +290,7 @@ internal class NoopSdkInstance(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,
         errorCode: ErrorCode?,
     ) {

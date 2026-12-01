@@ -142,7 +142,7 @@ class AssertionInterface(
         testMatrix: TestMatrix = TestMatrix.MaxVersion,
         additionalAssertions: (BuildTelemetryRequest.() -> Unit)? = null,
     ) {
-        val request = fetchRequest(EmbraceEndpoint.BUILD_DATA)
+        val request = fetchRequest(EmbraceEndpoint.BuildData)
         assertHeaders(request, "application/json", null)
 
         val appIds = expectedAppIds ?: defaultAppIds(expectedVariants.size)
@@ -163,7 +163,7 @@ class AssertionInterface(
      */
     fun AssertionInterface.verifyJvmMappingRequestsSent(appIds: List<String>, buildIds: List<String>? = null) {
         if (buildIds != null) assertEquals(appIds.size, buildIds.size)
-        val requests = fetchRequests(EmbraceEndpoint.PROGUARD)
+        val requests = fetchRequests(EmbraceEndpoint.Proguard)
         assertEquals(appIds.size, requests.size)
 
         // Read all requests once and sort by app ID to handle parallel build ordering
@@ -193,7 +193,7 @@ class AssertionInterface(
     }
 
     fun AssertionInterface.verifyNoHandshakes() {
-        val handshakes = fetchRequests(EmbraceEndpoint.NDK_HANDSHAKE).map {
+        val handshakes = fetchRequests(EmbraceEndpoint.NdkHandshake).map {
             deserializeRequestBody<NdkUploadHandshakeRequest>(it)
         }
         assertEquals(0, handshakes.size)
@@ -204,7 +204,7 @@ class AssertionInterface(
         expectedArchs: List<String>,
         expectedVariants: List<String>,
     ) {
-        val handshakes = fetchRequests(EmbraceEndpoint.NDK_HANDSHAKE).map {
+        val handshakes = fetchRequests(EmbraceEndpoint.NdkHandshake).map {
             deserializeRequestBody<NdkUploadHandshakeRequest>(it)
         }
         assertEquals(expectedVariants.sorted(), handshakes.mapNotNull { it.variant }.sorted())
@@ -243,7 +243,7 @@ class AssertionInterface(
     }
 
     fun AssertionInterface.verifyNoUploads() {
-        val uploads = fetchRequests(EmbraceEndpoint.NDK).map(::readMultipartRequest)
+        val uploads = fetchRequests(EmbraceEndpoint.Ndk).map(::readMultipartRequest)
         assertEquals(0, uploads.size)
     }
 
@@ -252,7 +252,7 @@ class AssertionInterface(
         expectedArchs: List<String>,
         expectedVariants: List<String>,
     ) {
-        val uploads = fetchRequests(EmbraceEndpoint.NDK).map(::readMultipartRequest)
+        val uploads = fetchRequests(EmbraceEndpoint.Ndk).map(::readMultipartRequest)
         val expectedLibsSize = expectedLibs.size
         val expectedArchsSize = expectedArchs.size
         val expectedVariantsSize = expectedVariants.size

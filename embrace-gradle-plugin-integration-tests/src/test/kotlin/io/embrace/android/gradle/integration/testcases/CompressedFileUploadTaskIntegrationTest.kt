@@ -32,8 +32,8 @@ class CompressedFileUploadTaskIntegrationTest {
                 expectedFileContents = projectDir.file("input.txt").readText()
             },
             assertions = {
-                assertFileUploaded(expectedFileContents, EmbraceEndpoint.PROGUARD)
-                assertFileUploaded(expectedFileContents, EmbraceEndpoint.NDK)
+                assertFileUploaded(expectedFileContents, EmbraceEndpoint.Proguard)
+                assertFileUploaded(expectedFileContents, EmbraceEndpoint.Ndk)
             },
         )
     }

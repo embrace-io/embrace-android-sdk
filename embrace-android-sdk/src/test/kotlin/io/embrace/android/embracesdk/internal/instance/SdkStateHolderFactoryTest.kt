@@ -43,16 +43,18 @@ internal class SdkStateHolderFactoryTest {
     }
 
     @Test
-    fun `otel config set before start is applied to pre-start services`() {
+    fun `otel config passed to start is applied to pre-start services`() {
         val holder = createSdkStateHolder(
             preStartServices = preStartServices,
             sdkInitResourceUsageTrackerSupplier = { error("failed to init") },
         )
-        holder.api.addSpanExporter(FakeSpanExporter())
-        assertFalse(preStartServices.externalOtelConfig.hasConfiguredOtlpExport())
-        holder.start(context)
+        holder.api.start(context) {
+            otel {
+                addSpanExporter(FakeSpanExporter())
+            }
+        }
         assertTrue(preStartServices.externalOtelConfig.hasConfiguredOtlpExport())
-        assertEquals(SdkState.FAILED, holder.state)
+        assertEquals(SdkState.Failed, holder.state)
     }
 
     @Test
@@ -70,7 +72,7 @@ internal class SdkStateHolderFactoryTest {
         holder.start(context)
         assertFalse(servicesCreated)
         assertFalse(holder.api.isStarted)
-        assertEquals(SdkState.DISABLED, holder.state)
+        assertEquals(SdkState.Disabled, holder.state)
     }
 
     @Test
@@ -100,7 +102,7 @@ internal class SdkStateHolderFactoryTest {
             overrides = SdkOverrides(appContext = { error("failed to init") }),
         )
         holder.start(context)
-        assertEquals(SdkState.FAILED, holder.state)
+        assertEquals(SdkState.Failed, holder.state)
         assertTrue(workerThreadPool.closed.await(AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
     }
 
@@ -112,7 +114,7 @@ internal class SdkStateHolderFactoryTest {
             overrides = SdkOverrides(appContext = { error("failed to init") }),
         )
         holder.start(context)
-        assertEquals(SdkState.FAILED, holder.state)
+        assertEquals(SdkState.Failed, holder.state)
         assertTrue(sdkFile.exists())
 
         holder.close()
@@ -133,12 +135,12 @@ internal class SdkStateHolderFactoryTest {
             overrides = SdkOverrides(appContext = { error("failed to init") }),
         )
         holder.start(noStorage)
-        assertEquals(SdkState.FAILED, holder.state)
+        assertEquals(SdkState.Failed, holder.state)
         holder.close()
-        assertEquals(SdkState.DISABLED, holder.state)
+        assertEquals(SdkState.Disabled, holder.state)
     }
 
-    private fun createSdkFile(): File = File(testSdkStorage(context).dir(SdkDir.TELEMETRY_READY).toFile(), "payload").apply {
+    private fun createSdkFile(): File = File(testSdkStorage(context).dir(SdkDir.TelemetryReady).toFile(), "payload").apply {
         parentFile?.mkdirs()
         writeText("data")
     }

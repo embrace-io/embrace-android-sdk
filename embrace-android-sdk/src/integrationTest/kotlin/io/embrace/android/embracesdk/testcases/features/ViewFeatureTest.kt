@@ -62,6 +62,13 @@ internal class ViewFeatureTest(
                 assertNotNull(autoInstrumentedViewSpan)
                 assertNull(autoInstrumentedViewSpan.attributes?.findAttributeValue(EmbCommonAttributes.EMB_MANUAL_INSTRUMENTATION))
             },
+            otelExportAssertion = {
+                val manualViews = awaitSpansWithType(3, EmbType.Ux.View)
+                    .map { span -> span.attributes.asMap().mapKeys { it.key.key } }
+                    .filter { it[EmbViewAttributes.VIEW_NAME] != "android.app.Activity" }
+                assertEquals(2, manualViews.size)
+                manualViews.forEach { assertEquals(true, it[EmbCommonAttributes.EMB_MANUAL_INSTRUMENTATION]) }
+            },
         )
     }
 

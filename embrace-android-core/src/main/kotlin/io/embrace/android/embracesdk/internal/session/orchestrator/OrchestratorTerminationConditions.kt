@@ -23,11 +23,11 @@ internal fun shouldEndManualSession(
 internal fun shouldRunOnBackground(
     state: ProcessState,
 ): Boolean {
-    return state == ProcessState.BACKGROUND
+    return state == ProcessState.Background
 }
 
 internal fun shouldRunOnForeground(
     state: ProcessState,
 ): Boolean {
-    return state == ProcessState.FOREGROUND
+    return state == ProcessState.Foreground
 }

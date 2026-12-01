@@ -95,7 +95,7 @@ internal class FocalMomentTrackerTest {
         // detach flushes, dated from start to last activity (16ms in)
         tracker.onScreenStop()
         val result = emitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
+        assertEquals(FocalOutcome.Settled, result.outcome)
         assertEquals(16L, result.durationMs)
     }
 
@@ -114,7 +114,7 @@ internal class FocalMomentTrackerTest {
         assertFalse(scheduler.scheduled)
 
         tracker.onScreenStop()
-        assertEquals(FocalOutcome.SETTLED, emitted.single().outcome)
+        assertEquals(FocalOutcome.Settled, emitted.single().outcome)
         assertEquals(16L, emitted.single().durationMs)
     }
 
@@ -148,7 +148,7 @@ internal class FocalMomentTrackerTest {
 
         // the finger never lifted; resuming the drag flushes the buffered settle and opens a new one
         tracker.onInteractionMove()
-        assertEquals(FocalOutcome.SETTLED, emitted.single().outcome)
+        assertEquals(FocalOutcome.Settled, emitted.single().outcome)
         assertEquals(16L, emitted.single().durationMs)
         assertTrue("a fresh interaction opened", scheduler.scheduled)
     }
@@ -175,7 +175,7 @@ internal class FocalMomentTrackerTest {
         tracker.onScreenStart()
 
         val result = emitted.single()
-        assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
+        assertEquals(FocalOutcome.Interrupted, result.outcome)
         assertEquals("ends at the last frame, not the interrupt", 16L, result.durationMs)
         assertFalse("startup opens nothing", scheduler.scheduled)
     }
@@ -202,7 +202,7 @@ internal class FocalMomentTrackerTest {
         tracker.onScreenStop()
 
         val result = emitted.single()
-        assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
+        assertEquals(FocalOutcome.Interrupted, result.outcome)
         assertEquals("ends at the last frame, not the interrupt", 16L, result.durationMs)
         assertFalse(scheduler.scheduled)
     }
@@ -228,7 +228,7 @@ internal class FocalMomentTrackerTest {
         tracker.onScreenStop()
 
         val result = emitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
+        assertEquals(FocalOutcome.Settled, result.outcome)
         assertEquals(20L, result.durationMs)
         assertTrue("the late slow frame's jank must be counted", result.normalizedDroppedFrames > 0.0)
     }
@@ -252,7 +252,7 @@ internal class FocalMomentTrackerTest {
 
         tracker.onScreenStop()
         val result = emitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
+        assertEquals(FocalOutcome.Settled, result.outcome)
         // start back-dated 30ms to the dispatch, end at the frame's visible vsync 10ms in: 40ms total
         assertEquals("duration spans the render dispatch through the frame's visibility", 40L, result.durationMs)
         // the start epoch shifts back by the same 30ms (clock is fixed at 0), so the end (10ms) stays put
@@ -274,7 +274,7 @@ internal class FocalMomentTrackerTest {
         redraw(vsyncNanos = start + 5000.ms, jankNanos = 4.ms)
 
         val result = emitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
+        assertEquals(FocalOutcome.Settled, result.outcome)
         assertEquals(16L, result.durationMs)
         assertEquals("orphan frame is part of no focal moment", 0.0, result.normalizedDroppedFrames, 0.0)
         assertFalse(scheduler.scheduled)
@@ -328,7 +328,7 @@ internal class FocalMomentTrackerTest {
         responsiveTracker.onScreenStop()
 
         val result = responsivenessEmitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
+        assertEquals(FocalOutcome.Settled, result.outcome)
         assertEquals("the opening touch-down's delay, not the later one's", 30L, result.dispatchDelayMs)
         assertEquals("starts at the touch-down, 30ms before the moment start", -30L, result.startTimeMs)
         assertEquals("from the touch-down to the last activity", 90L, result.durationMs)
@@ -362,7 +362,7 @@ internal class FocalMomentTrackerTest {
         val smoothness = emitted.single()
         val result = responsivenessEmitted.last()
         assertEquals(2, responsivenessEmitted.size)
-        assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
+        assertEquals(FocalOutcome.Interrupted, result.outcome)
         assertNull(result.dispatchDelayMs)
         assertEquals(-30L, smoothness.startTimeMs)
         assertEquals(smoothness.startTimeMs, result.startTimeMs)
@@ -441,7 +441,7 @@ internal class FocalMomentTrackerTest {
 
         responsiveTracker.onScreenStop()
         val result = responsivenessEmitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
+        assertEquals(FocalOutcome.Settled, result.outcome)
         assertEquals(1, result.blockCount)
         assertEquals("the whole block: the first probe is due at the moment start", 400L, result.longestBlockMs)
         assertEquals("ends at the block's end", 400L, result.durationMs)
@@ -466,7 +466,7 @@ internal class FocalMomentTrackerTest {
         responsiveTracker.onScreenStop() // flushes the held moment
 
         val result = responsivenessEmitted.single()
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
+        assertEquals(FocalOutcome.Settled, result.outcome)
         assertEquals(1, result.blockCount)
         assertEquals(80L, result.longestBlockMs)
         assertEquals("ends at the block's end, not the buffered settle", 120L, result.durationMs)

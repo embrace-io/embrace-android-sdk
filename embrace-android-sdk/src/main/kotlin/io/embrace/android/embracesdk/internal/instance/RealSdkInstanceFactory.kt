@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import io.embrace.android.embracesdk.SessionStateEvent
+import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.internal.api.delegate.BreadcrumbApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.ExperimentApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
@@ -14,6 +15,7 @@ import io.embrace.android.embracesdk.internal.api.delegate.OTelApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.SdkStateApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserSessionApiDelegate
+import io.embrace.android.embracesdk.internal.api.delegate.UserSessionListenerAdapter
 import io.embrace.android.embracesdk.internal.api.delegate.ViewTrackingApiDelegate
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistryImpl
@@ -128,6 +130,7 @@ internal fun createRealSdkInstance(
     configLoadServices: ConfigLoadServices,
     sdkStartTimeMs: Long,
     sdkInitResourceUsageTracker: SdkInitResourceUsageTracker,
+    userSessionListeners: List<UserSessionListener>,
     overrides: SdkOverrides? = null,
 ): RealSdkInstance {
     val clock = preStartServices.clock
@@ -304,7 +307,7 @@ internal fun createRealSdkInstance(
     val appVersionStartupCounter: Int by lazy {
         EmbTrace.trace("app-version-startup-counter-init") {
             ordinalStore.incrementAndGet(
-                ordinal = Ordinal.APP_VERSION_STARTUP,
+                ordinal = Ordinal.AppVersionStartup,
                 scope = instrumentedConfig.project.getVersionName() ?: "UNKNOWN",
             )
         }
@@ -330,7 +333,6 @@ internal fun createRealSdkInstance(
                 configService = configService,
                 worker = workerThreadPool.backgroundWorker(Worker.Background.NonIoRegWorker),
                 errorHandler = errorHandler,
-                versionChecker = versionChecker,
             )
         }
     }
@@ -384,7 +386,7 @@ internal fun createRealSdkInstance(
     }
 
     val crashMarkerFile = lazy {
-        (sdkStorage.dir(SdkDir.INSTALL_STATE) / CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).toFile()
+        (sdkStorage.dir(SdkDir.InstallState) / CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).toFile()
     }
 
     instrumentationRegistry = init("instrumentation-registry") {
@@ -507,7 +509,7 @@ internal fun createRealSdkInstance(
         dataPersistenceWorker?.let { worker ->
             overrides?.payloadStorageService.resolve {
                 createPayloadStorageService(
-                    dir = SdkDir.TELEMETRY_READY,
+                    dir = SdkDir.TelemetryReady,
                     storage = sdkStorage,
                     worker = worker,
                     processIdProvider = processIdProvider,
@@ -524,7 +526,7 @@ internal fun createRealSdkInstance(
         dataPersistenceWorker?.let { worker ->
             overrides?.cacheStorageService.resolve {
                 createPayloadStorageService(
-                    dir = SdkDir.TELEMETRY_PENDING_SNAPSHOTS,
+                    dir = SdkDir.TelemetryPendingSnapshots,
                     storage = sdkStorage,
                     worker = worker,
                     processIdProvider = processIdProvider,
@@ -811,6 +813,10 @@ internal fun createRealSdkInstance(
         if (event is SessionStateEvent.UserSessionEnded && networkSpanParentService.isInitialized()) {
             networkSpanParentService.value.onUserSessionEnded(event.userSessionId)
         }
+    }
+    // the app's listeners, registered after the SDK's own so that its state is up to date when they are invoked
+    userSessionListeners.forEach { listener ->
+        sessionOrchestrator.addUserSessionListener(UserSessionListenerAdapter(listener))
     }
 
     // the side effects of initialization, once every service is constructed

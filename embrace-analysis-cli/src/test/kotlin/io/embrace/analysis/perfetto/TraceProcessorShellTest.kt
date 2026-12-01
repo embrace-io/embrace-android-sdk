@@ -65,7 +65,7 @@ internal class TraceProcessorShellTest {
 
     @Test
     fun `the binary is extracted from the release's v-prefixed archive into the cache, executable, and announced`() {
-        val binary = shell().install(Platform.MAC_ARM64)
+        val binary = shell().install(Platform.MacArm64)
 
         assertEquals(cacheDir.resolve("v1.2/mac-arm64/trace_processor_shell"), binary)
         assertArrayEquals(BINARY, Files.readAllBytes(binary))
@@ -75,15 +75,15 @@ internal class TraceProcessorShellTest {
 
     @Test
     fun `a cached copy is used without downloading again`() {
-        shell().install(Platform.MAC_ARM64)
-        shell().install(Platform.MAC_ARM64)
+        shell().install(Platform.MacArm64)
+        shell().install(Platform.MacArm64)
 
         assertEquals(1, requests.get())
     }
 
     @Test
     fun `an archive without the binary is refused and leaves nothing in the cache`() {
-        val error = assertThrows(IllegalStateException::class.java) { shell().install(Platform.MAC_AMD64) }
+        val error = assertThrows(IllegalStateException::class.java) { shell().install(Platform.MacAmd64) }
 
         assertEquals("the v1.2 archive for mac-amd64 has no mac-amd64/trace_processor_shell", error.message)
         assertEquals(emptyList<Path>(), Files.list(cacheDir.resolve("v1.2/mac-amd64")).use { it.toList() })
@@ -91,7 +91,7 @@ internal class TraceProcessorShellTest {
 
     @Test
     fun `a release that isn't published fails the download and leaves nothing in the cache`() {
-        assertThrows(IOException::class.java) { shell(version = "9.9").install(Platform.MAC_ARM64) }
+        assertThrows(IOException::class.java) { shell(version = "9.9").install(Platform.MacArm64) }
 
         assertEquals(emptyList<Path>(), Files.list(cacheDir.resolve("v9.9/mac-arm64")).use { it.toList() })
     }
@@ -103,8 +103,8 @@ internal class TraceProcessorShellTest {
 
     @Test
     fun `the platform is macOS on the JVM's architecture, and nothing else is supported`() {
-        assertEquals(Platform.MAC_ARM64, Platform.current(osName = "Mac OS X", osArch = "aarch64"))
-        assertEquals(Platform.MAC_AMD64, Platform.current(osName = "Mac OS X", osArch = "x86_64"))
+        assertEquals(Platform.MacArm64, Platform.current(osName = "Mac OS X", osArch = "aarch64"))
+        assertEquals(Platform.MacAmd64, Platform.current(osName = "Mac OS X", osArch = "x86_64"))
         val error =
             assertThrows(IllegalStateException::class.java) { Platform.current(osName = "Linux", osArch = "amd64") }
         assertEquals("the startup tools run on macOS, not Linux on amd64", error.message)

@@ -1,27 +1,22 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.instance
 
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
-import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
-import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
-import io.embrace.android.embracesdk.fakes.FakeSpanExporter
-import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentApiCall
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
-import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
-import io.opentelemetry.kotlin.logging.export.LogRecordExporter
-import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
-import io.opentelemetry.kotlin.tracing.export.SpanExporter
-import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -76,42 +71,8 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
-    fun `getOpenTelemetryKotlin returns noop`() {
-        assertSame(NoopOpenTelemetry, instance.getOpenTelemetryKotlin())
-    }
-
-    @Suppress("DEPRECATION")
-    @Test
-    fun `generateW3cTraceparent returns a valid traceparent`() {
-        val traceparent = checkNotNull(instance.generateW3cTraceparent())
-        assertTrue(traceparent.matches(Regex("00-[0-9a-f]{32}-[0-9a-f]{16}-01")))
-    }
-
-    @Test
-    fun `otel config calls are replayed in order when drained`() {
-        val spanExporter = FakeSpanExporter()
-        val spanProcessor = FakeSpanProcessor()
-        val logExporter = FakeLogRecordExporter()
-        val logProcessor = FakeLogRecordProcessor()
-        instance.addSpanExporter(spanExporter)
-        instance.setResourceAttribute("key", "value")
-        instance.addSpanProcessor(spanProcessor)
-        instance.addLogRecordExporter(logExporter)
-        instance.addLogRecordProcessor(logProcessor)
-        assertTrue(target.calls.isEmpty())
-
-        instance.drainOTelConfig(target)
-        assertEquals(
-            listOf(spanExporter, "key=value", spanProcessor, logExporter, logProcessor),
-            target.calls,
-        )
-    }
-
-    @Test
-    fun `otel config calls after draining are forwarded`() {
-        instance.drainOTelConfig(target)
-        instance.setResourceAttribute("key", "value")
-        assertEquals(listOf("key=value"), target.calls)
+    fun `getOpenTelemetry returns noop`() {
+        assertSame(NoopOpenTelemetry, instance.getOpenTelemetry())
     }
 
     @Test
@@ -166,10 +127,10 @@ internal class BufferingSdkInstanceTest {
                     ExperimentApiCall.Track(listOf(TrackedData.experiment("exp3", 12L, "v2"))),
                     ExperimentApiCall.Track(listOf(TrackedData.featureFlag("flag1", 13L, "on"))),
                     ExperimentApiCall.Track(listOf(TrackedData.featureFlag("flag2", 14L, null))),
-                    ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp1", "exp2"), 20L),
-                    ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp3"), 21L),
-                    ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1"), 22L),
-                    ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag2"), 23L),
+                    ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp1", "exp2"), 20L),
+                    ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp3"), 21L),
+                    ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1"), 22L),
+                    ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag2"), 23L),
                 ),
             ),
             replayed,
@@ -188,7 +149,7 @@ internal class BufferingSdkInstanceTest {
         assertEquals(
             listOf(
                 ExperimentApiCall.Track(listOf(TrackedData.experiment("exp1", callTime, null))),
-                ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1"), callTime),
+                ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1"), callTime),
             ),
             replayed.single(),
         )
@@ -235,12 +196,10 @@ internal class BufferingSdkInstanceTest {
 
     @Test
     fun `calls are ignored after close whether or not their group was drained`() {
-        instance.drainOTelConfig(target)
         instance.drainCompletedSpans(target)
         instance.trackExperiment("buffered", startedAt = 1L)
         instance.close()
 
-        instance.setResourceAttribute("key", "value")
         assertFalse(instance.recordCompletedSpan("span", 1, 2))
         instance.trackExperiment("exp1", startedAt = 1L)
         instance.applicationInitStart()
@@ -253,12 +212,11 @@ internal class BufferingSdkInstanceTest {
 
     @Test
     fun `groups drain independently`() {
-        instance.setResourceAttribute("key", "value")
         instance.recordCompletedSpan("span", 1, 2)
         instance.trackExperiment("exp1", startedAt = 1L)
-        instance.drainOTelConfig(target)
+        instance.drainCompletedSpans(target)
 
-        assertEquals(listOf("key=value"), target.calls)
+        assertEquals(listOf("span:1-2"), target.calls)
         assertTrue(replayed.isEmpty())
     }
 
@@ -347,6 +305,7 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `buffered spans are not affected by later changes to the caller's data`() {
         val attributes = mutableMapOf("key" to "value")
         val eventAttributes = mutableMapOf("eventKey" to "eventValue")
@@ -358,11 +317,31 @@ internal class BufferingSdkInstanceTest {
         events.clear()
         instance.drainCompletedSpans(target)
 
-        assertEquals(listOf(mapOf("key" to "value")), target.spanAttributes)
-        assertEquals(
-            listOf(listOf(Triple("event", TimeUnit.MILLISECONDS.toNanos(5L), mapOf("eventKey" to "eventValue")))),
-            target.spanEvents,
-        )
+        val span = target.spans.single()
+        assertEquals(mapOf("key" to "value"), span.attributes)
+        assertEquals(listOf(Triple("event", 5L, mapOf("eventKey" to "eventValue"))), span.events)
+    }
+
+    @Test
+    fun `buffered span action runs once when called and replays on drain`() {
+        val link = NoopEmbraceSdkSpan
+        val eventAttributes = mutableMapOf<String, Any>("eventKey" to "eventValue")
+        var invocations = 0
+        instance.recordCompletedSpan("span", 1, 2) {
+            invocations++
+            addAttribute("key", "value")
+            addEvent("event", attributes = eventAttributes)
+            addLink(link)
+        }
+        eventAttributes["eventKey"] = "changed"
+        clock.tick(100)
+        instance.drainCompletedSpans(target)
+
+        assertEquals(1, invocations)
+        val span = target.spans.single()
+        assertEquals(mapOf("key" to "value"), span.attributes)
+        assertEquals(listOf(Triple("event", 1000L, mapOf("eventKey" to "eventValue"))), span.events)
+        assertEquals(listOf(link), span.links)
     }
 
     @Test
@@ -379,13 +358,14 @@ internal class BufferingSdkInstanceTest {
         assertEquals(
             listOf(
                 ExperimentApiCall.Track(listOf(TrackedData.experiment("exp1", 1L, "v1"))),
-                ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp1"), 2L),
+                ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp1"), 2L),
             ),
             replayed.single(),
         )
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `a throw while buffering a span does not use up the cap`() {
         val throwingAttributes = object : AbstractMap<String, String>() {
             override val entries: Set<Map.Entry<String, String>> get() = error("bad map")
@@ -448,7 +428,7 @@ internal class BufferingSdkInstanceTest {
     @Test
     fun `calls that cannot be buffered are dropped with a log`() {
         instance.addBreadcrumb("crumb")
-        instance.logInfo("msg")
+        instance.logMessage("msg")
         assertEquals(
             "Embrace SDK is not initialized yet, cannot add_breadcrumb.",
             errorHandler.warningMessages.single().msg,
@@ -467,45 +447,41 @@ internal class BufferingSdkInstanceTest {
         instance.drainExperimentCalls(target) { replayed.add(it) }
     }
 
+    private class CapturingSpanDsl : SpanDsl {
+        val attributes = mutableMapOf<String, Any>()
+        val events = mutableListOf<Triple<String, Long, Map<String, Any>>>()
+        val links = mutableListOf<io.embrace.android.embracesdk.context.SpanContext>()
+
+        override fun addAttribute(key: String, value: Any): Boolean {
+            attributes[key] = value
+            return true
+        }
+
+        override fun addLink(
+            linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+            attributes: Map<String, Any>,
+        ): Boolean = links.add(linkedSpanContext)
+
+        override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean =
+            events.add(Triple(name, checkNotNull(timestampMs), attributes.toMap()))
+    }
+
     private class RecordingSdkApi : SdkApi by NoopSdkInstance(FakeClock(), FakeErrorHandler(), "") {
         val calls = mutableListOf<Any>()
         var recordResult = true
         var onRecordCompletedSpan: () -> Unit = {}
-        val spanAttributes = mutableListOf<Map<String, String>>()
-        val spanEvents = mutableListOf<List<Triple<String, Long, Map<String, String>>>>()
-
-        override fun addSpanExporter(spanExporter: SpanExporter) {
-            calls.add(spanExporter)
-        }
-
-        override fun addSpanProcessor(spanProcessor: SpanProcessor) {
-            calls.add(spanProcessor)
-        }
-
-        override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) {
-            calls.add(logRecordExporter)
-        }
-
-        override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) {
-            calls.add(logRecordProcessor)
-        }
-
-        override fun setResourceAttribute(key: String, value: String) {
-            calls.add("$key=$value")
-        }
+        val spans = mutableListOf<CapturingSpanDsl>()
 
         override fun recordCompletedSpan(
             name: String,
             startTimeMs: Long,
             endTimeMs: Long,
             errorCode: ErrorCode?,
-            parent: EmbraceSpan?,
-            attributes: Map<String, String>,
-            events: List<EmbraceSpanEvent>,
+            parent: io.embrace.android.embracesdk.context.SpanContext?,
+            action: (SpanDsl.() -> Unit)?,
         ): Boolean {
             calls.add("$name:$startTimeMs-$endTimeMs")
-            spanAttributes.add(attributes.toMap())
-            spanEvents.add(events.map { Triple(it.name, it.timestampNanos, it.attributes.toMap()) })
+            spans.add(CapturingSpanDsl().apply { action?.invoke(this) })
             onRecordCompletedSpan()
             return recordResult
         }

@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.testcases.session
 
+import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.assertions.assertMatches
 import io.embrace.android.embracesdk.assertions.findEventsOfType
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
@@ -53,7 +54,7 @@ internal class BackgroundActivityCaptureTest(
             },
             assertAction = {
                 // filter out dupes from overwritten saves
-                val bgActivities = getSessionEnvelopes(2, ProcessState.BACKGROUND).distinctBy { it.getSessionPartId() }
+                val bgActivities = getSessionEnvelopes(2, ProcessState.Background).distinctBy { it.getSessionPartId() }
                 assertEquals(2, bgActivities.size)
 
                 val first = bgActivities[0]
@@ -77,30 +78,30 @@ internal class BackgroundActivityCaptureTest(
                 }
 
                 traceStopMs = clock.tick(100L)
-                assertTrue(trace.stop())
+                assertTrue(trace.end())
 
                 // Check what should and shouldn't be logged when there is no background activity and the app is in the background
                 assertTrue(embrace.isStarted)
                 assertFalse(embrace.currentUserSessionId.isNullOrBlank())
                 assertTrue(embrace.deviceId.isNotBlank())
                 assertEquals(NoopEmbraceSdkSpan, embrace.startSpan("test"))
-                embrace.logError("error")
+                embrace.logMessage("error", Severity.Error)
 
                 embrace.addBreadcrumb("not-logged")
                 clock.tick(10_000L)
 
-                embrace.logInfo("info")
+                embrace.logMessage("info")
 
                 recordSession {
                     assertFalse(embrace.currentUserSessionId.isNullOrBlank())
                     embrace.addBreadcrumb("logged")
-                    embrace.logWarning("warning")
-                    embrace.logError("sent-after-session")
+                    embrace.logMessage("warning", Severity.Warning)
+                    embrace.logMessage("sent-after-session", Severity.Error)
                 }
             },
             assertAction = {
                 val sessions = getSessionEnvelopes(2)
-                getSessionEnvelopes(0, ProcessState.BACKGROUND)
+                getSessionEnvelopes(0, ProcessState.Background)
 
                 val logs = getLogEnvelopes(2).flatMap { it.getLogsOfType(EmbType.System.Log) }
                 with(logs[0]) {
@@ -187,7 +188,7 @@ internal class BackgroundActivityCaptureTest(
                 val session1 = sessions[0]
                 val session2 = sessions[1]
                 assertEquals(2, sessions.size)
-                assertEquals(0, getSessionEnvelopes(0, ProcessState.BACKGROUND).size)
+                assertEquals(0, getSessionEnvelopes(0, ProcessState.Background).size)
 
                 assertEquals(session1.metadata, session2.metadata)
                 assertEquals(

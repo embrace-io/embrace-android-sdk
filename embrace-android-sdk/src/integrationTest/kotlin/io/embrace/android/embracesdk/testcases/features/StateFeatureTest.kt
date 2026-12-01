@@ -125,7 +125,7 @@ internal class StateFeatureTest(
                 recordSession { }
             },
             assertAction = {
-                val background = getSessionEnvelopes(2, state = ProcessState.BACKGROUND)
+                val background = getSessionEnvelopes(2, state = ProcessState.Background)
                 val foreground = getSessionEnvelopes(2)
 
                 val sessions = listOf(background.first(), foreground.first(), background.last())
@@ -329,21 +329,21 @@ internal class StateFeatureTest(
                 val dataSource = findDataSource<TestStateDataSource>()
                 dataSourceKey = dataSource.stateAttributeKey
                 stateValues.add(dataSource.getCurrentStateValue())
-                embrace.logInfo("test")
+                embrace.logMessage("test")
                 repeat(stateUpdates.size) { i ->
                     executeTransitions(listOf(stateUpdates[i]))
                     stateValues.add(dataSource.getCurrentStateValue())
-                    embrace.logInfo("test")
+                    embrace.logMessage("test")
                 }
                 recordSession {
                     repeat(stateUpdates.size) { i ->
                         executeTransitions(listOf(stateUpdates[i]))
                         stateValues.add(dataSource.getCurrentStateValue())
-                        embrace.logInfo("test")
+                        embrace.logMessage("test")
                     }
                 }
                 stateValues.add(dataSource.getCurrentStateValue())
-                embrace.logInfo("test")
+                embrace.logMessage("test")
             },
             assertAction = {
                 val logs = getSingleLogEnvelope().getLogs { it.body == "test" }
@@ -513,10 +513,10 @@ internal class StateFeatureTest(
             },
             testCaseAction = {
                 recordSession {
-                    embrace.logInfo("before")
+                    embrace.logMessage("before")
                     clock.tick()
                     findDataSource<LazyInitStateDataSource>().onStateChange("initialized", clock.now())
-                    embrace.logInfo("after")
+                    embrace.logMessage("after")
                     clock.tick(2000L)
                     logWorkerExecutor.runCurrentlyBlocked()
                 }
@@ -580,11 +580,11 @@ internal class StateFeatureTest(
                 valueKey = findDataSource<TestStateDataSource>().stateAttributeKey
                 recordSession {
                     executeTransitions(listOf(nonSystemValue))
-                    embrace.logInfo("state")
+                    embrace.logMessage("state")
                     executeTransitions(listOf(systemValue))
-                    embrace.logInfo("state")
+                    embrace.logMessage("state")
                     executeTransitions(listOf(dupeNameValue))
-                    embrace.logInfo("state")
+                    embrace.logMessage("state")
                     clock.tick(2000L)
                     logWorkerExecutor.runCurrentlyBlocked()
                 }

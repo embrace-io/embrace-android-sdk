@@ -22,7 +22,7 @@ internal object OrdinalFileFormat {
     fun slotOffset(ordinal: Ordinal): Int = HEADER_BYTES + slotIndex(ordinal) * Int.SIZE_BYTES
 
     fun write(sink: BufferedSink, initial: Map<Ordinal, Int>) {
-        require(Ordinal.USER_SESSION !in initial) { "USER_SESSION shares SESSION's slot" }
+        require(Ordinal.UserSession !in initial) { "USER_SESSION shares SESSION's slot" }
         val slots = IntArray(SLOT_COUNT) { UNSET }
         initial.forEach { (ordinal, value) -> slots[slotIndex(ordinal)] = value }
         sink.writeInt(MAGIC)
@@ -65,11 +65,11 @@ internal object OrdinalFileFormat {
      * Slot indices are the file format. Never reorder or reuse; prefer appending new ones.
      */
     private fun slotIndex(ordinal: Ordinal): Int = when (ordinal) {
-        Ordinal.CRASH -> 0
-        Ordinal.NATIVE_CRASH -> 1
-        Ordinal.AEI_CRASH -> 2
-        Ordinal.SESSION, Ordinal.USER_SESSION -> 3
-        Ordinal.SESSION_PART -> 4
-        Ordinal.APP_VERSION_STARTUP -> 5
+        Ordinal.Crash -> 0
+        Ordinal.NativeCrash -> 1
+        Ordinal.AeiCrash -> 2
+        Ordinal.Session, Ordinal.UserSession -> 3
+        Ordinal.SessionPart -> 4
+        Ordinal.AppVersionStartup -> 5
     }
 }

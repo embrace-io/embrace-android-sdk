@@ -82,7 +82,7 @@ internal class ExperimentTrackingServiceImpl(
         }
 
         if (records.size >= maxRecordCount) {
-            telemetryService.trackAppliedLimit("experiments", AppliedLimitType.DROP)
+            telemetryService.trackAppliedLimit("experiments", AppliedLimitType.Drop)
             return false
         }
         records[key] = record

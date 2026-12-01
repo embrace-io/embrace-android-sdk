@@ -70,10 +70,10 @@ internal class EnvelopeResourceMapperTest {
 
         assertEquals(
             mapOf(
-                AppFramework.NATIVE to ResourceProto.AppFramework.NATIVE,
-                AppFramework.REACT_NATIVE to ResourceProto.AppFramework.REACT_NATIVE,
-                AppFramework.UNITY to ResourceProto.AppFramework.UNITY,
-                AppFramework.FLUTTER to ResourceProto.AppFramework.FLUTTER,
+                AppFramework.Native to ResourceProto.AppFramework.NATIVE,
+                AppFramework.ReactNative to ResourceProto.AppFramework.REACT_NATIVE,
+                AppFramework.Unity to ResourceProto.AppFramework.UNITY,
+                AppFramework.Flutter to ResourceProto.AppFramework.FLUTTER,
             ),
             mapped,
         )
@@ -139,10 +139,10 @@ internal class EnvelopeResourceMapperTest {
         assertEquals(
             mapOf(
                 ResourceProto.AppFramework.UNSPECIFIED to null,
-                ResourceProto.AppFramework.NATIVE to AppFramework.NATIVE,
-                ResourceProto.AppFramework.REACT_NATIVE to AppFramework.REACT_NATIVE,
-                ResourceProto.AppFramework.UNITY to AppFramework.UNITY,
-                ResourceProto.AppFramework.FLUTTER to AppFramework.FLUTTER,
+                ResourceProto.AppFramework.NATIVE to AppFramework.Native,
+                ResourceProto.AppFramework.REACT_NATIVE to AppFramework.ReactNative,
+                ResourceProto.AppFramework.UNITY to AppFramework.Unity,
+                ResourceProto.AppFramework.FLUTTER to AppFramework.Flutter,
             ),
             mapped,
         )

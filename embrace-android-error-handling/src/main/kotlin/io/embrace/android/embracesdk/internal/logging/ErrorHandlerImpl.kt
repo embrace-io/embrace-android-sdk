@@ -85,9 +85,9 @@ class ErrorHandlerImpl(
             return
         }
         val reserved = when (bufferRoomFor(type)) {
-            BufferRoom.NONE -> return
-            BufferRoom.RESERVED -> true
-            BufferRoom.OPEN -> false
+            BufferRoom.None -> return
+            BufferRoom.Reserved -> true
+            BufferRoom.Open -> false
         }
         val limiter = limiter
         if (!reserved && limiter.exhausted) {
@@ -130,7 +130,7 @@ class ErrorHandlerImpl(
 
     private fun holdTrackedSinkFailure(throwable: Throwable) {
         if (sinkFailure.get() != null) {
-            logSafely(ErrorHandler.Severity.WARNING, "Dropped SDK error tracked whilst one is being recorded", throwable)
+            logSafely(ErrorHandler.Severity.Warning, "Dropped SDK error tracked whilst one is being recorded", throwable)
             return
         }
         try {
@@ -144,16 +144,16 @@ class ErrorHandlerImpl(
      * Checked before taking a limiter slot, so a full buffer doesn't spend the part's limit.
      */
     private fun bufferRoomFor(type: SdkErrorType): BufferRoom {
-        val state = handlerState.get() as? HandlerState.Buffering ?: return BufferRoom.OPEN
+        val state = handlerState.get() as? HandlerState.Buffering ?: return BufferRoom.Open
         beforeBuffering()
         return when {
-            state.size < limit -> BufferRoom.OPEN
-            type == SdkErrorType.ErrorSinkFail && state.size == limit -> BufferRoom.RESERVED
-            else -> BufferRoom.NONE
+            state.size < limit -> BufferRoom.Open
+            type == SdkErrorType.ErrorSinkFail && state.size == limit -> BufferRoom.Reserved
+            else -> BufferRoom.None
         }
     }
 
-    private enum class BufferRoom { OPEN, RESERVED, NONE }
+    private enum class BufferRoom { Open, Reserved, None }
 
     /**
      * Returns false if [snapshot] was dropped.
@@ -267,7 +267,7 @@ class ErrorHandlerImpl(
         while (recordsInFlight.get() > own) {
             val remainingNs = deadline - System.nanoTime()
             if (remainingNs <= 0 || Thread.currentThread().isInterrupted) {
-                logSafely(ErrorHandler.Severity.WARNING, timeoutMsg, null)
+                logSafely(ErrorHandler.Severity.Warning, timeoutMsg, null)
                 return
             }
             LockSupport.parkNanos(minOf(remainingNs, CLOSE_POLL_NS))
@@ -281,7 +281,7 @@ class ErrorHandlerImpl(
         try {
             sink.close()
         } catch (exc: Throwable) {
-            logSafely(ErrorHandler.Severity.WARNING, "Failed to close SDK error sink", exc)
+            logSafely(ErrorHandler.Severity.Warning, "Failed to close SDK error sink", exc)
             try {
                 capture(SdkErrorType.ErrorSinkFail, exc)
             } catch (_: Throwable) {
@@ -408,9 +408,9 @@ class ErrorHandlerImpl(
             action()
         } catch (exc: Throwable) {
             try {
-                logSafely(ErrorHandler.Severity.WARNING, msg, exc)
+                logSafely(ErrorHandler.Severity.Warning, msg, exc)
                 if (tracked != null) {
-                    logSafely(ErrorHandler.Severity.WARNING, "$msg: tracked error", tracked)
+                    logSafely(ErrorHandler.Severity.Warning, "$msg: tracked error", tracked)
                 }
                 capture(SdkErrorType.ErrorSinkFail, exc)
             } catch (_: Throwable) {
@@ -446,7 +446,7 @@ class ErrorHandlerImpl(
             action()
         } catch (exc: Throwable) {
             try {
-                logcat(ErrorHandler.Severity.WARNING, msg(), exc)
+                logcat(ErrorHandler.Severity.Warning, msg(), exc)
             } catch (_: Throwable) {
                 // no-op
             }

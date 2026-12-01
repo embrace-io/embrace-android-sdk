@@ -19,21 +19,21 @@ internal class SdkStorage(
     private val filesDir = dataDir / FILES_DIR
 
     /**
-     * Where multi-file mode keeps session parts: [SdkDir.TELEMETRY_PENDING_SESSION_PARTS].
+     * Where multi-file mode keeps session parts: [SdkDir.TelemetryPendingSessionParts].
      */
-    val sessionsDir: Path = sdkDir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
+    val sessionsDir: Path = sdkDir(SdkDir.TelemetryPendingSessionParts)
 
     /**
      * The cache of incomplete payloads: where single-file mode caches the payload of a session part in progress,
      * and which the SDK may pass resurrected parts through on their way to being stored:
-     * [SdkDir.TELEMETRY_PENDING_SNAPSHOTS].
+     * [SdkDir.TelemetryPendingSnapshots].
      */
-    val cacheDir: Path = sdkDir(SdkDir.TELEMETRY_PENDING_SNAPSHOTS)
+    val cacheDir: Path = sdkDir(SdkDir.TelemetryPendingSnapshots)
 
     /**
-     * Where the SDK persists the remote config: [SdkDir.REMOTE_CONFIG].
+     * Where the SDK persists the remote config: [SdkDir.RemoteConfig].
      */
-    val remoteConfigDir: Path = sdkDir(SdkDir.REMOTE_CONFIG)
+    val remoteConfigDir: Path = sdkDir(SdkDir.RemoteConfig)
 
     private fun sdkDir(dir: SdkDir): Path = filesDir / LegacySdkStorage.LEGACY_DIR_NAMES.getValue(dir)
 

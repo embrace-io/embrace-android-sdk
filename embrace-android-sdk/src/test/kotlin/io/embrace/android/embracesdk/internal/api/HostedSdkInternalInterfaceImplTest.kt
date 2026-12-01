@@ -28,7 +28,7 @@ internal class HostedSdkInternalInterfaceImplTest {
     fun setUp() {
         telemetryService = FakeInternalTelemetryService()
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
-        hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.FLUTTER, FakePersistedSdkStateStore(), errorHandler)
+        hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.Flutter, FakePersistedSdkStateStore(), errorHandler)
         impl = HostedSdkInternalInterfaceImpl(
             logsApi = unimplemented(),
             configService = FakeConfigService(),

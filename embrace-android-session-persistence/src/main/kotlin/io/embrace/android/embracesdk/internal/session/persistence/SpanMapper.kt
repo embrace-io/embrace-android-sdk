@@ -19,9 +19,9 @@ internal fun Span.toProto(): SpanProto = SpanProto(
 )
 
 internal fun Span.Status.toProto(): SpanProto.Status = when (this) {
-    Span.Status.UNSET -> SpanProto.Status.UNSET
-    Span.Status.ERROR -> SpanProto.Status.ERROR
-    Span.Status.OK -> SpanProto.Status.OK
+    Span.Status.Unset -> SpanProto.Status.UNSET
+    Span.Status.Error -> SpanProto.Status.ERROR
+    Span.Status.Ok -> SpanProto.Status.OK
 }
 
 internal fun SpanEvent.toProto(): SpanEventProto = SpanEventProto(
@@ -56,9 +56,9 @@ internal fun SpanProto.toPayload(): Span = Span(
 )
 
 internal fun SpanProto.Status.toPayload(): Span.Status = when (this) {
-    SpanProto.Status.UNSET -> Span.Status.UNSET
-    SpanProto.Status.ERROR -> Span.Status.ERROR
-    SpanProto.Status.OK -> Span.Status.OK
+    SpanProto.Status.UNSET -> Span.Status.Unset
+    SpanProto.Status.ERROR -> Span.Status.Error
+    SpanProto.Status.OK -> Span.Status.Ok
 }
 
 internal fun SpanEventProto.toPayload(): SpanEvent = SpanEvent(

@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.assertions.getLogWithAttributeValue
+import io.embrace.android.embracesdk.config.OTelConfig
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
@@ -19,13 +20,16 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.internal.worker.Worker
+import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordExporter
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordProcessor
 import io.embrace.android.embracesdk.otel.java.addJavaSpanExporter
 import io.embrace.android.embracesdk.otel.java.addJavaSpanProcessor
+import io.embrace.android.embracesdk.semconv.EmbNetworkRequestAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
+import io.opentelemetry.kotlin.semconv.HttpAttributes
 import io.opentelemetry.kotlin.semconv.ServiceAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,10 +55,12 @@ internal class OTelExportTest(
     fun `session part span exported to user-supplied exporter`() {
         val fakeSpanExporter = FakeSpanExporter()
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.setResourceAttribute(ServiceAttributes.SERVICE_NAME, "my.app")
-                embrace.setResourceAttribute("test", "foo")
-                embrace.addSpanExporter(fakeSpanExporter)
+            sdkConfig = {
+                otel {
+                    setResourceAttribute(ServiceAttributes.SERVICE_NAME, "my.app")
+                    setResourceAttribute("test", "foo")
+                    addSpanExporter(fakeSpanExporter)
+                }
             },
             testCaseAction = {
                 recordSession {
@@ -77,12 +83,44 @@ internal class OTelExportTest(
     }
 
     @Test
-    fun `a SpanExporter added after initialization won't be used`() {
-        val fakeSpanExporter = FakeSpanExporter()
-
+    fun `network request span exports typed attributes`() {
         testRule.runTest(
             testCaseAction = {
-                embrace.addSpanExporter(fakeSpanExporter)
+                recordSession {
+                    embrace.recordNetworkRequest("https://embrace.io", HttpMethod.Get, 1692201601000L, 1692201603000L) {
+                        w3cTraceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+                        completed {
+                            bytesSent = 100
+                            bytesReceived = 1000
+                            statusCode = 200
+                        }
+                    }
+                }
+            },
+            otelExportAssertion = {
+                val attrs = awaitSpansWithType(1, EmbType.Performance.Network).single()
+                    .attributes.asMap().mapKeys { it.key.key }
+                assertEquals(200L, attrs[HttpAttributes.HTTP_RESPONSE_STATUS_CODE])
+                assertEquals(100L, attrs[HttpAttributes.HTTP_REQUEST_BODY_SIZE])
+                assertEquals(1000L, attrs[HttpAttributes.HTTP_RESPONSE_BODY_SIZE])
+                assertEquals(true, attrs[EmbNetworkRequestAttributes.EMB_FORWARD_TELEMETRY])
+            }
+        )
+    }
+
+    @Test
+    fun `a SpanExporter added through config that escaped start won't be used`() {
+        val fakeSpanExporter = FakeSpanExporter()
+        lateinit var escapedConfig: OTelConfig
+
+        testRule.runTest(
+            sdkConfig = {
+                otel {
+                    escapedConfig = this
+                }
+            },
+            testCaseAction = {
+                escapedConfig.addSpanExporter(fakeSpanExporter)
                 recordSession {
                     embrace.startSpan("test").stop()
                 }
@@ -99,14 +137,16 @@ internal class OTelExportTest(
         var logTimestampNanos = 0L
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.setResourceAttribute(ServiceAttributes.SERVICE_NAME, "my.app")
-                embrace.setResourceAttribute("test", "foo")
+            sdkConfig = {
+                otel {
+                    setResourceAttribute(ServiceAttributes.SERVICE_NAME, "my.app")
+                    setResourceAttribute("test", "foo")
+                }
             },
             testCaseAction = {
                 recordSession {
                     logTimestampNanos = clock.now().millisToNanos()
-                    embrace.logMessage("test message", Severity.INFO)
+                    embrace.logMessage("test message", Severity.Info)
                 }
             },
             otelExportAssertion = {
@@ -130,8 +170,10 @@ internal class OTelExportTest(
         val spanName = "test-processor-span"
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addSpanProcessor(processor)
+            sdkConfig = {
+                otel {
+                    addSpanProcessor(processor)
+                }
             },
             testCaseAction = {
                 recordSession {
@@ -152,12 +194,14 @@ internal class OTelExportTest(
         val logMessage = "test-processor-log"
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addLogRecordProcessor(processor)
+            sdkConfig = {
+                otel {
+                    addLogRecordProcessor(processor)
+                }
             },
             testCaseAction = {
                 recordSession {
-                    embrace.logMessage(logMessage, Severity.INFO)
+                    embrace.logMessage(logMessage, Severity.Info)
                 }
             },
             otelExportAssertion = {
@@ -179,16 +223,18 @@ internal class OTelExportTest(
             setupAction = {
                 errorHandler = getFakeErrorHandler().apply { throwOnSdkError = false }
             },
-            preSdkStartAction = {
-                embrace.addSpanProcessor(spanProcessor)
-                embrace.addLogRecordProcessor(logProcessor)
-                embrace.addSpanExporter(spanExporter)
-                embrace.addLogRecordExporter(logExporter)
+            sdkConfig = {
+                otel {
+                    addSpanProcessor(spanProcessor)
+                    addLogRecordProcessor(logProcessor)
+                    addSpanExporter(spanExporter)
+                    addLogRecordExporter(logExporter)
+                }
             },
             testCaseAction = {
                 recordSession {
                     embrace.startSpan("public-span").stop()
-                    embrace.logMessage("public-log", Severity.INFO)
+                    embrace.logMessage("public-log", Severity.Info)
                     errorHandler.trackSdkError(SdkErrorType.InternalInterfaceFail, RuntimeException("internal"))
                 }
             },
@@ -214,8 +260,10 @@ internal class OTelExportTest(
         val spanName = "test-java-exporter-span"
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addJavaSpanExporter(exporter)
+            sdkConfig = {
+                otel {
+                    addJavaSpanExporter(exporter)
+                }
             },
             testCaseAction = {
                 recordSession {
@@ -236,12 +284,14 @@ internal class OTelExportTest(
         val logMessage = "test-java-exporter-log"
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addJavaLogRecordExporter(exporter)
+            sdkConfig = {
+                otel {
+                    addJavaLogRecordExporter(exporter)
+                }
             },
             testCaseAction = {
                 recordSession {
-                    embrace.logMessage(logMessage, Severity.INFO)
+                    embrace.logMessage(logMessage, Severity.Info)
                 }
             },
             otelExportAssertion = {
@@ -257,8 +307,10 @@ internal class OTelExportTest(
         val spanName = "test-java-processor-span"
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addJavaSpanProcessor(processor)
+            sdkConfig = {
+                otel {
+                    addJavaSpanProcessor(processor)
+                }
             },
             testCaseAction = {
                 recordSession {
@@ -278,12 +330,14 @@ internal class OTelExportTest(
         val processor = FakeOtelJavaLogRecordProcessor()
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addJavaLogRecordProcessor(processor)
+            sdkConfig = {
+                otel {
+                    addJavaLogRecordProcessor(processor)
+                }
             },
             testCaseAction = {
                 recordSession {
-                    embrace.logMessage("test-java-processor-log", Severity.INFO)
+                    embrace.logMessage("test-java-processor-log", Severity.Info)
                 }
             },
             otelExportAssertion = {
@@ -301,14 +355,16 @@ internal class OTelExportTest(
         val logMessage = "Hello, World!"
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addLogRecordExporter(logRecordExporter)
-                embrace.addSpanExporter(spanExporter)
+            sdkConfig = {
+                otel {
+                    addLogRecordExporter(logRecordExporter)
+                    addSpanExporter(spanExporter)
+                }
             },
             testCaseAction = {
                 recordSession {
                     embrace.startSpan(spanName).stop()
-                    embrace.logMessage(logMessage, Severity.INFO)
+                    embrace.logMessage(logMessage, Severity.Info)
                 }
             },
             otelExportAssertion = {
@@ -335,14 +391,16 @@ internal class OTelExportTest(
             setupAction = {
                 errorHandler = getFakeErrorHandler().apply { throwOnSdkError = false }
             },
-            preSdkStartAction = {
-                embrace.addLogRecordExporter(logRecordExporter)
-                embrace.addSpanExporter(spanExporter)
+            sdkConfig = {
+                otel {
+                    addLogRecordExporter(logRecordExporter)
+                    addSpanExporter(spanExporter)
+                }
             },
             testCaseAction = {
                 recordSession {
                     embrace.startSpan(spanName).stop()
-                    embrace.logMessage(logMessage, Severity.INFO)
+                    embrace.logMessage(logMessage, Severity.Info)
                 }
             },
             assertAction = {
@@ -370,8 +428,10 @@ internal class OTelExportTest(
             instrumentedConfig = FakeInstrumentedConfig(
                 project = FakeProjectConfig(packageName = packageName)
             ),
-            preSdkStartAction = {
-                embrace.addSpanExporter(spanExporter)
+            sdkConfig = {
+                otel {
+                    addSpanExporter(spanExporter)
+                }
             },
             testCaseAction = {
                 recordSession { }
@@ -432,10 +492,12 @@ internal class OTelExportTest(
         )
 
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addSpanProcessor(processor1)
-                embrace.addSpanProcessor(processor2)
-                embrace.addSpanProcessor(processor3)
+            sdkConfig = {
+                otel {
+                    addSpanProcessor(processor1)
+                    addSpanProcessor(processor2)
+                    addSpanProcessor(processor3)
+                }
             },
             testCaseAction = {
                 recordSession {
@@ -471,14 +533,16 @@ internal class OTelExportTest(
             }
         )
         testRule.runTest(
-            preSdkStartAction = {
-                embrace.addLogRecordProcessor(processor1)
-                embrace.addLogRecordProcessor(processor2)
-                embrace.addLogRecordProcessor(processor3)
+            sdkConfig = {
+                otel {
+                    addLogRecordProcessor(processor1)
+                    addLogRecordProcessor(processor2)
+                    addLogRecordProcessor(processor3)
+                }
             },
             testCaseAction = {
                 recordSession {
-                    embrace.logInfo(msg)
+                    embrace.logMessage(msg)
                 }
             },
             otelExportAssertion = {

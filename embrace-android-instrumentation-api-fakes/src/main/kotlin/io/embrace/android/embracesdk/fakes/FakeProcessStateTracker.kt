@@ -5,7 +5,7 @@ import io.embrace.android.embracesdk.internal.arch.state.ProcessStateListener
 import io.embrace.android.embracesdk.internal.arch.state.ProcessStateTracker
 
 class FakeProcessStateTracker(
-    var state: ProcessState = ProcessState.FOREGROUND,
+    var state: ProcessState = ProcessState.Foreground,
 ) : ProcessStateTracker {
 
     val listeners: MutableList<ProcessStateListener> = mutableListOf()

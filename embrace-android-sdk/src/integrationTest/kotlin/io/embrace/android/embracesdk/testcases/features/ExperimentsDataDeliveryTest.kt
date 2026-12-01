@@ -72,7 +72,7 @@ internal class ExperimentsDataDeliveryTest(
                 recordSession {
                     trackStartMs = clock.now()
                     embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAt = trackStartMs)
-                    embrace.logMessage("log with experiments", Severity.INFO)
+                    embrace.logMessage("log with experiments", Severity.Info)
                     flushLogBatch()
                 }
             },
@@ -106,7 +106,7 @@ internal class ExperimentsDataDeliveryTest(
                 recordSession {
                     val span = checkNotNull(embrace.startSpan("customer-span"))
                     span.addAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoof")
-                    span.stop()
+                    span.end()
                 }
             },
             assertAction = {
@@ -123,7 +123,7 @@ internal class ExperimentsDataDeliveryTest(
                 recordSession {
                     embrace.logMessage(
                         "loggy log",
-                        Severity.INFO,
+                        Severity.Info,
                         mapOf(EmbCommonAttributes.EMB_EXPERIMENTS to "spoof"),
                     )
                     flushLogBatch()
@@ -141,7 +141,7 @@ internal class ExperimentsDataDeliveryTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    val tracer = embrace.getOpenTelemetryKotlin().getTracer("external-tracer")
+                    val tracer = embrace.getOpenTelemetry().getTracer("external-tracer")
                     val span = tracer.startSpan("external-span")
                     span.setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoof")
                     span.end()

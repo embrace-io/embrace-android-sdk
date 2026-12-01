@@ -74,7 +74,7 @@ class NetworkRequestDataSourceImpl(
                 domainCountLimiter.canLogNetworkRequest(domain)
             },
             invalidInputCallback = {
-                telemetryService.trackAppliedLimit("network_request", AppliedLimitType.DROP)
+                telemetryService.trackAppliedLimit("network_request", AppliedLimitType.Drop)
             },
         ) {
             val networkRequestSchemaType = SchemaType.NetworkRequest(generateSchemaAttributes(request, url, httpMethod))
@@ -116,7 +116,7 @@ class NetworkRequestDataSourceImpl(
         return captureTelemetry(
             inputValidation = { domainCountLimiter.canLogNetworkRequest(domain) },
             invalidInputCallback = {
-                telemetryService.trackAppliedLimit("network_request", AppliedLimitType.DROP)
+                telemetryService.trackAppliedLimit("network_request", AppliedLimitType.Drop)
             },
         ) {
             // The app's provider decides first, then a valid traceparent header, then the network span parent if one is set
@@ -153,7 +153,7 @@ class NetworkRequestDataSourceImpl(
                     configService.networkSpanForwardingBehavior.shouldForwardForDomain(startData.host)
                 ) {
                     spanToken.setSystemAttribute(EmbNetworkRequestAttributes.EMB_W3C_TRACEPARENT, forwardedTraceparent.value)
-                    spanToken.setSystemAttribute(EmbNetworkRequestAttributes.EMB_FORWARD_TELEMETRY, "true")
+                    spanToken.setSystemAttribute(EmbNetworkRequestAttributes.EMB_FORWARD_TELEMETRY, true)
                 }
                 activeRequests[traceparent.value] = ActiveRequest(spanToken, httpMethod)
                 RequestStart(traceparent.value, outboundTraceparent?.value)
@@ -206,7 +206,7 @@ class NetworkRequestDataSourceImpl(
 
     override fun endIncompleteRequest(id: String, sdkClockEndTime: Long, statusCode: Int?) {
         activeRequests.remove(id)?.spanToken?.run {
-            statusCode?.let { setSystemAttribute(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, it.toStatusCodeString()) }
+            statusCode?.let { setSystemAttribute(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, it) }
             stop(sdkClockEndTime, errorCodeFor(statusCode))
         }
     }
@@ -228,31 +228,31 @@ class NetworkRequestDataSourceImpl(
         request: HttpNetworkRequest,
         url: String,
         httpMethod: String,
-    ): Map<String, String> = buildMap {
+    ): Map<String, Any> = buildMap {
         put(UrlAttributes.URL_FULL, stripUrl(url))
         put(HttpAttributes.HTTP_REQUEST_METHOD, httpMethod)
-        putIfNotNull(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, request.statusCode?.toStatusCodeString())
-        putIfNotNull(HttpAttributes.HTTP_REQUEST_BODY_SIZE, request.bytesSent?.toString())
-        putIfNotNull(HttpAttributes.HTTP_RESPONSE_BODY_SIZE, request.bytesReceived?.toString())
+        putIfNotNull(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, request.statusCode)
+        putIfNotNull(HttpAttributes.HTTP_REQUEST_BODY_SIZE, request.bytesSent)
+        putIfNotNull(HttpAttributes.HTTP_RESPONSE_BODY_SIZE, request.bytesReceived)
         putIfNotNull(ErrorAttributes.ERROR_TYPE, request.errorType)
         putIfNotNull(ExceptionAttributes.EXCEPTION_MESSAGE, request.errorMessage?.let(::stripUrlsInText))
         request.w3cTraceparent?.let { traceparent ->
             put(EmbNetworkRequestAttributes.EMB_W3C_TRACEPARENT, traceparent)
-            put(EmbNetworkRequestAttributes.EMB_FORWARD_TELEMETRY, "true")
+            put(EmbNetworkRequestAttributes.EMB_FORWARD_TELEMETRY, true)
         }
         putIfNotNull(EmbNetworkRequestAttributes.EMB_TRACE_ID, getValidTraceId(request.traceId))
     }
 
-    private fun requestStartAttributes(url: String, httpMethod: String): Map<String, String> = buildMap {
+    private fun requestStartAttributes(url: String, httpMethod: String): Map<String, Any> = buildMap {
         put(UrlAttributes.URL_FULL, stripUrl(url))
         put(HttpAttributes.HTTP_REQUEST_METHOD, httpMethod)
     }
 
-    private fun requestEndAttributes(endData: RequestEndData, url: String): Map<String, String> = buildMap {
+    private fun requestEndAttributes(endData: RequestEndData, url: String): Map<String, Any> = buildMap {
         put(UrlAttributes.URL_FULL, stripUrl(url))
-        putIfNotNull(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, endData.statusCode?.toStatusCodeString())
-        putIfNotNull(HttpAttributes.HTTP_REQUEST_BODY_SIZE, endData.bytesSent?.toString())
-        putIfNotNull(HttpAttributes.HTTP_RESPONSE_BODY_SIZE, endData.bytesReceived?.toString())
+        putIfNotNull(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, endData.statusCode)
+        putIfNotNull(HttpAttributes.HTTP_REQUEST_BODY_SIZE, endData.bytesSent)
+        putIfNotNull(HttpAttributes.HTTP_RESPONSE_BODY_SIZE, endData.bytesReceived)
         putIfNotNull(ErrorAttributes.ERROR_TYPE, endData.errorType)
         putIfNotNull(ExceptionAttributes.EXCEPTION_MESSAGE, endData.errorMessage?.let(::stripUrlsInText))
         putIfNotNull(UserAgentAttributes.USER_AGENT_NAME, endData.userAgentName)

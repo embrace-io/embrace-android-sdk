@@ -141,7 +141,7 @@ internal class RemoteConfigTest(
 
     private fun configStorageDir(): File {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        return testSdkStorage(ctx).path(SdkDir.REMOTE_CONFIG).toFile()
+        return testSdkStorage(ctx).path(SdkDir.RemoteConfig).toFile()
     }
 
     private fun writeStaleBinaryConfigCache() {

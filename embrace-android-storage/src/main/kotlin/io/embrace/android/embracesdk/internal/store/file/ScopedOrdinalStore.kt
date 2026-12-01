@@ -8,7 +8,7 @@ import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
 
 /**
- * Scopes [Ordinal.APP_VERSION_STARTUP] in [ordinals], keeping its scope in [state]. [state] must persist the scope
+ * Scopes [Ordinal.AppVersionStartup] in [ordinals], keeping its scope in [state]. [state] must persist the scope
  * (the prefs store doesn't), or the counter resets on every launch.
  *
  * The counter is reset before the scope is persisted, so if the process dies in between, the next launch resets again
@@ -23,7 +23,7 @@ class ScopedOrdinalStore(
     private val lock = Any()
 
     override fun incrementAndGet(ordinal: Ordinal, scope: String?, seed: () -> Int): Int {
-        if (ordinal != Ordinal.APP_VERSION_STARTUP) {
+        if (ordinal != Ordinal.AppVersionStartup) {
             return ordinals.incrementAndGet(ordinal, seed = seed)
         }
         if (scope == null) {

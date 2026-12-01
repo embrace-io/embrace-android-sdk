@@ -60,7 +60,7 @@ fun createRequestExecutionService(
 ): RequestExecutionService {
     val appId = checkNotNull(configService.appId)
     val coreBaseUrl = instrumentedConfig.baseUrls.getData() ?: "https://a-$appId.data.emb-api.com"
-    val url = "$coreBaseUrl/${Endpoint.SESSIONS.version}/"
+    val url = "$coreBaseUrl/${Endpoint.Sessions.version}/"
 
     return OkHttpRequestExecutionService(
         okHttpClient,
@@ -104,7 +104,7 @@ fun createCachedLogEnvelopeStore(
     serializer: PlatformSerializer,
     clock: Clock,
 ): CachedLogEnvelopeStore = CachedLogEnvelopeStoreImpl(
-    outputDir = storage.lazyFile(SdkDir.TELEMETRY_LOG_ENVELOPES),
+    outputDir = storage.lazyFile(SdkDir.TelemetryLogEnvelopes),
     worker = worker,
     errorHandler = errorHandler,
     serializer = serializer,

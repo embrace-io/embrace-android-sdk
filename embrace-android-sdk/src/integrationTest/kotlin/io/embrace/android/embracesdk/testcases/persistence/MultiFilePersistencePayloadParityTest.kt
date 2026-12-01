@@ -13,7 +13,6 @@ import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
 import io.embrace.android.embracesdk.internal.session.getSessionProperty
 import io.embrace.android.embracesdk.internal.worker.Worker
-import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbSpanAttributes
@@ -72,7 +71,7 @@ internal class MultiFilePersistencePayloadParityTest(
                     }
                     val span = checkNotNull(embrace.startSpan("stopped-span"))
                     clock.tick(50)
-                    span.stop()
+                    span.end()
                 }
             },
             assertAction = {
@@ -126,8 +125,8 @@ internal class MultiFilePersistencePayloadParityTest(
             },
             testCaseAction = {
                 recordSession {
-                    embrace.addUserSessionProperty("permanent", "value", PropertyScope.PERMANENT)
-                    embrace.addUserSessionProperty("temporary", "value", PropertyScope.USER_SESSION)
+                    embrace.addUserSessionProperty("permanent", "value", PropertyScope.Permanent)
+                    embrace.addUserSessionProperty("temporary", "value", PropertyScope.UserSession)
                 }
             },
             assertAction = {
@@ -167,17 +166,13 @@ internal class MultiFilePersistencePayloadParityTest(
             persistedRemoteConfig = remoteConfig(),
             testCaseAction = {
                 recordSession {
-                    embrace.recordNetworkRequest(
-                        EmbraceNetworkRequest.fromCompletedRequest(
-                            "https://embrace.io",
-                            HttpMethod.GET,
-                            clock.now(),
-                            clock.now() + 100,
-                            100,
-                            1000,
-                            200,
-                        ),
-                    )
+                    embrace.recordNetworkRequest("https://embrace.io", HttpMethod.Get, clock.now(), clock.now() + 100) {
+                        completed {
+                            bytesSent = 100
+                            bytesReceived = 1000
+                            statusCode = 200
+                        }
+                    }
                 }
             },
             assertAction = {
@@ -214,7 +209,7 @@ internal class MultiFilePersistencePayloadParityTest(
                 recordSession()
             },
             assertAction = {
-                val envelope = deliveredParts(state = ProcessState.BACKGROUND).single()
+                val envelope = deliveredParts(state = ProcessState.Background).single()
                 assertEquals(
                     "background",
                     envelope.findSessionPartSpan().attributes?.findAttributeValue(EmbSessionAttributes.EMB_STATE),

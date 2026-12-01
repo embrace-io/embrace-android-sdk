@@ -66,12 +66,12 @@ internal class LegacyPrefsReaderTest {
                     rnBundleId = "bundle-id",
                 ),
                 ordinals = mapOf(
-                    Ordinal.SESSION to 41,
-                    Ordinal.SESSION_PART to 50,
-                    Ordinal.CRASH to 2,
-                    Ordinal.NATIVE_CRASH to 3,
-                    Ordinal.AEI_CRASH to 4,
-                    Ordinal.APP_VERSION_STARTUP to 7,
+                    Ordinal.Session to 41,
+                    Ordinal.SessionPart to 50,
+                    Ordinal.Crash to 2,
+                    Ordinal.NativeCrash to 3,
+                    Ordinal.AeiCrash to 4,
+                    Ordinal.AppVersionStartup to 7,
                 ),
                 appVersionStartupScope = "1.0_1",
                 networkCaptureRemaining = mapOf("1" to 5, "rule-b" to 0),
@@ -95,10 +95,10 @@ internal class LegacyPrefsReaderTest {
             "io.embrace.dart.sdk.version" to "dart",
         )
         val expected = mapOf(
-            AppFramework.NATIVE to listOf(null, null, null, null),
-            AppFramework.REACT_NATIVE to listOf("rn-sdk", "rn", null, "js-patch"),
-            AppFramework.UNITY to listOf("unity-sdk", "unity", "unity-build", null),
-            AppFramework.FLUTTER to listOf("flutter-sdk", "dart", null, null),
+            AppFramework.Native to listOf(null, null, null, null),
+            AppFramework.ReactNative to listOf("rn-sdk", "rn", null, "js-patch"),
+            AppFramework.Unity to listOf("unity-sdk", "unity", "unity-build", null),
+            AppFramework.Flutter to listOf("flutter-sdk", "dart", null, null),
         )
         expected.forEach { (framework, values) ->
             val state = readSnapshot(framework).persistedSdkState
@@ -150,13 +150,13 @@ internal class LegacyPrefsReaderTest {
         assertTrue(readSnapshot().networkCaptureRemaining.isEmpty())
     }
 
-    private fun read(appFramework: AppFramework = AppFramework.NATIVE): LegacyPrefsSnapshot? = LegacyPrefsReader(
+    private fun read(appFramework: AppFramework = AppFramework.Native): LegacyPrefsSnapshot? = LegacyPrefsReader(
         prefs,
         TestPlatformSerializer(),
         FakeErrorHandler(throwOnSdkError = false),
         appFramework,
     ).read()
 
-    private fun readSnapshot(appFramework: AppFramework = AppFramework.NATIVE): LegacyPrefsSnapshot =
+    private fun readSnapshot(appFramework: AppFramework = AppFramework.Native): LegacyPrefsSnapshot =
         checkNotNull(read(appFramework))
 }

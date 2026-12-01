@@ -28,21 +28,21 @@ data class TraceHealth(
 
     /** How far a trace can be trusted, by the [key] the report prints, with the [guidance] the report gives for it. */
     enum class Verdict(val key: String, val guidance: String) {
-        OK(
+        Ok(
             key = "ok",
             guidance = "nothing was lost.",
         ),
-        LOSSY(
+        Lossy(
             key = "lossy",
             guidance = "data was lost, but the SDK-init window survived: its durations stand, but don't claim a section or " +
                 "event is absent, or count anything over the whole trace, from these traces.",
         ),
-        NO_WINDOW(
+        NoWindow(
             key = "no-window",
             guidance = "no SDK-init window and no loss that could have evicted it: the wrong build, an SDK that didn't " +
                 "start, or a capture without the app's sections. Enlarging buffers won't fix it.",
         ),
-        UNUSABLE(
+        Unusable(
             key = "unusable",
             guidance = "data was lost and the SDK-init window with it: left out of every figure below. Keep the earliest " +
                 "data (fill_policy DISCARD), enlarge or split the buffers, or capture less.",
@@ -53,15 +53,15 @@ data class TraceHealth(
     enum class SchedulingCoverage(val key: String) {
 
         /** From before the window starts. */
-        FULL("full"),
+        Full("full"),
 
         /** Only from inside the window: a kernel ring buffer wrapped and dropped its start. */
-        PARTIAL("partial"),
+        Partial("partial"),
 
         /** The trace has no scheduling data: the capture records none. */
-        NONE("none"),
+        None("none"),
 
         /** The device's tracing service doesn't report where its scheduling data starts, or there is no window. */
-        UNKNOWN("unknown"),
+        Unknown("unknown"),
     }
 }

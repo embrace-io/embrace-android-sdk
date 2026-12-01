@@ -8,9 +8,9 @@ class LogLimitingServiceImpl(
 ) : LogLimitingService {
     private val cfg = configService.config.log
     private val logCounters = mapOf(
-        LogSeverity.INFO to LogCounter(cfg::infoLimit),
-        LogSeverity.WARNING to LogCounter(cfg::warnLimit),
-        LogSeverity.ERROR to LogCounter(cfg::errorLimit),
+        LogSeverity.Info to LogCounter(cfg::infoLimit),
+        LogSeverity.Warning to LogCounter(cfg::warnLimit),
+        LogSeverity.Error to LogCounter(cfg::errorLimit),
     )
 
     override fun getCount(logSeverity: LogSeverity): Int = logCounters.getValue(logSeverity).getCount()

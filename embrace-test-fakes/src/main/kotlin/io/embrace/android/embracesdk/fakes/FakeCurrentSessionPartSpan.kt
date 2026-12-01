@@ -53,11 +53,11 @@ class FakeCurrentSessionPartSpan(
     ): List<Span> {
         val endingSessionPartSpan = checkNotNull(sessionPartSpan)
         val errorCode = if (appTerminationCause != null) {
-            ErrorCode.FAILURE
+            ErrorCode.Failure
         } else {
             null
         }
-        endingSessionPartSpan.stop(errorCode, clock.now())
+        endingSessionPartSpan.end(errorCode, clock.now())
         val payload = listOf(checkNotNull(endingSessionPartSpan.snapshot()))
         onSessionSpanCompleted(payload)
         sessionIteration.incrementAndGet()

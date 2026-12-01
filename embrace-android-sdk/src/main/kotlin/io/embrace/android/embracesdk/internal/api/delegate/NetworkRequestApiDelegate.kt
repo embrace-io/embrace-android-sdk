@@ -2,16 +2,18 @@ package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.internal.api.NetworkRequestApi
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
-import io.embrace.android.embracesdk.internal.instrumentation.network.DefaultTraceparentGenerator
 import io.embrace.android.embracesdk.internal.instrumentation.network.HttpNetworkRequest
 import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkCaptureDataSource
 import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkRequestDataSource
+import io.embrace.android.embracesdk.internal.network.EmbraceNetworkRequest
+import io.embrace.android.embracesdk.internal.network.EmbraceNetworkRequestDsl
 import io.embrace.android.embracesdk.internal.network.http.HttpRequestInfoModifierChain
 import io.embrace.android.embracesdk.internal.network.parent.NetworkSpanParentService
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
-import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
+import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
+import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -23,8 +25,15 @@ internal class NetworkRequestApiDelegate(
     private val networkSpanParentService: Lazy<NetworkSpanParentService>,
 ) : NetworkRequestApi {
 
-    override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) {
-        logNetworkRequest(networkRequest)
+    override fun recordNetworkRequest(
+        url: String,
+        httpMethod: HttpMethod,
+        startTime: Long,
+        endTime: Long,
+        action: NetworkRequestDsl.() -> Unit,
+    ) {
+        val request = EmbraceNetworkRequestDsl(url, httpMethod, startTime, endTime).apply(action).build()
+        logNetworkRequest(request)
     }
 
     override fun addHttpRequestInfoModifier(modifier: HttpRequestInfoModifier) {
@@ -54,9 +63,6 @@ internal class NetworkRequestApiDelegate(
     override fun setNetworkSpanParentProvider(provider: NetworkSpanParentProvider) {
         networkSpanParentService.value.setAppProvider(provider)
     }
-
-    @Deprecated("This is no longer supported")
-    override fun generateW3cTraceparent(): String = DefaultTraceparentGenerator.generateW3cTraceparent()
 
     private fun logNetworkRequest(request: EmbraceNetworkRequest) {
         val req = request.toHttpNetworkRequest()

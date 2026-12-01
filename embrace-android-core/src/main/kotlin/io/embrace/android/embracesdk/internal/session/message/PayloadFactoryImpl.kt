@@ -27,8 +27,8 @@ internal class PayloadFactoryImpl(
         sessionPartNumber: () -> Int,
     ): SessionPartToken? =
         when (state) {
-            ProcessState.FOREGROUND -> startSessionWithState(timestamp, coldStart, userSessionPartIndex, sessionPartNumber)
-            ProcessState.BACKGROUND -> startBackgroundActivityWithState(timestamp, coldStart, userSessionPartIndex, sessionPartNumber)
+            ProcessState.Foreground -> startSessionWithState(timestamp, coldStart, userSessionPartIndex, sessionPartNumber)
+            ProcessState.Background -> startBackgroundActivityWithState(timestamp, coldStart, userSessionPartIndex, sessionPartNumber)
         }
 
     override fun endPayloadWithState(
@@ -37,8 +37,8 @@ internal class PayloadFactoryImpl(
         initial: SessionPartToken,
     ): Envelope<SessionPartPayload>? =
         when (state) {
-            ProcessState.FOREGROUND -> endSessionWithState(initial)
-            ProcessState.BACKGROUND -> endBackgroundActivityWithState(initial)
+            ProcessState.Foreground -> endSessionWithState(initial)
+            ProcessState.Background -> endBackgroundActivityWithState(initial)
         }
 
     override fun endPayloadWithCrash(
@@ -47,8 +47,8 @@ internal class PayloadFactoryImpl(
         initial: SessionPartToken,
         crashId: String,
     ): Envelope<SessionPartPayload>? = when (state) {
-        ProcessState.FOREGROUND -> endSessionWithCrash(initial, crashId)
-        ProcessState.BACKGROUND -> endBackgroundActivityWithCrash(initial, crashId)
+        ProcessState.Foreground -> endSessionWithCrash(initial, crashId)
+        ProcessState.Background -> endBackgroundActivityWithCrash(initial, crashId)
     }
 
     override fun snapshotPayload(
@@ -58,8 +58,8 @@ internal class PayloadFactoryImpl(
     ): Envelope<SessionPartPayload>? =
         EmbTrace.trace("sf-payload-snapshot-build") {
             when (state) {
-                ProcessState.FOREGROUND -> snapshotSession(initial)
-                ProcessState.BACKGROUND -> snapshotBackgroundActivity(initial)
+                ProcessState.Foreground -> snapshotSession(initial)
+                ProcessState.Background -> snapshotBackgroundActivity(initial)
             }
         }
 
@@ -69,12 +69,12 @@ internal class PayloadFactoryImpl(
         userSessionPartIndex: () -> Int,
         sessionPartNumber: () -> Int,
     ): SessionPartToken? {
-        if (state == ProcessState.BACKGROUND && !isBackgroundActivityEnabled()) {
+        if (state == ProcessState.Background && !isBackgroundActivityEnabled()) {
             return null
         }
         val startType = when (state) {
-            ProcessState.FOREGROUND -> LifeEventType.MANUAL
-            ProcessState.BACKGROUND -> LifeEventType.BKGND_MANUAL
+            ProcessState.Foreground -> LifeEventType.Manual
+            ProcessState.Background -> LifeEventType.BkgndManual
         }
         return payloadMessageCollator.buildInitialPart(
             InitialEnvelopeParams(
@@ -92,7 +92,7 @@ internal class PayloadFactoryImpl(
         return endSessionPart(
             FinalEnvelopeParams(
                 initial = initial,
-                endType = SessionPartSnapshotType.NORMAL_END,
+                endType = SessionPartSnapshotType.NormalEnd,
                 errorHandler = errorHandler,
                 continueMonitoring = true,
             ),
@@ -112,9 +112,9 @@ internal class PayloadFactoryImpl(
         return payloadMessageCollator.buildInitialPart(
             InitialEnvelopeParams(
                 coldStart = coldStart,
-                startType = LifeEventType.STATE,
+                startType = LifeEventType.State,
                 startTime = timestamp,
-                processState = ProcessState.FOREGROUND,
+                processState = ProcessState.Foreground,
                 userSessionPartIndex = userSessionPartIndex(),
                 sessionPartNumber = sessionPartNumber(),
             ),
@@ -140,9 +140,9 @@ internal class PayloadFactoryImpl(
         return payloadMessageCollator.buildInitialPart(
             InitialEnvelopeParams(
                 coldStart = coldStart,
-                startType = LifeEventType.BKGND_STATE,
+                startType = LifeEventType.BkgndState,
                 startTime = time,
-                processState = ProcessState.BACKGROUND,
+                processState = ProcessState.Background,
                 userSessionPartIndex = userSessionPartIndex(),
                 sessionPartNumber = sessionPartNumber(),
             ),
@@ -153,7 +153,7 @@ internal class PayloadFactoryImpl(
         return endSessionPart(
             FinalEnvelopeParams(
                 initial = initial,
-                endType = SessionPartSnapshotType.NORMAL_END,
+                endType = SessionPartSnapshotType.NormalEnd,
                 errorHandler = errorHandler,
                 continueMonitoring = isBackgroundActivityEnabled(),
             ),
@@ -170,7 +170,7 @@ internal class PayloadFactoryImpl(
         return endSessionPart(
             FinalEnvelopeParams(
                 initial = initial,
-                endType = SessionPartSnapshotType.NORMAL_END,
+                endType = SessionPartSnapshotType.NormalEnd,
                 errorHandler = errorHandler,
                 continueMonitoring = true,
             ),
@@ -184,7 +184,7 @@ internal class PayloadFactoryImpl(
         return endSessionPart(
             FinalEnvelopeParams(
                 initial = initial,
-                endType = SessionPartSnapshotType.JVM_CRASH,
+                endType = SessionPartSnapshotType.JvmCrash,
                 errorHandler = errorHandler,
                 continueMonitoring = false,
                 crashId = crashId,
@@ -202,7 +202,7 @@ internal class PayloadFactoryImpl(
         return endSessionPart(
             FinalEnvelopeParams(
                 initial = initial,
-                endType = SessionPartSnapshotType.JVM_CRASH,
+                endType = SessionPartSnapshotType.JvmCrash,
                 errorHandler = errorHandler,
                 continueMonitoring = false,
                 crashId = crashId,
@@ -217,7 +217,7 @@ internal class PayloadFactoryImpl(
         return payloadMessageCollator.buildFinalEnvelope(
             FinalEnvelopeParams(
                 initial = initial,
-                endType = SessionPartSnapshotType.PERIODIC_CACHE,
+                endType = SessionPartSnapshotType.PeriodicCache,
                 errorHandler = errorHandler,
                 continueMonitoring = true,
             ),
@@ -231,7 +231,7 @@ internal class PayloadFactoryImpl(
         return payloadMessageCollator.buildFinalEnvelope(
             FinalEnvelopeParams(
                 initial = initial,
-                endType = SessionPartSnapshotType.PERIODIC_CACHE,
+                endType = SessionPartSnapshotType.PeriodicCache,
                 errorHandler = errorHandler,
                 continueMonitoring = true,
             ),

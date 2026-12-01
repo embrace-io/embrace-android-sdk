@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.instance
 
 import android.app.Activity
 import io.embrace.android.embracesdk.PropertyScope
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeSpanContext
@@ -13,7 +14,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -25,6 +26,7 @@ import java.lang.reflect.Proxy
 internal class SdkApiDispatcherTest {
 
     private val calls = mutableListOf<String>()
+    private val startConfigs = mutableListOf<(SdkConfig.() -> Unit)?>()
     private lateinit var telemetryService: FakeInternalTelemetryService
     private lateinit var errorHandler: FakeErrorHandler
     private lateinit var sdk: SdkApiDispatcher
@@ -37,16 +39,22 @@ internal class SdkApiDispatcherTest {
             recordingSdkApi(calls),
             telemetryService,
             errorHandler,
-            onStart = { calls += "onStart" },
+            onStart = { _, config ->
+                calls += "onStart"
+                startConfigs += config
+            },
             onDisable = { calls += "onDisable" },
         )
     }
 
     @Test
     fun `lifecycle calls do not reach the target`() {
+        val config: SdkConfig.() -> Unit = {}
         sdk.start(Activity())
+        sdk.start(Activity(), config)
         sdk.disable()
-        assertEquals(listOf("onStart", "onDisable"), calls)
+        assertEquals(listOf("onStart", "onStart", "onDisable"), calls)
+        assertEquals(listOf(null, config), startConfigs)
     }
 
     @Test
@@ -55,7 +63,7 @@ internal class SdkApiDispatcherTest {
             recordingSdkApi(calls),
             telemetryService,
             errorHandler,
-            onStart = { error("start failed") },
+            onStart = { _, _ -> error("start failed") },
             onDisable = { error("disable failed") },
         )
         dispatcher.start(Activity())
@@ -68,19 +76,19 @@ internal class SdkApiDispatcherTest {
 
     @Test
     fun `calls reach the target`() {
-        sdk.logInfo("message")
-        sdk.setUserIdentifier("user")
-        sdk.addUserSessionProperty("key", "value", PropertyScope.PERMANENT)
-        assertEquals(listOf("logInfo/1", "setUserIdentifier/1", "addUserSessionProperty/3"), calls)
+        sdk.logMessage("message")
+        sdk.userIdentifier = "user"
+        sdk.addUserSessionProperty("key", "value", PropertyScope.Permanent)
+        assertEquals(listOf("logMessage/4", "setUserIdentifier/1", "addUserSessionProperty/3"), calls)
     }
 
     @Test
     fun `calls reach a replaced target`() {
         val replacementCalls = mutableListOf<String>()
         sdk.target = recordingSdkApi(replacementCalls)
-        sdk.logInfo("message")
+        sdk.logMessage("message")
         assertEquals(emptyList<String>(), calls)
-        assertEquals(listOf("logInfo/1"), replacementCalls)
+        assertEquals(listOf("logMessage/4"), replacementCalls)
     }
 
     @Test
@@ -107,9 +115,9 @@ internal class SdkApiDispatcherTest {
 
     @Test
     fun `public api usage is recorded`() {
-        sdk.logInfo("message")
-        sdk.logException(RuntimeException())
-        sdk.setUserIdentifier("user")
+        sdk.logMessage("message")
+        sdk.logMessage("message") { setException(RuntimeException()) }
+        sdk.userIdentifier = "user"
         sdk.endUserSession()
         sdk.trackExperiment("exp")
         sdk.trackExperiments(emptyList())
@@ -141,6 +149,7 @@ internal class SdkApiDispatcherTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `untracked apis do not record usage`() {
         sdk.isStarted
         sdk.createSpan("span")
@@ -154,7 +163,7 @@ internal class SdkApiDispatcherTest {
     @Test
     fun `sdk exceptions are reported and a fallback is returned`() {
         sdk.target = throwingSdkApi()
-        sdk.logInfo("message")
+        sdk.logMessage("message")
         assertFalse(sdk.startView("view"))
         assertSame(NoopEmbraceSdkSpan, sdk.startSpan("span"))
         assertEquals("", sdk.deviceId)
@@ -205,12 +214,11 @@ internal class SdkApiDispatcherTest {
         @Suppress("UNCHECKED_CAST")
         override fun <T> recordSpan(
             name: String,
-            parent: EmbraceSpan?,
-            attributes: Map<String, String>,
-            events: List<EmbraceSpanEvent>,
+            parent: io.embrace.android.embracesdk.context.SpanContext?,
             autoTerminationMode: AutoTerminationMode,
-            code: () -> T,
-        ): T = impl(code) as T
+            initAction: (SpanStartDsl.() -> Unit)?,
+            code: (EmbraceSpan) -> T,
+        ): T = impl { code(NoopEmbraceSdkSpan) } as T
     }
 }
 

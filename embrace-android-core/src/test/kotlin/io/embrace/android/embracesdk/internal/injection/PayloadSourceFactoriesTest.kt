@@ -46,7 +46,7 @@ internal class PayloadSourceFactoriesTest {
             systemInfo = initServices.systemInfo,
             versionChecker = FakeVersionChecker(false),
             errorHandler = initServices.errorHandler,
-            hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.NATIVE, stateStore, initServices.errorHandler),
+            hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.Native, stateStore, initServices.errorHandler),
             rnBundleIdTracker = lazy {
                 createRnBundleIdTracker(context, configService, stateStore, worker, initServices.errorHandler)
             },

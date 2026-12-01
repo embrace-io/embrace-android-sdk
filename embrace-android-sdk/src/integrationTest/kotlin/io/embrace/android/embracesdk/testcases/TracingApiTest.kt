@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.assertions.assertEmbraceSpanData
@@ -26,6 +28,8 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
+import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
@@ -71,6 +75,7 @@ internal class TracingApiTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `check spans logged in the right session when service is initialized after a session starts`() {
         var testStartTimeMs: Long = -1
         var sessionStartTimeMs: Long = -1
@@ -81,7 +86,11 @@ internal class TracingApiTest(
             instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(bgActivityCapture = true)),
             preSdkStartAction = {
                 clock.tick(100L)
-                embrace.addSpanExporter(spanExporter)
+            },
+            sdkConfig = {
+                otel {
+                    addSpanExporter(spanExporter)
+                }
             },
             testCaseAction = {
                 results.add(
@@ -100,7 +109,7 @@ internal class TracingApiTest(
                         parentSpan.addEvent(
                             name = "parent event with attributes and bad input time",
                             timestampMs = clock.now().millisToNanos(),
-                            attributes = mapOf("key" to "value")
+                            attributes = mapOf("key" to 1.5)
                         )
                         true
                     })
@@ -109,11 +118,11 @@ internal class TracingApiTest(
                     parentSpan.addEvent(name = "delayed event", timestampMs = clock.now() - 50L, emptyMap())
                     val failedOpEndTimeMs = embrace.getSdkCurrentTimeMs()
 
-                    assertTrue(parentSpan.stop())
+                    assertTrue(parentSpan.end())
 
                     val attributes = mapOf(
                         Pair(TOO_LONG_ATTRIBUTE_KEY, "value"),
-                        Pair("test-attr", "false"),
+                        Pair("test-attr", false),
                         Pair("myKey", TOO_LONG_ATTRIBUTE_VALUE)
                     )
 
@@ -123,7 +132,7 @@ internal class TracingApiTest(
                                 name = "failure time",
                                 timestampMs = failedOpEndTimeMs,
                                 attributes = mapOf(
-                                    Pair("retry", "1")
+                                    Pair("retry", 1)
                                 )
                             )
                         )
@@ -133,7 +142,7 @@ internal class TracingApiTest(
                             name = "completed-span",
                             startTimeMs = failedOpStartTimeMs.millisToNanos(),
                             endTimeMs = failedOpEndTimeMs.millisToNanos(),
-                            errorCode = ErrorCode.FAILURE,
+                            errorCode = ErrorCode.Failure,
                             parent = parentSpan,
                             attributes = attributes,
                             events = events
@@ -147,12 +156,12 @@ internal class TracingApiTest(
                             startTimeMs = clock.now() + 10L
                         )
                     )
-                    assertTrue(bonusSpan.stop(endTimeMs = clock.now() + 1))
+                    assertTrue(bonusSpan.end(endTimeMs = clock.now() + 1))
                     clock.tick(300L)
-                    assertTrue(bonusSpan2.stop())
+                    assertTrue(bonusSpan2.end())
                     val unendingSpan = checkNotNull(embrace.startSpan("unending-span"))
                     clock.tick(100L)
-                    unendingSpan.addAttribute("unending-key", "unending-value")
+                    unendingSpan.addAttribute("unending-key", 42L)
                     unendingSpan.addEvent("unending-event")
                     results.add(
                         "\nSpans exported before ending startup: ${
@@ -222,7 +231,7 @@ internal class TracingApiTest(
                         SpanEvent(
                             name = "parent event with attributes and bad input time",
                             timestampNanos = (testStartTimeMs + 100).millisToNanos(),
-                            attributes = listOf(Attribute("key", "value"))
+                            attributes = listOf(Attribute("key", "1.5"))
                         ),
                         SpanEvent(
                             name = "delayed event",
@@ -248,7 +257,7 @@ internal class TracingApiTest(
                     expectedEndTimeMs = testStartTimeMs + 300,
                     expectedParentId = expectedParentId,
                     expectedTraceId = traceRootSpan.traceId,
-                    expectedErrorCode = ErrorCode.FAILURE,
+                    expectedErrorCode = ErrorCode.Failure,
                     expectedCustomAttributes = mapOf(Pair("test-attr", "false")),
                     expectedEvents = listOf(
                         SpanEvent(
@@ -295,8 +304,8 @@ internal class TracingApiTest(
                     expectedStartTimeMs = testStartTimeMs + 600,
                     expectedEndTimeMs = null,
                     expectedParentId = OtelIds.INVALID_SPAN_ID,
-                    expectedStatus = Span.Status.UNSET,
-                    expectedCustomAttributes = mapOf(Pair("unending-key", "unending-value")),
+                    expectedStatus = Span.Status.Unset,
+                    expectedCustomAttributes = mapOf(Pair("unending-key", "42")),
                     expectedEvents = listOf(
                         SpanEvent(
                             name = "unending-event",
@@ -330,11 +339,11 @@ internal class TracingApiTest(
                         childThreadId = Thread.currentThread().compatThreadId()
                         currentContext2 = OtelJavaContext.current()
                         val child = checkNotNull(embrace.startSpan(name = "child", parent = parent))
-                        assertTrue(child.stop())
+                        assertTrue(child.end())
                         latch.countDown()
                     }
                     latch.await(1, TimeUnit.SECONDS)
-                    assertTrue(parent.stop())
+                    assertTrue(parent.end())
                     assertNotEquals(-1L, childThreadId)
                     assertNotEquals(parentThreadId, childThreadId)
                     assertEquals(currentContext, currentContext2)
@@ -380,8 +389,9 @@ internal class TracingApiTest(
                         name = "pre-start-span",
                         startTimeMs = startTimeMs,
                         endTimeMs = startTimeMs + 50L,
-                        attributes = mapOf("key" to "value"),
-                    )
+                    ) {
+                        addAttribute("key", "value")
+                    }
                 )
             },
             testCaseAction = {
@@ -399,7 +409,7 @@ internal class TracingApiTest(
     @Test
     fun `span links`() {
         val fakeSpan = FakeEmbraceSdkSpan.started()
-        val remoteSpanContext = checkNotNull(fakeSpan.spanContext)
+        val remoteSpanContext = fakeSpan.spanContext.toOtelSpanContext()
         testRule.runTest(
             testCaseAction = {
                 recordSession {
@@ -409,9 +419,9 @@ internal class TracingApiTest(
                     val op2 = checkNotNull(embrace.startSpan("my-op-2"))
                     clock.tick(100L)
                     op2.addLink(op, mapOf("test" to "value"))
-                    op2.addLink(remoteSpanContext)
-                    op2.stop()
-                    op.stop()
+                    op2.addLink(remoteSpanContext.toEmbraceSpanContext())
+                    op2.end()
+                    op.end()
                 }
             },
             assertAction = {
@@ -439,6 +449,50 @@ internal class TracingApiTest(
     }
 
     @Test
+    fun `start span with start action`() {
+        val fakeSpan = FakeEmbraceSdkSpan.started()
+        val remoteSpanContext = fakeSpan.spanContext.toOtelSpanContext()
+        testRule.runTest(
+            testCaseAction = {
+                recordSession {
+                    clock.tick(100L)
+                    val op = checkNotNull(embrace.startSpan("my-op"))
+                    clock.tick(100L)
+                    val op2 = embrace.startSpan("my-op-2") {
+                        addAttribute("key", "value")
+                        addLink(op, mapOf("test" to "value"))
+                        addLink(remoteSpanContext.toEmbraceSpanContext())
+                    }
+                    clock.tick(100L)
+                    op2.end()
+                    op.end()
+                }
+            },
+            assertAction = {
+                with(getSingleSessionEnvelope()) {
+                    val op = findSpanByName(name = "my-op")
+                    val op2 = findSpanByName(name = "my-op-2")
+                    assertEquals("value", op2.attributes?.findAttributeValue("key"))
+                    val links = checkNotNull(op2.findCustomLinks())
+                    assertEquals(2, links.size)
+                    links[0].validateLinkToSpan(linkedSpan = op, expectedAttributes = mapOf("test" to "value"))
+                    links[1].validateLinkToSpanContext(remoteSpanContext)
+                }
+            },
+            otelExportAssertion = {
+                val linkedToSpan = awaitSpans(1) { it.name == "my-op" }.single().toEmbracePayload()
+                val spanWithLinks = awaitSpans(1) { it.name == "my-op-2" }.single().toEmbracePayload()
+                assertEquals("value", spanWithLinks.attributes?.findAttributeValue("key"))
+                val links = checkNotNull(spanWithLinks.findCustomLinks())
+                assertEquals(2, links.size)
+                links[0].validateLinkToSpan(linkedSpan = linkedToSpan, expectedAttributes = mapOf("test" to "value"))
+                assertTrue(links[1].isLinkedToSpanContext(remoteSpanContext))
+            }
+        )
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
     fun `correct session id populated in spans`() {
         testRule.runTest(
             testCaseAction = {
@@ -447,11 +501,11 @@ internal class TracingApiTest(
                 recordSession {
                     span1.start()
                     span2.start()
-                    span1.stop()
+                    span1.end()
                 }
 
                 recordSession {
-                    span2.stop()
+                    span2.end()
                 }
             },
             assertAction = {
@@ -481,7 +535,7 @@ internal class TracingApiTest(
     }
 
     private fun EmbracePayloadAssertionInterface.getSdkInitSpanFromBackgroundActivity(): List<Span> {
-        val lastSentBackgroundActivity = getSingleSessionEnvelope(ProcessState.BACKGROUND)
+        val lastSentBackgroundActivity = getSingleSessionEnvelope(ProcessState.Background)
         val spans = checkNotNull(lastSentBackgroundActivity.data.spans)
         return spans.filter { it.name == "emb-sdk-init" }
     }

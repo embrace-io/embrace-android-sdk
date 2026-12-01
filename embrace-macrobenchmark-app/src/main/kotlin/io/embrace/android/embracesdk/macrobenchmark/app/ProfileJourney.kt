@@ -6,7 +6,6 @@ import io.embrace.android.embracesdk.Embrace
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.otel.java.getJavaOpenTelemetry
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
@@ -36,7 +35,7 @@ object ProfileJourney {
         if (!Embrace.isStarted) {
             return "sdk-not-started"
         }
-        val kotlinOtel = Embrace.getOpenTelemetryKotlin()
+        val kotlinOtel = Embrace.getOpenTelemetry()
         val tracer = kotlinOtel.tracerProvider.getTracer(INSTRUMENTATION_NAME)
         val logger = kotlinOtel.loggerProvider.getLogger(INSTRUMENTATION_NAME)
         val javaOtel = Embrace.getJavaOpenTelemetry()
@@ -61,13 +60,9 @@ object ProfileJourney {
     @Suppress("DEPRECATION")
     private fun userAndSession(iteration: Int) {
         val key = "profile-${iteration % DISTINCT_KEYS}"
-        Embrace.setUserIdentifier("profile-user-$iteration")
-        Embrace.setUsername("profile-username")
-        Embrace.setUserEmail("profile@example.com")
-        Embrace.addUserPersona(key)
-        Embrace.clearUserPersona(key)
-        Embrace.addUserSessionProperty(key, "value-$iteration", PropertyScope.USER_SESSION)
-        Embrace.addUserSessionProperty("$key-permanent", "value", PropertyScope.PERMANENT)
+        Embrace.userIdentifier = "profile-user-$iteration"
+        Embrace.addUserSessionProperty(key, "value-$iteration", PropertyScope.UserSession)
+        Embrace.addUserSessionProperty("$key-permanent", "value", PropertyScope.Permanent)
         Embrace.removeUserSessionProperty("$key-permanent")
         Embrace.trackExperiment(key, "variant-a")
         Embrace.trackFeatureFlag(key, "on")
@@ -77,8 +72,7 @@ object ProfileJourney {
     private fun embraceSpans(iteration: Int) {
         val attributes = mapOf("iteration" to iteration.toString())
 
-        val parent = Embrace.createSpan("profile-parent")
-        parent.start()
+        val parent = Embrace.startSpan("profile-parent")
         parent.addAttribute("iteration", iteration.toString())
         parent.addEvent("profile-plain-event")
 
@@ -87,10 +81,13 @@ object ProfileJourney {
         child.updateName("profile-child-renamed")
         child.addLink(parent, attributes)
         child.recordException(IllegalStateException("profile"), attributes)
-        child.stop(ErrorCode.FAILURE)
+        child.stop(ErrorCode.Failure)
 
-        parent.spanId?.let(Embrace::getSpan)
-        Embrace.recordSpan("profile-recorded", parent, attributes) { iteration * 2 }
+        Embrace.getSpan(parent.spanId)
+        Embrace.recordSpan("profile-recorded", parent, initAction = { addAttribute("iteration", iteration.toString()) }) { span ->
+            span.addEvent("profile-event", attributes = attributes)
+            iteration * 2
+        }
 
         val now = System.currentTimeMillis()
         Embrace.recordCompletedSpan(
@@ -98,9 +95,10 @@ object ProfileJourney {
             startTimeMs = now - 10,
             endTimeMs = now,
             parent = parent,
-            attributes = attributes,
-            events = listOfNotNull(EmbraceSpanEvent.create("profile-event", now - 5, attributes)),
-        )
+        ) {
+            addAttribute("iteration", iteration.toString())
+            addEvent("profile-event", now - 5, attributes)
+        }
         parent.stop()
     }
 
@@ -108,12 +106,12 @@ object ProfileJourney {
         val properties = mapOf("iteration" to iteration.toString())
         val exception = IllegalStateException("profile")
 
-        Embrace.logInfo("profile info")
-        Embrace.logWarning("profile warning")
-        Embrace.logError("profile error")
-        Embrace.logMessage("profile message", Severity.WARNING, properties)
-        Embrace.logException(exception, Severity.ERROR, properties, "profile exception")
-        Embrace.logCustomStacktrace(exception.stackTrace, Severity.ERROR, properties, "profile stacktrace")
+        Embrace.logMessage("profile info")
+        Embrace.logMessage("profile warning", Severity.Warning)
+        Embrace.logMessage("profile error", Severity.Error)
+        Embrace.logMessage("profile message", Severity.Warning, properties)
+        Embrace.logMessage("profile exception", Severity.Error, properties) { setException(exception) }
+        Embrace.logMessage("profile stacktrace", Severity.Error, properties) { setCustomStacktrace(exception.stackTrace) }
         Embrace.addBreadcrumb("profile breadcrumb $iteration")
     }
 

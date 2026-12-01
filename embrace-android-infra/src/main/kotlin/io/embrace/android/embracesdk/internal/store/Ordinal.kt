@@ -17,45 +17,45 @@ enum class Ordinal(
      * Increments on every crash. It allows us to check the % of crashes that
      * didn't get delivered to the backend.
      */
-    CRASH("io.embrace.crashnumber"),
+    Crash("io.embrace.crashnumber"),
 
     /**
      * Increments on every native crash. It allows us to check the % of native crashes that
      * didn't get delivered to the backend.
      */
-    NATIVE_CRASH("io.embrace.nativecrashnumber"),
+    NativeCrash("io.embrace.nativecrashnumber"),
 
     /**
      * Increments on every AEI crash. It allows us to check the % of AEI crashes that
      * didn't get delivered to the backend.
      */
-    AEI_CRASH("io.embrace.aeicrashnumber"),
+    AeiCrash("io.embrace.aeicrashnumber"),
 
     /**
      * Increments at the start of every session. This allows us to check the % of sessions
      * that didn't get delivered to the backend.
      */
-    SESSION("io.embrace.sessionnumber"),
+    Session("io.embrace.sessionnumber"),
 
     /**
      * Increments at the start of every user session. This allows us to check the % of user sessions
      * that didn't get delivered to the backend.
      */
-    USER_SESSION("io.embrace.usersessionnumber"),
+    UserSession("io.embrace.usersessionnumber"),
 
     /**
      * Monotonically increments on each session part created. Persisted across SDK install
-     * lifetime; seeded from [USER_SESSION] the first time it is read. Surfaced as
+     * lifetime; seeded from [UserSession] the first time it is read. Surfaced as
      * `emb.session_part_number`.
      */
-    SESSION_PART("io.embrace.sessionpartnumber"),
+    SessionPart("io.embrace.sessionpartnumber"),
 
     /**
      * Increments every time the SDK begins startup in a new app process, even if startup never
      * completes, and resets when the app version changes, so it counts the number of SDK startups
      * on the current app version. Surfaced as `emb.app.version_startup_counter`.
      */
-    APP_VERSION_STARTUP(
+    AppVersionStartup(
         key = "io.embrace.appversionstartupcounter",
         scopeKey = "io.embrace.appversionstartupcounterscope",
     ),

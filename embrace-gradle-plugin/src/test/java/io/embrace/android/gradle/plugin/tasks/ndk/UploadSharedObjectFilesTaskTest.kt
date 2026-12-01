@@ -49,7 +49,7 @@ class UploadSharedObjectFilesTaskTest {
                 RequestParams(
                     appId = "abcde",
                     apiToken = "12345123451234512345123451234512",
-                    endpoint = EmbraceEndpoint.NDK,
+                    endpoint = EmbraceEndpoint.Ndk,
                     baseUrl = server.url("api").toString(),
                     failBuildOnUploadErrors = true,
                 ),
@@ -95,7 +95,7 @@ class UploadSharedObjectFilesTaskTest {
         val exc = assertThrows(IllegalStateException::class.java) { task.onRun() }
         assertTrue(
             exc.message.orEmpty(),
-            exc.message.orEmpty().startsWith("Embrace HTTP request errored: ${EmbraceEndpoint.NDK_HANDSHAKE.url}"),
+            exc.message.orEmpty().startsWith("Embrace HTTP request errored: ${EmbraceEndpoint.NdkHandshake.url}"),
         )
         assertOnlyHandshakeSent()
     }
@@ -134,6 +134,6 @@ class UploadSharedObjectFilesTaskTest {
     private fun assertOnlyHandshakeSent() {
         assertEquals(1, server.requestCount)
         val request = checkNotNull(server.takeRequest(0, TimeUnit.SECONDS))
-        assertEquals("/api${EmbraceEndpoint.NDK_HANDSHAKE.url}", request.path)
+        assertEquals("/api${EmbraceEndpoint.NdkHandshake.url}", request.path)
     }
 }

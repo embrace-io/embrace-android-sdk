@@ -25,7 +25,7 @@ sealed interface HostTask {
      */
     data class RunPersistenceScenario(val scenario: ScenarioSpec) : HostTask {
         override val key: Key
-            get() = Key.RUN_PERSISTENCE_SCENARIO
+            get() = Key.RunPersistenceScenario
 
         override val arguments: Map<String, String>
             get() = mapOf(EXTRA_SCENARIO_ID to scenario.id)
@@ -36,7 +36,7 @@ sealed interface HostTask {
      */
     data class RecordFixture(val scenario: ScenarioSpec) : HostTask {
         override val key: Key
-            get() = Key.RECORD_FIXTURE
+            get() = Key.RecordFixture
 
         override val arguments: Map<String, String>
             get() = mapOf(EXTRA_SCENARIO_ID to scenario.id)
@@ -46,7 +46,7 @@ sealed interface HostTask {
      * Restores the recorded fixture where the SDK reads it, in a launch that leaves the SDK stopped.
      */
     data object RestoreFixture : HostTask {
-        override val key: Key = Key.RESTORE_FIXTURE
+        override val key: Key = Key.RestoreFixture
         override val arguments: Map<String, String> = emptyMap()
     }
 
@@ -55,7 +55,7 @@ sealed interface HostTask {
      * launch restored.
      */
     data object AwaitResurrection : HostTask {
-        override val key: Key = Key.AWAIT_RESURRECTION
+        override val key: Key = Key.AwaitResurrection
         override val arguments: Map<String, String> = emptyMap()
     }
 
@@ -63,10 +63,10 @@ sealed interface HostTask {
      * Identifies each kind of task, one entry per task. [value] is the string that the launch intent carries.
      */
     enum class Key(val value: String) {
-        RUN_PERSISTENCE_SCENARIO("run_persistence_scenario"),
-        RECORD_FIXTURE("record_fixture"),
-        RESTORE_FIXTURE("restore_fixture"),
-        AWAIT_RESURRECTION("await_resurrection"),
+        RunPersistenceScenario("run_persistence_scenario"),
+        RecordFixture("record_fixture"),
+        RestoreFixture("restore_fixture"),
+        AwaitResurrection("await_resurrection"),
     }
 }
 
@@ -82,16 +82,16 @@ fun HostTask.toExtras(): Map<String, String> = arguments + (EXTRA_TASK to key.va
  */
 fun hostTaskFrom(stringExtraLookup: (String) -> String?): HostTask {
     return when (keyWithValue(stringExtraLookup(EXTRA_TASK))) {
-        HostTask.Key.RUN_PERSISTENCE_SCENARIO ->
+        HostTask.Key.RunPersistenceScenario ->
             HostTask.RunPersistenceScenario(PersistenceScenarios.byId(stringExtraLookup.required(EXTRA_SCENARIO_ID)))
 
-        HostTask.Key.RECORD_FIXTURE ->
+        HostTask.Key.RecordFixture ->
             HostTask.RecordFixture(ResurrectionScenarios.byId(stringExtraLookup.required(EXTRA_SCENARIO_ID)))
 
-        HostTask.Key.RESTORE_FIXTURE ->
+        HostTask.Key.RestoreFixture ->
             HostTask.RestoreFixture
 
-        HostTask.Key.AWAIT_RESURRECTION ->
+        HostTask.Key.AwaitResurrection ->
             HostTask.AwaitResurrection
     }
 }

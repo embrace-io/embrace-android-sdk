@@ -43,14 +43,14 @@ class PayloadCachingServiceImplTest {
     @Test(expected = RejectedExecutionException::class)
     fun rejection() {
         service.shutdown()
-        service.startCaching(zygote, ProcessState.FOREGROUND) { _, _, _, _ -> }
+        service.startCaching(zygote, ProcessState.Foreground) { _, _, _, _ -> }
     }
 
     @Test
     fun `session id mismatch does not cache`() {
         sessionIdsProvider.sessionPartId = "someOtherId"
         var count = 0
-        service.startCaching(zygote, ProcessState.FOREGROUND) { _, _, _, onSnapshot ->
+        service.startCaching(zygote, ProcessState.Foreground) { _, _, _, onSnapshot ->
             count++
             onSnapshot(fakeSessionEnvelope())
         }
@@ -61,7 +61,7 @@ class PayloadCachingServiceImplTest {
 
     @Test
     fun `a snapshot of a part that ended while it was built is not cached`() {
-        service.startCaching(zygote, ProcessState.FOREGROUND) { _, _, _, onSnapshot ->
+        service.startCaching(zygote, ProcessState.Foreground) { _, _, _, onSnapshot ->
             sessionIdsProvider.sessionPartId = "next-part"
             onSnapshot(fakeSessionEnvelope())
         }
@@ -72,7 +72,7 @@ class PayloadCachingServiceImplTest {
     @Test
     fun `start caching`() {
         var count = 0
-        service.startCaching(zygote, ProcessState.FOREGROUND) { _, _, _, onSnapshot ->
+        service.startCaching(zygote, ProcessState.Foreground) { _, _, _, onSnapshot ->
             count++
             onSnapshot(fakeSessionEnvelope())
         }
@@ -84,7 +84,7 @@ class PayloadCachingServiceImplTest {
     @Test
     fun `stop caching`() {
         var count = 0
-        service.startCaching(zygote, ProcessState.FOREGROUND) { _, _, _, onSnapshot ->
+        service.startCaching(zygote, ProcessState.Foreground) { _, _, _, onSnapshot ->
             count++
             onSnapshot(fakeSessionEnvelope())
         }

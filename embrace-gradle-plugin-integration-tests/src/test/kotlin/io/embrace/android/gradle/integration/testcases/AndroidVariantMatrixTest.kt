@@ -37,7 +37,7 @@ class AndroidVariantMatrixTest {
         rule.runTest(
             fixture = "android-flavor-dimensions",
             tasks = listOf("assembleDemoPlayDebug", "assembleRelease", "bundleDemoAmazonCustom"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             assertions = {
                 verifyAllVariantsInTelemetry()
 
@@ -61,7 +61,7 @@ class AndroidVariantMatrixTest {
         rule.runTest(
             fixture = "android-flavor-dimensions",
             tasks = listOf("clean") + tasks,
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             assertions = {
                 verifyAllVariantsInTelemetry()
                 verifyJvmMappingRequestsSent(expectedUploads)

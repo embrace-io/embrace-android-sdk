@@ -43,8 +43,8 @@ internal class DataValidatorTest {
         }
         assertEquals(
             listOf(
-                "span_attribute" to AppliedLimitType.TRUNCATE_ATTRIBUTES,
-                "span_attribute" to AppliedLimitType.TRUNCATE_ATTRIBUTES,
+                "span_attribute" to AppliedLimitType.TruncateAttributes,
+                "span_attribute" to AppliedLimitType.TruncateAttributes,
             ),
             telemetryService.appliedLimits,
         )

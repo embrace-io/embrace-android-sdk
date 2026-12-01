@@ -57,7 +57,7 @@ class ConfigCacheTest {
             setup = {
                 setupMockResponses(defaultExpectedLibs, defaultExpectedArchs, defaultExpectedVariants)
             },
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             assertions = {
                 if (expectReuse) {
                     assertTrue(buildOutput, buildOutput.contains("Reusing configuration cache."))

@@ -73,16 +73,16 @@ internal fun ResourceProto.toPayload(): EnvelopeResource = EnvelopeResource(
 )
 
 internal fun AppFramework.toProto(): ResourceProto.AppFramework = when (this) {
-    AppFramework.NATIVE -> ResourceProto.AppFramework.NATIVE
-    AppFramework.REACT_NATIVE -> ResourceProto.AppFramework.REACT_NATIVE
-    AppFramework.UNITY -> ResourceProto.AppFramework.UNITY
-    AppFramework.FLUTTER -> ResourceProto.AppFramework.FLUTTER
+    AppFramework.Native -> ResourceProto.AppFramework.NATIVE
+    AppFramework.ReactNative -> ResourceProto.AppFramework.REACT_NATIVE
+    AppFramework.Unity -> ResourceProto.AppFramework.UNITY
+    AppFramework.Flutter -> ResourceProto.AppFramework.FLUTTER
 }
 
 internal fun ResourceProto.AppFramework.toPayload(): AppFramework? = when (this) {
     ResourceProto.AppFramework.UNSPECIFIED -> null
-    ResourceProto.AppFramework.NATIVE -> AppFramework.NATIVE
-    ResourceProto.AppFramework.REACT_NATIVE -> AppFramework.REACT_NATIVE
-    ResourceProto.AppFramework.UNITY -> AppFramework.UNITY
-    ResourceProto.AppFramework.FLUTTER -> AppFramework.FLUTTER
+    ResourceProto.AppFramework.NATIVE -> AppFramework.Native
+    ResourceProto.AppFramework.REACT_NATIVE -> AppFramework.ReactNative
+    ResourceProto.AppFramework.UNITY -> AppFramework.Unity
+    ResourceProto.AppFramework.FLUTTER -> AppFramework.Flutter
 }

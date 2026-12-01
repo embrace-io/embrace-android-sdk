@@ -43,7 +43,7 @@ internal class UserSessionPropertiesTest(
             },
             assertAction = {
                 val sessions = getSessionEnvelopes(3)
-                val bas = getSessionEnvelopes(3, ProcessState.BACKGROUND)
+                val bas = getSessionEnvelopes(3, ProcessState.Background)
 
                 bas[0].findSessionPartSpan().assertPropertyExistence(
                     exist = listOf(EXISTING_KEY_2, EXISTING_KEY_3, PERM_KEY, TEMP_KEY),
@@ -170,11 +170,11 @@ internal class UserSessionPropertiesTest(
     }
 
     private fun SdkApi.addPermanentProperty(key: String) {
-        addUserSessionProperty(key, VALUE, PropertyScope.PERMANENT)
+        addUserSessionProperty(key, VALUE, PropertyScope.Permanent)
     }
 
     private fun SdkApi.addTemporaryProperty(key: String) {
-        addUserSessionProperty(key, VALUE, PropertyScope.USER_SESSION)
+        addUserSessionProperty(key, VALUE)
     }
 
     private fun Span.assertPropertyExistence(exist: List<String> = emptyList(), missing: List<String> = emptyList()) {

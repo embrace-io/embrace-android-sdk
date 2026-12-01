@@ -189,7 +189,7 @@ internal class NavigationStateDataSourceTest {
     private class CountingScreenAttributesSource : ScreenAttributesSource {
         var collectCount = 0
 
-        override fun writeAttributes(setAttribute: (key: String, value: String) -> Unit) {
+        override fun writeAttributes(setAttribute: (key: String, value: Any) -> Unit) {
             collectCount++
             setAttribute("screen.visit", collectCount.toString())
         }

@@ -8,15 +8,15 @@ enum class LogSeverity {
     /**
      * Reports log messages with info level severity.
      */
-    INFO,
+    Info,
 
     /**
      * Reports log messages with warning level severity.
      */
-    WARNING,
+    Warning,
 
     /**
      * Reports log messages with error level severity.
      */
-    ERROR,
+    Error,
 }

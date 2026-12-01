@@ -4,8 +4,8 @@ enum class Endpoint(
     val path: String,
     val version: String,
 ) {
-    LOGS("logs", "v2"),
-    SESSIONS("spans", "v2"),
-    CONFIG("config", "v2"),
-    ATTACHMENTS("attachments", "v2"),
+    Logs("logs", "v2"),
+    Sessions("spans", "v2"),
+    Config("config", "v2"),
+    Attachments("attachments", "v2"),
 }

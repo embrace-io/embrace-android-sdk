@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.testcases
 
 import android.os.Build
@@ -100,7 +102,7 @@ internal class AppStartupTraceTest(
                             )
                         )
                     ),
-                    errorCode = ErrorCode.FAILURE
+                    errorCode = ErrorCode.Failure
                 )
                 embrace.addStartupTraceAttribute("custom-attribute", "yes")
                 clock.tick(55)
@@ -128,7 +130,7 @@ internal class AppStartupTraceTest(
                         assertEquals("attribute", attributesList.findAttributeValue("custom"))
                         assertEquals(true, attributesList.hasEmbraceAttribute(ErrorCodeAttribute.Failure))
                         assertNotNull(events?.single())
-                        assertEquals(Span.Status.ERROR.name, status.statusCode.name)
+                        assertEquals("ERROR", status.statusCode.name)
                     }
                     assertNotNull(activityInitSpan())
                     assertNotNull(activityResumeSpan())
@@ -399,7 +401,7 @@ internal class AppStartupTraceTest(
                 val session = payloadStorageService.getPersistedCrashedSession()
                 val spans = session.findSpansOfType(EmbType.Performance.Default).associateBy { it.name }
                 with(checkNotNull(spans["emb-app-startup-cold"])) {
-                    assertError(ErrorCode.FAILURE)
+                    assertError(ErrorCode.Failure)
                     assertEquals(crashTimestamp, checkNotNull(endTimeNanos).nanosToMillis())
                 }
 
@@ -429,7 +431,7 @@ internal class AppStartupTraceTest(
                 val session = getSingleSessionEnvelope()
                 val spans = session.findSpansOfType(EmbType.Performance.Default).associateBy { it.name }
                 with(checkNotNull(spans["emb-app-startup-cold"])) {
-                    assertError(ErrorCode.USER_ABANDON)
+                    assertError(ErrorCode.UserAbandon)
                     assertEquals(backgroundTime, checkNotNull(endTimeNanos).nanosToMillis())
                 }
 
@@ -463,7 +465,7 @@ internal class AppStartupTraceTest(
                 val session = payloadStorageService.getPersistedCrashedSession()
                 val spans = session.findSpansOfType(EmbType.Performance.Default).associateBy { it.name }
                 with(checkNotNull(spans["emb-app-startup-warm"])) {
-                    assertError(ErrorCode.FAILURE)
+                    assertError(ErrorCode.Failure)
                     assertEquals(startupActivityInitMs, checkNotNull(startTimeNanos).nanosToMillis())
                     assertEquals(crashTimestamp, checkNotNull(endTimeNanos).nanosToMillis())
                 }
@@ -496,7 +498,7 @@ internal class AppStartupTraceTest(
                 val session = getSingleSessionEnvelope()
                 val spans = session.findSpansOfType(EmbType.Performance.Default).associateBy { it.name }
                 with(checkNotNull(spans["emb-app-startup-warm"])) {
-                    assertError(ErrorCode.USER_ABANDON)
+                    assertError(ErrorCode.UserAbandon)
                     assertEquals(startupActivityInitMs, checkNotNull(startTimeNanos).nanosToMillis())
                     assertEquals(backgroundTime, checkNotNull(endTimeNanos).nanosToMillis())
                 }
@@ -517,7 +519,7 @@ internal class AppStartupTraceTest(
 
     private fun FakePayloadStorageService.getPersistedCrashedSession(): Envelope<SessionPartPayload> {
         return storedPayloadMetadata()
-            .filter { it.payloadType == PayloadType.SESSION && it.complete }
+            .filter { it.payloadType == PayloadType.Session && it.complete }
             .map { metadata ->
                 testSerializer.fromJson(
                     GZIPInputStream(loadPayloadAsStream(metadata)),

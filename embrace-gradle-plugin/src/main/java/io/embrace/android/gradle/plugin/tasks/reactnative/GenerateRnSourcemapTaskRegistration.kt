@@ -45,7 +45,7 @@ class GenerateRnSourcemapTaskRegistration : EmbraceTaskRegistration {
                     RequestParams(
                         appId = embraceConfig?.appId.orEmpty(),
                         apiToken = embraceConfig?.apiToken.orEmpty(),
-                        endpoint = EmbraceEndpoint.SOURCE_MAP,
+                        endpoint = EmbraceEndpoint.SourceMap,
                         fileName = FILE_NAME_SOURCE_MAP_JSON,
                         baseUrl = behavior.baseUrl,
                         failBuildOnUploadErrors = failBuildOnUploadErrors,

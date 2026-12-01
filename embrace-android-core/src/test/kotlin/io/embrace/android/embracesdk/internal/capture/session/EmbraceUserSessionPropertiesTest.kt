@@ -53,17 +53,17 @@ internal class EmbraceUserSessionPropertiesTest {
         )
     }
 
-    private fun stateStore() = PrefsPersistedSdkStateStore(store, FakeClock(), TestUuidSource(), AppFramework.NATIVE)
+    private fun stateStore() = PrefsPersistedSdkStateStore(store, FakeClock(), TestUuidSource(), AppFramework.Native)
 
     @Test
     fun `Add user session property with no error when maxSessionProperties is absent`() {
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.USER_SESSION))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.UserSession))
         assertEquals(1, props.get().size.toLong())
     }
 
     @Test
     fun addProperty() {
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.USER_SESSION))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.UserSession))
         assertEquals(1, props.get().size.toLong())
         assertEquals(VALUE_VALID, props.get()[KEY_VALID])
 
@@ -80,7 +80,7 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun addPropertyPermanent() {
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.PERMANENT))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.Permanent))
         assertEquals(1, props.get().size.toLong())
         assertEquals(VALUE_VALID, props.get()[KEY_VALID])
 
@@ -91,7 +91,7 @@ internal class EmbraceUserSessionPropertiesTest {
         assertEquals(VALUE_VALID, sessionProperties2.get()[KEY_VALID])
 
         // change property to be not permanent
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.USER_SESSION))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.UserSession))
 
         // permanent property should no longer have been persisted
         val sessionProperties3 =
@@ -101,7 +101,7 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun `process property survives session clear`() {
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.PROCESS))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.Process))
         assertEquals(1, props.get().size.toLong())
 
         props.onUserSessionEnded()
@@ -112,7 +112,7 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun `process property is not persisted to disk`() {
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.PROCESS))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.Process))
         assertEquals(1, props.get().size.toLong())
 
         // fresh instance with same store — process prop must be absent
@@ -123,8 +123,8 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun `session property is cleared but process property is not`() {
-        props.add("sessionKey", "sv", PropertyScope.USER_SESSION)
-        props.add("processKey", "pv", PropertyScope.PROCESS)
+        props.add("sessionKey", "sv", PropertyScope.UserSession)
+        props.add("processKey", "pv", PropertyScope.Process)
         assertEquals(2, props.get().size.toLong())
 
         props.onUserSessionEnded()
@@ -136,9 +136,9 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun `addPropsForNewSessionPartSpan includes all scopes`() {
-        props.add("permKey", "permVal", PropertyScope.PERMANENT)
-        props.add("procKey", "procVal", PropertyScope.PROCESS)
-        props.add("sessKey", "sessVal", PropertyScope.USER_SESSION)
+        props.add("permKey", "permVal", PropertyScope.Permanent)
+        props.add("procKey", "procVal", PropertyScope.Process)
+        props.add("sessKey", "sessVal", PropertyScope.UserSession)
 
         destination.attributes.clear()
         props.addPropsForNewSessionPartSpan()
@@ -151,10 +151,10 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun `key moves from process scope to session scope`() {
-        props.add(KEY_VALID, VALUE_VALID, PropertyScope.PROCESS)
+        props.add(KEY_VALID, VALUE_VALID, PropertyScope.Process)
 
         // move to session scope
-        props.add(KEY_VALID, VALUE_VALID, PropertyScope.USER_SESSION)
+        props.add(KEY_VALID, VALUE_VALID, PropertyScope.UserSession)
 
         // after clear, key should be gone (was moved to session scope)
         props.onUserSessionEnded()
@@ -163,10 +163,10 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun `key moves from session scope to process scope`() {
-        props.add(KEY_VALID, VALUE_VALID, PropertyScope.USER_SESSION)
+        props.add(KEY_VALID, VALUE_VALID, PropertyScope.UserSession)
 
         // move to process scope
-        props.add(KEY_VALID, VALUE_VALID, PropertyScope.PROCESS)
+        props.add(KEY_VALID, VALUE_VALID, PropertyScope.Process)
 
         // after clear, key should still be present (was moved to process scope)
         props.onUserSessionEnded()
@@ -175,7 +175,7 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun `key moves from permanent to process scope removes from disk`() {
-        props.add(KEY_VALID, VALUE_VALID, PropertyScope.PERMANENT)
+        props.add(KEY_VALID, VALUE_VALID, PropertyScope.Permanent)
 
         // verify persisted
         val props2 =
@@ -183,7 +183,7 @@ internal class EmbraceUserSessionPropertiesTest {
         assertEquals(1, props2.get().size.toLong())
 
         // move to process scope
-        props.add(KEY_VALID, VALUE_VALID, PropertyScope.PROCESS)
+        props.add(KEY_VALID, VALUE_VALID, PropertyScope.Process)
 
         // disk store should no longer have the key
         val props3 =
@@ -224,7 +224,7 @@ internal class EmbraceUserSessionPropertiesTest {
         override fun run() {
             try {
                 startSignal.await()
-                assertTrue(properties.add(property, VALUE_VALID, PropertyScope.USER_SESSION))
+                assertTrue(properties.add(property, VALUE_VALID, PropertyScope.UserSession))
                 doneSignal.countDown()
             } catch (ex: InterruptedException) {
                 Assert.fail("worker thread died")
@@ -234,37 +234,37 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun addPropertyTooManyWithDefaultMax() {
-        var scope = PropertyScope.PERMANENT
+        var scope = PropertyScope.Permanent
         for (i in 0 until MAX_SESSION_PROPERTIES_DEFAULT) {
             // cycle through all three scopes for more realistic coverage
             val currentScope = when (i % 3) {
-                0 -> PropertyScope.PERMANENT
-                1 -> PropertyScope.PROCESS
-                else -> PropertyScope.USER_SESSION
+                0 -> PropertyScope.Permanent
+                1 -> PropertyScope.Process
+                else -> PropertyScope.UserSession
             }
             assertTrue(props.add("prop$i", VALUE_VALID, currentScope))
             scope = currentScope
         }
         assertFalse(
             "should not be able to add new key when limit is hit",
-            props.add("propPermNew", VALUE_VALID, PropertyScope.PERMANENT),
+            props.add("propPermNew", VALUE_VALID, PropertyScope.Permanent),
         )
         assertFalse(
             "should not be able to add new key when limit is hit",
-            props.add("propTempNew", VALUE_VALID, PropertyScope.USER_SESSION),
+            props.add("propTempNew", VALUE_VALID, PropertyScope.UserSession),
         )
 
         // Verify telemetry tracked for dropped properties
         assertEquals(2, telemetryService.appliedLimits.size)
         assertEquals("session_property", telemetryService.appliedLimits[0].first)
-        assertEquals(AppliedLimitType.DROP, telemetryService.appliedLimits[0].second)
+        assertEquals(AppliedLimitType.Drop, telemetryService.appliedLimits[0].second)
         assertEquals("session_property", telemetryService.appliedLimits[1].first)
-        assertEquals(AppliedLimitType.DROP, telemetryService.appliedLimits[1].second)
+        assertEquals(AppliedLimitType.Drop, telemetryService.appliedLimits[1].second)
 
         val otherValue = "other"
         assertTrue(
             "should be able to update key when properties are full",
-            props.add("prop0", otherValue, PropertyScope.PERMANENT),
+            props.add("prop0", otherValue, PropertyScope.Permanent),
         )
         assertEquals(
             "property was updated",
@@ -282,24 +282,24 @@ internal class EmbraceUserSessionPropertiesTest {
     fun addPropertyTooManyWithRemoteConfigMax() {
         configService.sessionBehavior = FakeUserSessionBehavior(maxUserSessionProperties = MAX_SESSION_PROPERTIES_FROM_CONFIG)
         props = EmbraceUserSessionProperties(stateStore(), configService, destination, telemetryService)
-        var scope = PropertyScope.PERMANENT
+        var scope = PropertyScope.Permanent
         for (i in 0 until MAX_SESSION_PROPERTIES_FROM_CONFIG) {
-            val currentScope = if (i % 2 == 0) PropertyScope.PERMANENT else PropertyScope.USER_SESSION
+            val currentScope = if (i % 2 == 0) PropertyScope.Permanent else PropertyScope.UserSession
             assertTrue(props.add("prop$i", VALUE_VALID, currentScope))
             scope = currentScope
         }
         assertFalse(
             "should not be able to add new key when limit is hit",
-            props.add("propPermNew", VALUE_VALID, PropertyScope.PERMANENT),
+            props.add("propPermNew", VALUE_VALID, PropertyScope.Permanent),
         )
         assertFalse(
             "should not be able to add new key when limit is hit",
-            props.add("propTempNew", VALUE_VALID, PropertyScope.USER_SESSION),
+            props.add("propTempNew", VALUE_VALID, PropertyScope.UserSession),
         )
         val otherValue = "other"
         assertTrue(
             "should be able to update key when properties are full",
-            props.add("prop0", otherValue, PropertyScope.PERMANENT),
+            props.add("prop0", otherValue, PropertyScope.Permanent),
         )
         assertEquals(
             "property was updated",
@@ -315,14 +315,14 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun removeProperty() {
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.USER_SESSION))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.UserSession))
         assertTrue(props.remove(KEY_VALID))
         assertTrue(props.get().isEmpty())
     }
 
     @Test
     fun removePropertyPermanent() {
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.PERMANENT))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.Permanent))
 
         // permanent property should have been persisted
         val sessionProperties2 =
@@ -339,7 +339,7 @@ internal class EmbraceUserSessionPropertiesTest {
 
     @Test
     fun removePropertyProcess() {
-        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.PROCESS))
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.Process))
         assertTrue(props.remove(KEY_VALID))
         assertTrue(props.get().isEmpty())
     }
@@ -357,7 +357,7 @@ internal class EmbraceUserSessionPropertiesTest {
     @Test
     fun removePropertyLongKey() {
         val longKey = "a".repeat(129)
-        assertTrue(props.add(longKey, VALUE_VALID, PropertyScope.USER_SESSION))
+        assertTrue(props.add(longKey, VALUE_VALID, PropertyScope.UserSession))
         assertTrue(props.remove(longKey))
         assertTrue(props.get().isEmpty())
     }
@@ -366,10 +366,10 @@ internal class EmbraceUserSessionPropertiesTest {
     fun `permanent properties can be accessed concurrently`() {
         // Add permanent and process properties
         repeat(3) { i ->
-            props.add("perm$i", "value$i", PropertyScope.PERMANENT)
+            props.add("perm$i", "value$i", PropertyScope.Permanent)
         }
         repeat(2) { i ->
-            props.add("proc$i", "value$i", PropertyScope.PROCESS)
+            props.add("proc$i", "value$i", PropertyScope.Process)
         }
 
         val iterations = 100
@@ -390,8 +390,8 @@ internal class EmbraceUserSessionPropertiesTest {
         val internalCaller = Thread {
             repeat(iterations) { i ->
                 try {
-                    props.add("dynamic$i", "val$i", PropertyScope.PERMANENT)
-                    props.add("dynProc$i", "val$i", PropertyScope.PROCESS)
+                    props.add("dynamic$i", "val$i", PropertyScope.Permanent)
+                    props.add("dynProc$i", "val$i", PropertyScope.Process)
                     props.remove("dynamic$i")
                     props.remove("dynProc$i")
                 } catch (e: ConcurrentModificationException) {

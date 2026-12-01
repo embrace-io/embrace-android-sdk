@@ -1,9 +1,6 @@
 package io.embrace.android.embracesdk.internal.logs.attachments
 
 import io.embrace.android.embracesdk.internal.delivery.storage.MAX_ATTACHMENT_BYTES
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.ATTACHMENT_TOO_LARGE
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.OVER_MAX_ATTACHMENTS
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.UNKNOWN
 import io.embrace.android.embracesdk.internal.utils.toNonNullMap
 import io.embrace.android.embracesdk.semconv.EmbAttachmentAttributes
 import java.util.UUID
@@ -21,7 +18,7 @@ sealed class Attachment(val id: String) {
         errorCode: AttachmentErrorCode? = null,
     ): Map<String, String> = mapOf(
         EmbAttachmentAttributes.EMB_ATTACHMENT_ID to id,
-        EmbAttachmentAttributes.EMB_ATTACHMENT_ERROR_CODE to errorCode?.name,
+        EmbAttachmentAttributes.EMB_ATTACHMENT_ERROR_CODE to errorCode?.value,
     ).toNonNullMap()
 
     /**
@@ -37,8 +34,8 @@ sealed class Attachment(val id: String) {
         private val size: Long = bytes.size.toLong()
 
         override val errorCode: AttachmentErrorCode? = when {
-            !counter() -> OVER_MAX_ATTACHMENTS
-            size > MAX_ATTACHMENT_BYTES -> ATTACHMENT_TOO_LARGE
+            !counter() -> AttachmentErrorCode.OverMaxAttachments
+            size > MAX_ATTACHMENT_BYTES -> AttachmentErrorCode.AttachmentTooLarge
             else -> null
         }
 
@@ -59,9 +56,9 @@ sealed class Attachment(val id: String) {
     ) : Attachment(id) {
 
         override val errorCode: AttachmentErrorCode? = when {
-            !counter() -> OVER_MAX_ATTACHMENTS
-            url.isEmpty() -> UNKNOWN
-            isNotUuid() -> UNKNOWN
+            !counter() -> AttachmentErrorCode.OverMaxAttachments
+            url.isEmpty() -> AttachmentErrorCode.Unknown
+            isNotUuid() -> AttachmentErrorCode.Unknown
             else -> null
         }
 

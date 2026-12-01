@@ -14,6 +14,12 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 
+kotlin {
+    compilerOptions {
+        optIn.add("io.embrace.android.embracesdk.annotation.InternalApi")
+    }
+}
+
 dependencies {
     api(project(":embrace-android-api"))
     implementation(project(":embrace-android-infra"))
@@ -72,7 +78,6 @@ dependencies {
     testImplementation(project(":embrace-android-delivery-fakes"))
     testImplementation(project(":embrace-android-instrumentation-api-fakes"))
     testImplementation(project(":embrace-android-otel-fakes"))
-    testImplementation(project(":embrace-android-instrumentation-huc"))
     testImplementation(project(":embrace-android-instrumentation-androidx-navigation"))
     testImplementation(project(":embrace-test-api-server"))
     testImplementation(platform(libs.okhttp.bom))

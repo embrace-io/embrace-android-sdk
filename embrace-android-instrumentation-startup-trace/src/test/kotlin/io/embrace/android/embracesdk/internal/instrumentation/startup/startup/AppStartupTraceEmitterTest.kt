@@ -162,7 +162,7 @@ internal class AppStartupTraceEmitterTest {
         val spanMap = destination.completedSpans().associateBy { it.name }
         assertNotNull(spanMap.warmAppStartupRootSpan())
         assertNull(spanMap.coldAppStartupRootSpan())
-        assertEquals(StartupType.BACKGROUND, classifier.startupType())
+        assertEquals(StartupType.Background, classifier.startupType())
     }
 
     @Test
@@ -264,7 +264,7 @@ internal class AppStartupTraceEmitterTest {
             initActivity(
                 loadSplashScreen = false,
                 abortFirstLoad = false,
-                activityInitOptions = ActivityInitOptions.NORMAL,
+                activityInitOptions = ActivityInitOptions.Normal,
             )
         }
         val abandonTime = clock.tick()
@@ -313,7 +313,7 @@ internal class AppStartupTraceEmitterTest {
             initActivity(
                 loadSplashScreen = false,
                 abortFirstLoad = false,
-                activityInitOptions = ActivityInitOptions.NORMAL,
+                activityInitOptions = ActivityInitOptions.Normal,
             )
         }
         val abandonTime = clock.tick()
@@ -369,25 +369,25 @@ internal class AppStartupTraceEmitterTest {
     @Test
     fun `verify cold start trace with missing activity init events in S`() {
         simulateApi(VERSION_CODES.S)
-        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.OMIT)
+        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.Omit)
     }
 
     @Test
     fun `verify cold start trace with missing activity init end event in S`() {
         simulateApi(VERSION_CODES.S)
-        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.OMIT_END)
+        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.OmitEnd)
     }
 
     @Test
     fun `verify cold start trace with delayed activity init events in S`() {
         simulateApi(VERSION_CODES.S)
-        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.DELAY)
+        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.Delay)
     }
 
     @Test
     fun `verify cold start trace with delayed activity init end event in S`() {
         simulateApi(VERSION_CODES.S)
-        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.DELAY_END)
+        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.DelayEnd)
     }
 
     @Test
@@ -544,25 +544,25 @@ internal class AppStartupTraceEmitterTest {
     @Test
     fun `verify cold start trace with missing activity init events in M`() {
         simulateApi(VERSION_CODES.M)
-        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.OMIT)
+        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.Omit)
     }
 
     @Test
     fun `verify cold start trace with missing activity init end event in M`() {
         simulateApi(VERSION_CODES.M)
-        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.OMIT_END)
+        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.OmitEnd)
     }
 
     @Test
     fun `verify cold start trace with delayed activity init events in M`() {
         simulateApi(VERSION_CODES.M)
-        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.DELAY)
+        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.Delay)
     }
 
     @Test
     fun `verify cold start trace with delayed activity init end event in M`() {
         simulateApi(VERSION_CODES.M)
-        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.DELAY_END)
+        createTraceEmitter().simulateAppStartup(activityInitOptions = ActivityInitOptions.DelayEnd)
     }
 
     @Test
@@ -686,7 +686,7 @@ internal class AppStartupTraceEmitterTest {
         manualEnd: Boolean = false,
         abortFirstActivityLoad: Boolean = false,
         loadSplashScreen: Boolean = false,
-        activityInitOptions: ActivityInitOptions = ActivityInitOptions.NORMAL,
+        activityInitOptions: ActivityInitOptions = ActivityInitOptions.Normal,
     ) {
         val appInitTimestamps = initApp(
             hasAppInitEvents = hasAppInitEvents,
@@ -818,7 +818,7 @@ internal class AppStartupTraceEmitterTest {
         startupService?.setSdkStartupInfo(
             startTimeMs = start,
             endTimeMs = end,
-            endState = ProcessState.BACKGROUND,
+            endState = ProcessState.Background,
             threadName = "main",
             attributesProvider = { mapOf("modules-init" to 30L).toSdkInitDurationAttributes() },
         )
@@ -865,11 +865,11 @@ internal class AppStartupTraceEmitterTest {
         with(activityInitTimestamps) {
             firstActivityInit = preActivityInit(loadSplashScreen)
 
-            if (activityInitOptions.startTime == TimestampOption.NORMAL) {
+            if (activityInitOptions.startTime == TimestampOption.Normal) {
                 fireStartEvent(activityInitTimestamps = this, abortFirstLoad = abortFirstLoad)
             }
 
-            if (activityInitOptions.endTime == TimestampOption.NORMAL) {
+            if (activityInitOptions.endTime == TimestampOption.Normal) {
                 fireEndEvent(activityInitTimestamps = this)
             }
 
@@ -880,19 +880,19 @@ internal class AppStartupTraceEmitterTest {
 
             uiLoadEnd = clock.now()
 
-            if (activityInitOptions.startTime == TimestampOption.DELAY) {
+            if (activityInitOptions.startTime == TimestampOption.Delay) {
                 fireStartEvent(activityInitTimestamps = this, abortFirstLoad = abortFirstLoad)
             }
 
-            if (activityInitOptions.endTime == TimestampOption.DELAY) {
+            if (activityInitOptions.endTime == TimestampOption.Delay) {
                 fireEndEvent(activityInitTimestamps = this)
             }
 
-            if (activityInitOptions.startTime != TimestampOption.NORMAL) {
+            if (activityInitOptions.startTime != TimestampOption.Normal) {
                 startupActivityStart = uiLoadEnd
             }
 
-            if (activityInitOptions.endTime != TimestampOption.NORMAL) {
+            if (activityInitOptions.endTime != TimestampOption.Normal) {
                 startupActivityEnd = uiLoadEnd
             }
         }
@@ -1007,20 +1007,20 @@ internal class AppStartupTraceEmitterTest {
     )
 
     private enum class ActivityInitOptions(
-        val startTime: TimestampOption = TimestampOption.NORMAL,
-        val endTime: TimestampOption = TimestampOption.NORMAL,
+        val startTime: TimestampOption = TimestampOption.Normal,
+        val endTime: TimestampOption = TimestampOption.Normal,
     ) {
-        NORMAL,
-        OMIT(startTime = TimestampOption.MISSING, endTime = TimestampOption.MISSING),
-        OMIT_END(endTime = TimestampOption.MISSING),
-        DELAY(startTime = TimestampOption.DELAY, endTime = TimestampOption.DELAY),
-        DELAY_END(endTime = TimestampOption.DELAY),
+        Normal,
+        Omit(startTime = TimestampOption.Missing, endTime = TimestampOption.Missing),
+        OmitEnd(endTime = TimestampOption.Missing),
+        Delay(startTime = TimestampOption.Delay, endTime = TimestampOption.Delay),
+        DelayEnd(endTime = TimestampOption.Delay),
     }
 
     private enum class TimestampOption {
-        NORMAL,
-        DELAY,
-        MISSING,
+        Normal,
+        Delay,
+        Missing,
     }
 
     companion object {

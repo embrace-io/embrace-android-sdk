@@ -35,7 +35,7 @@ internal class LogEnvelopeSourceImpl(
     }
 
     private fun getLogEnvelope(payload: LogPayload): Envelope<LogPayload> {
-        if (cachedLogEnvelopeStore != null && payload.findType() == PayloadType.NATIVE_CRASH) {
+        if (cachedLogEnvelopeStore != null && payload.findType() == PayloadType.NativeCrash) {
             val nativeCrash = payload.logs?.firstOrNull()
             val envelope = cachedLogEnvelopeStore.get(
                 createNativeCrashEnvelopeMetadata(

@@ -37,7 +37,7 @@ import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.CRASH
+import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.Crash
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeResult
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeServiceImpl
@@ -153,7 +153,7 @@ class PayloadResurrectionServiceImplTest {
             expectedStartTimeMs = expectedStartTimeMs,
             expectedEndTimeMs = expectedStartTimeMs,
             expectedParentId = OtelIds.INVALID_SPAN_ID,
-            expectedErrorCode = ErrorCode.FAILURE,
+            expectedErrorCode = ErrorCode.Failure,
             expectedCustomAttributes = mapOf(
                 EmbType.Ux.Session.asPair(),
                 AppTerminationCause.Crash.asPair(),
@@ -303,7 +303,7 @@ class PayloadResurrectionServiceImplTest {
             expectedStartTimeMs = checkNotNull(spanSnapshot.startTimeNanos?.nanosToMillis()),
             expectedEndTimeMs = checkNotNull(sessionPartSpan.endTimeNanos?.nanosToMillis()),
             expectedParentId = OtelIds.INVALID_SPAN_ID,
-            expectedErrorCode = ErrorCode.FAILURE,
+            expectedErrorCode = ErrorCode.Failure,
             expectedCustomAttributes = mapOf(
                 EmbType.Performance.Default.asPair(),
             ),
@@ -718,7 +718,7 @@ class PayloadResurrectionServiceImplTest {
             timestamp = earlierDeadSession.getStartTime(),
             uuid = "fake-uuid",
             processIdentifier = "fakePid",
-            envelopeType = SupportedEnvelopeType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
         )
         nativeCrashService.addNativeCrashData(earlierSessionCrashData)
@@ -867,7 +867,7 @@ class PayloadResurrectionServiceImplTest {
                 metadata: StoredTelemetryMetadata,
                 staleEntry: StoredTelemetryMetadata?,
                 onStored: (() -> Unit)?,
-            ): Future<IntakeResult> = FutureTask { IntakeResult.STORED }.apply { cancel(false) }
+            ): Future<IntakeResult> = FutureTask { IntakeResult.Stored }.apply { cancel(false) }
         }
         val service = PayloadResurrectionServiceImpl(
             intakeService = cancellingIntakeService,
@@ -882,7 +882,7 @@ class PayloadResurrectionServiceImplTest {
         service.addResurrectionCompleteListener { listenerCalled = true }
 
         assertEquals(
-            ResurrectionOutcome.INTERRUPTED,
+            ResurrectionOutcome.Interrupted,
             service.resurrectOldPayloads(nativeCrashServiceProvider = { nativeCrashService }),
         )
         assertFalse(listenerCalled)
@@ -975,7 +975,7 @@ class PayloadResurrectionServiceImplTest {
         val outcome = service.resurrectOldPayloads(nativeCrashServiceProvider = { nativeCrashService })
 
         // a timed-out intake isn't a refusal: the pass completes
-        assertEquals(ResurrectionOutcome.COMPLETE, outcome)
+        assertEquals(ResurrectionOutcome.Complete, outcome)
         assertTrue(listenerCalled)
         assertTrue(errorHandler.sdkErrorMessages.none { it.throwable is TimeoutException })
     }
@@ -1118,17 +1118,17 @@ class PayloadResurrectionServiceImplTest {
             timestamp = 1000L,
             uuid = "old-session-id",
             processIdentifier = "old-process-id",
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = false,
-            payloadType = PayloadType.UNKNOWN,
+            payloadType = PayloadType.Unknown,
         )
         val jvmCrashLogMetadata = StoredTelemetryMetadata(
             timestamp = 2000L,
             uuid = "jvm-crash-log",
             processIdentifier = "new-process-id",
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.JVM_CRASH,
+            payloadType = PayloadType.JvmCrash,
         )
     }
 

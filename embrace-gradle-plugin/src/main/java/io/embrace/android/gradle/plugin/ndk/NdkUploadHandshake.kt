@@ -62,7 +62,7 @@ class NdkUploadHandshake(
             appId = request.appId,
             handshake = request,
         )
-        handleHttpCallResult(result, EmbraceEndpoint.NDK_HANDSHAKE, failBuildOnUploadErrors)
+        handleHttpCallResult(result, EmbraceEndpoint.NdkHandshake, failBuildOnUploadErrors)
 
         if (result is HttpCallResult.Success<*>) {
             val response = result.body as? NdkUploadHandshakeResponse ?: return null

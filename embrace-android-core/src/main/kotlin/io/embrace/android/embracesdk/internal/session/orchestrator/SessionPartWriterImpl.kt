@@ -114,9 +114,9 @@ class SessionPartWriterImpl(
                 }
                 // Change what `current` is and queue the metadata write for the new session part, then the spans to be carried over
                 current = writers
-                queueMetadataWrite(writers, WriteStrategy.IMMEDIATE)
+                queueMetadataWrite(writers, WriteStrategy.Immediate)
                 if (carriedOverSpans.isNotEmpty()) {
-                    writers.completedSpanWrites.write(WriteStrategy.IMMEDIATE, carriedOverSpans.toList())
+                    writers.completedSpanWrites.write(WriteStrategy.Immediate, carriedOverSpans.toList())
                     carriedOverSpans.clear()
                 }
             }
@@ -175,7 +175,7 @@ class SessionPartWriterImpl(
         if (!acceptingWrites()) {
             return
         }
-        queueMetadataWrite(current ?: return, WriteStrategy.DEBOUNCED)
+        queueMetadataWrite(current ?: return, WriteStrategy.Debounced)
     }
 
     /**
@@ -195,7 +195,7 @@ class SessionPartWriterImpl(
                 return true
             }
         }
-        writers.completedSpanWrites.write(WriteStrategy.DEBOUNCED, spans)
+        writers.completedSpanWrites.write(WriteStrategy.Debounced, spans)
         return true
     }
 
@@ -206,7 +206,7 @@ class SessionPartWriterImpl(
         EmbTrace.trace("mf-span-snapshot-changed") {
             val writers = current ?: return@trace
             when {
-                span.isRecording -> writers.spanSnapshotWrites.write(WriteStrategy.DEBOUNCED, span)
+                span.isRecording -> writers.spanSnapshotWrites.write(WriteStrategy.Debounced, span)
                 else -> writers.spanSnapshotWrites.remove(span)
             }
         }
@@ -216,7 +216,7 @@ class SessionPartWriterImpl(
         if (!acceptingWrites()) {
             return
         }
-        queueMetadataWrite(current ?: return, WriteStrategy.DEBOUNCED)
+        queueMetadataWrite(current ?: return, WriteStrategy.Debounced)
     }
 
     override fun onCrash() {
@@ -288,7 +288,7 @@ class SessionPartWriterImpl(
             if (span.hasEmbraceAttribute(EmbType.Ux.Session)) {
                 reportOrphanedSessionSpan()
             } else if (carriedOverSpans.size >= MAX_CARRIED_OVER_SPANS) {
-                telemetryService.trackAppliedLimit(CARRIED_OVER_SPAN_LIMIT_TYPE, AppliedLimitType.DROP)
+                telemetryService.trackAppliedLimit(CARRIED_OVER_SPAN_LIMIT_TYPE, AppliedLimitType.Drop)
             } else {
                 carriedOverSpans.add(span)
             }

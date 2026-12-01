@@ -42,8 +42,8 @@ class FakeIntakeService : IntakeService {
             false -> cacheList
         }
         dst.add(FakePayloadIntake(intake, metadata))
-        val result = pendingResults.removeFirstOrNull() ?: IntakeResult.STORED
-        if (result == IntakeResult.STORED) {
+        val result = pendingResults.removeFirstOrNull() ?: IntakeResult.Stored
+        if (result == IntakeResult.Stored) {
             onStored?.invoke()
         }
         return FutureTask { result }.apply { run() }

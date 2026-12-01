@@ -7,16 +7,16 @@ enum class ConnectionType(
     val openForDelivery: Boolean,
     val typeName: String,
 ) {
-    WIFI(openForDelivery = true, typeName = "wifi"),
-    WAN(openForDelivery = true, typeName = "wan"),
-    UNKNOWN(openForDelivery = true, typeName = "unknown"),
-    NONE(openForDelivery = false, typeName = "none"),
+    Wifi(openForDelivery = true, typeName = "wifi"),
+    Wan(openForDelivery = true, typeName = "wan"),
+    Unknown(openForDelivery = true, typeName = "unknown"),
+    None(openForDelivery = false, typeName = "none"),
 }
 
 fun ConnectionType.toOptimisticStatus() =
     when (this) {
-        ConnectionType.WIFI -> OptimisticWifi
-        ConnectionType.WAN -> OptimisticWan
-        ConnectionType.UNKNOWN -> OptimisticUnknown
-        ConnectionType.NONE -> ConnectivityStatus.None
+        ConnectionType.Wifi -> OptimisticWifi
+        ConnectionType.Wan -> OptimisticWan
+        ConnectionType.Unknown -> OptimisticUnknown
+        ConnectionType.None -> ConnectivityStatus.None
     }

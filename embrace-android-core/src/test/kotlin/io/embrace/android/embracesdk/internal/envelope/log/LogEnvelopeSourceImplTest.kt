@@ -122,8 +122,8 @@ internal class LogEnvelopeSourceImplTest {
             assertEquals(0L, timestamp)
             assertEquals(expectedSessionPartId, uuid)
             assertEquals(expectedProcessIdentifier, processIdentifier)
-            assertEquals(SupportedEnvelopeType.CRASH, envelopeType)
-            assertEquals(PayloadType.NATIVE_CRASH, payloadType)
+            assertEquals(SupportedEnvelopeType.Crash, envelopeType)
+            assertEquals(PayloadType.NativeCrash, payloadType)
         }
     }
 
@@ -147,8 +147,8 @@ internal class LogEnvelopeSourceImplTest {
             assertEquals(0L, timestamp)
             assertEquals("none", uuid)
             assertEquals("none", processIdentifier)
-            assertEquals(SupportedEnvelopeType.CRASH, envelopeType)
-            assertEquals(PayloadType.NATIVE_CRASH, payloadType)
+            assertEquals(SupportedEnvelopeType.Crash, envelopeType)
+            assertEquals(PayloadType.NativeCrash, payloadType)
         }
     }
 }

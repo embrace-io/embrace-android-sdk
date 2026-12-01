@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.assertions.assertEmbraceSpanData
 import io.embrace.android.embracesdk.assertions.withSortedAttributes
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.impl.EmbSpan
@@ -15,7 +16,6 @@ import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
-import io.embrace.android.embracesdk.testframework.actions.EmbracePreSdkStartInterface
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.getTracer
@@ -57,7 +57,7 @@ internal class ExternalTracerTest(
     @Test
     fun `record a span with getTracer`() {
         testRule.runTest(
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
             },
             testCaseAction = {
@@ -79,11 +79,11 @@ internal class ExternalTracerTest(
         var trackStartMs: Long = -1L
 
         testRule.runTest(
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
             },
             testCaseAction = {
-                embOpenTelemetry = embrace.getOpenTelemetryKotlin()
+                embOpenTelemetry = embrace.getOpenTelemetry()
                 initializeTracer()
                 recordSession {
                     trackStartMs = clock.now()
@@ -102,7 +102,7 @@ internal class ExternalTracerTest(
                     childSpan.end()
 
                     val embraceSpan = checkNotNull(embrace.startSpan("another-root"))
-                    embraceSpan.stop()
+                    embraceSpan.end()
                     embTracer.startSpan("no-parent").end()
 
                     span.setLongAttribute("failures", 1L)
@@ -150,8 +150,8 @@ internal class ExternalTracerTest(
                     expectedStartTimeMs = checkNotNull(startTimeMs),
                     expectedEndTimeMs = checkNotNull(childEndTimeMs),
                     expectedParentId = checkNotNull(parent.spanId),
-                    expectedStatus = Span.Status.ERROR,
-                    expectedErrorCode = ErrorCode.FAILURE,
+                    expectedStatus = Span.Status.Error,
+                    expectedErrorCode = ErrorCode.Failure,
                     expectedEvents = listOf(
                         SpanEvent(
                             name = "exception",
@@ -182,12 +182,12 @@ internal class ExternalTracerTest(
     @Test
     fun `span with explicit parent`() {
         testRule.runTest(
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
             },
             testCaseAction = {
                 initializeTracer()
-                embOpenTelemetry = embrace.getOpenTelemetryKotlin()
+                embOpenTelemetry = embrace.getOpenTelemetry()
                 recordSession {
                     val parentSpan = embTracer.startSpan("external-span")
                     val parentContext = rootContext().storeSpan(parentSpan)
@@ -214,7 +214,7 @@ internal class ExternalTracerTest(
         var endTimeMs: Long? = null
 
         testRule.runTest(
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
             },
             testCaseAction = {
@@ -265,20 +265,20 @@ internal class ExternalTracerTest(
     @Test
     fun `user id on exported span reflects the value at span start`() {
         testRule.runTest(
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
             },
             testCaseAction = {
                 initializeTracer()
                 recordSession {
                     embTracer.startSpan("no-user-span").end()
-                    embrace.setUserIdentifier("user-abc")
+                    embrace.userIdentifier = "user-abc"
                     val ongoingSpan = embTracer.startSpan("ongoing-span")
                     embTracer.startSpan("user-span").end()
-                    embrace.setUserIdentifier("user-xyz")
+                    embrace.userIdentifier = "user-xyz"
                     embTracer.startSpan("changed-user-span").end()
                     ongoingSpan.end()
-                    embrace.setUserIdentifier(null)
+                    embrace.userIdentifier = null
                     embTracer.startSpan("cleared-user-span").end()
                 }
             },
@@ -299,7 +299,7 @@ internal class ExternalTracerTest(
         var linkedSpanId: String? = null
 
         testRule.runTest(
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
             },
             testCaseAction = {
@@ -346,7 +346,7 @@ internal class ExternalTracerTest(
     fun `tracer obtained before SDK start binds to SDK once started`() {
         testRule.runTest(
             preSdkStartAction = {
-                embTracer = embrace.getOpenTelemetryKotlin().getTracer("test-tracer")
+                embTracer = embrace.getOpenTelemetry().getTracer("test-tracer")
                 val span = embTracer.startSpan("test-span")
                 assertFalse(span.isRecording())
                 span.end()
@@ -358,12 +358,14 @@ internal class ExternalTracerTest(
         )
     }
 
-    private fun EmbracePreSdkStartInterface.setupExporter() {
-        embrace.addSpanExporter(spanExporter)
+    private fun SdkConfig.setupExporter() {
+        otel {
+            addSpanExporter(spanExporter)
+        }
     }
 
     private fun EmbraceActionInterface.initializeTracer() {
-        embTracer = embrace.getOpenTelemetryKotlin().getTracer("external-tracer")
+        embTracer = embrace.getOpenTelemetry().getTracer("external-tracer")
     }
 
     internal companion object {

@@ -93,8 +93,8 @@ internal class FileStorageServiceCountersTest {
         timestamp = clock.now(),
         uuid = uuid,
         processIdentifier = "proc1",
-        envelopeType = SupportedEnvelopeType.SESSION,
+        envelopeType = SupportedEnvelopeType.Session,
         complete = true,
-        payloadType = PayloadType.SESSION,
+        payloadType = PayloadType.Session,
     )
 }

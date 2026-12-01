@@ -44,7 +44,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import java.io.File
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.TimeoutException
 
 /**
@@ -139,7 +138,7 @@ internal class EmbracePayloadAssertionInterface(
      */
     internal fun getSessionEnvelopes(
         expectedSize: Int,
-        state: ProcessState = ProcessState.FOREGROUND,
+        state: ProcessState = ProcessState.Foreground,
         waitTimeMs: Int = WAIT_TIME_MS,
         assertOrdering: Boolean = true,
     ): List<Envelope<SessionPartPayload>> {
@@ -150,7 +149,7 @@ internal class EmbracePayloadAssertionInterface(
      * Asserts a single session was completed by the SDK.
      */
     internal fun getSingleSessionEnvelope(
-        state: ProcessState = ProcessState.FOREGROUND,
+        state: ProcessState = ProcessState.Foreground,
     ): Envelope<SessionPartPayload> = getSessionEnvelopes(1, state).single()
 
     private fun retrieveSessionEnvelopes(
@@ -182,8 +181,7 @@ internal class EmbracePayloadAssertionInterface(
         val state = checkNotNull(attrs?.findAttributeValue(EmbSessionAttributes.EMB_STATE)) {
             "AppState not found in session payload."
         }
-        val value = state.uppercase(Locale.ENGLISH)
-        return ProcessState.valueOf(value)
+        return ProcessState.entries.single { it.description == state }
     }
 
     /*** Config ***/
@@ -212,7 +210,7 @@ internal class EmbracePayloadAssertionInterface(
      */
     internal fun readPersistedConfigResponse(): ConfigHttpResponse {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val storageDir = testSdkStorage(ctx).path(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = testSdkStorage(ctx).path(SdkDir.RemoteConfig).toFile()
         if (!storageDir.exists()) {
             throw IllegalStateException("Config storage directory does not exist.")
         }
@@ -248,7 +246,7 @@ internal class EmbracePayloadAssertionInterface(
 
     fun Envelope<SessionPartPayload>.assertDeadPartResurrected(crashData: StoredNativeCrashData?) {
         with(checkNotNull(getSessionPartSpan())) {
-            assertEquals(Span.Status.ERROR, status)
+            assertEquals(Span.Status.Error, status)
 
             if (crashData != null) {
                 assertEquals(checkNotNull(crashData.partEnvelope).getUserSessionId(), getUserSessionId())

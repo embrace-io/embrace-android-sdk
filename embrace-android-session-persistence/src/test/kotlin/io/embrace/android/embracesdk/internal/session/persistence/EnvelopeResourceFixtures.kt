@@ -8,7 +8,7 @@ import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
  */
 internal val fullyPopulatedResource = EnvelopeResource(
     appVersion = "appVersion",
-    appFramework = AppFramework.UNITY,
+    appFramework = AppFramework.Unity,
     buildId = "buildId",
     appEcosystemId = "appEcosystemId",
     buildType = "buildType",

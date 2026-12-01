@@ -98,7 +98,7 @@ class NdkUploadTasksRegistration(
                     RequestParams(
                         appId = embraceConfig.appId.orEmpty(),
                         apiToken = embraceConfig.apiToken.orEmpty(),
-                        endpoint = EmbraceEndpoint.NDK,
+                        endpoint = EmbraceEndpoint.Ndk,
                         failBuildOnUploadErrors = failBuildOnUploadErrors,
                         baseUrl = behavior.baseUrl,
                     )

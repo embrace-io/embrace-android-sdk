@@ -5,7 +5,7 @@ import io.embrace.android.embracesdk.internal.arch.state.ProcessStateListener
 import io.embrace.android.embracesdk.internal.session.lifecycle.LifecycleTracker
 
 internal class FakeLifecycleTracker(
-    var state: ProcessState = ProcessState.BACKGROUND,
+    var state: ProcessState = ProcessState.Background,
 ) : LifecycleTracker {
 
     var listener: ProcessStateListener? = null

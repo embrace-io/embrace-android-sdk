@@ -147,8 +147,10 @@ internal class EmbraceSpanImplTest(
     @Test
     fun `validate default state`() {
         with(embraceSpan) {
-            assertNull(traceId)
-            assertNull(spanId)
+            assertFalse(spanContext.isValid)
+            assertFalse(isValid)
+            assertEquals("0".repeat(32), traceId)
+            assertEquals("0".repeat(16), spanId)
             assertFalse(isRecording)
             assertFalse(addEvent("eventName"))
             assertFalse(addAttribute("first", "value"))
@@ -170,6 +172,13 @@ internal class EmbraceSpanImplTest(
             assertFalse(start())
             assertNotNull(traceId)
             assertNotNull(spanId)
+            with(spanContext) {
+                assertEquals(embraceSpan.traceId, traceId)
+                assertEquals(embraceSpan.spanId, spanId)
+                assertTrue(isValid)
+                assertFalse(isRemote)
+                assertTrue(traceFlags.isSampled)
+            }
             assertTrue(isRecording)
             assertEquals(EXPECTED_SPAN_NAME, name())
             assertEquals(SpanKind.INTERNAL, spanKind)
@@ -198,7 +207,7 @@ internal class EmbraceSpanImplTest(
             assertTrue(start())
             val expectedStartTimeMs = fakeClock.now()
             fakeClock.tick(200)
-            assertTrue(stop())
+            assertTrue(end())
             val expectedEndTimeMs = fakeClock.now()
             assertSnapshot(
                 expectedStartTimeMs = expectedStartTimeMs,
@@ -222,7 +231,7 @@ internal class EmbraceSpanImplTest(
             assertEquals(notificationsBefore + 1, notifications.get())
 
             assertFalse(discard())
-            assertFalse(stop())
+            assertFalse(end())
         }
         assertTrue(spanExporter.exportedSpans.isEmpty())
         assertNull(stoppedSpanId)
@@ -234,11 +243,11 @@ internal class EmbraceSpanImplTest(
             val expectedStartTimeMs = fakeClock.now() + 1000
             val expectedEndTimeMs = fakeClock.now() + 5700
             assertTrue(start(startTimeMs = expectedStartTimeMs))
-            assertTrue(stop(errorCode = ErrorCode.FAILURE, endTimeMs = expectedEndTimeMs))
+            assertTrue(end(errorCode = ErrorCode.Failure, endTimeMs = expectedEndTimeMs))
             assertSnapshot(
                 expectedStartTimeMs = expectedStartTimeMs,
                 expectedEndTimeMs = expectedEndTimeMs,
-                expectedStatus = Span.Status.ERROR,
+                expectedStatus = Span.Status.Error,
             )
             validateStoppedSpan()
         }
@@ -250,11 +259,11 @@ internal class EmbraceSpanImplTest(
             val expectedStartTimeMs = fakeClock.now() + 99
             val expectedEndTimeMs = fakeClock.now() + 505
             assertTrue(start(startTimeMs = expectedStartTimeMs.millisToNanos()))
-            assertTrue(stop(errorCode = ErrorCode.FAILURE, endTimeMs = expectedEndTimeMs.millisToNanos()))
+            assertTrue(end(errorCode = ErrorCode.Failure, endTimeMs = expectedEndTimeMs.millisToNanos()))
             assertSnapshot(
                 expectedStartTimeMs = expectedStartTimeMs,
                 expectedEndTimeMs = expectedEndTimeMs,
-                expectedStatus = Span.Status.ERROR,
+                expectedStatus = Span.Status.Error,
             )
             validateStoppedSpan()
         }
@@ -290,7 +299,7 @@ internal class EmbraceSpanImplTest(
         with(embraceSpan) {
             assertTrue(start())
             val linkedSpan = FakeEmbraceSdkSpan.stopped()
-            val spanContext = checkNotNull(linkedSpan.spanContext)
+            val spanContext = linkedSpan.spanContext.toOtelSpanContext()
             assertTrue(embraceSpan.addLink(spanContext))
             assertTrue(updateNotified)
         }
@@ -301,7 +310,7 @@ internal class EmbraceSpanImplTest(
         with(embraceSpan) {
             assertTrue(start())
             val linkedSpan = FakeEmbraceSdkSpan.stopped()
-            val spanContext = checkNotNull(linkedSpan.spanContext)
+            val spanContext = linkedSpan.spanContext.toOtelSpanContext()
             assertTrue(embraceSpan.addSystemLink(spanContext, LinkType.PreviousSessionPart))
             assertTrue(updateNotified)
         }
@@ -321,7 +330,7 @@ internal class EmbraceSpanImplTest(
             assertTrue(embraceSpan.updateName("new-new-name"))
             assertEquals("new-new-name", embraceSpan.name())
             assertEquals("new-new-name", embraceSpan.snapshot()?.name)
-            assertTrue(stop())
+            assertTrue(end())
             assertFalse(embraceSpan.updateName("failed-to-update"))
             assertEquals("new-new-name", embraceSpan.name())
             assertEquals("new-new-name", embraceSpan.snapshot()?.name)
@@ -382,7 +391,7 @@ internal class EmbraceSpanImplTest(
         }
 
         with(embraceSpan) {
-            assertTrue(stop())
+            assertTrue(end())
             assertFalse(recordException(exception = IllegalStateException()))
             // retained event data is released once the span is stopped and exported
             assertEquals(0, events().size)
@@ -462,7 +471,7 @@ internal class EmbraceSpanImplTest(
         inStart.await(THREAD_JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
 
         // the stop has read its end time and waits for the start, which still holds the span's lock
-        val stopper = thread { span.stop(endTimeMs = startTimeMs - 1000) }
+        val stopper = thread { span.end(endTimeMs = startTimeMs - 1000) }
         val deadline = System.currentTimeMillis() + THREAD_JOIN_TIMEOUT_MS
         while (stopper.state != Thread.State.BLOCKED && System.currentTimeMillis() < deadline) {
             Thread.yield()
@@ -484,7 +493,7 @@ internal class EmbraceSpanImplTest(
             assertTrue(start())
             assertFalse(addEvent("event", null, brokenMap))
             assertFalse(recordException(RuntimeException(), brokenMap))
-            assertTrue(stop())
+            assertTrue(end())
         }
         assertEquals(
             listOf(SdkErrorType.SpanOperationFail.toString(), SdkErrorType.SpanOperationFail.toString()),
@@ -501,7 +510,7 @@ internal class EmbraceSpanImplTest(
             assertTrue(addEvent("an-event"))
             assertTrue(
                 addSystemLink(
-                    checkNotNull(FakeEmbraceSdkSpan.stopped().spanContext),
+                    checkNotNull(FakeEmbraceSdkSpan.stopped().spanContext).toOtelSpanContext(),
                     LinkType.PreviousSessionPart,
                 ),
             )
@@ -511,7 +520,7 @@ internal class EmbraceSpanImplTest(
         }
 
         val spanId = checkNotNull(embraceSpan.spanId)
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
 
         // the span is still tracked and retrievable by id, retaining its identity and attributes
         val tracked = checkNotNull(spanRepository.getEmbraceSpan(spanId))
@@ -530,8 +539,8 @@ internal class EmbraceSpanImplTest(
     fun `cannot stop twice irrespective of error code`() {
         with(embraceSpan) {
             assertTrue(start())
-            assertTrue(stop(ErrorCode.FAILURE))
-            assertFalse(stop())
+            assertTrue(end(ErrorCode.Failure))
+            assertFalse(end())
             assertEquals(0, spanRepository.getActiveEmbraceSpans().size)
             assertEquals(1, spanRepository.getCompletedEmbraceSpans().size)
         }
@@ -568,7 +577,7 @@ internal class EmbraceSpanImplTest(
             )
             assertFalse(addEvent("failed event"))
             assertFalse(recordException(exception = RuntimeException()))
-            assertTrue(stop())
+            assertTrue(end())
         }
     }
 
@@ -606,7 +615,7 @@ internal class EmbraceSpanImplTest(
             addSystemAttribute(key = "overflow-key", value = "value")
             assertEquals(max, attributes().size)
             assertNull(embraceSpan.snapshot()?.attributes?.findAttributeValue("overflow-key"))
-            assertTrue(telemetryService.appliedLimits.contains("span_attribute" to AppliedLimitType.DROP))
+            assertTrue(telemetryService.appliedLimits.contains("span_attribute" to AppliedLimitType.Drop))
 
             // updates to already-present keys still succeed while at the cap
             addSystemAttribute(key = "system-key0", value = "updated")
@@ -673,13 +682,13 @@ internal class EmbraceSpanImplTest(
     fun `check system link limits`() {
         assertTrue(embraceSpan.start())
         repeat(dataValidator.otelLimitsConfig.getMaxSystemLinkCount()) {
-            val spanContext = checkNotNull(FakeEmbraceSdkSpan.stopped().spanContext)
+            val spanContext = checkNotNull(FakeEmbraceSdkSpan.stopped().spanContext).toOtelSpanContext()
             assertTrue(embraceSpan.addSystemLink(spanContext, LinkType.PreviousSessionPart))
         }
 
         assertFalse(
             embraceSpan.addSystemLink(
-                checkNotNull(FakeEmbraceSdkSpan.stopped().spanContext),
+                checkNotNull(FakeEmbraceSdkSpan.stopped().spanContext).toOtelSpanContext(),
                 LinkType.PreviousSessionPart,
             ),
         )
@@ -715,7 +724,7 @@ internal class EmbraceSpanImplTest(
 
             val linkedSpan = FakeEmbraceSdkSpan.stopped()
             val linkAttrs = mapOf("link-attr" to "value")
-            val spanContext = checkNotNull(linkedSpan.spanContext)
+            val spanContext = linkedSpan.spanContext.toOtelSpanContext()
             assertTrue(embraceSpan.addLink(spanContext, linkAttrs))
             assertTrue(embraceSpan.addSystemLink(spanContext, LinkType.PreviousSessionPart))
 
@@ -728,7 +737,7 @@ internal class EmbraceSpanImplTest(
             assertTrue(hasEmbraceAttribute(EmbType.System.LowPower))
             assertTrue(hasEmbraceAttribute(PrivateSpan))
             assertEquals(expectedStartTimeMs.millisToNanos(), snapshot.startTimeNanos)
-            assertEquals(Span.Status.UNSET, snapshot.status)
+            assertEquals(Span.Status.Unset, snapshot.status)
 
             val snapshotEvent = checkNotNull(snapshot.events).single()
             assertEquals(EXPECTED_EVENT_NAME, snapshotEvent.name)
@@ -772,7 +781,7 @@ internal class EmbraceSpanImplTest(
     fun `OTel clock used if end time passed is zero`() {
         assertTrue(embraceSpan.start())
         val stopTimeMs = fakeClock.tick()
-        assertTrue(embraceSpan.stop(endTimeMs = 0L))
+        assertTrue(embraceSpan.end(endTimeMs = 0L))
         assertEquals(stopTimeMs.millisToNanos(), embraceSpan.snapshot()?.endTimeNanos)
     }
 
@@ -780,7 +789,7 @@ internal class EmbraceSpanImplTest(
     fun `end time before start time is clamped to the start time`() {
         val startTimeMs = fakeClock.now()
         assertTrue(embraceSpan.start(startTimeMs))
-        assertTrue(embraceSpan.stop(endTimeMs = startTimeMs - 1000))
+        assertTrue(embraceSpan.end(endTimeMs = startTimeMs - 1000))
         val exported = spanExporter.exportedSpans.single()
         assertEquals(exported.startTimestamp, exported.endTimestamp)
         assertEquals(startTimeMs.millisToNanos(), embraceSpan.snapshot()?.endTimeNanos)
@@ -806,7 +815,7 @@ internal class EmbraceSpanImplTest(
         assertNull(embraceSpan.snapshot()?.endTimeNanos)
 
         val expectedEndTimeMs = fakeClock.tick()
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         assertEquals(expectedStartTimeMs, embraceSpan.getStartTimeMs())
         assertEquals(expectedEndTimeMs, embraceSpan.snapshot()?.endTimeNanos?.nanosToMillis())
     }
@@ -850,21 +859,21 @@ internal class EmbraceSpanImplTest(
         assertEquals(REDACTED_LABEL, embraceSpan.attributes()["password"])
 
         // and when the span is stopped, the attributes exported to the OTel span are redacted too
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         val exported = exportedSpanAttributes.single()
         assertEquals(REDACTED_LABEL, exported["password"])
         assertEquals("ok", exported["status"])
     }
 
     @Test
-    fun `typed attribute values are snapshotted and exported as their string form`() {
+    fun `typed attribute values are snapshotted as their string form and exported with their type`() {
         embraceSpan = embraceSpanFactory.create(createWrapperForInternalSpan())
         embraceSpan.start()
         embraceSpan.addSystemAttribute("system-long", 5L)
-        embraceSpan.addCustomAttribute("custom-list", listOf(true, false))
-        embraceSpan.addCustomAttribute("password", 123456L)
-        embraceSpan.addCustomEvent("event", null, mapOf("event-double" to 1.0, "password" to 654321L))
-        embraceSpan.addCustomLink(checkNotNull(FakeEmbraceSdkSpan.started().spanContext), mapOf("link-bool" to true))
+        embraceSpan.addAttribute("custom-list", listOf(true, false))
+        embraceSpan.addAttribute("password", 123456L)
+        embraceSpan.addEvent("event", null, mapOf("event-double" to 1.0, "password" to 654321L))
+        embraceSpan.addLink(checkNotNull(FakeEmbraceSdkSpan.started().spanContext).toOtelSpanContext(), mapOf("link-bool" to true))
         assertEquals(5L, embraceSpan.attributes()["system-long"])
         assertEquals(REDACTED_LABEL, embraceSpan.attributes()["password"])
 
@@ -876,18 +885,20 @@ internal class EmbraceSpanImplTest(
         assertEquals(expectedEventAttributes, snapshot.events?.single()?.attributes?.toEmbracePayload())
         assertEquals(mapOf("link-bool" to "true"), snapshot.links?.single()?.attributes?.toEmbracePayload())
 
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         val exported = spanExporter.exportedSpans.single()
-        assertEquals(expectedAttributes, exported.attributes.filterKeys(expectedAttributes::containsKey))
-        assertEquals(expectedEventAttributes, exported.events.single().attributes)
-        assertEquals(mapOf("link-bool" to "true"), exported.links.single().attributes)
+        val expectedExportedAttributes =
+            mapOf("system-long" to 5L, "custom-list" to listOf(true, false), "password" to REDACTED_LABEL)
+        assertEquals(expectedExportedAttributes, exported.attributes.filterKeys(expectedExportedAttributes::containsKey))
+        assertEquals(mapOf("event-double" to 1.0, "password" to REDACTED_LABEL), exported.events.single().attributes)
+        assertEquals(mapOf("link-bool" to true), exported.links.single().attributes)
     }
 
     @Test
     fun `link attributes are unaffected by the caller mutating the map afterwards`() {
         embraceSpan.start()
         val attributes = mutableMapOf("key" to "value")
-        assertTrue(embraceSpan.addLink(checkNotNull(FakeEmbraceSdkSpan.started().spanContext), attributes))
+        assertTrue(embraceSpan.addLink(checkNotNull(FakeEmbraceSdkSpan.started().spanContext).toOtelSpanContext(), attributes))
         attributes.clear()
         assertEquals(mapOf("key" to "value"), checkNotNull(embraceSpan.snapshot()).links?.single()?.attributes?.toEmbracePayload())
     }
@@ -897,10 +908,10 @@ internal class EmbraceSpanImplTest(
         embraceSpan.start()
         @Suppress("UNCHECKED_CAST")
         val attributes = mapOf<String?, String?>("key" to "value", "null-value" to null, null to "null-key") as Map<String, String>
-        assertTrue(embraceSpan.addLink(checkNotNull(FakeEmbraceSdkSpan.started().spanContext), attributes))
+        assertTrue(embraceSpan.addLink(checkNotNull(FakeEmbraceSdkSpan.started().spanContext).toOtelSpanContext(), attributes))
         assertTrue(embraceSpan.addEvent("event", null, attributes))
 
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         val exported = spanExporter.exportedSpans.single()
         assertEquals(mapOf("key" to "value"), exported.links.single().attributes)
         assertEquals(mapOf("key" to "value"), exported.events.single().attributes)
@@ -955,7 +966,7 @@ internal class EmbraceSpanImplTest(
         // every add that lost the race to the limit reported the drop exactly once
         val expectedDrops = THREAD_COUNT * attemptsPerThread - max
         assertEquals(expectedDrops, telemetryService.appliedLimits.size)
-        assertTrue(telemetryService.appliedLimits.all { it == "span_event" to AppliedLimitType.DROP })
+        assertTrue(telemetryService.appliedLimits.all { it == "span_event" to AppliedLimitType.Drop })
     }
 
     @Test
@@ -993,7 +1004,7 @@ internal class EmbraceSpanImplTest(
         assertTrue(embraceSpan.start())
         assertEquals(listOf(true), recordingWhenNotified)
 
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         assertEquals(listOf(true, false), recordingWhenNotified)
     }
 
@@ -1043,7 +1054,7 @@ internal class EmbraceSpanImplTest(
         with(embraceSpan) {
             assertTrue(start())
             addSystemAttribute("system-key", "value")
-            assertTrue(stop())
+            assertTrue(end())
             val afterStop = notifications.get()
             val dropsAfterStop = telemetryService.appliedLimits.size
 
@@ -1057,7 +1068,7 @@ internal class EmbraceSpanImplTest(
 
             // the two rejected adds are tracked as drops; a rejected removal has nothing to drop
             assertEquals(dropsAfterStop + 2, telemetryService.appliedLimits.size)
-            assertTrue(telemetryService.appliedLimits.all { it == "span_attribute" to AppliedLimitType.DROP })
+            assertTrue(telemetryService.appliedLimits.all { it == "span_attribute" to AppliedLimitType.Drop })
         }
     }
 
@@ -1070,9 +1081,9 @@ internal class EmbraceSpanImplTest(
 
             assertTrue(start())
             assertEquals(1, notifications.get())
-            assertEquals(Span.Status.OK, checkNotNull(snapshot()).status)
+            assertEquals(Span.Status.Ok, checkNotNull(snapshot()).status)
 
-            assertTrue(stop())
+            assertTrue(end())
             assertEquals(StatusData.Ok, spanExporter.exportedSpans.single { it.name == EXPECTED_SPAN_NAME }.status)
         }
     }
@@ -1082,12 +1093,12 @@ internal class EmbraceSpanImplTest(
         with(embraceSpan) {
             assertTrue(start())
             status = StatusData.Ok
-            assertTrue(stop())
+            assertTrue(end())
             val afterStop = notifications.get()
             status = StatusData.Error("too late")
 
             assertEquals(StatusData.Ok, status)
-            assertEquals(Span.Status.OK, checkNotNull(snapshot()).status)
+            assertEquals(Span.Status.Ok, checkNotNull(snapshot()).status)
             assertEquals(afterStop, notifications.get())
         }
     }
@@ -1143,7 +1154,7 @@ internal class EmbraceSpanImplTest(
         // every add that lost the race to the limit reported the drop exactly once
         val expectedDrops = CONCURRENT_THREAD_COUNT * CONCURRENT_OPS_PER_THREAD - max
         assertEquals(expectedDrops, telemetryService.appliedLimits.size)
-        assertTrue(telemetryService.appliedLimits.all { it == "span_attribute" to AppliedLimitType.DROP })
+        assertTrue(telemetryService.appliedLimits.all { it == "span_attribute" to AppliedLimitType.Drop })
     }
 
     @Test
@@ -1217,7 +1228,7 @@ internal class EmbraceSpanImplTest(
                 {
                     try {
                         assertTrue(writerRunning.await(THREAD_JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS))
-                        assertTrue(embraceSpan.stop())
+                        assertTrue(embraceSpan.end())
                     } finally {
                         stopFinished.set(true)
                     }
@@ -1226,7 +1237,7 @@ internal class EmbraceSpanImplTest(
         )
 
         assertFalse(embraceSpan.isRecording)
-        assertFalse(embraceSpan.stop())
+        assertFalse(embraceSpan.end())
         val exported = exportedSpanAttributes.single()
         exported[RACY_KEY]?.let {
             assertEquals(RACY_VALUE, it)
@@ -1274,7 +1285,7 @@ internal class EmbraceSpanImplTest(
         expectedStartTimeMs: Long,
         expectedEndTimeMs: Long? = null,
         expectedType: EmbType = EmbType.Performance.Default,
-        expectedStatus: Span.Status = Span.Status.UNSET,
+        expectedStatus: Span.Status = Span.Status.Unset,
         eventCount: Int = 0,
         expectedEmbraceAttributes: Int = 1,
         expectedCustomAttributeCount: Int = 0,
@@ -1296,7 +1307,7 @@ internal class EmbraceSpanImplTest(
     }
 
     private fun EmbraceSdkSpan.validateStoppedSpan() {
-        assertFalse(stop())
+        assertFalse(end())
         assertNotNull(traceId)
         assertNotNull(spanId)
         assertFalse(isRecording)

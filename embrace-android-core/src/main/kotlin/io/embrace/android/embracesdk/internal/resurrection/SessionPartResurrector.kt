@@ -21,6 +21,8 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.getUserSessionProperties
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
+import io.embrace.android.embracesdk.internal.state.StateKeys
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
@@ -54,6 +56,7 @@ class SessionPartResurrector(
         userSessionTerminationReason: String?,
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long? = null,
+        deadProcessState: DeadProcessState? = null,
         sendNativeCrash: (send: () -> Unit) -> Unit = { send -> send() },
     ): Envelope<SessionPartPayload>? {
         val deadSessionPartSpan = deadPart.getSessionPartSpan()
@@ -86,6 +89,7 @@ class SessionPartResurrector(
                                 ),
                             )?.let(::putAll)
                         },
+                        deadProcessState = deadProcessState,
                     )
 
                     onNativeCrashProcessed(crash)
@@ -100,6 +104,7 @@ class SessionPartResurrector(
             userSessionTerminationReason = userSessionTerminationReason,
             isBackgroundOnly = isBackgroundOnly,
             lastWrittenMs = lastWrittenMs,
+            stateEndSequence = deadProcessState?.values?.sequence,
         )
     }
 
@@ -112,6 +117,7 @@ class SessionPartResurrector(
         userSessionTerminationReason: String?,
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long?,
+        stateEndSequence: Long?,
     ): Envelope<SessionPartPayload>? {
         val completedSpanIds = data.spans?.map { it.spanId }?.toSet() ?: emptySet()
         val snapshots = data.spanSnapshots
@@ -129,7 +135,7 @@ class SessionPartResurrector(
         // span times.
         val estimatedEndTimeMs = lastWrittenMs ?: estimateEndTimeMs(persistedSpans, snapshots.orEmpty())
         val failedSpans = snapshots
-            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())) }
+            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())).withStateEnd(stateEndSequence) }
             ?: emptyList()
         val completedSpans = persistedSpans + failedSpans
         val sessionPartSpan = completedSpans.singleOrNull { it.hasEmbraceAttribute(EmbType.Ux.Session) } ?: return null
@@ -179,6 +185,22 @@ class SessionPartResurrector(
     }
 
     private fun Span.startTimeMs(): Long = (startTimeNanos ?: 0L).nanosToMillis()
+
+    /**
+     * Sets the end sequence attribute on a span that was still open when its process died. [sequence] is the highest number
+     * found in that process's journal; a span whose start sequence is not below it is returned unchanged.
+     */
+    private fun Span.withStateEnd(sequence: Long?): Span {
+        if (sequence == null || sequence <= 0) {
+            return this
+        }
+        val startSequence = attributes?.findAttributeValue(StateKeys.SEQ)?.toLongOrNull() ?: 0L
+        return if (startSequence >= sequence) {
+            this
+        } else {
+            copy(attributes = attributes.orEmpty() + Attribute(StateKeys.END_SEQ, sequence.toString()))
+        }
+    }
 
     /**
      * Attribute marking this session part as belonging to a background-only user session.

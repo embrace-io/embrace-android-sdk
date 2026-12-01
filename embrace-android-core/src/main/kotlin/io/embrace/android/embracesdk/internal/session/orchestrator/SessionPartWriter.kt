@@ -19,6 +19,12 @@ interface SessionPartWriter {
     fun onSessionPartEnded(sessionPartId: String, crashing: Boolean = false)
 
     /**
+     * Called by the orchestrator at the end of every transition, after [onSessionPartStarted] if a part was started.
+     * Releases whatever the ended part still held for a successor.
+     */
+    fun onSessionPartChangeComplete() {}
+
+    /**
      * User information has changed and should be persisted.
      */
     fun onMetadataChanged()

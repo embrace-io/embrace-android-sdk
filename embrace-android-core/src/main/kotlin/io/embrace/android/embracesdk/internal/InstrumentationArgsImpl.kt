@@ -50,6 +50,7 @@ internal class InstrumentationArgsImpl(
     override val uuidSource: UuidSource,
     override val ordinalStore: OrdinalStore,
     override val processIdentifier: String,
+    override val processStartTimeMs: Long,
     override val processStateTracker: ProcessStateTracker,
     override val navigationTrackingService: NavigationTrackingService,
     override val telemetryService: InternalTelemetryService,

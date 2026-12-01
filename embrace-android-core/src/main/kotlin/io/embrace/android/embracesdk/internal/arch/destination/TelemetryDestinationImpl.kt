@@ -18,7 +18,9 @@ import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
+import io.embrace.android.embracesdk.internal.otel.state.contextForSdkLog
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
@@ -44,18 +46,23 @@ class TelemetryDestinationImpl(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        deadProcessState: DeadProcessState?,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        // one reading serves as the moment the log was made, wherever that is said
+        val nowMs = clock.now()
+        val logTimeMs = timestampMs ?: nowMs
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
+        val observedNanos = TimeUnit.MILLISECONDS.toNanos(nowMs)
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            observedTimestamp = observedNanos,
+            context = contextForSdkLog(observedNanos, timeGiven = timestampMs != null, deadProcessState = deadProcessState),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

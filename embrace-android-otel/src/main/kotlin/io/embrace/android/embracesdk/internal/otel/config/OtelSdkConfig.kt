@@ -13,9 +13,15 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.OtelStateSupport
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateLinkScope
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanData
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanProcessor
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
+import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.semconv.AndroidAttributes
@@ -39,8 +45,16 @@ class OtelSdkConfig(
     private val eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
+    private val nowNanos: () -> Long,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    stateRecorder: StateRecorder? = null,
+    stateRendering: String? = null,
 ) : AutoCloseable {
+
+    /**
+     * Present only where state is captured through the ordered recorder.
+     */
+    val stateSupport: OtelStateSupport? = stateRecorder?.let { OtelStateSupport(it, externalConfig, stateRendering) }
 
     val resourceAction: AttributesMutator.() -> Unit
         get() = {
@@ -59,6 +73,11 @@ class OtelSdkConfig(
 
             externalConfig.getResourceAttributes().forEach {
                 setStringAttribute(it.key, it.value)
+            }
+
+            // after the external attributes, so an external value for this key cannot replace it
+            if (stateSupport != null) {
+                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
             }
         }
 
@@ -97,6 +116,11 @@ class OtelSdkConfig(
             externalExporters = externalConfig.getSpanExporters().map(::PrivateTelemetryFilteringSpanExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
+            externalView = { data ->
+                // the span's readings are current on this thread while it ends, which is when it is exported
+                val link = if (stateSupport?.showsValuesOnSpans == true) SpanStateLinkScope.current() else null
+                if (link == null) data else StateSpanData(data, link)
+            },
         )
     }
     val spanProcessor: SpanProcessor by lazy {
@@ -122,11 +146,16 @@ class OtelSdkConfig(
             uuidSource,
             eventMetadataProvider,
             logRecordExporter,
+            nowNanos,
+            stateSupport,
         )
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        externalConfig.getSpanProcessors().map { PrivateTelemetryFilteringSpanProcessor(it, exportCheck) }
+        externalConfig.getSpanProcessors().map { processor ->
+            val wrapped = stateSupport?.let { StateSpanProcessor(processor, it) } ?: processor
+            PrivateTelemetryFilteringSpanProcessor(wrapped, exportCheck)
+        }
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {

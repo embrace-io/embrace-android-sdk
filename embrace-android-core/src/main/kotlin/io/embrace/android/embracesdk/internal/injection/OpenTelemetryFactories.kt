@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpanImpl
+import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.opentelemetry.kotlin.Clock
@@ -30,10 +31,13 @@ fun createOtelSdkConfig(
     systemInfo: SystemInfo,
     uuidSource: UuidSource,
     errorHandler: ErrorHandler,
+    nowNanos: () -> Long,
     externalOtelConfig: ExternalOtelConfig = ExternalOtelConfig(),
     sessionIdsProvider: () -> SessionIdsProvider? = { null },
     userIdProvider: () -> String? = { null },
     eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
+    stateRecorder: StateRecorder? = null,
+    stateRendering: String? = null,
 ): OtelSdkConfig = OtelSdkConfig(
     spanRepository = spanRepository,
     logSink = logSink,
@@ -49,6 +53,9 @@ fun createOtelSdkConfig(
     processIdentifierProvider = IdGenerator.Companion::generateLaunchInstanceId,
     externalExportDispatcher = ExternalExportDispatcher(errorHandler),
     externalConfig = externalOtelConfig,
+    stateRecorder = stateRecorder,
+    stateRendering = stateRendering,
+    nowNanos = nowNanos,
 )
 
 fun createCurrentSessionPartSpan(

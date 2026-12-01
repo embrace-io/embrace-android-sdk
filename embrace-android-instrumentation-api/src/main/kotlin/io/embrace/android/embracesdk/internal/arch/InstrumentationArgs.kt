@@ -168,6 +168,11 @@ interface InstrumentationArgs {
     val processIdentifier: String
 
     /**
+     * Start of the current process as a [clock] timestamp in milliseconds. Lower bound for state update timestamps.
+     */
+    val processStartTimeMs: Long
+
+    /**
      * Retrieves a snapshot of the current user session properties
      */
     fun userSessionProperties(): Map<String, String>

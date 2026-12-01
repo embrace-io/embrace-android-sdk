@@ -131,6 +131,12 @@ data class RemoteConfig(
     val pctStateCaptureEnabledV2: Float? = null,
 
     /**
+     * Percentage of devices on which state is captured through one ordered recorder rather than a span for each state.
+     */
+    @SerialName("pct_state_v2_enabled")
+    val pctStateV2Enabled: Float? = null,
+
+    /**
      * Percentage of devices for which the NetworkCallback-based NetworkConnectivityService implementation is enabled.
      */
     @SerialName("pct_network_callback_connectivity_service_enabled")

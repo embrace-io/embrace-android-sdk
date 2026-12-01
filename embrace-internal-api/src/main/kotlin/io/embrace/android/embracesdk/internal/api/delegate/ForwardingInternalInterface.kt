@@ -4,13 +4,11 @@ import android.content.Context
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.InternalInterfaceApi
 import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
-import io.embrace.android.embracesdk.internal.UnityInternalInterface
 
 internal class ForwardingInternalInterface(
     private val target: () -> InternalInterfaceApi,
 ) : EmbraceInternalInterface,
-    ReactNativeInternalInterface,
-    UnityInternalInterface {
+    ReactNativeInternalInterface {
 
     override fun isNetworkSpanForwardingEnabled(): Boolean =
         target().internalInterface.isNetworkSpanForwardingEnabled()
@@ -32,7 +30,4 @@ internal class ForwardingInternalInterface(
 
     override fun setJavaScriptBundleUrl(context: Context, url: String) =
         target().reactNativeInternalInterface.setJavaScriptBundleUrl(context, url)
-
-    override fun setUnityBuildGuid(buildGuid: String?) =
-        target().unityInternalInterface.setUnityBuildGuid(buildGuid)
 }

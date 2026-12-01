@@ -26,7 +26,6 @@ internal class EnvelopeResourceSourceImplTest {
         hostedSdkVersionInfo.update {
             hostedSdkVersion = "1.2.0"
             hostedPlatformVersion = "19"
-            unityBuildIdNumber = "5092abc"
         }
         val source = EnvelopeResourceSourceImpl(
             FakeConfigService(),
@@ -53,7 +52,6 @@ internal class EnvelopeResourceSourceImplTest {
         assertEquals("fakeReactNativeBundleId", envelope.reactNativeBundleId)
         assertEquals("1.2.0", envelope.hostedSdkVersion)
         assertEquals("19", envelope.hostedPlatformVersion)
-        assertEquals("5092abc", envelope.unityBuildId)
         assertEquals("Samsung", envelope.deviceManufacturer)
         assertEquals("Galaxy S10", envelope.deviceModel)
         assertEquals("arm64-v8a", envelope.deviceArchitecture)

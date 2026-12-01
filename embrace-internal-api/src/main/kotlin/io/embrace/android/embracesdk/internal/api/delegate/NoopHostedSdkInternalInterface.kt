@@ -3,12 +3,10 @@ package io.embrace.android.embracesdk.internal.api.delegate
 import android.content.Context
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
-import io.embrace.android.embracesdk.internal.UnityInternalInterface
 
 internal object NoopHostedSdkInternalInterface :
     EmbraceInternalInterface,
-    ReactNativeInternalInterface,
-    UnityInternalInterface {
+    ReactNativeInternalInterface {
 
     override fun isNetworkSpanForwardingEnabled(): Boolean = false
 
@@ -23,6 +21,4 @@ internal object NoopHostedSdkInternalInterface :
     override fun setJavaScriptPatchNumber(number: String?) {}
 
     override fun setJavaScriptBundleUrl(context: Context, url: String) {}
-
-    override fun setUnityBuildGuid(buildGuid: String?) {}
 }

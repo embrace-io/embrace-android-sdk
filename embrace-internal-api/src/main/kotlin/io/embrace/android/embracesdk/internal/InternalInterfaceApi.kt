@@ -17,11 +17,4 @@ interface InternalInterfaceApi {
      * @suppress
      */
     val reactNativeInternalInterface: ReactNativeInternalInterface
-
-    /**
-     * Gets the [UnityInternalInterface] that should be used as the sole source of
-     * communication with the Android SDK for Unity. Not part of the supported public API.
-     * @suppress
-     */
-    val unityInternalInterface: UnityInternalInterface
 }

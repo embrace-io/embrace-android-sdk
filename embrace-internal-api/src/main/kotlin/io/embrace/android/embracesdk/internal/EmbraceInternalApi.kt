@@ -20,6 +20,4 @@ object EmbraceInternalApi : InternalInterfaceApi {
     override val internalInterface: EmbraceInternalInterface = forwarder
 
     override val reactNativeInternalInterface: ReactNativeInternalInterface = forwarder
-
-    override val unityInternalInterface: UnityInternalInterface = forwarder
 }

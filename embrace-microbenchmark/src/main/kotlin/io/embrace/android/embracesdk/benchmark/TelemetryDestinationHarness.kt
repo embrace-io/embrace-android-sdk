@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.benchmark
 
+import io.embrace.android.embracesdk.internal.otel.state.StateOtel
 import io.embrace.android.embracesdk.internal.SystemInfo
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.destination.TelemetryDestinationImpl
@@ -39,6 +40,8 @@ import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
 internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
+    private val stateOtel: StateOtel? = null,
+    private val eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
 ) {
 
     private val initServices = TestInitServices(clock)
@@ -63,7 +66,9 @@ internal class TelemetryDestinationHarness(
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
-            ),
+                eventMetadataProvider = eventMetadataProvider,
+                sdkClock = initServices.clock,
+            ).also { it.state = stateOtel },
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,
             useKotlinSdk = configService.otelBehavior.shouldUseKotlinSdk(),
@@ -96,6 +101,7 @@ internal class TelemetryDestinationHarness(
         redactionFunction = createRedactionFunction(SensitiveKeysBehavior(configService.config.sensitiveKeys)),
         telemetryService = initServices.telemetryService,
         errorHandler = initServices.errorHandler,
+        stateProvider = { stateOtel },
     )
 
     val spanService: SpanService by lazy {

@@ -220,6 +220,21 @@ internal class JournalFileTest {
     }
 
     @Test
+    fun `a worker that throws as a record is handed to it does not reach the caller and stops the journal`() {
+        val throwing = object : java.util.concurrent.ScheduledThreadPoolExecutor(1) {
+            override fun submit(task: Runnable): java.util.concurrent.Future<*> =
+                throw java.util.concurrent.RejectedExecutionException("refused")
+        }
+        val w = JournalWriter({ file }, BackgroundWorker(throwing), { counts.add(it) }, errorHandler)
+        w.handOver(open())
+        assertTrue(w.refusing)
+        assertEquals(0L, w.handOver(change(1)))
+        assertFalse(file.exists())
+        assertEquals(listOf(StateCounter.JOURNAL_STOPPED), counts)
+        throwing.shutdownNow()
+    }
+
+    @Test
     fun `a change costs the same to write however many came before it`() {
         val first = JournalCodec.encode(ChangeRecord(1, 5000, "network", StateValue.of("wifi"), emptyList()))
         val thousandth = JournalCodec.encode(ChangeRecord(1000, 5000, "network", StateValue.of("wifi"), emptyList()))

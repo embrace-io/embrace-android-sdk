@@ -536,13 +536,21 @@ private class EmbraceSpanImpl(
                 endTimeNanos = spanEndTimeMs.takeIf { it > UNSET_TIME }?.millisToNanos(),
                 status = status.toEmbracePayload(),
                 events = events(),
-                attributes = getAttributesPayload(),
+                attributes = withStateLink(getAttributesPayload()),
                 links = links(),
             )
         } else {
             null
         }
     }
+
+    /**
+     * A snapshot of a running span carries its start number too, so the next launch can tell whether a state changed after
+     * it started. The number lives on the OpenTelemetry span, which a snapshot is not built from.
+     */
+    private fun withStateLink(attributes: List<io.embrace.android.embracesdk.internal.payload.Attribute>) =
+        stateHold?.startSeq?.let { attributes + io.embrace.android.embracesdk.internal.payload.Attribute(StateAttributes.SEQ, it.toString()) }
+            ?: attributes
 
     override fun hasEmbraceAttribute(embraceAttribute: EmbraceAttribute): Boolean =
         systemAttributes[embraceAttribute.key] == embraceAttribute.value

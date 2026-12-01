@@ -13,7 +13,9 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.OtelStateSupport
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
+import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.opentelemetry.kotlin.attributes.AttributesMutator
@@ -40,7 +42,14 @@ class OtelSdkConfig(
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    stateRecorder: StateRecorder? = null,
+    stateRendering: String? = null,
 ) : AutoCloseable {
+
+    /**
+     * Present only where state is captured through the ordered recorder.
+     */
+    val stateSupport: OtelStateSupport? = stateRecorder?.let { OtelStateSupport(it, externalConfig, stateRendering) }
 
     val resourceAction: AttributesMutator.() -> Unit
         get() = {

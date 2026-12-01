@@ -35,6 +35,7 @@ class FakeEnabledFeatureConfig(
     private val uiLoadTracingTraceAll: Boolean = base.isUiLoadTracingTraceAll(),
     private val endStartupWithAppReady: Boolean = base.isEndStartupWithAppReadyEnabled(),
     private val otelKotlinSdkEnabled: Boolean = base.isOtelKotlinSdkEnabled(),
+    private val appStateRendering: String? = base.getAppStateRendering(),
     private val activityProcessLifecycleTracker: Boolean = base.isActivityProcessLifecycleTrackerEnabled(),
 ) : EnabledFeatureConfig {
 
@@ -54,6 +55,7 @@ class FakeEnabledFeatureConfig(
     override fun isWebViewBreadcrumbCaptureEnabled(): Boolean = webviewBreadcrumbCapture
     override fun isWebViewBreadcrumbQueryParamCaptureEnabled(): Boolean = webviewQueryCapture
     override fun getWebViewBreadcrumbFragmentCapture(): WebViewFragmentCapture = webviewFragmentCapture
+    override fun getAppStateRendering(): String? = appStateRendering
     override fun isFcmPiiDataCaptureEnabled(): Boolean = fcmPiiCapture
     override fun isRequestContentLengthCaptureEnabled(): Boolean = requestContentLengthCapture
     override fun isOkHttpResponseBodySizeCaptureEnabled(): Boolean = okHttpResponseBodySizeCapture

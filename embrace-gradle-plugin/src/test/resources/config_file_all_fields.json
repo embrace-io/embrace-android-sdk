@@ -27,6 +27,9 @@
       "capture_query_params": false,
       "fragment_capture": "redact"
     },
+    "app_state": {
+      "rendering": "verbose"
+    },
     "crash_handler": {
       "enabled": true
     },

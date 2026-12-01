@@ -273,6 +273,7 @@ internal class EmbraceLogRecordProcessorTest {
         assertThrows(IllegalStateException::class.java) {
             stamping.onEmit(crash, contextWith(LogMark(1L, timeGiven = true, deadProcessState = dead)))
         }
+        assertEquals("dead-process", crash.attributes["emb.app.state.value.network"])
 
         // a second crash log, with nothing known of its process, carries no state, and an ordinary log carries this process's
         val unknown = FakeReadWriteLogRecord().apply {
@@ -394,6 +395,35 @@ internal class EmbraceLogRecordProcessorTest {
     }
 
     @Test
+    fun `stampForAppReceivers runs when storeLogs fails and when exportCheck is false`() {
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("wifi"), 0L))
+        val delegate = LogSinkImpl(FakeErrorHandler())
+        val failing = object : LogSink by delegate {
+            override fun storeLogs(logs: List<Log>): StoreDataResult = StoreDataResult.FAILURE
+        }
+        val forge: FakeReadWriteLogRecord.() -> Unit = { setStringAttribute("emb.app.state.mine", "forged") }
+
+        // the sink reports that it could not store the copy
+        val notStored = FakeReadWriteLogRecord(body = "not-stored").apply(forge)
+        stampingProcessor(failing, recorder).onEmit(notStored)
+
+        // export has been switched off, so nothing is offered to the sink at all
+        val skipped = FakeReadWriteLogRecord(body = "skipped").apply(forge)
+        stampingProcessor(delegate, recorder, exportCheck = { false }).onEmit(skipped)
+
+        listOf(notStored, skipped).forEach { record ->
+            assertEquals("wifi", record.attributes["emb.app.state.value.network"])
+            assertEquals(1L, record.attributes["emb.app.state.seq"])
+            assertFalse("emb.app.state.mine" in record.attributes)
+            assertFalse("emb.app.state.packed" in record.attributes)
+        }
+        assertEquals(0, delegate.storedLogCount())
+    }
+
+    @Test
     fun `ordinary SDK logs share one context while nothing is attached to the current one`() {
         val first = contextForSdkLog(observedTimeNanos = 1L, timeGiven = false, deadProcessState = null)
         val second = contextForSdkLog(observedTimeNanos = 2L, timeGiven = false, deadProcessState = null)
@@ -405,7 +435,11 @@ internal class EmbraceLogRecordProcessorTest {
         assertTrue(checkNotNull(timed.logMark()).timeGiven)
     }
 
-    private fun stampingProcessor(sink: LogSink, recorder: StateRecorder): EmbraceLogRecordProcessor {
+    private fun stampingProcessor(
+        sink: LogSink,
+        recorder: StateRecorder,
+        exportCheck: () -> Boolean = { true },
+    ): EmbraceLogRecordProcessor {
         val errorHandler = FakeErrorHandler()
         val external = ExternalOtelConfig().apply { addLogExporter(FakeLogRecordExporter()) }
         return EmbraceLogRecordProcessor(
@@ -414,7 +448,7 @@ internal class EmbraceLogRecordProcessorTest {
             logRecordExporter = DefaultLogRecordExporter(
                 logSink = sink,
                 externalExporters = emptyList(),
-                exportCheck = { true },
+                exportCheck = exportCheck,
                 externalExportDispatcher = ExternalExportDispatcher(errorHandler) { Dispatchers.Unconfined },
             ),
             nowNanos = { 99L },

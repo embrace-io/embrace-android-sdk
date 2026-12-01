@@ -1,0 +1,99 @@
+syntax = "proto3";
+
+package embrace.session.persistence;
+
+option java_package = "io.embrace.android.embracesdk.internal.session.persistence";
+
+// The state changes recorded for one session part, held in state_journal.pb.
+//
+// The file opens with a format_version frame and is then only appended to, one entry frame at a time, in the order the
+// entries were produced. An entry is self contained, so every entry written before a process died can be read back.
+message StateJournalFile {
+  uint32 format_version = 1;
+  repeated StateJournalEntry entries = 2;
+}
+
+message StateJournalEntry {
+  oneof entry {
+    StateJournalOpen part_open = 1;
+    StateJournalChange change = 2;
+    StateJournalLimit limit_reached = 3;
+    StateJournalClose part_close = 4;
+    StateJournalStop stop = 5;
+  }
+}
+
+// The first entry: the values in force as the part starts.
+message StateJournalOpen {
+  // The number of the last change made before the part.
+  uint64 sequence = 1;
+  int64 part_start_ms = 2;
+  repeated StateJournalStateValue values = 3;
+  // Changes each state had while no part was being recorded.
+  repeated StateJournalCount not_in_session = 4;
+}
+
+message StateJournalStateValue {
+  string name = 1;
+  string text = 2;
+  // Whether the SDK made the value up.
+  bool generated = 3;
+}
+
+message StateJournalCount {
+  string name = 1;
+  uint32 count = 2;
+}
+
+// One change of one state.
+message StateJournalChange {
+  uint64 sequence = 1;
+  // When the change took effect, as reported.
+  int64 timestamp_ms = 2;
+  string name = 3;
+  string text = 4;
+  bool generated = 5;
+  repeated StateJournalAttribute attributes = 6;
+}
+
+message StateJournalAttribute {
+  string key = 1;
+  string text = 2;
+}
+
+// One per limit per journal, at the first change the limit rejects.
+message StateJournalLimit {
+  // The state whose own limit it was. Absent for the limit across all states.
+  optional string name = 1;
+  uint32 limit = 2;
+  // The change that was kept out.
+  uint64 sequence = 3;
+  int64 timestamp_ms = 4;
+}
+
+// The last entry of a part that ended while its journal was being written.
+message StateJournalClose {
+  // The number of the last change made, listed or not.
+  uint64 last_sequence = 1;
+  // Changes that took a number in the part and are not listed.
+  uint32 refused_changes = 2;
+  // The limit across all states, when it kept a change out.
+  optional uint32 global_limit = 3;
+  repeated StateJournalCloseState states = 4;
+}
+
+message StateJournalCloseState {
+  string name = 1;
+  uint32 refused_changes = 2;
+  // Changes the state's instrumentation said it never passed on.
+  uint32 reported_drops = 3;
+  // The state's own limit, when it kept a change out.
+  optional uint32 limit = 4;
+  optional string final_text = 5;
+  bool final_generated = 6;
+  optional uint64 final_sequence = 7;
+}
+
+// The last entry of a journal whose writing ended before its part did.
+message StateJournalStop {
+}

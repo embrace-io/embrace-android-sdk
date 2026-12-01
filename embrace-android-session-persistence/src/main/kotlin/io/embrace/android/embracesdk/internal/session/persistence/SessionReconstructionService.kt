@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.session.persistence
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalReader
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import java.io.File
 import java.io.IOException
@@ -17,12 +18,13 @@ class SessionReconstructionService(
 ) {
 
     private val decoder = SessionPartDecoder(errorHandler)
+    private val stateJournalReader = StateJournalReader()
 
     /**
      * Reconstructs the envelope for the given session part, along with when its files were last
      * written, or null if it cannot be read.
      */
-    fun reconstruct(directory: SessionPartDirectory): DecodedSessionPart? =
+    fun reconstruct(directory: SessionPartDirectory, includeStateJournal: Boolean = false): DecodedSessionPart? =
         SystemTrace.trace("mf-session-reconstruct") {
             errorHandler.guardSdkCode(SdkErrorType.SessionReconstructionFail, null) {
                 val partDir = File(sessionsDir.value, directory.dirName)
@@ -30,7 +32,12 @@ class SessionReconstructionService(
                     errorHandler.trackSdkError(SdkErrorType.SessionReconstructionFail, IOException(MISSING_PART_DIR_MSG))
                     return@guardSdkCode null
                 }
-                decoder.decode(FileSessionPartSource(partDir))
+                val part = decoder.decode(FileSessionPartSource(partDir))
+                if (part != null && includeStateJournal) {
+                    DecodedSessionPart(part.envelope, part.lastWrittenMs, stateJournalReader.read(partDir))
+                } else {
+                    part
+                }
             }
         }
 }

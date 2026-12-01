@@ -17,6 +17,12 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.session.persistence.journal.ReadStateJournal
+import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalContents
+import io.embrace.android.embracesdk.internal.session.persistence.journal.toChangeLogSpan
+import io.embrace.android.embracesdk.internal.state.StateCounts
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import java.io.File
@@ -60,7 +66,13 @@ class SessionPartReader(
     private val processIdProvider: () -> String,
     private val configService: ConfigService,
     private val errorHandler: ErrorHandler,
+    private val telemetryService: InternalTelemetryService? = null,
 ) {
+    /**
+     * Directories already counted for an unusable state journal. Guards against counting again on a retry.
+     */
+    private val unusableJournals: MutableSet<SessionPartDirectory> = Collections.newSetFromMap(ConcurrentHashMap())
+
     /**
      * The session parts whose intake attempt has failed at least once.
      */
@@ -98,6 +110,7 @@ class SessionPartReader(
                 val storedSet = stored.toSet()
                 failed.retainAll(storedSet)
                 incomplete.keys.retainAll(storedSet)
+                unusableJournals.retainAll(storedSet)
 
                 val directories = stored
                     .filterNot(writeTracker::isWriting)
@@ -164,7 +177,7 @@ class SessionPartReader(
         performingResurrection: Boolean,
     ): Boolean {
         val intake = incomplete.remove(directory) ?: run {
-            val part = reconstructionService.reconstruct(directory)
+            val part = reconstructionService.reconstruct(directory, includeStateJournal = configService.stateRecorderEnabled)
             if (part == null) {
                 // No need to log as the failed construction is recorded elsewhere
                 directoryStore.delete(directory)
@@ -176,6 +189,7 @@ class SessionPartReader(
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 performingResurrection = performingResurrection,
                 lastWrittenMs = part.lastWrittenMs,
+                stateJournal = usableStateJournal(directory, part.stateJournal),
             ) ?: return true
             val task = intakeService.take(
                 intake = deliverable.envelope,
@@ -274,6 +288,7 @@ class SessionPartReader(
         isLastPartOfUserSession: Boolean,
         performingResurrection: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalContents?,
     ): Deliverable? {
         val recordedProcessIdentifier = envelope.findProcessIdentifier()
         val processIdentifier = recordedProcessIdentifier ?: processIdProvider()
@@ -284,11 +299,44 @@ class SessionPartReader(
         }
         return if (isDead) {
             resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs)?.let {
-                Deliverable(it.envelope, processIdentifier, it.afterStored)
+                Deliverable(it.envelope.withChangeLog(stateJournal), processIdentifier, it.afterStored)
             }
         } else {
-            Deliverable(envelope, processIdentifier)
+            Deliverable(envelope.withChangeLog(stateJournal), processIdentifier)
         }
+    }
+
+    // the unread count is per directory so a retried intake does not count again; the read error is tracked on every call
+    private fun usableStateJournal(
+        directory: SessionPartDirectory,
+        journal: ReadStateJournal,
+    ): StateJournalContents? =
+        when (journal) {
+            is StateJournalContents -> {
+                journal.failure?.let { errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, it) }
+                journal
+            }
+
+            is ReadStateJournal.Unusable -> {
+                journal.undecodedRecord?.let { errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, it) }
+                if (unusableJournals.add(directory)) {
+                    telemetryService?.trackAppliedLimit(StateCounts.JOURNAL_UNREAD, AppliedLimitType.DROP)
+                }
+                null
+            }
+
+            ReadStateJournal.Absent -> null
+        }
+
+    /**
+     * Appends the `emb-states` span built from [journal] to the envelope's spans, when there is one to build.
+     */
+    private fun Envelope<SessionPartPayload>.withChangeLog(
+        journal: StateJournalContents?,
+    ): Envelope<SessionPartPayload> {
+        val sessionPartSpan = getSessionPartSpan()
+        val changeLog = if (journal != null && sessionPartSpan != null) journal.toChangeLogSpan(sessionPartSpan) else null
+        return if (changeLog == null) this else copy(data = data.copy(spans = data.spans.orEmpty() + changeLog))
     }
 
     /**

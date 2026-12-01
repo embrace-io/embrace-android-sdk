@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.session.persistence
 
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
+import io.embrace.android.embracesdk.internal.session.persistence.journal.ReadStateJournal
 
 /**
  * What a session part's files decode to: the [envelope] to deliver, and [lastWrittenMs], the latest time any
@@ -13,4 +14,9 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 class DecodedSessionPart(
     val envelope: Envelope<SessionPartPayload>,
     val lastWrittenMs: Long?,
+
+    /**
+     * What the part's state journal held, when it was asked for.
+     */
+    val stateJournal: ReadStateJournal = ReadStateJournal.Absent,
 )

@@ -487,6 +487,54 @@ internal class StateRecorderFeatureTest {
     }
 
     @Test
+    fun `an empty string reported through reportState or a data source adds no change and moves no log stamp`() {
+        testRule.runTest(
+            persistedRemoteConfig = RECORDER_ON,
+            testCaseAction = {
+                recordSession {
+                    val hosted = EmbraceInternalApi.internalInterface
+                    clock.tick(100)
+                    hosted.reportState("test", "Cart", clock.now())
+                    hosted.reportState("screen-automatic", "Route", clock.now())
+                    embrace.logInfo("before")
+
+                    hosted.reportState("test", "", clock.now())
+                    hosted.reportState("screen-automatic", "", clock.now())
+                    setTestState("")
+
+                    // an out-of-range timestamp on top of it does not change which count is made
+                    hosted.reportState("test", "", 1L)
+
+                    // where the report would not be taken anyway, having no text does not change how it is counted
+                    hosted.reportState("network", "", clock.now())
+                    hosted.reportState("made-up-state", "", clock.now())
+                    embrace.logInfo("after")
+                }
+            },
+            assertAction = {
+                val envelope = getSingleSessionEnvelope()
+                val changeLog = envelope.changeLog()
+                assertEquals(listOf("Cart"), changeLog.eventsOf("test").map { it["emb.app.state.new_value"] })
+                assertTrue(changeLog.eventsOf("screen-automatic").any { it["emb.app.state.new_value"] == "Route" })
+                assertTrue(changeLog.events.orEmpty().none { event -> event.attributes.orEmpty().any { it.data == "" } })
+
+                // the next log is stamped as the one before the reports was
+                val logs = getSingleLogEnvelope()
+                val before = logs.bodyLog("before")
+                val after = logs.bodyLog("after")
+                assertEquals("Cart", after.stateValues()["test"])
+                assertEquals("Route", after.stateValues()["screen-automatic"])
+                assertEquals(before.stateValues(), after.stateValues())
+                assertEquals(before.stateSequence(), after.stateSequence())
+
+                assertEquals("4", envelope.limitCount("state_hosted_value"))
+                assertEquals("2", envelope.limitCount("state_undeclared_update"))
+                assertNull(envelope.limitCount("state_change_time"))
+            },
+        )
+    }
+
+    @Test
     fun `concurrent reporters get unique consecutive sequence numbers and every log stamp matches a replay of emb-states`() {
         testRule.runTest(
             persistedRemoteConfig = RECORDER_ON,

@@ -254,6 +254,90 @@ internal class StateDataSourceTest {
     }
 
     @Test
+    fun `an empty string from onStateChange or the hosted handler emits no update and counts state_hosted_value`() {
+        val declarations = mutableListOf<StateDeclaration>()
+        val updates = mutableListOf<StateUpdate>()
+        val recorded = recordedSource(declarations, updates)
+        val now = args.clock.now()
+
+        // onStateChange before onDataCaptureEnabled counts state_undeclared_update whatever the value
+        recorded.onStateChange("", now)
+        assertEquals(1, limitCount(StateCounts.UNDECLARED_UPDATE))
+        assertEquals(0, limitCount(StateCounts.HOSTED_VALUE))
+
+        recorded.onDataCaptureEnabled()
+        recorded.onStateChange("", now)
+        recorded.onStateChange("", now + 1)
+        recorded.onStateChange("", now, droppedTransitions = 3)
+        assertEquals(3, limitCount(StateCounts.HOSTED_VALUE))
+        assertEquals(0, limitCount(StateCounts.TIME_REFUSED))
+        assertEquals(listOf("UNKNOWN", "UNKNOWN"), updates.map { it.value.text })
+        assertEquals(3, updates.last().droppedCount)
+
+        // the data source is not asked what it makes of a hosted report with no text
+        val hosted = checkNotNull(declarations.single().hostedReports)
+        hosted.onHostedReport("", now)
+        assertEquals(4, limitCount(StateCounts.HOSTED_VALUE))
+        assertEquals(2, updates.size)
+
+        // the value it had is still the one being left
+        recorded.onStateChange("a", now)
+        assertEquals(mapOf("left" to "UNKNOWN"), updates.last().attributes)
+        assertEquals(1, limitCount(StateCounts.UNDECLARED_UPDATE))
+    }
+
+    @Test
+    fun `an empty default value emits a declaration and no update until a non-empty report arrives`() {
+        val declarations = mutableListOf<StateDeclaration>()
+        val updates = mutableListOf<StateUpdate>()
+        val recorded = recordedSource(declarations, updates, defaultValue = "")
+        val now = args.clock.now()
+
+        recorded.onDataCaptureEnabled()
+        assertEquals(1, declarations.size)
+        assertTrue(updates.isEmpty())
+        assertEquals(1, limitCount(StateCounts.HOSTED_VALUE))
+
+        // refused reports have no value to pass their dropped counts on with, so those wait for the first value
+        recorded.onStateChange("", now, droppedTransitions = 1)
+        recorded.onStateChange("too-late", now + 1, droppedTransitions = 2)
+        checkNotNull(declarations.single().hostedReports).onHostedReport("", now)
+        assertTrue(updates.isEmpty())
+        assertEquals(3, limitCount(StateCounts.HOSTED_VALUE))
+        assertEquals(1, limitCount(StateCounts.TIME_REFUSED))
+        assertEquals(0, limitCount(StateCounts.UNDECLARED_UPDATE))
+
+        // a count below zero that comes with the first value takes nothing off what was held back
+        recorded.onStateChange("first", now, transitionAttributes = mapOf("extra" to "1"), droppedTransitions = -1)
+        recorded.onStateChange("second", now)
+        assertEquals(listOf("first", "second"), updates.map { it.value.text })
+        assertEquals(listOf(3, 0), updates.map { it.droppedCount })
+        assertEquals(listOf(emptyMap(), mapOf("left" to "first")), updates.map { it.attributes })
+    }
+
+    @Test
+    fun `a second onDataCaptureEnabled call emits no declaration or update and makes no count`() {
+        val declarations = mutableListOf<StateDeclaration>()
+        val updates = mutableListOf<StateUpdate>()
+        val recorded = recordedSource(declarations, updates)
+        recorded.onDataCaptureEnabled()
+        recorded.onStateChange("a", args.clock.now())
+
+        recorded.onDataCaptureEnabled()
+        assertEquals(1, declarations.size)
+        assertEquals(listOf("UNKNOWN", "a"), updates.map { it.value.text })
+        assertTrue((args.telemetryService as FakeInternalTelemetryService).appliedLimits.isEmpty())
+
+        // nor does it for a state whose first value was refused
+        val withoutValue = recordedSource(declarations.apply { clear() }, updates.apply { clear() }, defaultValue = "")
+        withoutValue.onDataCaptureEnabled()
+        withoutValue.onDataCaptureEnabled()
+        assertEquals(1, declarations.size)
+        assertTrue(updates.isEmpty())
+        assertEquals(1, limitCount(StateCounts.HOSTED_VALUE))
+    }
+
+    @Test
     fun `updates from two racing threads are emitted in the order they were compared, each leaving the one before it`() {
         val updates = mutableListOf<StateUpdate>()
         val recorded = recordedSource(mutableListOf(), updates)
@@ -280,6 +364,7 @@ internal class StateDataSourceTest {
         declarations: MutableList<StateDeclaration>,
         updates: MutableList<StateUpdate>,
         telemetryService: InternalTelemetryService = FakeInternalTelemetryService(),
+        defaultValue: Any = "UNKNOWN",
     ): LeavingStateDataSource {
         args = FakeInstrumentationArgs(
             configService = FakeConfigService(stateRecorderEnabled = true),
@@ -288,7 +373,7 @@ internal class StateDataSourceTest {
         )
         args.eventBus.addHandler(StateChannels.DECLARATION) { declarations.add(it) }
         args.eventBus.addHandler(StateChannels.UPDATE) { updates.add(it) }
-        return LeavingStateDataSource(args)
+        return LeavingStateDataSource(args, defaultValue)
     }
 
     private fun limitCount(name: String): Int =
@@ -297,10 +382,10 @@ internal class StateDataSourceTest {
     /**
      * A state whose changes carry the value being left, and which records each time that is collected.
      */
-    private class LeavingStateDataSource(args: InstrumentationArgs) : StateDataSource<Any>(
+    private class LeavingStateDataSource(args: InstrumentationArgs, defaultValue: Any) : StateDataSource<Any>(
         args = args,
         stateTypeFactory = ::TestState,
-        defaultValue = "UNKNOWN",
+        defaultValue = defaultValue,
         changeAttributeKeys = listOf("left", "extra"),
     ) {
         val left = mutableListOf<String>()

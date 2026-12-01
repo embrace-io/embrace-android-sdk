@@ -68,9 +68,21 @@ abstract class StateDataSource<T : Any>(
     private val reportLock = Any()
 
     /**
-     * The value last published to the recorder, guarded by [reportLock]. Null until the state has been declared.
+     * Whether the state has been declared to the recorder, guarded by [reportLock].
+     */
+    private var declared = false
+
+    /**
+     * The value last published to the recorder, guarded by [reportLock]. Null until the state is declared, and from then on
+     * for as long as no report has given it a value.
      */
     private var publishedValue: StateValue? = null
+
+    /**
+     * Dropped changes that were reported while the state had no value to pass them on with, guarded by [reportLock]. They go
+     * out with the state's first value.
+     */
+    private var heldBackDrops = 0
 
     private val declaration: StateDeclaration by lazy {
         StateDeclaration(
@@ -87,7 +99,7 @@ abstract class StateDataSource<T : Any>(
     protected open val acceptsHostedReports: Boolean = false
 
     /**
-     * The value a hosted layer's [text] stands for, or null if this state cannot take it.
+     * The value a hosted layer's [text] stands for, or null if this state cannot take it. Never called with an empty string.
      */
     protected open fun hostedValue(text: String): T? = null
     private val partStateToken: AtomicReference<SessionPartStateToken<T>?> = AtomicReference()
@@ -237,18 +249,28 @@ abstract class StateDataSource<T : Any>(
     }
 
     /**
-     * Declares the state and gives it its first value, so that it has one from the moment capture begins.
+     * Emits the declaration and then an update with the default value. Only the first call does anything. If the default
+     * value's string is empty no update follows the declaration, and the state has no value until a report supplies one.
      */
     private fun declare() {
-        synchronized(reportLock) {
-            if (publishedValue != null) {
+        val firstValueRefused = synchronized(reportLock) {
+            if (declared) {
                 return
             }
-            val first = currentState.get().toStateValue()
-            publishedValue = first
+            declared = true
             stateCaptureActive.set(true)
             args.eventBus.emit(StateChannels.DECLARATION, declaration)
-            args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, first, clock.now()))
+            val first = currentState.get().toStateValue()
+            if (first.text.isEmpty()) {
+                true
+            } else {
+                publishedValue = first
+                args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, first, clock.now()))
+                false
+            }
+        }
+        if (firstValueRefused) {
+            count(StateCounts.HOSTED_VALUE)
         }
     }
 
@@ -269,35 +291,72 @@ abstract class StateDataSource<T : Any>(
      * Does the work of [publish] with [reportLock] held, and returns the name to count a refused report under, or null.
      */
     private fun judge(newState: T, timeMs: Long, extraAttributes: Map<String, String>, dropped: Int): String? {
-        val held = publishedValue ?: return StateCounts.UNDECLARED_UPDATE
-        if (timeMs < args.processStartTimeMs || timeMs > clock.now()) {
-            if (dropped > 0) {
-                // a bad timestamp says nothing about the dropped count, so that part is still passed on
-                args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, held, clock.now(), droppedCount = dropped))
-            }
-            return StateCounts.TIME_REFUSED
+        if (!declared) {
+            return StateCounts.UNDECLARED_UPDATE
         }
+        val held = publishedValue
         val value = newState.toStateValue()
+        val refusal = when {
+            value.text.isEmpty() -> StateCounts.HOSTED_VALUE
+            timeMs < args.processStartTimeMs || timeMs > clock.now() -> StateCounts.TIME_REFUSED
+            else -> null
+        }
+        if (refusal != null) {
+            // neither an empty value nor a bad timestamp says anything about the dropped count, so that part is still passed on
+            passOnDrops(held, dropped)
+            return refusal
+        }
+
         val changed = value != held
-        if (!changed && dropped <= 0) {
+        val drops = withHeldBackDrops(dropped)
+        if (!changed && drops <= 0) {
             return null
         }
         var attributes = emptyMap<String, String>()
         if (changed) {
             // always called on a change: the call has the side effect of clearing the tallies for the new value
             val outgoing = outgoingValueAttributes(currentState.get())
-            if (dropped <= 0) {
+            if (drops <= 0 && held != null) {
                 attributes = if (extraAttributes.isEmpty()) outgoing else outgoing + extraAttributes
             }
             currentState.set(newState)
             publishedValue = value
         }
-        args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, value, timeMs, attributes, dropped))
+        args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, value, timeMs, attributes, drops))
         return null
     }
 
+    /**
+     * Passes on the [dropped] count of a report that was itself refused: with a repeat of the value the state holds, or, while
+     * it holds none, with its first value when that comes.
+     */
+    private fun passOnDrops(held: StateValue?, dropped: Int) {
+        if (dropped <= 0) {
+            return
+        }
+        if (held != null) {
+            args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, held, clock.now(), droppedCount = dropped))
+        } else {
+            heldBackDrops = (heldBackDrops.toLong() + dropped).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+    }
+
+    /**
+     * Returns [dropped] with any count held back for the state's first value added to it, and holds nothing back any more.
+     * With nothing held back [dropped] is returned as it is.
+     */
+    private fun withHeldBackDrops(dropped: Int): Int {
+        val held = heldBackDrops
+        if (held == 0) {
+            return dropped
+        }
+        heldBackDrops = 0
+        return if (dropped > 0) (held.toLong() + dropped).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else held
+    }
+
     private fun onHostedReport(text: String, timestampMs: Long) {
-        val value = hostedValue(text)
+        // hostedValue is not called for an empty string
+        val value = if (text.isEmpty()) null else hostedValue(text)
         if (value == null) {
             count(StateCounts.HOSTED_VALUE)
         } else {

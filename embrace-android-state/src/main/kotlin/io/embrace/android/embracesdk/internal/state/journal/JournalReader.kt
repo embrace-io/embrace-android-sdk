@@ -64,7 +64,7 @@ class ReadJournal(
     }
 
     /**
-     * The states whose last listed value may not be their last value.
+     * States whose final value cannot be trusted from what the file lists.
      */
     fun staleStates(): Set<String> {
         val all = lastListedValues().keys

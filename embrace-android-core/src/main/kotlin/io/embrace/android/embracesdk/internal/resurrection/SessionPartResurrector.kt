@@ -188,7 +188,7 @@ class SessionPartResurrector(
     private fun Span.startTimeMs(): Long = (startTimeNanos ?: 0L).nanosToMillis()
 
     /**
-     * Gives a span the dead process left running the highest number its part's journal holds as its end number, unless its
+     * Sets the end number of an unfinished span to the top number found in the journal, unless its
      * own start number is already at or above it.
      */
     private fun Span.withStateEndSeq(endSeq: Long?): Span {

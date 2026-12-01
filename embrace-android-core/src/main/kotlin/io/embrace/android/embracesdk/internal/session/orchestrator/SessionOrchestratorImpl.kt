@@ -441,7 +441,7 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
-                // a part with no successor has its state journal closed only now, once the change of part is over
+                // a part with no successor closes its journal here, after the whole transition
                 sessionPartWriter?.onPartChangeComplete()
                 userSessionEvents.deliverPending()
             }

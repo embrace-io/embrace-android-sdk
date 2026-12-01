@@ -48,7 +48,7 @@ internal class StateCaptureSizeTest {
         states(count).mapIndexed { i, name -> name to StateValue.of("value-of-$i", generated = i == 0) }
 
     @Test
-    fun `persisting one change costs the same however many came before it`() {
+    fun `appending a transition has flat cost`() {
         val stateCount = 3
         CHANGE_COUNTS.forEach { n ->
             val journalRecord = JournalCodec.encode(ChangeRecord(n.toLong(), 1_000L + n, "state-1", StateValue.of("wifi"), emptyList()))
@@ -97,8 +97,8 @@ internal class StateCaptureSizeTest {
     }
 
     @Test
-    fun `the fullest change log the declared limits allow fits under the upload limit`() {
-        // the three states v1 has list at most 100 + 100 + 1000 changes in a part
+    fun `a maximal change log compresses below the payload cap`() {
+        // network, power and screen are capped at 100, 100 and 1000 listed transitions
         val random = Random(42)
         val limits = listOf("network" to 100, "power" to 100, "screen-automatic" to 1000)
         val file = File(tempFolder.root, "journal")

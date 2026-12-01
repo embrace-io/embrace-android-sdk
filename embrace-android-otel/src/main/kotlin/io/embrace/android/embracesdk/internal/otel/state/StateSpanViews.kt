@@ -27,7 +27,7 @@ internal class StateValuesSpanData(
 }
 
 /**
- * What an app's span processor is handed for a live span: writes go to the span, except under the state stem, and in the
+ * The live-span view given to app span processors: writes pass through, except under the state stem, and in the
  * verbose rendering reads also show the state values.
  */
 internal class StateSpanView(
@@ -83,7 +83,7 @@ internal class StateSpanView(
 }
 
 /**
- * What an app's span processor is handed for an ended span.
+ * The ended-span view given to app span processors.
  */
 internal class StateEndedSpanView(
     private val delegate: ReadableSpan,

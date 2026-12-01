@@ -63,7 +63,7 @@ internal class HostedSdkInternalInterfaceImpl(
     }
 
     override fun reportState(name: String, value: String, timestampMs: Long) {
-        // with the second version of state capture off the call does nothing, and is not counted as a use
+        // ignored entirely, usage count included, unless the second version of state capture is enabled
         val recorder = stateRecorder ?: return
         record("report_state") {
             val receiver = recorder.declarationFor(name)?.hostedReceiver

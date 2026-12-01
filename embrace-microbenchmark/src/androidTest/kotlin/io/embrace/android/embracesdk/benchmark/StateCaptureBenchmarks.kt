@@ -1,5 +1,12 @@
 package io.embrace.android.embracesdk.benchmark
 
+import java.io.FileOutputStream
+import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.payload.SpanEvent
+import io.embrace.android.embracesdk.internal.state.journal.ChangeRecord
+import io.embrace.android.embracesdk.internal.state.journal.JournalCodec
 import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeated
 import androidx.test.platform.app.InstrumentationRegistry
@@ -80,10 +87,11 @@ class StateCaptureBenchmarks(private val stateCount: Int) {
     private fun writer(worker: BackgroundWorker, name: String = "journal-${System.nanoTime()}") =
         JournalWriter({ File(dir, name) }, worker, counter, errorHandler)
 
-    private var flip = 0
+    // each state alternates between two values on its own, so every call is a change
+    private val flips = IntArray(MAX_STATES)
 
     private fun change(index: Int = 0) {
-        flip++
+        val flip = ++flips[index]
         recorder.onUpdate(StateUpdate(declarations[index], StateValue.of(if (flip % 2 == 0) "wifi" else "none"), clock.now()))
     }
 
@@ -104,6 +112,68 @@ class StateCaptureBenchmarks(private val stateCount: Int) {
 
     @Test
     fun reportChangeAfter5000() = reportAfter(5000)
+
+    private fun persistAfter(previous: Int) {
+        val file = File(dir, "persist-$previous")
+        FileOutputStream(file, true).use { out ->
+            out.write(JournalCodec.HEADER)
+            repeat(previous) { out.write(JournalCodec.encode(ChangeRecord(it + 1L, 1000, "state-0", StateValue.of("wifi"), emptyList()))) }
+            var seq = previous.toLong()
+            benchmarkRule.measureRepeated {
+                seq++
+                out.write(JournalCodec.encode(ChangeRecord(seq, 1000, "state-0", StateValue.of("wifi"), emptyList())))
+            }
+        }
+    }
+
+    private fun persistAfterSpanPerStateDesign(previous: Int) {
+        val sessionsDir = File(dir, "sessions-$previous").apply { mkdirs() }
+        val directory = SessionPartDirectory(1000, "uuid", "user", "part")
+        File(sessionsDir, directory.dirName).mkdirs()
+        val target = SessionPartWriteTarget(lazy { sessionsDir }, clock) { directory }
+        val writer = SpanSnapshotsWriter(target, errorHandler)
+        val events = (0 until previous).map {
+            SpanEvent("transition", 1_000_000_000L + it, listOf(Attribute("emb.state.new_value", "wifi")))
+        }
+        val span = Span(
+            traceId = "0123456789abcdef0123456789abcdef",
+            spanId = "0123456789abcdef",
+            parentSpanId = "0000000000000000",
+            name = "emb-state-state-0",
+            startTimeNanos = 1_000_000_000,
+            status = Span.Status.UNSET,
+            attributes = listOf(Attribute("emb.type", "state"), Attribute("emb.state.initial_value", "initial")),
+            events = events,
+        )
+        benchmarkRule.measureRepeated {
+            // the span-per-state design persists a change by writing the whole state span again
+            writer.write(listOf(span))
+        }
+    }
+
+    @Test
+    fun persistChangeAfter50() = persistAfter(50)
+
+    @Test
+    fun persistChangeAfter500() = persistAfter(500)
+
+    @Test
+    fun persistChangeAfter1500() = persistAfter(1500)
+
+    @Test
+    fun persistChangeAfter5000() = persistAfter(5000)
+
+    @Test
+    fun persistChangeAfter50SpanPerStateDesign() = persistAfterSpanPerStateDesign(50)
+
+    @Test
+    fun persistChangeAfter500SpanPerStateDesign() = persistAfterSpanPerStateDesign(500)
+
+    @Test
+    fun persistChangeAfter1500SpanPerStateDesign() = persistAfterSpanPerStateDesign(1500)
+
+    @Test
+    fun persistChangeAfter5000SpanPerStateDesign() = persistAfterSpanPerStateDesign(5000)
 
     @Test
     fun reportChangeWithWorkerHeld() {
@@ -131,7 +201,7 @@ class StateCaptureBenchmarks(private val stateCount: Int) {
         recorder.beginJournal(writer(heldWorker), clock.now())
         benchmarkRule.measureRepeated {
             val next = runWithMeasurementDisabled {
-                repeat(5) { round -> declarations.indices.forEach { change(it) } }
+                repeat(5) { declarations.indices.forEach { change(it) } }
                 writer(heldWorker)
             }
             recorder.switchJournal(next, clock.now())
@@ -238,6 +308,7 @@ class StateCaptureBenchmarks(private val stateCount: Int) {
 
     companion object {
         private const val READ_BACK_CHANGES = 200
+        private const val MAX_STATES = 16
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}_states")

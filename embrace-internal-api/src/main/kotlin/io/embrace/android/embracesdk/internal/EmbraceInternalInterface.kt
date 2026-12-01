@@ -35,7 +35,7 @@ interface EmbraceInternalInterface {
     /**
      * Reports the value of a state that a native data source declared and accepts reports for, such as the current screen.
      * [timestampMs] is when the value took effect, read from the SDK's own clock through `getSdkCurrentTimeMs()`. A report for
-     * any other name, or with a time outside the SDK's clock, changes nothing.
+     * any other name, or with an implausible timestamp, is ignored.
      */
     fun reportState(name: String, value: String, timestampMs: Long)
 }

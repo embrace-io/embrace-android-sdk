@@ -7,7 +7,6 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.state.StateAttributes
-import io.embrace.android.embracesdk.internal.state.journal.ChangeLogBuilder
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import org.junit.Assert.assertEquals
@@ -18,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.security.MessageDigest
 
 /**
  * What a session part's payload and its logs carry of state when the second version of state capture runs.
@@ -64,9 +64,12 @@ internal class StateV2PayloadTest {
                 assertEquals(numbers.distinct(), numbers)
 
                 val partId = checkNotNull(sessionSpan.attr("emb.session_part_id"))
-                val (traceId, spanId) = ChangeLogBuilder.idsFor(partId)
-                assertEquals(traceId, changeLog.traceId)
-                assertEquals(spanId, changeLog.spanId)
+                // worked out here independently: SHA-256 over "states:" and the part id, first 16 bytes and next 8
+                val digest = MessageDigest.getInstance("SHA-256").digest("states:$partId".toByteArray(Charsets.UTF_8))
+                val hex = digest.joinToString("") { "%02x".format(it) }
+                assertEquals(hex.substring(0, 32), changeLog.traceId)
+                assertEquals(hex.substring(32, 48), changeLog.spanId)
+                assertTrue(partId.matches(Regex("[0-9A-F]{32}")))
                 assertEquals(partId, changeLog.attr("emb.session_part_id"))
                 assertNotNull(changeLog.attr("emb.process_identifier"))
 

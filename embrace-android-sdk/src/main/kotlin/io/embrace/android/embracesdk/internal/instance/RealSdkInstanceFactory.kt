@@ -220,7 +220,7 @@ internal fun createRealSdkInstance(
         }
     }
 
-    // read once as the SDK starts, so that one process never runs both versions of state capture
+    // decided at startup only, which keeps the two versions of state capture from mixing within a process
     val stateV2Runtime: StateV2Runtime? = init("state-v2-runtime") {
         if (configService.stateV2Active) {
             createStateV2Runtime(

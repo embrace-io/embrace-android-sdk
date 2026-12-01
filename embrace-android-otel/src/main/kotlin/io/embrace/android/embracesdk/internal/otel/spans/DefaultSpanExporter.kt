@@ -28,7 +28,7 @@ internal class DefaultSpanExporter(
         val result = spanRepository.storeCompletedOtelSpans(telemetry.map(SpanData::toEmbracePayload))
 
         if (result == StoreDataResult.SUCCESS && externalExporters.isNotEmpty()) {
-            // the verbose state values are added only to what the app's exporters are handed, after Embrace's copy is stored
+            // verbose values decorate only the app's copy, built once Embrace's has been stored
             val forApp = state?.holds?.let { holds ->
                 telemetry.map { span ->
                     holds[span.spanContext.spanId]?.let { StateValuesSpanData(span, it.verboseValues()) } ?: span

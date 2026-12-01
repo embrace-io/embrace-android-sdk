@@ -44,11 +44,13 @@ internal class StateV2RuntimeTest {
     }
 
     @Test
-    fun `an app that receives logs gets association by default, with the plain stamp and the replay`() {
-        val r = runtime(ExternalOtelConfig().apply {
-            addSpanExporter(FakeSpanExporter())
-            addLogExporter(FakeLogRecordExporter())
-        })
+    fun `log receivers default to association with per-state attributes and replay`() {
+        val r = runtime(
+            ExternalOtelConfig().apply {
+                addSpanExporter(FakeSpanExporter())
+                addLogExporter(FakeLogRecordExporter())
+            },
+        )
         assertFalse(r.otel.verbose)
         assertTrue(r.otel.plainOnLogs)
         assertNotNull(r.replay)

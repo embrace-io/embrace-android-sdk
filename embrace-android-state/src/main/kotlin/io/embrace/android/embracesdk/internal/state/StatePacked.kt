@@ -2,7 +2,7 @@ package io.embrace.android.embracesdk.internal.state
 
 /**
  * The single-string form of a set of state values for Embrace's payload: `name=value` pairs joined by `;`, with `~` in place of
- * `=` for a generated value, and a backslash before any `;`, `=`, `~` or `\` inside a name or value.
+ * `=` for a generated value, escaping `;`, `=`, `~` and `\` with a backslash.
  */
 object StatePacked {
 

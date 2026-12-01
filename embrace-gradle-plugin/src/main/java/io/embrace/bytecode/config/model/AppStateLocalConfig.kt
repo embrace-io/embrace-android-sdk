@@ -15,9 +15,9 @@ data class AppStateLocalConfig(
     }
 
     /**
-     * Mirrors the SDK's own StateRendering enum, which is instrumented by constant name.
-     * Declaring the states here rather than taking a String means an unsupported value fails the
-     * build instead of silently falling back to the default.
+     * Mirrors the SDK's own StateRendering enum. The constant's name is instrumented as text, so an SDK that does not
+     * know it uses its default. Declaring the values here rather than taking a String means an unsupported value fails
+     * the build.
      */
     enum class Rendering {
 

@@ -26,13 +26,15 @@ internal class DefaultLogRecordExporter(
         beforeExternal: () -> Unit,
     ): OperationResultCode {
         if (!exportCheck()) {
+            beforeExternal()
             return OperationResultCode.Success
         }
         val result = logSink.storeLogs(listOf(embraceCopy(log.toEmbracePayload())))
+        // the app's own processors see the record whether or not Embrace's copy could be stored
+        beforeExternal()
         if (result != StoreDataResult.SUCCESS) {
             return OperationResultCode.Failure
         }
-        beforeExternal()
         forward(log)
         return OperationResultCode.Success
     }

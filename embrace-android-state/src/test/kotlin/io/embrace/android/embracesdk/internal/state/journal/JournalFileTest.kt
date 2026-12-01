@@ -76,7 +76,7 @@ internal class JournalFileTest {
     }
 
     @Test
-    fun `a record cut short at the end is not an error and the records before it are kept`() {
+    fun `a torn final record is ignored without an error and earlier records survive`() {
         val w = writer()
         w.handOver(open())
         (1L..3L).forEach { w.handOver(change(it)) }
@@ -151,7 +151,7 @@ internal class JournalFileTest {
     }
 
     @Test
-    fun `a record over the limit for one record stops the journal with a stop record`() {
+    fun `an oversized record ends the journal with a terminal marker`() {
         val w = writer(maxRecordBytes = 200)
         w.handOver(open())
         w.handOver(change(1))
@@ -173,7 +173,7 @@ internal class JournalFileTest {
     }
 
     @Test
-    fun `a write that fails part way is cut back to the last whole record and gets a stop record`() {
+    fun `a partial write is truncated and followed by a terminal marker`() {
         val streams = FailingStreams(failAfterWrites = 2)
         val w = writer(streams = streams)
         w.handOver(open())
@@ -187,7 +187,7 @@ internal class JournalFileTest {
     }
 
     @Test
-    fun `when the cut fails no stop record is written and the file reads as one a kill cut`() {
+    fun `an untruncatable tail leaves no terminal marker`() {
         val streams = FailingStreams(failAfterWrites = 2, truncateFails = true)
         val w = writer(streams = streams)
         w.handOver(open())
@@ -212,11 +212,37 @@ internal class JournalFileTest {
     @Test
     fun `a worker that was shut down refuses the hand-over without throwing to the caller`() {
         val shutDown = Executors.newSingleThreadScheduledExecutor().apply { shutdownNow() }
-        val w = JournalWriter({ file }, BackgroundWorker(shutDown), { counts.add(it) }, errorHandler)
+        var told = 0
+        val w = JournalWriter({ file }, BackgroundWorker(shutDown), { counts.add(it) }, errorHandler, { told++ })
         w.handOver(open())
         assertTrue(w.refusing)
+        // nothing will ever append the record, so whatever waits on the journal is told it ended
+        assertTrue(w.stopped)
+        assertEquals(1, told)
         assertEquals(0L, w.handOver(change(1)))
         assertEquals(listOf(StateCounter.JOURNAL_STOPPED), counts)
+    }
+
+    @Test
+    fun `a drain cut short by an exception still lets a later refused hand-over end the journal`() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        var told = 0
+        val w = JournalWriter(
+            { file },
+            BackgroundWorker(executor),
+            { counts.add(it) },
+            FakeErrorHandler(throwOnSdkError = true),
+            { told++ },
+            streams = FailingStreams(failAfterWrites = 1),
+        )
+        w.handOver(open())
+        w.handOver(change(1))
+        executor.submit {}.get()
+        assertFalse(w.stopped)
+        executor.shutdownNow()
+        w.handOver(change(2))
+        assertTrue(w.stopped)
+        assertTrue(told > 0)
     }
 
     @Test

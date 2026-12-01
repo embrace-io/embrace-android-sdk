@@ -48,19 +48,27 @@ internal class LogStampingTest {
 
         // a later log about the dead process handed no stamp, as when sending the crash failed, carries nothing
         val unstamped = FakeReadWriteLogRecord()
-        val unstampedPrepared = checkNotNull(stamping.prepare(unstamped, rootContext(), skipCurrentProcess = true, exitRecord = false))
+        val unstampedPrepared =
+            checkNotNull(stamping.prepare(unstamped, rootContext(), skipCurrentProcess = true, exitRecord = false))
         assertNull(embraceCopy(unstamped, unstampedPrepared).attributes?.firstOrNull { it.key == StateAttributes.PACKED })
 
         // and a log of the new process carries the new process's values
         val current = FakeReadWriteLogRecord()
-        val currentPrepared = checkNotNull(stamping.prepare(current, rootContext(), skipCurrentProcess = false, exitRecord = false))
-        assertEquals("network=wifi", embraceCopy(current, currentPrepared).attributes?.single { it.key == StateAttributes.PACKED }?.data)
+        val currentPrepared =
+            checkNotNull(stamping.prepare(current, rootContext(), skipCurrentProcess = false, exitRecord = false))
+        assertEquals(
+            "network=wifi",
+            embraceCopy(current, currentPrepared).attributes?.single {
+                it.key == StateAttributes.PACKED
+            }?.data,
+        )
     }
 
     @Test
     fun `an exit record carries no state`() {
         val exit = FakeReadWriteLogRecord()
-        val prepared = checkNotNull(stamping.prepare(exit, rootContext(), skipCurrentProcess = false, exitRecord = true))
+        val prepared =
+            checkNotNull(stamping.prepare(exit, rootContext(), skipCurrentProcess = false, exitRecord = true))
         assertNull(embraceCopy(exit, prepared).attributes?.firstOrNull { it.key == StateAttributes.PACKED })
         stamping.applyToRecord(exit, prepared)
         assertNull(exit.attributes[StateAttributes.VALUE_PREFIX + "network"])

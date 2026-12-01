@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.testcases.features.statev2
 
+import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import android.os.Looper
 import io.embrace.android.embracesdk.fakes.StressStateDataSource
@@ -24,6 +25,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.export.OperationResultCode
+import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
 import io.opentelemetry.kotlin.tracing.data.SpanData
@@ -249,6 +251,47 @@ internal class StateV2ExportersTest {
     }
 
     @Test
+    fun `an app's log processor sees the plain values in place of its own and is handed the replayed events`() {
+        val seen = CopyOnWriteArrayList<Pair<String, Map<String, Any>>>()
+        val processor = FakeLogRecordProcessor { log ->
+            seen.add((log.eventName ?: log.body?.toString().orEmpty()) to log.attributes.toMap())
+        }
+        lateinit var logger: Logger
+        testRule.runTest(
+            persistedRemoteConfig = stateV2RemoteConfig(),
+            preSdkStartAction = {
+                addExporters()
+                embrace.addLogRecordProcessor(processor)
+            },
+            testCaseAction = {
+                logger = embrace.getOpenTelemetryKotlin().loggerProvider.getLogger(name = "app-logger")
+                session {
+                    findDataSource<TestStateDataSource>().onStateChange("a", clock.now())
+                    logger.emit(body = "via-otel") {
+                        setStringAttribute(keyedValues + "test", "set-by-app")
+                        setStringAttribute(StateAttributes.PACKED, "set-by-app")
+                    }
+                }
+            },
+            assertAction = {
+                val changeLog = getSingleSessionEnvelope().requireChangeLog()
+                val processed = seen.single { it.first == "via-otel" }.second
+                val exported = logExporter.exportedLogs.single { it.body == "via-otel" }.attributes
+                assertEquals("a", processed[keyedValues + "test"])
+                assertEquals("", processed[StateAttributes.PACKED])
+                assertEquals(exported[StateAttributes.SEQ], processed[StateAttributes.SEQ])
+                assertEquals(
+                    exported.filterKeys { it.startsWith(StateAttributes.STEM) },
+                    processed.filterKeys { it.startsWith(StateAttributes.STEM) },
+                )
+                val changes = seen.filter { it.first == StateAttributes.CHANGE_EVENT_NAME }
+                assertEquals(changeLog.stateEvents().size, changes.size)
+                assertEquals(1, seen.count { it.first == StateAttributes.SNAPSHOT_EVENT_NAME })
+            },
+        )
+    }
+
+    @Test
     fun `a full replay queue leaves change events out and counts them`() {
         val replayed = mutableListOf<LogRecordData>()
         testRule.runTest(
@@ -404,7 +447,7 @@ internal class StateV2ExportersTest {
     }
 
     @Test
-    fun `a change is in the next stamp and span number before the journal is written but its event waits for the journal`() {
+    fun `stamps and links see a transition before disk does, while its replay waits for disk`() {
         testRule.runTest(
             preSdkStartAction = { addExporters() },
             persistedRemoteConfig = stateV2RemoteConfig(),
@@ -442,7 +485,7 @@ internal class StateV2ExportersTest {
     }
 
     @Test
-    fun `an app with no app id and its own exporters gets nothing of the feature`() {
+    fun `an exporter-only app without credentials sees none of the feature yet`() {
         testRule.runTest(
             preSdkStartAction = { addExporters() },
             instrumentedConfig = FakeInstrumentedConfig(project = FakeProjectConfig(appId = null)),

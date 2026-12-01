@@ -19,6 +19,7 @@ import io.embrace.android.embracesdk.internal.state.journal.JournalReader
 import io.embrace.android.embracesdk.internal.state.journal.JournalWriter
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.worker.Worker
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbracePayloadAssertionInterface
@@ -160,7 +161,7 @@ internal class StateV2LimitsAndPartsTest {
     }
 
     @Test
-    fun `changes made with no session part are counted in the next part and not listed in either`() {
+    fun `transitions between parts are tallied by the following part only`() {
         testRule.runTest(
             persistedRemoteConfig = noBackgroundConfig(),
             testCaseAction = {
@@ -186,6 +187,9 @@ internal class StateV2LimitsAndPartsTest {
                 assertEquals("outside-3", second.attr(StateAttributes.INITIAL_VALUE_PREFIX + "test"))
 
                 assertTrue(checkNotNull(second.number(StateAttributes.INITIAL_SEQ)) >= lastLogSeq())
+                // the log made between the parts holds the true value, which no change log lists; the count names the state
+                val between = getSingleLogEnvelope().data.logs.orEmpty().single { it.body == "between the parts" }
+                assertEquals("outside-3", unpack(checkNotNull(between.attr(StateAttributes.PACKED)))["test"])
 
                 val notInSession = second.attributes.orEmpty()
                     .filter { it.key?.startsWith(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX) == true }
@@ -202,7 +206,7 @@ internal class StateV2LimitsAndPartsTest {
         checkNotNull(getSingleLogEnvelope().getLastLog().attr(StateAttributes.SEQ)).toLong()
 
     @Test
-    fun `a part opens with the value of every state that had one`() {
+    fun `the opening of a part lists all known states`() {
         testRule.runTest(
             persistedRemoteConfig = noBackgroundConfig(),
             testCaseAction = {
@@ -268,8 +272,9 @@ internal class StateV2LimitsAndPartsTest {
     }
 
     @Test
-    fun `changes after a process's last part are in no count and no change log of the next launch`() {
+    fun `transitions after the final part leave no trace in the following launch`() {
         var startupCount: String? = null
+        var firstPartId: String? = null
         testRule.runTest(
             persistedRemoteConfig = noBackgroundConfig(),
             testCaseAction = {
@@ -279,7 +284,9 @@ internal class StateV2LimitsAndPartsTest {
                 source.onStateChange("lost-2", clock.now())
             },
             assertAction = {
-                startupCount = getSingleSessionEnvelope().requireChangeLog().attr(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX + "test")
+                val changeLog = getSingleSessionEnvelope().requireChangeLog()
+                startupCount = changeLog.attr(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX + "test")
+                firstPartId = changeLog.attr(EmbSessionAttributes.EMB_SESSION_PART_ID)
             },
         )
         relaunchProcess()
@@ -291,11 +298,14 @@ internal class StateV2LimitsAndPartsTest {
                 }
             },
             assertAction = {
-                val parts = getSessionEnvelopes(1)
+                // the earlier launch was stopped straight after delivering its part, so that part may be sent again
+                val parts = runCatching { getSessionEnvelopes(2) }.getOrElse { getSessionEnvelopes(1) }
+                    .filter { it.requireChangeLog().attr(EmbSessionAttributes.EMB_SESSION_PART_ID) != firstPartId }
+                assertEquals(1, parts.size)
                 parts.forEach { part ->
                     val changeLog = part.requireChangeLog()
                     // the count is what any launch has from its own startup, not the two changes left behind
-                assertEquals(startupCount, changeLog.attr(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX + "test"))
+                    assertEquals(startupCount, changeLog.attr(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX + "test"))
                     val seen = changeLog.attributes.orEmpty().mapNotNull { it.data } +
                         changeLog.stateEvents().flatMap { event -> event.attributes.orEmpty().mapNotNull { it.data } }
                     assertTrue(seen.none { it.startsWith("lost") })

@@ -12,10 +12,10 @@ class StateSlot internal constructor(val name: String) {
 }
 
 /**
- * Every state's value at one point in the sequence. It is never modified after the recorder publishes it, so any thread may
+ * All values as of one sequence number. Immutable once published by the recorder, so any thread may
  * read it without a lock. Successive snapshots share their [StateSlot]s; only the value array is copied.
  *
- * @param seq the number of the last change applied, or 0 before the first change
+ * @param seq the sequence number this snapshot reflects, 0 initially
  * @param recordedAtMs when the recorder applied that change, by the SDK's clock
  */
 class StateSnapshot internal constructor(
@@ -66,7 +66,7 @@ class StateSnapshot internal constructor(
     private var packedText: String? = null
 
     /**
-     * The single-string form for Embrace's payload, built on first use and then reused for every log until the next change.
+     * The compact form for Embrace's payload, built lazily and cached on this snapshot.
      */
     val packed: String
         get() = packedText ?: buildPacked().also { packedText = it }

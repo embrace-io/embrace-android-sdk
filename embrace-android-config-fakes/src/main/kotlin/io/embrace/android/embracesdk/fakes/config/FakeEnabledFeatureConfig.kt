@@ -56,7 +56,7 @@ class FakeEnabledFeatureConfig(
     override fun isWebViewBreadcrumbCaptureEnabled(): Boolean = webviewBreadcrumbCapture
     override fun isWebViewBreadcrumbQueryParamCaptureEnabled(): Boolean = webviewQueryCapture
     override fun getWebViewBreadcrumbFragmentCapture(): WebViewFragmentCapture = webviewFragmentCapture
-    override fun getStateRendering(): StateRendering? = stateRendering
+    override fun getStateRenderingName(): String? = stateRendering?.name
     override fun isFcmPiiDataCaptureEnabled(): Boolean = fcmPiiCapture
     override fun isRequestContentLengthCaptureEnabled(): Boolean = requestContentLengthCapture
     override fun isOkHttpResponseBodySizeCaptureEnabled(): Boolean = okHttpResponseBodySizeCapture

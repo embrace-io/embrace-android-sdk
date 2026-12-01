@@ -11,7 +11,8 @@ import java.io.File
 /**
  * What the session part writer needs to keep a state journal in each part's folder.
  *
- * @param onProgress told on the writer's worker whenever a journal appended records or stopped
+ * @param onProgress told whenever a journal appended records or stopped; it may run under the recorder's lock, so it must
+ * only schedule work
  */
 class StateJournals(
     val recorder: StateRecorder,

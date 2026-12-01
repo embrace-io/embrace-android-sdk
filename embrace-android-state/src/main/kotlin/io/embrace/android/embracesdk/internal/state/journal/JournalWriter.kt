@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * record, so the file always holds an unbroken prefix of what was handed over.
  *
  * @param fileSource the journal's file, or null if the part's directory cannot be resolved
- * @param onProgress called on the worker after records were appended or the writer gave up
+ * @param onProgress called after records were appended or the writer gave up: on the worker, or, when a hand-over is
+ * refused, on the handing thread under the recorder's lock, so it must only schedule work
  */
 class JournalWriter(
     private val fileSource: () -> File?,
@@ -36,6 +37,11 @@ class JournalWriter(
     private val queue = ConcurrentLinkedQueue<Pending>()
     private val drainScheduled = AtomicBoolean(false)
     private val stopCounted = AtomicBoolean(false)
+
+    private val runLock = Any()
+
+    // guarded by runLock
+    private var draining = false
 
     /** Set once nothing more may be handed over. Read by the recorder before it hands a record. */
     @Volatile
@@ -79,31 +85,74 @@ class JournalWriter(
                 false
             }
             if (!handedOff) {
-                refusing = true
-                countStop()
+                onHandOffFailed()
             }
         }
         return ordinal
     }
 
-    private fun drain() {
-        drainScheduled.set(false)
-        var progressed = false
-        var next = queue.poll()
-        while (next != null) {
-            // once stopped, what is still queued for the part is dropped
-            if (!writeStopped) {
-                write(next)
-                progressed = true
+    /**
+     * Nothing more is handed over. A drain already running may still append what it finds queued, and ends the journal when
+     * it finishes; with none running, the journal ends now, so nothing waits for records that will never be written.
+     */
+    private fun onHandOffFailed() {
+        refusing = true
+        countStop()
+        val endedNow = synchronized(runLock) {
+            if (draining) {
+                false
+            } else {
+                stopped = true
+                true
             }
-            next = queue.poll()
         }
-        if (progressed) {
-            try {
-                onProgress(this)
-            } catch (exc: Throwable) {
-                errorHandler.trackSdkError(SdkErrorType.StateRecorderFail, exc)
+        if (endedNow) {
+            notifyProgress()
+        }
+    }
+
+    private fun drain() {
+        synchronized(runLock) { draining = true }
+        var progressed = false
+        try {
+            drainScheduled.set(false)
+            var next = queue.poll()
+            while (next != null) {
+                // once stopped, what is still queued for the part is dropped
+                if (!writeStopped) {
+                    write(next)
+                    progressed = true
+                }
+                next = queue.poll()
             }
+        } finally {
+            val endedNow = finishDrain()
+            if (progressed || endedNow) {
+                notifyProgress()
+            }
+        }
+    }
+
+    /**
+     * Ends a drain. Returns true when the journal ended here because a hand-over was refused while the drain ran.
+     */
+    private fun finishDrain(): Boolean =
+        synchronized(runLock) {
+            draining = false
+            // a hand-over refused while this drain ran: whatever it did not append never will be
+            if (refusing && !stopped) {
+                stopped = true
+                true
+            } else {
+                false
+            }
+        }
+
+    private fun notifyProgress() {
+        try {
+            onProgress(this)
+        } catch (exc: Throwable) {
+            errorHandler.trackSdkError(SdkErrorType.StateRecorderFail, exc)
         }
     }
 
@@ -179,7 +228,7 @@ class JournalWriter(
     }
 
     /**
-     * Cuts the file back to its last whole record and appends a stop record, giving up on the stop record if the cut fails.
+     * Truncates any partial tail, then writes the terminal marker; skips the marker when truncation is not possible.
      */
     private fun stopWithRecord(cutTo: Long) {
         markStopped()

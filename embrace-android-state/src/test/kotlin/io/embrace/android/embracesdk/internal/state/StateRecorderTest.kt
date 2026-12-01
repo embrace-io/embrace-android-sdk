@@ -81,7 +81,7 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `values that differ only past the length limit are one value`() {
+    fun `texts equal up to the cut compare as equal`() {
         val base = "a".repeat(StateText.MAX_VALUE_LENGTH)
         update(network, base + "x")
         update(network, base + "y")
@@ -90,7 +90,7 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `an update for a name that was not declared, or with another declaration, changes nothing`() {
+    fun `updates without the accepted declaration are ignored`() {
         recorder.onUpdate(StateUpdate(StateDeclaration("power", 100, emptyList()), StateValue.of("low"), clock.now()))
         val impostor = StateDeclaration("network", 100, emptyList())
         recorder.onUpdate(StateUpdate(impostor, StateValue.of("wan"), clock.now()))
@@ -100,7 +100,7 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `a second declaration of a name and an invalid name are refused`() {
+    fun `duplicate and malformed names are rejected`() {
         recorder.onDeclaration(StateDeclaration("network", 5, emptyList()))
         recorder.onDeclaration(StateDeclaration("Bad.Name", 5, emptyList()))
         recorder.onDeclaration(StateDeclaration("", 5, emptyList()))
@@ -121,7 +121,7 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `a change keeps only the attributes its state declared`() {
+    fun `attributes outside the declared keys are stripped`() {
         recorder.beginJournal(writer(), clock.now())
         update(screen, "Home")
         update(
@@ -150,7 +150,7 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `a journal opened before any state has a value opens at zero and lists every first value`() {
+    fun `a journal begun with nothing reported starts from zero and records first values as transitions`() {
         recorder.beginJournal(writer(), clock.now())
         update(network, "unknown")
         update(screen, "Initializing", generated = true)
@@ -163,7 +163,7 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `journals chain across a stretch with no part`() {
+    fun `sequence numbers line up from one journal to the next`() {
         val first = journalFile("a")
         val second = journalFile("b")
         recorder.beginJournal(writer(first), clock.now())

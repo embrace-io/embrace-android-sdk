@@ -5,6 +5,8 @@ import io.embrace.android.embracesdk.fakes.StressStateDataSource
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectionType
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
+import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.NavigationState.Screen
+import io.embrace.android.embracesdk.internal.instrumentation.navigation.NavigationStateDataSource
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.state.StateAttributes
@@ -26,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import java.util.Collections
 
 /**
- * Which switches turn the second version of state capture on, and how a hosted SDK reports into a state.
+ * Gating of the second version of state capture, and the hosted reporting call.
  */
 @RunWith(RobolectricTestRunner::class)
 internal class StateV2ConfigAndHostedTest {
@@ -129,7 +131,7 @@ internal class StateV2ConfigAndHostedTest {
     }
 
     @Test
-    fun `a hosted report into a state that does not take one, or that is not declared, or with bad text, changes nothing`() {
+    fun `hosted reports to unknown, closed or rejecting states are ignored and tallied`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             testCaseAction = {
@@ -169,17 +171,26 @@ internal class StateV2ConfigAndHostedTest {
                     clock.tick(10)
                     EmbraceInternalApi.internalInterface.reportState("screen-automatic", "HostedHome", clock.now())
                     embrace.logInfo("hosted last")
+                    clock.tick(10)
+                    findDataSource<NavigationStateDataSource>().onStateChange(Screen.Named("NativeDetail"), clock.now())
+                    embrace.logInfo("native last")
+                    clock.tick(10)
+                    EmbraceInternalApi.internalInterface.reportState("screen-automatic", "HostedCart", clock.now())
+                    embrace.logInfo("hosted last again")
                 }
             },
             assertAction = {
-                val packed = checkNotNull(getSingleLogEnvelope().getLastLog().attr(StateAttributes.PACKED))
-                assertEquals("HostedHome", unpack(packed)["screen-automatic"])
+                val logs = getSingleLogEnvelope().data.logs.orEmpty()
+                fun screenOn(body: String) = unpack(checkNotNull(logs.single { it.body == body }.attr(StateAttributes.PACKED)))["screen-automatic"]
+                assertEquals("HostedHome", screenOn("hosted last"))
+                assertEquals("NativeDetail", screenOn("native last"))
+                assertEquals("HostedCart", screenOn("hosted last again"))
             },
         )
     }
 
     @Test
-    fun `with the feature off the hosted call does nothing and is not counted`() {
+    fun `hosted reports are ignored and untallied when the feature is disabled`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(pct = 0f),
             testCaseAction = {
@@ -196,7 +207,7 @@ internal class StateV2ConfigAndHostedTest {
     }
 
     @Test
-    fun `a listener on the event bus sees every update a data source makes`() {
+    fun `bus subscribers observe each update sent toward the recorder`() {
         val seen = Collections.synchronizedList(mutableListOf<String>())
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
@@ -222,7 +233,7 @@ internal class StateV2ConfigAndHostedTest {
     }
 
     @Test
-    fun `a change carries only the attribute keys its state declared and keeps its value`() {
+    fun `undeclared or reserved keys are stripped from a recorded transition`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             testCaseAction = {
@@ -235,6 +246,7 @@ internal class StateV2ConfigAndHostedTest {
                             "stress.detail" to "kept",
                             "undeclared" to "dropped",
                             "emb.app.state.sneaky" to "dropped",
+                            "emb.state.sneaky" to "dropped",
                             "emb.app.state.new_value" to "spoofed",
                         ),
                     )
@@ -245,6 +257,7 @@ internal class StateV2ConfigAndHostedTest {
                 assertEquals("kept", event.attr("stress.detail"))
                 assertNull(event.attr("undeclared"))
                 assertNull(event.attr("emb.app.state.sneaky"))
+                assertNull(event.attr("emb.state.sneaky"))
                 assertEquals("busy", event.attr(StateAttributes.NEW_VALUE))
             },
         )

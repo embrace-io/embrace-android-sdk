@@ -48,11 +48,7 @@ class EnabledFeatureConfigInstrumentationKtTest {
             "()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/WebViewFragmentCapture;",
             "REDACT",
         ),
-        ConfigMethod(
-            "getStateRendering",
-            "()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/StateRendering;",
-            "VERBOSE",
-        ),
+        ConfigMethod("getStateRenderingName", "()Ljava/lang/String;", "VERBOSE"),
         ConfigMethod("isFcmPiiDataCaptureEnabled", "()Z", true),
         ConfigMethod("isRequestContentLengthCaptureEnabled", "()Z", true),
         ConfigMethod("isOkHttpResponseBodySizeCaptureEnabled", "()Z", true),

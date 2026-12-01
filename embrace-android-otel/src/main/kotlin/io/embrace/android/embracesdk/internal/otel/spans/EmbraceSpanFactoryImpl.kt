@@ -95,6 +95,11 @@ private const val SPAN_EVENT_TELEMETRY_TYPE = "span_event"
 private const val UNSET_TIME = 0L
 
 /**
+ * Sentinel for a span whose start could not be placed among the recent snapshots, so it carries no sequence numbers.
+ */
+private const val NOT_LINKED = -1L
+
+/**
  * Initial capacity for the lazily created event/link collections that aims
  * for a reasonable capacity most spans wouldn't fill.
  */
@@ -126,7 +131,14 @@ private class EmbraceSpanImpl(
     @Volatile
     private var discarded: Boolean = false
 
-    /** The state this span is linked to, or null when it is not linked. */
+    /**
+     * Sequence number current when this span began; 0 if nothing was reported yet, [NOT_LINKED] if its start predates the
+     * retained history. The snapshot itself is not retained here.
+     */
+    @Volatile
+    private var linkedStartSeq: Long = NOT_LINKED
+
+    /** The values this span started under, kept only in the verbose rendering. */
     @Volatile
     private var stateHold: SpanStateHold? = null
 
@@ -238,14 +250,16 @@ private class EmbraceSpanImpl(
         synchronized(startedSpan) {
             val args = startArgs ?: return@guard false
             val state = deps.stateProvider()
-            val hold = state?.linkAt(attemptedStartTimeMs)
-            val newSpan = args.startSpan(attemptedStartTimeMs, hold?.startSeq, hold.takeIf { state?.holds != null })
+            val start = state?.snapshotAt(attemptedStartTimeMs)
+            val hold = if (start != null && state.holds != null) SpanStateHold(start) else null
+            val newSpan = args.startSpan(attemptedStartTimeMs, start?.seq?.takeIf { it > 0 }, hold)
             if (newSpan.isRecording()) {
                 startedSpan.set(newSpan)
                 startArgs = null
+                linkedStartSeq = start?.seq ?: NOT_LINKED
                 stateHold = hold
                 if (hold != null) {
-                    state.holds?.put(newSpan.spanContext.spanId, hold)
+                    state?.holds?.put(newSpan.spanContext.spanId, hold)
                 }
             } else {
                 return@guard false
@@ -315,7 +329,9 @@ private class EmbraceSpanImpl(
                 populateAttributes(spanToStop)
                 populateEvents(spanToStop)
                 populateLinks(spanToStop)
-                stateHold?.let { hold -> linkEnd(spanToStop, hold, attemptedEndTimeMs) }
+                if (linkedStartSeq != NOT_LINKED) {
+                    linkEnd(spanToStop, linkedStartSeq, attemptedEndTimeMs)
+                }
 
                 spanToStop.end(attemptedEndTimeMs.millisToNanos())
 
@@ -342,6 +358,7 @@ private class EmbraceSpanImpl(
             discarded = true
             stateHold?.let { spanId?.let { id -> deps.stateProvider()?.holds?.remove(id) } }
             stateHold = null
+            linkedStartSeq = NOT_LINKED
             releaseRetainedData()
         }
         deps.spanRepository.untrackEmbraceSpan(this)
@@ -350,22 +367,22 @@ private class EmbraceSpanImpl(
     }
 
     /**
-     * Once a span has stopped it has been exported to an independent [Span] payload, so its own
-     * event/link collections are redundant. Drop the references to allow GC on the collections during
-     * the remainder of the session part.
+     * Writes a linked span's closing number before it ends, and keeps that snapshot for the verbose values. The number is
+     * written only when a change happened after the span started.
      */
-    /**
-     * Gives a linked span the number that held at its end, while it can still be written to, and remembers that snapshot
-     * for the verbose values. The number is written only when a change happened after the span started.
-     */
-    private fun linkEnd(spanToStop: Span, hold: SpanStateHold, endTimeMs: Long) {
+    private fun linkEnd(spanToStop: Span, startSeq: Long, endTimeMs: Long) {
         val end = deps.stateProvider()?.snapshotAt(endTimeMs) ?: return
-        hold.end = end
-        if (end.seq > hold.start.seq) {
+        stateHold?.end = end
+        if (end.seq > startSeq) {
             spanToStop.setLongAttribute(StateAttributes.END_SEQ, end.seq)
         }
     }
 
+    /**
+     * Once a span has stopped it has been exported to an independent [Span] payload, so its own
+     * event/link collections are redundant. Drop the references to allow GC on the collections during
+     * the remainder of the session part.
+     */
     private fun releaseRetainedData() {
         synchronized(collectionLock) {
             systemEvents = null
@@ -549,7 +566,9 @@ private class EmbraceSpanImpl(
      * it started. The number lives on the OpenTelemetry span, which a snapshot is not built from.
      */
     private fun withStateLink(attributes: List<io.embrace.android.embracesdk.internal.payload.Attribute>) =
-        stateHold?.startSeq?.let { attributes + io.embrace.android.embracesdk.internal.payload.Attribute(StateAttributes.SEQ, it.toString()) }
+        linkedStartSeq.takeIf { it > 0 }?.let {
+            attributes + io.embrace.android.embracesdk.internal.payload.Attribute(StateAttributes.SEQ, it.toString())
+        }
             ?: attributes
 
     override fun hasEmbraceAttribute(embraceAttribute: EmbraceAttribute): Boolean =

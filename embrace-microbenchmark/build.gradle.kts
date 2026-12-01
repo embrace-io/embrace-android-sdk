@@ -72,3 +72,9 @@ dependencies {
     testImplementation(project(":embrace-test-common"))
     testImplementation(project(":embrace-android-otel-fakes"))
 }
+
+// Robolectric reaches the instrumented APK through the shared test fakes. On a device its thread checker replaces the
+// platform's and the instrumentation crashes before any benchmark runs, so keep it off the device classpath.
+configurations.matching { it.name.endsWith("AndroidTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.robolectric")
+}

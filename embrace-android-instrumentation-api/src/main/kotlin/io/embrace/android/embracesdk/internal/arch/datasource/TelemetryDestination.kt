@@ -22,7 +22,7 @@ interface TelemetryDestination {
     )
 
     /**
-     * Captures a log about a process that has died, stamped with what that process recorded of state, if anything.
+     * Captures a log describing an earlier, finished process, stamped with whatever state that process recorded.
      */
     fun addLogAboutDeadProcess(
         schemaType: SchemaType,

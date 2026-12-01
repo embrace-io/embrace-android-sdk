@@ -183,7 +183,7 @@ internal class StateV2StampAndLinkTest {
     }
 
     @Test
-    fun `a change reported with a time outside the process is not listed, not applied and is counted`() {
+    fun `out of range timestamps are rejected and tallied`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             testCaseAction = {
@@ -288,7 +288,7 @@ internal class StateV2StampAndLinkTest {
     }
 
     @Test
-    fun `a span carries the numbers at its start and end and the change log gives the values`() {
+    fun `span numbers resolve to the values held at either edge`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             testCaseAction = {
@@ -321,7 +321,7 @@ internal class StateV2StampAndLinkTest {
     }
 
     @Test
-    fun `a span recorded after the fact gets the numbers that held at its own times`() {
+    fun `a retroactively recorded span is placed by its timestamps`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             testCaseAction = {
@@ -348,7 +348,7 @@ internal class StateV2StampAndLinkTest {
     }
 
     @Test
-    fun `a span that starts before the last 64 changes carries neither number`() {
+    fun `spans older than the retained history are unlinked`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             testCaseAction = {
@@ -528,7 +528,7 @@ internal class StateV2StampAndLinkTest {
     }
 
     @Test
-    fun `a state that did not change adds only an opening value and a change adds one event`() {
+    fun `an idle state costs one opening attribute and each transition one event`() {
         testRule.runTest(
             persistedRemoteConfig = stateV2RemoteConfig(),
             testCaseAction = {

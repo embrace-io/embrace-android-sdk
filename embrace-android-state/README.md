@@ -1,6 +1,6 @@
 # embrace-android-state
 
-The recorder for runtime state (network, power saving, the current screen and any other state a data source
+The recorder for runtime state (connectivity, battery saver, the visible screen, and anything else a data source
 declares) when the second version of state capture is switched on.
 
 - `StateRecorder` numbers every change of every state in one sequence, holds the current values as an immutable
@@ -9,4 +9,4 @@ declares) when the second version of state capture is switched on.
 - `journal/` holds the per-session-part journal: its binary format, the single-worker writer and the reader, and
   `ChangeLogBuilder`, which turns a journal into the `emb-states` span delivered with the part.
 
-Nothing in this module reads or writes a file on the thread that reports a change.
+File access here only ever happens on a background worker, never on a reporting thread.

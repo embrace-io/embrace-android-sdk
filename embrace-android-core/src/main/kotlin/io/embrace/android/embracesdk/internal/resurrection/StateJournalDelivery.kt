@@ -15,7 +15,7 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Reads a session part's state journal when the part is read for delivery, in a launch where the second version of state
+ * Loads a part's journal while the part is being prepared to send, in a launch where the second version of state
  * capture runs, and turns it into what the part is delivered with.
  */
 class StateJournalDelivery(
@@ -39,7 +39,7 @@ class StateJournalDelivery(
     }
 
     /**
-     * The values a native crash's log is stamped with when the crash ended the process that wrote [journal].
+     * What a native crash report carries when the crashed process wrote [journal].
      */
     fun deadStamp(journal: ReadJournal): DeadProcessStamp {
         val values = journal.lastListedValues()

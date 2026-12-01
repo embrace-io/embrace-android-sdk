@@ -90,7 +90,7 @@ class SessionPartWriterImpl(
     private val carriedOverSpans = ArrayDeque<Span>()
 
     /**
-     * A part that has ended and whose state journal stays open until the next part's opens or the change of part is over,
+     * An ended part whose journal is kept open until its successor's is created or the transition completes,
      * so that no state change can fall between the two journals. Guarded by [bufferLock].
      */
     private var awaitingJournalClose: PartWriters? = null

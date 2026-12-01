@@ -71,7 +71,7 @@ abstract class StateDataSource<T : Any>(
     private var v2Value: StateValue? = null
 
     /**
-     * The attribute keys a change of this state may carry under the second version of state capture.
+     * Keys a transition of this state is allowed to carry under the second version of state capture.
      */
     protected open val declaredAttributeKeys: List<String> = emptyList()
 

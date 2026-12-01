@@ -10,7 +10,7 @@ sealed class JournalRecord
 /**
  * The first record of every journal: where the sequence stood when the part began and every state's value then.
  *
- * @param seq the number of the last change made before the part began, 0 when no state had a value yet
+ * @param seq where the sequence stood when the journal began, 0 when nothing had been reported yet
  * @param notInSession changes of each state made while no journal was open, since the previous journal closed
  */
 class OpenRecord(
@@ -34,7 +34,7 @@ class ChangeRecord(
 ) : JournalRecord()
 
 /**
- * Written the first time in a part that a limit refuses a change. [name] is null for the limit across every state.
+ * Marks that a cap was hit, written once per cap per journal. [name] is null for the cap shared by all states.
  */
 class LimitRecord(
     val name: String?,
@@ -46,7 +46,7 @@ class LimitRecord(
 /**
  * Written as the part's journal closes.
  *
- * @param lastSeq the number of the last change made in the process when the journal closed
+ * @param lastSeq where the sequence stood when the journal was closed
  * @param refusedTotal how many changes a limit refused in the part, every state together
  * @param globalLimit the limit across states, present only when it refused a change
  */

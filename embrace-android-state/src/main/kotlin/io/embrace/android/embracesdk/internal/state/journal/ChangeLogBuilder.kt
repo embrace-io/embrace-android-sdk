@@ -117,7 +117,7 @@ object ChangeLogBuilder {
     private fun saturatedSum(a: Int, b: Int): Int = (a.toLong() + b.toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     /**
-     * The trace id and span id of the change log for the session part with id [partId]: the first 16 and next 8 bytes of a
+     * Identifiers for the change log of part [partId]: bytes 0-15 and 16-23 of a
      * SHA-256 over "states:" followed by the part id, in lower-case hex.
      */
     fun idsFor(partId: String): Pair<String, String> {

@@ -21,9 +21,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Turns the journal's records into log records for an app's own log processors and exporters.
  *
- * The recorder only queues here. A worker used for nothing else emits the queued events one at a time, in the order of the
- * sequence, and never before the journal holds the event's record. At most [maxWaiting] events wait; a change event that
- * finds that many waiting is left out and counted, while a snapshot event always queues.
+ * The recorder only enqueues here. A dedicated worker drains the queue serially, by ascending sequence number, and only
+ * once the journal holds the matching record. The queue holds at most [maxWaiting] entries: a transition arriving at a full
+ * queue is dropped and tallied, while a snapshot is always accepted.
  */
 class StateReplay(
     private val worker: BackgroundWorker,
@@ -61,6 +61,7 @@ class StateReplay(
         synchronized(queueLock) {
             queue.addLast(SnapshotEvent(writer, ordinal, partStartMs, snapshot))
         }
+        drainIfAlreadyWritten(writer, ordinal)
     }
 
     override fun onChange(
@@ -80,6 +81,18 @@ class StateReplay(
         }
         if (leftOut) {
             counter.count(StateCounter.CHANGE_EVENT)
+        } else {
+            drainIfAlreadyWritten(writer, ordinal)
+        }
+    }
+
+    /**
+     * The journal's worker may append a record, and signal, before its event is queued here. Checked after queueing: if the
+     * record is already in the file, or the journal ended, the signal that would have emitted the event came too early.
+     */
+    private fun drainIfAlreadyWritten(writer: JournalWriter, ordinal: Long) {
+        if (writer.appendedOrdinal >= ordinal || writer.stopped) {
+            onJournalProgress(writer)
         }
     }
 
@@ -88,9 +101,12 @@ class StateReplay(
      */
     fun onJournalProgress(@Suppress("UNUSED_PARAMETER") writer: JournalWriter) {
         if (drainScheduled.compareAndSet(false, true)) {
-            try {
-                worker.submit(::drain)
+            val submitted = try {
+                !worker.submit(::drain).isCancelled
             } catch (ignored: Throwable) {
+                false
+            }
+            if (!submitted) {
                 drainScheduled.set(false)
             }
         }
@@ -104,9 +120,11 @@ class StateReplay(
         while (true) {
             val next = synchronized(queueLock) {
                 val head = queue.firstOrNull() ?: return
+                // read the stop before the progress: a record appended just before the stop then still counts as written
+                val stopped = head.writer.stopped
                 when {
                     head.writer.appendedOrdinal >= head.ordinal -> queue.removeFirst()
-                    head.writer.stopped -> {
+                    stopped -> {
                         // the journal stopped before this record was written: no event may show it
                         queue.removeFirst()
                         null

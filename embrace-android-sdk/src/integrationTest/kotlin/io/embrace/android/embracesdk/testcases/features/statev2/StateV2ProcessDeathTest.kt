@@ -1,5 +1,8 @@
 package io.embrace.android.embracesdk.testcases.features.statev2
 
+import io.embrace.android.embracesdk.internal.state.journal.StopRecord
+import io.embrace.android.embracesdk.internal.state.journal.JournalCodec
+import java.io.FileOutputStream
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.assertions.getLogOfType
@@ -57,7 +60,7 @@ internal class StateV2ProcessDeathTest {
     val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(OtelSdkMode.REGULAR) { stateV2Setup() }
 
     @Test
-    fun `a part killed after some changes is delivered with every change written before the kill and marked truncated`() {
+    fun `a killed part arrives later with its persisted transitions flagged as incomplete`() {
         val dead = killInPart {
             val source = findDataSource<TestStateDataSource>()
             source.onStateChange("a", clock.now())
@@ -124,7 +127,7 @@ internal class StateV2ProcessDeathTest {
     }
 
     @Test
-    fun `a journal whose last record was cut lists an unbroken run of changes up to the record before the cut`() {
+    fun `a torn journal yields a gapless prefix ending before the torn record`() {
         val written = (1..20).map { "v$it" }
         val dead = killInPart {
             val source = findDataSource<TestStateDataSource>()
@@ -222,6 +225,11 @@ internal class StateV2ProcessDeathTest {
             assertEquals(changeLog.valuesAt(seq), unpack(packed))
             assertEquals(lastListed.attr(StateAttributes.NEW_VALUE), unpack(packed)["test"])
             assertEquals("true", crashLog.attr("${StateAttributes.STALE_PREFIX}test"))
+            // incomplete logs still name the cap that was hit, but carry no tallies and no closing values
+            assertEquals("true", changeLog.attr(StateAttributes.TRUNCATED))
+            assertEquals("100", changeLog.attr(StateAttributes.CHANGE_LIMIT_PREFIX + "test"))
+            assertNull(changeLog.attr(StateAttributes.DROPPED_COUNT_PREFIX + "test"))
+            assertNull(changeLog.attr(StateAttributes.FINAL_VALUE_PREFIX + "test"))
 
             val newLog = logs.flatMap { it.data.logs.orEmpty() }.single { it.body == "from the new process" }
             val newValues = unpack(checkNotNull(newLog.attr(StateAttributes.PACKED)))
@@ -307,6 +315,69 @@ internal class StateV2ProcessDeathTest {
             val changeLog = deliveredPart(dead, delivered = 2).requireChangeLog()
             val listed = changeLog.stateEvents().filter { it.name == "emb-state-test" }.map { it.attr(StateAttributes.NEW_VALUE) }
             assertEquals(listOf("never-replayed-1", "never-replayed-2"), listed)
+        }
+    }
+
+    @Test
+    fun `a native crash after its journal stopped marks every state the journal names as stale`() {
+        val dead = killInPart(instrumentedConfig = nativeCrashConfig) {
+            findDataSource<TestStateDataSource>().onStateChange("a", clock.now())
+        }
+        // what a writer that gave up leaves at the end of a journal
+        FileOutputStream(journalFile(dead), true).use { it.write(JournalCodec.encode(StopRecord)) }
+        val crash = nativeCrashOf(dead)
+
+        relaunch(
+            instrumentedConfig = nativeCrashConfig,
+            setupAction = { setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now())) },
+        ) {
+            val changeLog = deliveredPart(dead).requireChangeLog()
+            assertEquals("true", changeLog.attr(StateAttributes.TRUNCATED))
+            val crashLog = getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash)
+            val named = unpack(checkNotNull(crashLog.attr(StateAttributes.PACKED))).keys
+            assertTrue(named.contains("test"))
+            named.forEach { name -> assertEquals("true", crashLog.attr(StateAttributes.STALE_PREFIX + name)) }
+        }
+    }
+
+    @Test
+    fun `a native crash whose part journal cannot be used carries no state values`() {
+        val dead = killInPart(instrumentedConfig = nativeCrashConfig) {
+            findDataSource<TestStateDataSource>().onStateChange("a", clock.now())
+        }
+        RandomAccessFile(journalFile(dead), "rw").use { file ->
+            file.seek(0)
+            file.write(ByteArray(16) { 0x7F })
+        }
+        val crash = nativeCrashOf(dead)
+
+        relaunch(
+            instrumentedConfig = nativeCrashConfig,
+            setupAction = { setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now())) },
+        ) {
+            assertNull(deliveredPart(dead).changeLog())
+            val crashLog = getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash)
+            assertTrue(crashLog.attributes.orEmpty().none { it.key?.startsWith(StateAttributes.STEM) == true })
+        }
+    }
+
+    @Test
+    fun `transitions still queued for the worker when the process is killed are lost and the rest are kept`() {
+        val dead = killInPart {
+            val source = findDataSource<TestStateDataSource>()
+            source.onStateChange("written-1", clock.now())
+            source.onStateChange("written-2", clock.now())
+            // from here the worker never runs again before the kill: these stay in memory
+            testRule.setup.getFakedWorkerExecutor(Worker.Background.SessionPersistenceWorker).blockingMode = true
+            source.onStateChange("queued-1", clock.now())
+            source.onStateChange("queued-2", clock.now())
+        }
+
+        relaunch {
+            val changeLog = deliveredPart(dead).requireChangeLog()
+            val values = changeLog.stateEvents().filter { it.name == "emb-state-test" }.map { it.attr(StateAttributes.NEW_VALUE) }
+            assertEquals(listOf("written-1", "written-2"), values)
+            assertEquals("true", changeLog.attr(StateAttributes.TRUNCATED))
         }
     }
 

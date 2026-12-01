@@ -13,6 +13,10 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY"
+
+        // lets a run install its test package under an id of its own, so that another checkout's run on the same device
+        // cannot replace it part way through
+        providers.gradleProperty("embrace.benchmarkTestApplicationId").orNull?.let { testApplicationId = it }
     }
 
     testBuildType = "release"
@@ -45,6 +49,12 @@ kotlin {
 // out of `check` to keep local builds fast. CI runs it via the root `ciBuild` task.
 tasks.named("check") {
     setDependsOn(dependsOn.filterNot { it is TaskProvider<*> && it.name == "lint" })
+}
+
+// Robolectric arrives with the shared test fakes and registers a thread checker meant for the JVM, which breaks the test
+// runner on a device, so it is kept off the instrumented test classpath
+configurations.matching { it.name.contains("AndroidTest") }.configureEach {
+    exclude(group = "org.robolectric")
 }
 
 dependencies {

@@ -331,6 +331,32 @@ internal class EmbraceLogRecordProcessorTest {
     }
 
     @Test
+    fun `a DeadProcessState with an empty snapshot adds no state keys to the record or the payload copy`() {
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("this-process"), 0L))
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val stamping = stampingProcessor(sink, recorder)
+
+        // nothing was ever listed for the earlier process, or a number is known for it and no value
+        val known = listOf(
+            DeadProcessState(StateSnapshot.EMPTY, emptySet()),
+            DeadProcessState(StateSnapshot.of(4, emptyList(), emptyList()), setOf("network")),
+        )
+        known.forEach { dead ->
+            val crash = FakeReadWriteLogRecord().apply {
+                setStringAttribute(EmbType.System.NativeCrash.key, EmbType.System.NativeCrash.value)
+            }
+            stamping.onEmit(crash, contextWith(LogMark(1L, timeGiven = true, deadProcessState = dead)))
+            assertTrue(crash.attributes.keys.none { it.startsWith("emb.app.state.") })
+        }
+        sink.flushBatch().forEach { copy ->
+            assertTrue(checkNotNull(copy.attributes).none { checkNotNull(it.key).startsWith("emb.app.state.") })
+        }
+    }
+
+    @Test
     fun `state attributes are appended to the record in the order seq, stale flags, values, each type before its value`() {
         val sink = LogSinkImpl(FakeErrorHandler())
         val stamping = stampingProcessor(sink, StateRecorder(FakeClock(), FakeInternalTelemetryService()))

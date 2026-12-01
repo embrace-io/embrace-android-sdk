@@ -18,6 +18,7 @@ import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.SeverityNumber
+import io.opentelemetry.kotlin.tracing.data.SpanData
 import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 import io.opentelemetry.kotlin.tracing.model.ReadWriteSpan
 import io.opentelemetry.kotlin.tracing.model.ReadableSpan
@@ -201,6 +202,15 @@ internal class StateRecorderExportTest {
                 assertEquals(kept["emb.app.state.value.network"], ended["emb.app.state.value.network"])
                 assertEquals("b", ended["emb.app.state.end_value.test"])
 
+                // toSpanData() on what the processor was handed has the same value attributes: at onEnd, and afterwards
+                // on the object kept since onStart
+                val copies = listOf(processor.endedCopies.single { it.name == "over-a-change" }, keptFromStart.single().toSpanData())
+                copies.forEach { copy ->
+                    assertEquals("a", copy.attributes["emb.app.state.value.test"])
+                    assertEquals("b", copy.attributes["emb.app.state.end_value.test"])
+                    assertEquals(kept["emb.app.state.seq"], copy.attributes["emb.app.state.seq"])
+                }
+
                 val exported = spanExporter.exportedSpans.single { it.name == "over-a-change" }.attributes
                 assertEquals("a", exported["emb.app.state.value.test"])
                 assertEquals("b", exported["emb.app.state.end_value.test"])
@@ -226,6 +236,53 @@ internal class StateRecorderExportTest {
                 val toB = logExporter.exportedLogs.single { it.attributes["emb.app.state.new_value"] == "b" }
                 assertEquals("b", toB.attributes["emb.app.state.value.test"])
                 assertEquals(part.changeLog().valuesAt(toB.attributes["emb.app.state.seq"] as Long), toB.attributes.stateValues())
+            },
+        )
+    }
+
+    @Test
+    fun `a span stopped with a time before its start reads its end state at its start time`() {
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(appStateRendering = "verbose")),
+            persistedRemoteConfig = RECORDER_ON,
+            preSdkStartAction = { embrace.addSpanExporter(spanExporter) },
+            testCaseAction = {
+                recordSession {
+                    val test = findDataSource<TestStateDataSource>()
+                    setTestState("a")
+                    clock.tick(10)
+                    val beforeEitherStart = clock.now()
+                    clock.tick(10)
+
+                    // a change made after the span has started, in the millisecond it started in
+                    val first = checkNotNull(embrace.startSpan("changed-in-its-first-millisecond"))
+                    test.onStateChange("b", clock.now())
+                    assertTrue(first.stop(endTimeMs = beforeEitherStart))
+
+                    // a change made a millisecond after the span started
+                    clock.tick(10)
+                    val second = checkNotNull(embrace.startSpan("changed-a-millisecond-later"))
+                    clock.tick(1)
+                    test.onStateChange("c", clock.now())
+                    assertTrue(second.stop(endTimeMs = beforeEitherStart))
+                }
+            },
+            assertAction = {
+                val first = spanExporter.exportedSpans.single { it.name == "changed-in-its-first-millisecond" }
+                assertEquals(first.startTimestamp, first.endTimestamp)
+
+                // read at the time passed to stop() the end would predate "b"
+                assertEquals("a", first.attributes["emb.app.state.value.test"])
+                assertEquals("b", first.attributes["emb.app.state.end_value.test"])
+                assertEquals((first.attributes["emb.app.state.seq"] as Long) + 1, first.attributes["emb.app.state.end_seq"])
+
+                // read at the time stop() was called the end would include "c"
+                val second = spanExporter.exportedSpans.single { it.name == "changed-a-millisecond-later" }
+                assertEquals(second.startTimestamp, second.endTimestamp)
+                assertEquals("b", second.attributes["emb.app.state.value.test"])
+                assertTrue(second.attributes.keys.none { it.startsWith("emb.app.state.end_") })
+                val embraceSpan = getSingleSessionEnvelope().findSpansByName("changed-a-millisecond-later").single()
+                assertNull(embraceSpan.attr("emb.app.state.end_seq"))
             },
         )
     }
@@ -495,11 +552,13 @@ internal class StateRecorderExportTest {
         private val atEnding: (ReadWriteSpan) -> Unit = {},
     ) : SpanProcessor {
         val ended = CopyOnWriteArrayList<ReadableSpan>()
+        val endedCopies = CopyOnWriteArrayList<SpanData>()
 
         override fun onStart(span: ReadWriteSpan, parentContext: Context) = atStart(span)
         override fun onEnding(span: ReadWriteSpan) = atEnding(span)
         override fun onEnd(span: ReadableSpan) {
             ended.add(span)
+            endedCopies.add(span.toSpanData())
         }
 
         override fun isStartRequired(): Boolean = true

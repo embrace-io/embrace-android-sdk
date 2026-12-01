@@ -20,7 +20,11 @@ import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
+import io.embrace.android.embracesdk.internal.session.persistence.FileStateJournalStorage
 import io.embrace.android.embracesdk.internal.session.persistence.ReadStateJournal
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
+import io.embrace.android.embracesdk.internal.state.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.testcases.features.createNativeSymbolsForCurrentArch
@@ -34,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +61,8 @@ internal class StateRecorderDeadPartTest {
     @Test
     fun `relaunch after a kill builds emb-states from the complete journal records and flags it truncated`() {
         firstLaunch {
+            checkNotNull(embrace.startSpan("started-too-long-ago-to-place", startTimeMs = clock.now() - LONG_AGO_MS))
+            assertTrue(checkNotNull(embrace.startSpan("ended-before-a")).stop())
             checkNotNull(embrace.startSpan("started-before-a"))
             setTestState("a")
             checkNotNull(embrace.startSpan("started-after-a"))
@@ -89,6 +96,7 @@ internal class StateRecorderDeadPartTest {
             assertEquals((opened + 1..opened + sequences.size).toList(), sequences)
             assertEquals(part.findSessionPartSpan().startTimeNanos, changeLog.startTimeNanos)
             assertEquals(part.findSessionPartSpan().endTimeNanos, changeLog.endTimeNanos)
+            assertSame(changeLog, part.data.spans?.last())
 
             // open spans get end_seq = the journal's top sequence; one that already started at that sequence gets none
             val highest = sequences.last().toString()
@@ -100,6 +108,15 @@ internal class StateRecorderDeadPartTest {
             assertEquals(highest, after.attr("emb.app.state.seq"))
             assertNull(after.attr("emb.app.state.end_seq"))
             assertEquals(highest, part.findSessionPartSpan().attr("emb.app.state.end_seq"))
+
+            // a span with no seq attribute still gets end_seq, and a completed span's attributes are untouched
+            val unplaced = part.findSpansByName("started-too-long-ago-to-place").single()
+            assertNull(unplaced.attr("emb.app.state.seq"))
+            assertEquals(highest, unplaced.attr("emb.app.state.end_seq"))
+            val ended = part.findSpansByName("ended-before-a").single()
+            assertEquals(before.attr("emb.app.state.seq"), ended.attr("emb.app.state.seq"))
+            assertNull(ended.attr("emb.app.state.end_seq"))
+            assertEquals(Span.Status.UNSET, ended.status)
             assertTrue(partDirsOnDisk().none { it.name.endsWith(checkNotNull(part.findSessionPartSpan().attr("emb.session_part_id"))) })
         }
     }
@@ -187,6 +204,67 @@ internal class StateRecorderDeadPartTest {
             assertEquals("UNKNOWN", own.stateValues()["test"])
             assertNull(own.attr("emb.app.state.stale.test"))
             assertTrue(own.stateSequence() < listedLast)
+        }
+    }
+
+    @Test
+    fun `an Open record with an empty snapshot yields a native crash log without state keys and no end_seq on open spans`() {
+        lateinit var deadPart: SessionIdsSnapshot
+        var crashTimeMs = 0L
+        val logExporter = FakeLogRecordExporter()
+        firstLaunch(instrumentedConfig = nativeCrashConfig) {
+            deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+            checkNotNull(embrace.startSpan("started-too-long-ago-to-place", startTimeMs = clock.now() - LONG_AGO_MS))
+            checkNotNull(embrace.startSpan("left-running"))
+            setTestState("a")
+            persistDueWrites()
+            crashTimeMs = clock.now()
+        }
+
+        // a journal holding nothing but an Open record with an empty snapshot
+        val journal = journalFile(partDirsOnDisk().single())
+        assertTrue(journal.delete())
+        StateJournalWriter(FileStateJournalStorage(journal)).apply {
+            assertTrue(append(StateJournalRecord.Open(crashTimeMs, StateSnapshot.EMPTY, emptyList())))
+            close()
+        }
+
+        val crash = NativeCrashData(
+            nativeCrashId = "dead-process-crash",
+            sessionPartId = deadPart.sessionPartId,
+            userSessionId = deadPart.userSessionId,
+            timestamp = crashTimeMs,
+            crash = "crash",
+            symbols = null,
+        )
+        relaunch(
+            instrumentedConfig = nativeCrashConfig,
+            setupAction = { setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now())) },
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                embrace.logInfo("from-the-new-process")
+                clock.tick(LOG_BATCH_WAIT_MS)
+            },
+        ) {
+            // the part is delivered with a change log that lists nothing
+            val part = getSessionEnvelopes(1).single()
+            assertTrue(part.changeLog().events.isNullOrEmpty())
+            assertEquals("0", part.changeLog().attr("emb.app.state.initial_seq"))
+
+            // the journal's highest sequence is 0, so neither span gets end_seq
+            assertNull(part.findSpansByName("left-running").single().attr("emb.app.state.end_seq"))
+            assertNull(part.findSessionPartSpan().attr("emb.app.state.end_seq"))
+            val unplaced = part.findSpansByName("started-too-long-ago-to-place").single()
+            assertNull(unplaced.attr("emb.app.state.seq"))
+            assertNull(unplaced.attr("emb.app.state.end_seq"))
+
+            // and the crash's log says nothing of state, in either form, while this process's own log is stamped as usual
+            val logs = getLogEnvelopes(2, logsOrderedByTimestamp = false).flatMap { it.data.logs.orEmpty() }
+            val crashLog = logs.single { it.attr("emb.type") == EmbType.System.NativeCrash.value }
+            assertTrue(crashLog.attributes.orEmpty().none { checkNotNull(it.key).startsWith(STATE_STEM) })
+            val exported = logExporter.exportedLogs.single { it.attributes["emb.type"] == EmbType.System.NativeCrash.value }
+            assertTrue(exported.attributes.keys.none { it.startsWith(STATE_STEM) })
+            assertEquals("UNKNOWN", logs.single { it.body == "from-the-new-process" }.stateValues()["test"])
         }
     }
 
@@ -434,6 +512,7 @@ internal class StateRecorderDeadPartTest {
     private companion object {
         const val WRITE_DELAY_MS = 2_100L
         const val LOG_BATCH_WAIT_MS = 5_000L
+        const val LONG_AGO_MS = 60_000L
 
         val nativeCrashConfig = FakeInstrumentedConfig(
             enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),

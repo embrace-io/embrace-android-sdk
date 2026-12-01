@@ -126,6 +126,7 @@ internal class AutoDataCaptureConfigTest {
             {
               "data": {"pct_thermal_status_enabled": $pct},
               "pct_state_enabled_v2": $pct,
+              "pct_state_v2_enabled": $pct,
               "pct_network_callback_connectivity_service_enabled": $pct,
               "pct_screen_tracking_enabled": $pct,
               "pct_smoothness_enabled": $pct,
@@ -142,6 +143,7 @@ internal class AutoDataCaptureConfigTest {
             listOf(
                 thermalStatusCaptureEnabled,
                 stateCaptureEnabled,
+                stateRecorderSelected,
                 networkCallbackConnectivityServiceEnabled,
                 navigationStateCaptureEnabled,
                 smoothnessCaptureEnabled,
@@ -181,6 +183,6 @@ internal class AutoDataCaptureConfigTest {
     )
 
     private companion object {
-        const val ROLLOUT_COUNT = 11
+        const val ROLLOUT_COUNT = 12
     }
 }

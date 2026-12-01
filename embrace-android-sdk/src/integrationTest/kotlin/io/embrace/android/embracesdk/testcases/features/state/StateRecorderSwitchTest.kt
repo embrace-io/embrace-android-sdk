@@ -86,6 +86,26 @@ internal class StateRecorderSwitchTest {
     }
 
     @Test
+    fun `reportState in preSdkStartAction leaves no usage attribute, no count and no change`() {
+        testRule.runTest(
+            persistedRemoteConfig = RECORDER_ON,
+            preSdkStartAction = { EmbraceInternalApi.internalInterface.reportState("test", "too-soon", 1L) },
+            testCaseAction = {
+                recordSession { embrace.logInfo("a-log") }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                assertTrue(part.changeLog().eventsOf("test").isEmpty())
+                assertEquals("UNKNOWN", checkNotNull(getSingleLogEnvelope().data.logs).single().stateValues()["test"])
+                assertNull(part.findSessionPartSpan().attr("emb.usage.report_state"))
+                listOf("state_undeclared_update", "state_change_time", "state_hosted_value").forEach {
+                    assertNull(part.limitCount(it))
+                }
+            },
+        )
+    }
+
+    @Test
     fun `with state capture disabled no journal file, emb-states span or state attribute is produced`() {
         testRule.runTest(
             persistedRemoteConfig = RemoteConfig(

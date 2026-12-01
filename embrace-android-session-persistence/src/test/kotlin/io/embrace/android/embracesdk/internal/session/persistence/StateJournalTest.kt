@@ -241,6 +241,36 @@ internal class StateJournalTest {
     }
 
     @Test
+    fun `a repeated Open frame sets failure like an invalid frame, and frames after Close are not parsed`() {
+        file.writeBytes(
+            STATE_JOURNAL_HEADER +
+                frameOf(open(sequence = 0).toEntry()) +
+                frameOf(change(1, "network", "a").toEntry()) +
+                frameOf(open(sequence = 1).toEntry()) +
+                frameOf(change(2, "network", "b").toEntry()),
+        )
+        val reopened = read() as ReadStateJournal.Contents
+        assertEquals(listOf(1L), reopened.changeSequences())
+        assertTrue(reopened.stopped)
+        assertNotNull(reopened.failure)
+
+        val close = StateJournalRecord.Close(lastSequence = 1, refusedChanges = 0, globalLimit = null, states = emptyList())
+        file.writeBytes(
+            STATE_JOURNAL_HEADER +
+                frameOf(open(sequence = 0).toEntry()) +
+                frameOf(change(1, "network", "a").toEntry()) +
+                frameOf(close.toEntry()) +
+                byteArrayOf(0x12, 0x02, 0x7f, 0x7f) +
+                frameOf(change(2, "network", "b").toEntry()),
+        )
+        val closed = read() as ReadStateJournal.Contents
+        assertEquals(listOf(1L), closed.changeSequences())
+        assertTrue(closed.closed)
+        assertFalse(closed.stopped)
+        assertNull(closed.failure)
+    }
+
+    @Test
     fun `an unknown format version or a non-journal file is Unusable`() {
         val opening = frameOf(open(sequence = 0).toEntry())
         val otherVersion = StateJournalFile.ADAPTER.encode(StateJournalFile(format_version = STATE_JOURNAL_FORMAT_VERSION + 1))

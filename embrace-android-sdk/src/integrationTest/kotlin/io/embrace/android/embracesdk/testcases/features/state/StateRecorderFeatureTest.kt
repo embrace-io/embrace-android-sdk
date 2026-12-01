@@ -27,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -94,6 +95,7 @@ internal class StateRecorderFeatureTest {
                 assertEquals(Span.Status.UNSET, changeLog.status)
                 assertEquals(sessionSpan.startTimeNanos, changeLog.startTimeNanos)
                 assertEquals(sessionSpan.endTimeNanos, changeLog.endTimeNanos)
+                assertSame(changeLog, first.data.spans?.last())
                 listOf("emb.process_identifier", "emb.session_part_id", "emb.user_session_id").forEach { id ->
                     assertEquals(checkNotNull(sessionSpan.attr(id)), changeLog.attr(id))
                 }

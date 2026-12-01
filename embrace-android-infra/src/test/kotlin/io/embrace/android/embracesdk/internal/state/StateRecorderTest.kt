@@ -126,8 +126,9 @@ internal class StateRecorderTest {
     @Test
     fun `attributes outside the declared keys are dropped, and only seven declared keys are honoured`() {
         val longKey = "k".repeat(STATE_ATTRIBUTE_KEY_MAX_LENGTH + 20)
-        val declared = listOf("emb.app.state.seq", "emb.state.x", "emb.state", "a", "a", longKey, longKey + "tail") +
-            (1..8).map { "extra$it" }
+        val reserved =
+            listOf("emb.app.state.seq", "emb.state.x", "emb.state", "emb.state.", "emb.app.state", "emb.app.state.")
+        val declared = reserved + listOf("a", "a", longKey, longKey + "tail") + (1..8).map { "extra$it" }
         val state = StateDeclaration("many", 100, declared)
         recorder.onDeclaration(state)
         val journal = openJournal()
@@ -136,6 +137,10 @@ internal class StateRecorderTest {
         val supplied = linkedMapOf(
             "emb.app.state.seq" to "1",
             "emb.state.x" to "1",
+            "emb.state" to "1",
+            "emb.state." to "1",
+            "emb.app.state" to "1",
+            "emb.app.state." to "1",
             "a" to "v".repeat(STATE_VALUE_MAX_LENGTH + 5),
             longKey + "other-tail" to "long",
             "extra5" to "kept",
@@ -150,6 +155,21 @@ internal class StateRecorderTest {
         assertEquals(STATE_VALUE_MAX_LENGTH, kept.getValue("a").length)
         assertEquals("long", kept[cutKey])
         assertEquals("second", journal.changes.last().value.text)
+    }
+
+    @Test
+    fun `keep takes the first of two supplied keys that truncate to the same declared key`() {
+        val longKey = "k".repeat(STATE_ATTRIBUTE_KEY_MAX_LENGTH + 20)
+        val state = StateDeclaration("cut", 100, listOf(longKey + "-as-declared"))
+        recorder.onDeclaration(state)
+        val journal = openJournal()
+        report(state, "first")
+
+        val supplied = linkedMapOf(longKey + "-given-first" to "1", longKey + "-given-second" to "2")
+        recorder.onUpdate(StateUpdate(state, StateValue.of("second"), clock.now(), supplied))
+
+        val kept = journal.changes.last().attributes.map { it.key to it.value }
+        assertEquals(listOf(limitStateAttributeKey(longKey) to "1"), kept)
     }
 
     @Test

@@ -28,6 +28,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.SpanCollection
 import io.embrace.android.embracesdk.internal.session.persistence.SpanProto
 import io.embrace.android.embracesdk.internal.session.persistence.readStateJournal
 import io.embrace.android.embracesdk.internal.session.persistence.toChangeLogSpan
+import io.embrace.android.embracesdk.internal.state.StateCounts
 import io.embrace.android.embracesdk.internal.state.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.state.StateUpdate
@@ -1735,6 +1736,43 @@ internal class SessionPartWriterImplTest {
         drain()
         assertEquals(listOf<String?>("a"), changeLogIn(partDirs().single()).newValues())
         assertEquals(2L, stateRecorder.current().sequence)
+    }
+
+    @Test
+    fun `a sessions dir that is a file gives one state_journal_stopped count`() {
+        val stateRecorder = recorderWithTestState()
+        val writer = createWriter(sessionsDir = tempFolder.newFile("not_a_dir"), stateRecorder = stateRecorder)
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+        stateRecorder.set("a")
+        drain()
+        writer.endPart()
+        writer.onSessionPartEnded(SESSION_PART_ID)
+        drain()
+
+        val stops = telemetryService.appliedLimits.count { it == StateCounts.JOURNAL_STOPPED to AppliedLimitType.DROP }
+        assertEquals(1, stops)
+        assertEquals(1L, stateRecorder.current().sequence)
+    }
+
+    @Test
+    fun `a state journal file that cannot be opened is reported as StateJournalWriteFail and counts one stop`() {
+        val stateRecorder = recorderWithTestState()
+        val writer = createWriter(stateRecorder = stateRecorder)
+
+        // a directory sits where the journal's file would be created, in the folder the part is about to be given
+        val directory =
+            SessionPartDirectory(clock.now(), TestUuidSource().createUuid(), USER_SESSION_ID, SESSION_PART_ID)
+        assertTrue(File(File(sessionsDir, directory.dirName), "state_journal.pb").mkdirs())
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        stateRecorder.set("a")
+        drain()
+        assertEquals(listOf(directory), partDirs())
+
+        val writeFailures = errorHandler.sdkErrorMessages.filter { it.msg == SdkErrorType.StateJournalWriteFail.toString() }
+        assertEquals(1, writeFailures.size)
+        val stops = telemetryService.appliedLimits.count { it == StateCounts.JOURNAL_STOPPED to AppliedLimitType.DROP }
+        assertEquals(1, stops)
     }
 
     @Test

@@ -16,12 +16,16 @@ import io.opentelemetry.kotlin.context.rootContext
  * @param timeGiven whether the caller supplied the log's timestamp
  * @param deadProcessState for a log about a process that has died, the state that process had, if known
  * @param appReceiversOnly whether the record is meant for the app's own log receivers alone
+ * @param aboutEarlierProcess set by the SDK's log call for a log that reports on a process other than the one emitting it.
+ * When true the processor takes state from [deadProcessState] only and never from the recorder. No attribute of the record
+ * is read to decide this
  */
 class LogMark(
     val observedTimeNanos: Long,
     val timeGiven: Boolean,
     val deadProcessState: DeadProcessState? = null,
     val appReceiversOnly: Boolean = false,
+    val aboutEarlierProcess: Boolean = deadProcessState != null,
 )
 
 private val logMarkKey: ContextKey<LogMark> = createContextKey("embrace-log-mark")
@@ -51,14 +55,21 @@ fun contextWith(mark: LogMark): Context = currentContext().set(logMarkKey, mark)
 
 /**
  * The context to emit one of the SDK's own logs with. [observedTimeNanos] is when the log is emitted, [timeGiven] whether
- * its caller supplied the log's timestamp, and [deadProcessState] the state of the earlier process the log reports on.
+ * its caller supplied the log's timestamp, [aboutEarlierProcess] whether the log reports on an earlier process, and
+ * [deadProcessState] the state that process had, if known.
  *
- * With [timeGiven] false and no [deadProcessState] the result carries a shared [LogMark], and [observedTimeNanos] is not
- * kept. That case allocates nothing when the current context is the root context.
+ * With [timeGiven] false and a log about the running process the result carries a shared [LogMark], and
+ * [observedTimeNanos] is not kept. That case allocates nothing when the current context is the root context.
  */
-fun contextForSdkLog(observedTimeNanos: Long, timeGiven: Boolean, deadProcessState: DeadProcessState?): Context {
-    if (timeGiven || deadProcessState != null) {
-        return contextWith(LogMark(observedTimeNanos, timeGiven, deadProcessState))
+fun contextForSdkLog(
+    observedTimeNanos: Long,
+    timeGiven: Boolean,
+    deadProcessState: DeadProcessState?,
+    aboutEarlierProcess: Boolean = deadProcessState != null,
+): Context {
+    val earlier = aboutEarlierProcess || deadProcessState != null
+    if (timeGiven || earlier) {
+        return contextWith(LogMark(observedTimeNanos, timeGiven, deadProcessState, aboutEarlierProcess = earlier))
     }
     val current = currentContext()
     return if (current === rootContext()) madeNowOnRoot else current.set(logMarkKey, madeNowMark)

@@ -62,7 +62,12 @@ class TelemetryDestinationImpl(
             body = message,
             timestamp = logTimeNanos,
             observedTimestamp = observedNanos,
-            context = contextForSdkLog(observedNanos, timeGiven = timestampMs != null, deadProcessState = deadProcessState),
+            context = contextForSdkLog(
+                observedTimeNanos = observedNanos,
+                timeGiven = timestampMs != null,
+                deadProcessState = deadProcessState,
+                aboutEarlierProcess = schemaType is SchemaType.NativeCrash || schemaType is SchemaType.AeiLog,
+            ),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

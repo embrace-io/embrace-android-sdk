@@ -279,7 +279,7 @@ internal class EmbraceLogRecordProcessorTest {
         val unknown = FakeReadWriteLogRecord().apply {
             setStringAttribute(EmbType.System.NativeCrash.key, EmbType.System.NativeCrash.value)
         }
-        stamping.onEmit(unknown, contextWith(LogMark(2L, timeGiven = true)))
+        stamping.onEmit(unknown, contextWith(LogMark(2L, timeGiven = true, aboutEarlierProcess = true)))
         stamping.onEmit(FakeReadWriteLogRecord(body = "own"))
         val (crashCopy, ownCopy) = delegate.flushBatch()
         assertTrue(checkNotNull(crashCopy.attributes).none { checkNotNull(it.key).startsWith("emb.app.state.") })
@@ -293,6 +293,41 @@ internal class EmbraceLogRecordProcessorTest {
         assertEquals("7", stored["emb.app.state.seq"])
         assertEquals("true", stored["emb.app.state.stale.network"])
         assertEquals(true, crash.attributes["emb.app.state.stale.network"])
+    }
+
+    @Test
+    fun `stateFor goes by LogMark aboutEarlierProcess and ignores the record's emb type`() {
+        val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
+        val network = StateDeclaration("network", 100)
+        recorder.onDeclaration(network)
+        recorder.onUpdate(StateUpdate(network, StateValue.of("this-process"), 0L))
+        val sink = LogSinkImpl(FakeErrorHandler())
+        val stamping = stampingProcessor(sink, recorder)
+        val types = listOf(EmbType.System.NativeCrash, EmbType.System.Exit)
+        val typed = { type: EmbType -> FakeReadWriteLogRecord().apply { setStringAttribute(type.key, type.value) } }
+
+        // a record of either type that the SDK did not mark is given the running process's values like any other
+        val claimed = types.map(typed)
+        claimed.forEach { stamping.onEmit(it) }
+        claimed.forEach { assertEquals("this-process", it.attributes["emb.app.state.value.network"]) }
+        sink.flushBatch().forEach { copy ->
+            assertEquals("network=this-process", copy.attributes?.single { it.key == "emb.app.state.packed" }?.data)
+        }
+
+        // marked by the SDK as about an earlier process, with nothing known of that process, it carries no state at all
+        val marked = types.map(typed)
+        val mark =
+            contextForSdkLog(observedTimeNanos = 1L, timeGiven = false, deadProcessState = null, aboutEarlierProcess = true)
+        marked.forEach { stamping.onEmit(it, mark) }
+        marked.forEach { record -> assertTrue(record.attributes.keys.none { it.startsWith("emb.app.state.") }) }
+        sink.flushBatch().forEach { copy ->
+            assertTrue(checkNotNull(copy.attributes).none { checkNotNull(it.key).startsWith("emb.app.state.") })
+        }
+
+        // and so does a record of an ordinary type that is marked that way
+        val ordinary = FakeReadWriteLogRecord(body = "ordinary")
+        stamping.onEmit(ordinary, mark)
+        assertTrue(ordinary.attributes.keys.none { it.startsWith("emb.app.state.") })
     }
 
     @Test
@@ -433,6 +468,14 @@ internal class EmbraceLogRecordProcessorTest {
         val timed = contextForSdkLog(observedTimeNanos = 3L, timeGiven = true, deadProcessState = null)
         assertEquals(3L, timed.logMark()?.observedTimeNanos)
         assertTrue(checkNotNull(timed.logMark()).timeGiven)
+        assertFalse(checkNotNull(timed.logMark()).aboutEarlierProcess)
+
+        // a log about an earlier process gets a mark of its own, whether or not that process's state is known
+        val earlier =
+            contextForSdkLog(observedTimeNanos = 4L, timeGiven = false, deadProcessState = null, aboutEarlierProcess = true)
+        assertTrue(checkNotNull(earlier.logMark()).aboutEarlierProcess)
+        val dead = DeadProcessState(StateSnapshot.EMPTY, emptySet())
+        assertTrue(checkNotNull(contextForSdkLog(5L, timeGiven = false, deadProcessState = dead).logMark()).aboutEarlierProcess)
     }
 
     private fun stampingProcessor(

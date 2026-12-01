@@ -91,7 +91,7 @@ internal class EmbraceLogRecordProcessor(
         val exporter = preparedExporter
         val attributes = log.attributes
         val observedNanos = observedTimeNanos(log, mark)
-        val snapshot = stateFor(attributes, mark)
+        val snapshot = stateFor(mark)
         val unchanged = observedNanos == null && snapshot == null && !attributes.hasReservedKeys()
 
         if (exporter == null || unchanged) {
@@ -119,12 +119,13 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * Picks the snapshot for this record. A record that reports on an earlier process only ever takes the snapshot handed to
-     * it in [mark], and gets none if there is not one. Every other record takes the recorder's current snapshot.
+     * Picks the snapshot for this record. A record whose [mark] says it reports on an earlier process only ever takes the
+     * snapshot handed to it in that mark, and gets none if there is not one. Every other record takes the recorder's current
+     * snapshot, whatever type its attributes claim: only the SDK can set the mark.
      */
-    private fun stateFor(attributes: Map<String, Any>, mark: LogMark?): StateSnapshot? {
+    private fun stateFor(mark: LogMark?): StateSnapshot? {
         val support = stateSupport ?: return null
-        val snapshot = if (attributes.describesAnotherProcess()) mark?.deadProcessState?.values else support.recorder.current()
+        val snapshot = if (mark?.aboutEarlierProcess == true) mark.deadProcessState?.values else support.recorder.current()
         return snapshot?.takeIf { it.sequence > 0 && it.size > 0 }
     }
 
@@ -193,14 +194,6 @@ internal class EmbraceLogRecordProcessor(
      */
     private fun Map<String, Any>.ignoreCurrentProcessMetadata(): Boolean =
         get(EmbType.System.NativeCrash.key) == EmbType.System.NativeCrash.value
-
-    /**
-     * True for the two log types reported on behalf of a previous process (native crash, application exit info).
-     */
-    private fun Map<String, Any>.describesAnotherProcess(): Boolean {
-        val type = get(EmbType.System.NativeCrash.key)
-        return type == EmbType.System.NativeCrash.value || type == EmbType.System.Exit.value
-    }
 
     private fun Map<String, Any>.isPrivate(): Boolean =
         get(PrivateSpan.key) == PrivateSpan.value

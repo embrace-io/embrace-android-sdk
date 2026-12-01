@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.fakes.UnboundedTestStateDataSource
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
+import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.session.persistence.ReadStateJournal
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
@@ -360,6 +361,42 @@ internal class StateRecorderExportTest {
                 assertEquals("a", lookalike.stateValues()["test"])
                 val exported = logExporter.exportedLogs.single { it.body == "looks-like-a-state-event" }
                 assertEquals("a", exported.attributes["emb.app.state.value.test"])
+            },
+        )
+    }
+
+    @Test
+    fun `OTel API logs typed as native crash or exit get the same packed state as an untyped log`() {
+        val types = listOf(EmbType.System.NativeCrash.value, EmbType.System.Exit.value)
+        testRule.runTest(
+            persistedRemoteConfig = RECORDER_ON,
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                val logger = embrace.getOpenTelemetryKotlin().loggerProvider.getLogger(name = "app-logger")
+                recordSession {
+                    setTestState("a")
+                    logger.emit(body = "untyped")
+                    types.forEach { type ->
+                        logger.emit(body = "typed-$type") { setStringAttribute("emb.type", type) }
+                    }
+                }
+            },
+            assertAction = {
+                val delivered = checkNotNull(getSingleLogEnvelope().data.logs)
+                val untyped = delivered.single { it.body == "untyped" }
+                assertEquals("a", untyped.stateValues()["test"])
+                val exportedUntyped = logExporter.exportedLogs.single { it.body == "untyped" }.attributes.stateValues()
+
+                types.forEach { type ->
+                    val copy = delivered.single { it.body == "typed-$type" }
+                    assertEquals(type, copy.attr("emb.type"))
+                    assertEquals(untyped.attr("emb.app.state.packed"), copy.attr("emb.app.state.packed"))
+                    assertEquals(untyped.stateSequence(), copy.stateSequence())
+
+                    val exported = logExporter.exportedLogs.single { it.body == "typed-$type" }.attributes
+                    assertEquals(exportedUntyped, exported.stateValues())
+                    assertEquals(untyped.stateSequence(), exported["emb.app.state.seq"])
+                }
             },
         )
     }

@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestinati
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 
 class FakeTelemetryDestination(
@@ -21,6 +22,7 @@ class FakeTelemetryDestination(
     val sessionPartAttributeWrites: MutableList<Pair<String, String>> = mutableListOf()
     val createdSpans: MutableList<FakeSpanToken> = mutableListOf()
     val createdStateTokens: MutableList<FakeSessionPartStateToken<*>> = mutableListOf()
+    val deadProcessStates: MutableList<DeadProcessState?> = mutableListOf()
     fun completedSpans(): List<FakeSpanToken> = createdSpans.filterNot(FakeSpanToken::isRecording)
 
     override fun addLog(
@@ -29,8 +31,10 @@ class FakeTelemetryDestination(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        deadProcessState: DeadProcessState?,
     ) {
         logEvents.add(FakeLogData(schemaType, severity, message))
+        deadProcessStates.add(deadProcessState)
     }
 
     override fun addSessionPartEvent(schemaType: SchemaType, startTimeMs: Long): Boolean {

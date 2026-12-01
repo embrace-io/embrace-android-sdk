@@ -40,6 +40,7 @@ class TestOtelStack(
             systemInfo = initServices.systemInfo,
             uuidSource = initServices.uuidSource,
             errorHandler = initServices.errorHandler,
+            nowNanos = openTelemetryClock::now,
             externalOtelConfig = externalOtelConfig,
         )
     }

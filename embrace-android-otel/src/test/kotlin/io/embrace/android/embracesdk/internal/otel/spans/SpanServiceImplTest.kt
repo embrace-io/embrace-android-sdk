@@ -735,6 +735,7 @@ internal class SpanServiceImplTest(
             sessionIdsProvider = { FakeSessionIdsProvider(userSessionId = "fake-session-id") },
             processIdentifierProvider = { "fake-pid" },
             externalExportDispatcher = immediateExportDispatcher(),
+            nowNanos = otelClock::now,
         )
         val otelSdkWrapper = OtelSdkWrapper(
             otelClock = otelClock,

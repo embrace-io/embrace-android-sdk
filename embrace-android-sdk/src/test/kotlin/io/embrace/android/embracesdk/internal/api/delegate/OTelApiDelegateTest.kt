@@ -38,6 +38,7 @@ internal class OTelApiDelegateTest(
     private lateinit var otelSdkWrapper: OtelSdkWrapper
     private lateinit var delegate: OTelApiDelegate
     private lateinit var cfg: OtelSdkConfig
+    private val otelClock = FakeOtelKotlinClock()
 
     @Before
     fun setUp() {
@@ -51,9 +52,10 @@ internal class OTelApiDelegateTest(
             systemInfo = SystemInfo(),
             uuidSource = TestUuidSource(),
             externalExportDispatcher = ExternalExportDispatcher(FakeErrorHandler()),
+            nowNanos = otelClock::now,
         )
         otelSdkWrapper = OtelSdkWrapper(
-            otelClock = FakeOtelKotlinClock(),
+            otelClock = otelClock,
             configuration = cfg,
             spanServiceProvider = { FakeSpanService() },
             errorHandler = FakeErrorHandler(),

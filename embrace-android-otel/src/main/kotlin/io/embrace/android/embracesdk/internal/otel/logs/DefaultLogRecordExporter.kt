@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatch
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
 import io.embrace.android.embracesdk.internal.otel.sdk.StoreDataResult
+import io.embrace.android.embracesdk.internal.payload.Log
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
@@ -17,7 +18,7 @@ internal class DefaultLogRecordExporter(
     private val externalExporters: List<LogRecordExporter>,
     private val exportCheck: () -> Boolean,
     private val externalExportDispatcher: ExternalExportDispatcher,
-) : LogRecordExporter, InlineExporter<LogRecordData> {
+) : LogRecordExporter, InlineExporter<LogRecordData>, PreparedLogExporter {
 
     override fun exportInline(telemetry: List<LogRecordData>): OperationResultCode {
         if (!exportCheck()) {
@@ -25,15 +26,36 @@ internal class DefaultLogRecordExporter(
         }
         val result = logSink.storeLogs(telemetry.map(LogRecordData::toEmbracePayload))
 
-        if (result == StoreDataResult.SUCCESS && externalExporters.isNotEmpty()) {
+        if (result == StoreDataResult.SUCCESS) {
+            exportExternally(telemetry)
+        }
+        return result.toResultCode()
+    }
+
+    override fun exportPrepared(record: LogRecordData, sdkCopy: Log, beforeExternal: () -> Unit): OperationResultCode {
+        if (!exportCheck()) {
+            return OperationResultCode.Success
+        }
+        val result = logSink.storeLogs(listOf(sdkCopy))
+
+        // run only now, so that nothing added for the app's receivers can be in the copy just stored
+        beforeExternal()
+        if (result == StoreDataResult.SUCCESS) {
+            exportExternally(listOf(record))
+        }
+        return result.toResultCode()
+    }
+
+    private fun exportExternally(telemetry: List<LogRecordData>) {
+        if (externalExporters.isNotEmpty()) {
             val snapshot = telemetry.map { (it as? ReadableLogRecord)?.toLogRecordData() ?: it }
             externalExportDispatcher.dispatch(externalExporters) { it.export(snapshot) }
         }
+    }
 
-        return when (result) {
-            StoreDataResult.SUCCESS -> OperationResultCode.Success
-            StoreDataResult.FAILURE -> OperationResultCode.Failure
-        }
+    private fun StoreDataResult.toResultCode(): OperationResultCode = when (this) {
+        StoreDataResult.SUCCESS -> OperationResultCode.Success
+        StoreDataResult.FAILURE -> OperationResultCode.Failure
     }
 
     override suspend fun export(telemetry: List<LogRecordData>): OperationResultCode = exportInline(telemetry)

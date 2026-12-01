@@ -207,6 +207,10 @@ internal class SdkApiDispatcher(
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { errorHandler.guardUserCode { action() } }
     }
 
+    @Deprecated(
+        "Retain the EmbraceSpan returned when starting a span, or use a SpanProcessor instead. " +
+            "If neither fits your use-case, please contact Embrace with feedback.",
+    )
     override fun getSpan(spanId: String): EmbraceSpan? =
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, null) { target.getSpan(spanId) }
 

@@ -409,6 +409,7 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `get same EmbraceSpan using spanId`() {
         val embraceSpan = checkNotNull(spanService.createSpan("test-span"))
         assertTrue(embraceSpan.start())

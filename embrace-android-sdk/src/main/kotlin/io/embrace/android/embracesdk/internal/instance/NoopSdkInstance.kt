@@ -212,6 +212,10 @@ internal class NoopSdkInstance(
         return false
     }
 
+    @Deprecated(
+        "Retain the EmbraceSpan returned when starting a span, or use a SpanProcessor instead. " +
+            "If neither fits your use-case, please contact Embrace with feedback.",
+    )
     override fun getSpan(spanId: String): EmbraceSpan? {
         logDropped("get_span")
         return null

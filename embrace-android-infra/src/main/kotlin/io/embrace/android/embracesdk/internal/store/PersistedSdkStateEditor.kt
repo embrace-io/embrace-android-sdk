@@ -15,7 +15,6 @@ class PersistedSdkStateEditor internal constructor(private val state: PersistedS
     var userSession: UserSessionMetadata.Classified? = state.userSession
     var hostedSdkVersion: String? = state.hostedSdkVersion
     var hostedPlatformVersion: String? = state.hostedPlatformVersion
-    var javaScriptPatchNumber: String? = state.javaScriptPatchNumber
     var rnBundleUrl: String? = state.rnBundleUrl
     var rnBundleId: String? = state.rnBundleId
     var appVersionStartupScope: String? = state.appVersionStartupScope
@@ -29,7 +28,6 @@ class PersistedSdkStateEditor internal constructor(private val state: PersistedS
         userSession = userSession,
         hostedSdkVersion = hostedSdkVersion,
         hostedPlatformVersion = hostedPlatformVersion,
-        javaScriptPatchNumber = javaScriptPatchNumber,
         rnBundleUrl = rnBundleUrl,
         rnBundleId = rnBundleId,
         appVersionStartupScope = appVersionStartupScope,

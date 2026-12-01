@@ -191,15 +191,13 @@ internal class PrefsPersistedSdkStateStoreTest {
             AppFramework.ReactNative to listOf(
                 "io.embrace.reactnative.sdk.version",
                 "io.embrace.reactnative.version",
-                "io.embrace.javascript.patch",
             ),
             AppFramework.Unity to listOf(
                 "io.embrace.unity.sdk.version",
                 "io.embrace.unity.version",
-                null,
             ),
-            AppFramework.Flutter to listOf("io.embrace.flutter.sdk.version", "io.embrace.dart.sdk.version", null),
-            AppFramework.Native to listOf(null, null, null),
+            AppFramework.Flutter to listOf("io.embrace.flutter.sdk.version", "io.embrace.dart.sdk.version"),
+            AppFramework.Native to listOf(null, null),
         ).forEach { (framework, keys) ->
             kvStore = FakeKeyValueStore()
             kvStore.editAndCommit { allHostedSdkKeys.forEach { putString(it, "old") } }
@@ -208,15 +206,14 @@ internal class PrefsPersistedSdkStateStoreTest {
             assertEquals(
                 framework.name,
                 keys.map { key -> key?.let { "old" } },
-                listOf(state.hostedSdkVersion, state.hostedPlatformVersion, state.javaScriptPatchNumber),
+                listOf(state.hostedSdkVersion, state.hostedPlatformVersion),
             )
 
             store.update {
                 hostedSdkVersion = "1"
                 hostedPlatformVersion = "2"
-                javaScriptPatchNumber = null
             }
-            val written = keys.zip(listOf("1", "2", null)).mapNotNull { (key, value) -> key?.let { it to value } }
+            val written = keys.zip(listOf("1", "2")).mapNotNull { (key, value) -> key?.let { it to value } }
             assertEquals(
                 framework.name,
                 allHostedSdkKeys.associateWith { "old" } + written,

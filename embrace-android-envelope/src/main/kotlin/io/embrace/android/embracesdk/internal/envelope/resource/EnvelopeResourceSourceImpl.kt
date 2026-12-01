@@ -54,7 +54,6 @@ class EnvelopeResourceSourceImpl(
             hostedPlatformVersion = hosted.hostedPlatformVersion,
             hostedSdkVersion = hosted.hostedSdkVersion,
             reactNativeBundleId = rnBundleIdProvider(),
-            javascriptPatchNumber = hosted.javaScriptPatchNumber,
             deviceManufacturer = device.systemInfo.deviceManufacturer,
             deviceModel = device.systemInfo.deviceModel,
             deviceArchitecture = device.systemInfo.primaryAbi,

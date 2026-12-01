@@ -17,7 +17,7 @@ internal class EnvelopeResourceMapperTest {
 
     @Test
     fun `the proto holds every resource field`() {
-        assertEquals(payloadFieldNames(), protoFieldNames() - "unityBuildId")
+        assertEquals(payloadFieldNames(), protoFieldNames() - "unityBuildId" - "javascriptPatchNumber")
     }
 
     @Test
@@ -127,15 +127,27 @@ internal class EnvelopeResourceMapperTest {
     }
 
     @Test
-    fun `a legacy unity build id maps back into extras`() {
-        val resource = ResourceProto(unity_build_id = "legacy", extras = mapOf("a" to "1")).toPayload()
-        assertEquals(mapOf("unity_build_id" to "legacy", "a" to "1"), resource.extras)
+    fun `legacy dedicated fields map back into extras`() {
+        val resource = ResourceProto(
+            unity_build_id = "unity",
+            javascript_patch_number = "patch",
+            extras = mapOf("a" to "1"),
+        ).toPayload()
+        assertEquals(
+            mapOf("unity_build_id" to "unity", "javascript_patch_number" to "patch", "a" to "1"),
+            resource.extras,
+        )
     }
 
     @Test
-    fun `an extras unity build id wins over a legacy one`() {
-        val resource = ResourceProto(unity_build_id = "legacy", extras = mapOf("unity_build_id" to "new")).toPayload()
-        assertEquals(mapOf("unity_build_id" to "new"), resource.extras)
+    fun `extras win over legacy dedicated fields`() {
+        val extras = mapOf("unity_build_id" to "new-unity", "javascript_patch_number" to "new-patch")
+        val resource = ResourceProto(
+            unity_build_id = "unity",
+            javascript_patch_number = "patch",
+            extras = extras,
+        ).toPayload()
+        assertEquals(extras, resource.extras)
     }
 
     @Test

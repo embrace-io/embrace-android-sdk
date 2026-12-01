@@ -8,7 +8,11 @@ import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalCodec
 import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalReadResult
+import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalRecord
+import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalValue
+import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,7 +21,8 @@ internal class StateDeliveryTest {
 
     private val telemetry = FakeInternalTelemetryService()
     private val recorder = StateRecorder(FakeClock(), telemetry, FakeErrorHandler(throwOnSdkError = false), null)
-    private val delivery = StateDelivery(OtelStateCapture(recorder, false, false), telemetry, FakeErrorHandler(false))
+    private val errors = FakeErrorHandler(throwOnSdkError = false)
+    private val delivery = StateDelivery(OtelStateCapture(recorder, false, false), telemetry, errors)
 
     @Test
     fun `repeated reads of one part with an unusable journal produce a single count`() {
@@ -45,6 +50,26 @@ internal class StateDeliveryTest {
         val withEarlierSpanFirst = later.copy(data = later.data.copy(spans = listOf(spanFromEarlier) + later.data.spans.orEmpty()))
         delivery.apply(withEarlierSpanFirst, JournalReadResult.Unread("version 9"), null)
         assertEquals(2, telemetry.appliedLimits.count { it.first == StateRecorder.JOURNAL_UNREAD })
+    }
+
+    @Test
+    fun `each read of a part holding a corrupt record reports the error again`() {
+        val bytes = JournalCodec.HEADER +
+            JournalCodec.encode(JournalRecord.Open(1000, 40, listOf(JournalValue("network", "wifi", false)), emptyList())) +
+            byteArrayOf(0, 0, 0, 1, 77)
+        val read = StateJournalReader.read(bytes)
+        val part = part("DDDD0000DDDD0000DDDD0000DDDD0000")
+        repeat(3) { delivery.apply(part, read, null) }
+        assertEquals(3, errors.sdkErrorMessages.size)
+    }
+
+    @Test
+    fun `a corrupt first record makes the journal unusable, counted once, and reports the error on each read`() {
+        val read = StateJournalReader.read(JournalCodec.HEADER + byteArrayOf(0, 0, 0, 1, 77))
+        val part = part("EEEE0000EEEE0000EEEE0000EEEE0000")
+        repeat(3) { delivery.apply(part, read, null) }
+        assertEquals(3, errors.sdkErrorMessages.size)
+        assertEquals(1, telemetry.appliedLimits.count { it.first == StateRecorder.JOURNAL_UNREAD })
     }
 
     private fun part(partId: String) = Envelope(

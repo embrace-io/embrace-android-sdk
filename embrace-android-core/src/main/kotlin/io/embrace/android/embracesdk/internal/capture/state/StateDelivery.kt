@@ -41,6 +41,9 @@ class StateDelivery(
         val read = when (journal) {
             null, JournalReadResult.Absent -> return Delivered(envelope, null, null)
             is JournalReadResult.Unread -> {
+                if (journal.undecodable) {
+                    trackUndecodable()
+                }
                 if (firstReadOf(envelope)) {
                     telemetryService.trackAppliedLimit(StateRecorder.JOURNAL_UNREAD, AppliedLimitType.DROP)
                 }
@@ -48,11 +51,8 @@ class StateDelivery(
             }
             is JournalReadResult.Read -> journal.journal
         }
-        if (read.undecodable && firstReadOf(envelope)) {
-            errorHandler.trackSdkError(
-                SdkErrorType.StateJournalReadFail,
-                IllegalStateException("A state journal record did not decode"),
-            )
+        if (read.undecodable) {
+            trackUndecodable()
         }
         val spans = envelope.data.spans.orEmpty()
         val partSpan = spans.firstOrNull(::isPartSpan) ?: return Delivered(envelope, null, null)
@@ -77,8 +77,15 @@ class StateDelivery(
     }
 
     /**
+     * Raised on every read of the part, with no deduplication in this class.
+     */
+    private fun trackUndecodable() {
+        errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, IllegalStateException("A state journal record did not decode"))
+    }
+
+    /**
      * Whether this launch is reading the part [envelope] holds for the first time. A part whose intake is retried is read
-     * again, and what its journal is counted for is counted once.
+     * again, and an unusable journal is counted once.
      */
     private fun firstReadOf(envelope: Envelope<SessionPartPayload>): Boolean {
         // the part's own span names it: any other span carries the id of the part it started in

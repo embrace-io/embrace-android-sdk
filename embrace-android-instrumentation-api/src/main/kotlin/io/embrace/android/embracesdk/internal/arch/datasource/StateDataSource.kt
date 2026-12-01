@@ -56,6 +56,8 @@ abstract class StateDataSource<T : Any>(
     @Volatile
     private var reporter: StateReporter<T>? = null
 
+    private val reporterStartLock = Any()
+
     /**
      * The value a hosted SDK's report of [value] stands for, or null if this state takes no hosted report.
      */
@@ -188,6 +190,20 @@ abstract class StateDataSource<T : Any>(
     override fun onDataCaptureEnabled() {
         val mode = args.eventBus.currentState(StateRecordingMode.KEY)
         if (mode != null) {
+            startReporting(mode)
+            return
+        }
+        if (captureStateOnCreation) {
+            startStateCapture()
+        }
+    }
+
+    /**
+     * Declares the state and reports its first value, once: a repeated start would only re-declare a name the recorder
+     * already holds, so the first start's reporter stays.
+     */
+    private fun startReporting(mode: StateRecordingMode) = synchronized(reporterStartLock) {
+        if (reporter == null) {
             val stateName = stateTypeFactory(defaultValue).stateName
             val declaration = StateDeclaration(
                 name = stateName,
@@ -206,19 +222,19 @@ abstract class StateDataSource<T : Any>(
                 reporter = it
                 it.start(defaultValue)
             }
-            return
-        }
-        if (captureStateOnCreation) {
-            startStateCapture()
         }
     }
 
     private fun onHostedReport(value: String, timeMs: Long) {
         val current = reporter
-        val state = hostedValue(value)
-        if (current == null || state == null) {
-            // text this data source cannot convert is counted like a hosted report it does not accept
+        if (current == null) {
             telemetryService.trackAppliedLimit(UNDECLARED_UPDATE, AppliedLimitType.DROP)
+            return
+        }
+        // converting runs before StateReporter checks the timestamp, so a failed conversion is all that gets counted
+        val state = hostedValue(value)
+        if (state == null) {
+            telemetryService.trackAppliedLimit(HOSTED_VALUE, AppliedLimitType.DROP)
             return
         }
         current.report(state, timeMs, emptyMap(), 0)
@@ -296,3 +312,8 @@ private const val DEFAULT_MAX_TRANSITIONS = 100
  * The telemetry name the recorder also uses for updates that name no declared state.
  */
 private const val UNDECLARED_UPDATE = "state_undeclared_update"
+
+/**
+ * Telemetry name for hosted text that [hostedValue] cannot convert.
+ */
+private const val HOSTED_VALUE = "state_hosted_value"

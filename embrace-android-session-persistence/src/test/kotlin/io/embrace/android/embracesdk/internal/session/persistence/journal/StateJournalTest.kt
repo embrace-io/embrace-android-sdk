@@ -160,6 +160,65 @@ internal class StateJournalTest {
     }
 
     @Test
+    fun `a record that fails to encode stops the journal the way a failed write does, with a stop record after it`() {
+        var encodeFailures = 0
+        val writer = writer(encode = { record ->
+            if (encodeFailures > 0) {
+                encodeFailures--
+                error("cannot encode")
+            }
+            JournalCodec.encode(record)
+        })
+        writer.append(open())
+        writer.append(change(seq = 41, value = "none"))
+        encodeFailures = 1
+        writer.append(change(seq = 42, value = "wifi"), callback("42"))
+        assertFalse(writer.append(change(seq = 43, value = "none")))
+
+        assertEquals(listOf("42"), dropped)
+        val journal = (StateJournalReader.read(journalBytes()) as JournalReadResult.Read).journal
+        assertEquals(listOf(41L), journal.changes.map { it.seq })
+        assertTrue(journal.stopped)
+        assertFalse(journal.undecodable)
+    }
+
+    @Test
+    fun `an error thrown while encoding a record is handled like any other encoding failure`() {
+        var fail = false
+        val writer = writer(encode = { record ->
+            if (fail) {
+                throw StackOverflowError("simulated")
+            }
+            JournalCodec.encode(record)
+        })
+        writer.append(open())
+        writer.append(change(seq = 41, value = "none"))
+        fail = true
+        writer.append(change(seq = 42, value = "wifi"))
+
+        val journal = (StateJournalReader.read(journalBytes()) as JournalReadResult.Read).journal
+        assertEquals(listOf(41L), journal.changes.map { it.seq })
+        assertTrue(journal.stopped)
+    }
+
+    @Test
+    fun `a failed first write truncates the file to zero bytes, adds no stop marker and reads back as absent`() {
+        var stops = 0
+        val writer = writer { out, bytes ->
+            out.write(bytes, 0, bytes.size / 2)
+            throw IOException("disk full")
+        }
+        writer.stopListener = { stops++ }
+        writer.append(open(), callback("open"))
+
+        assertTrue(writer.isStopped)
+        assertEquals(listOf("open"), dropped)
+        assertEquals(1, stops)
+        assertEquals(0L, journalFile().length())
+        assertEquals(JournalReadResult.Absent, StateJournalReader.read(journalBytes()))
+    }
+
+    @Test
     fun `if the stop record cannot be written either, the journal reads as interrupted rather than stopped`() {
         var failures = 0
         val writer = writer { out, bytes ->
@@ -288,8 +347,9 @@ internal class StateJournalTest {
     private fun writer(
         maxFileBytes: Long = 12L * 1024 * 1024,
         maxRecordBytes: Long = 1024L * 1024,
+        encode: (JournalRecord) -> ByteArray = JournalCodec::encode,
         writeBytes: (FileOutputStream, ByteArray) -> Unit = { out, bytes -> out.write(bytes) },
-    ) = StateJournalWriter(target(), BackgroundWorker(executor), errorHandler, maxFileBytes, maxRecordBytes, writeBytes)
+    ) = StateJournalWriter(target(), BackgroundWorker(executor), errorHandler, maxFileBytes, maxRecordBytes, writeBytes, encode)
 
     private fun target() = SessionPartWriteTarget(lazy { sessionsDir }, FakeClock()) { directory }
 

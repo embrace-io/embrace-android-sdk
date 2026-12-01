@@ -15,9 +15,9 @@ sealed class JournalReadResult {
 
     /**
      * A journal file that exists but is unusable: it has an unsupported or missing version, or its first complete
-     * record is not an open record.
+     * record is not an open record. [undecodable] is set where that first record is whole and does not decode.
      */
-    class Unread(val reason: String) : JournalReadResult()
+    class Unread(val reason: String, val undecodable: Boolean = false) : JournalReadResult()
 
     class Read(val journal: StateJournal) : JournalReadResult()
 }
@@ -114,7 +114,7 @@ object StateJournalReader {
                 return JournalReadResult.Unread("first record is not an opening")
             }
             val opening = open ?: return if (undecodable) {
-                JournalReadResult.Unread("first record does not decode")
+                JournalReadResult.Unread("first record does not decode", undecodable = true)
             } else {
                 JournalReadResult.Absent
             }

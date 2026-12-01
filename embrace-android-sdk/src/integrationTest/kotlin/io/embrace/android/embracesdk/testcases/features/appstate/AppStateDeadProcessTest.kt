@@ -177,6 +177,40 @@ internal class AppStateDeadProcessTest(private val otelSdkMode: OtelSdkMode) {
     }
 
     @Test
+    fun `a span started before the window that was never linked receives the dead part's highest number when the next launch delivers it`() {
+        assumeRecordedState(otelSdkMode)
+        var deadPartId = ""
+        runLaunch(
+            testCaseAction = {
+                val source = findDataSource<TestStateDataSource>()
+                recordSession(endInBackground = false) {
+                    deadPartId = activePartId()
+                    clock.tick(100)
+                    val start = clock.now()
+                    repeat(70) { i ->
+                        clock.tick(10)
+                        source.onStateChange("value$i", clock.now())
+                    }
+                    checkNotNull(embrace.startSpan("unlinked-left-running", startTimeMs = start))
+                    persistAfterOneInterval()
+                    killProcess()
+                }
+            },
+        )
+        closeDeadProcess()
+
+        runLaunch(
+            assertAction = {
+                val dead = getSessionEnvelopes(1, assertOrdering = false).deliveredAs(deadPartId)
+                val highest = dead.changeLog().listedChanges().maxOf { it.seq }
+                val span = dead.findSpanByName("unlinked-left-running")
+                assertNull(span.attr(AppStateKeys.SEQ))
+                assertEquals(highest.toString(), span.attr(AppStateKeys.END_SEQ))
+            },
+        )
+    }
+
+    @Test
     fun `a journal whose last record was cut by the kill still delivers the records before it, truncated`() {
         assumeRecordedState(otelSdkMode)
         var deadPartId = ""

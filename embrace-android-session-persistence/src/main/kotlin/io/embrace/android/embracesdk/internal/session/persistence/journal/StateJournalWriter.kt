@@ -54,6 +54,7 @@ class StateJournalWriter(
     private val maxFileBytes: Long = MAX_PART_FILE_BYTES,
     private val maxRecordBytes: Long = MAX_RECORD_BYTES,
     private val writeBytes: (FileOutputStream, ByteArray) -> Unit = { out, bytes -> out.write(bytes) },
+    private val encode: (JournalRecord) -> ByteArray = JournalCodec::encode,
 ) : StateJournalSink {
 
     private class Pending(val record: JournalRecord, val callback: AppendCallback?)
@@ -131,7 +132,14 @@ class StateJournalWriter(
     }
 
     private fun write(record: JournalRecord): Boolean {
-        val bytes = JournalCodec.encode(record)
+        // a record that cannot be encoded is handled like a write that failed before any of its bytes reached the file
+        val bytes = try {
+            encode(record)
+        } catch (exc: Throwable) {
+            errorHandler.trackSdkError(SdkErrorType.StateJournalWriteFail, exc)
+            stopWriting(appendStop = true)
+            return false
+        }
         val header = if (size == 0L) JournalCodec.HEADER else EMPTY
         val payloadSize = bytes.size - JournalCodec.LENGTH_BYTES
         if (payloadSize > maxRecordBytes || size + header.size + bytes.size + JournalCodec.STOP_RECORD_SIZE > maxFileBytes) {

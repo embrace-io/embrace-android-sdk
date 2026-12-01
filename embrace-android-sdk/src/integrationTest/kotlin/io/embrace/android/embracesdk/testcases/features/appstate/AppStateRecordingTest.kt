@@ -485,6 +485,33 @@ internal class AppStateRecordingTest(private val otelSdkMode: OtelSdkMode) {
     }
 
     @Test
+    fun `a change carries at most seven declared keys, and keys equal once cut to length count as one`() {
+        assumeRecordedState(otelSdkMode)
+        val long = "k".repeat(1_000)
+        val keys = listOf("${long}first", "${long}second", AppStateKeys.STEM + "spoof") + (1..8).map { "key-$it" }
+        val declaration = StateDeclaration("keyed", 100, keys, null)
+        testRule.runTest(
+            persistedRemoteConfig = recordedStateConfig(),
+            testCaseAction = {
+                eventBus.emit(StateDeclaration.KEY, declaration)
+                recordSession {
+                    val attributes = linkedMapOf("${long}first" to "one", "${long}second" to "two") + (1..8).map { "key-$it" to "$it" }
+                    eventBus.emit(StateUpdate.KEY, StateUpdate(declaration, "with-keys", false, clock.now(), attributes, 0))
+                }
+            },
+            assertAction = {
+                val event = checkNotNull(getSingleSessionEnvelope().changeLog().events).single {
+                    it.name == AppStateKeys.CHANGE_LOG_EVENT_PREFIX + "keyed" && it.attributes.value(AppStateKeys.NEW_VALUE) == "with-keys"
+                }
+                val ownKeys = event.attributes.keys() - setOf(AppStateKeys.SEQ, AppStateKeys.NEW_VALUE, AppStateKeys.NEW_VALUE_TYPE)
+                val cut = "k".repeat(997) + "..."
+                assertEquals(setOf(cut) + (1..6).map { "key-$it" }, ownKeys)
+                assertEquals("one", event.attributes.value(cut))
+            },
+        )
+    }
+
+    @Test
     fun `each change is published on the event bus where any handler can observe it`() {
         assumeRecordedState(otelSdkMode)
         val updates = CopyOnWriteArrayList<StateUpdate>()

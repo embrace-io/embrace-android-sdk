@@ -389,6 +389,9 @@ class StateRecorder(
         currentEntry = entry
     }
 
+    /**
+     * The keys a state's changes may carry, as cut to length: two keys that are the same once cut count as one.
+     */
     private fun keptKeys(declaration: StateDeclaration): Set<String> {
         val kept = LinkedHashSet<String>()
         for (key in declaration.attributeKeys) {
@@ -396,20 +399,25 @@ class StateRecorder(
                 break
             }
             if (!AppStateKeys.isReservedForChange(key)) {
-                kept.add(key)
+                kept.add(StateText.cutKey(key))
             }
         }
         return kept
     }
 
+    /**
+     * The attributes a change keeps: those whose key, once cut, the state declared, the first of any that cut the same.
+     */
     private fun keptAttributes(account: Account, attributes: Map<String, String>): List<JournalAttribute> {
         if (attributes.isEmpty() || account.keys.isEmpty()) {
             return emptyList()
         }
         val kept = ArrayList<JournalAttribute>(account.keys.size)
-        for (key in account.keys) {
-            val value = attributes[key] ?: continue
-            kept.add(JournalAttribute(StateText.cutKey(key), StateText.cutValue(value)))
+        for ((key, value) in attributes) {
+            val cut = StateText.cutKey(key)
+            if (cut in account.keys && kept.none { it.key == cut }) {
+                kept.add(JournalAttribute(cut, StateText.cutValue(value)))
+            }
         }
         return kept
     }

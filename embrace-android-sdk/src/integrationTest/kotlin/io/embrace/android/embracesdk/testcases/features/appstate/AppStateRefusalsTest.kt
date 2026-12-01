@@ -60,7 +60,7 @@ internal class AppStateRefusalsTest(private val otelSdkMode: OtelSdkMode) {
     }
 
     @Test
-    fun `a hosted report whose text the accepting data source cannot convert is dropped and counted under undeclared updates`() {
+    fun `unconvertible hosted text is dropped under its own counter, which wins over a bad timestamp on the same report`() {
         assumeRecordedState(otelSdkMode)
         testRule.runTest(
             persistedRemoteConfig = recordedStateConfig(),
@@ -68,13 +68,68 @@ internal class AppStateRefusalsTest(private val otelSdkMode: OtelSdkMode) {
                 val source = HostedTestDataSource(findDataSource<TestStateDataSource>().instrumentationArgs(), converts = false)
                 source.onDataCaptureEnabled()
                 recordSession {
-                    EmbraceInternalApi.internalInterface.reportState(HOSTED_STATE, "unconvertible", clock.now())
+                    val hosted = EmbraceInternalApi.internalInterface
+                    hosted.reportState(HOSTED_STATE, "unconvertible", clock.now())
+                    // bad in both text and time: only the text is counted
+                    hosted.reportState(HOSTED_STATE, "unconvertible-and-late", clock.now() + 60_000)
                 }
             },
             assertAction = {
                 val part = getSingleSessionEnvelope()
-                assertTrue(part.changeLog().listedChanges().none { it.value == "unconvertible" })
-                assertEquals(1, part.sdkCount("state_undeclared_update"))
+                assertTrue(part.changeLog().listedChanges().none { it.value.startsWith("unconvertible") })
+                assertEquals(2, part.sdkCount("state_hosted_value"))
+                assertEquals(0, part.sdkCount("state_undeclared_update"))
+                assertEquals(0, part.sdkCount("state_change_time"))
+            },
+        )
+    }
+
+    @Test
+    fun `starting a data source's capture again keeps its first declaration, so later hosted and own reports are recorded`() {
+        assumeRecordedState(otelSdkMode)
+        testRule.runTest(
+            persistedRemoteConfig = recordedStateConfig(),
+            testCaseAction = {
+                val source = HostedTestDataSource(findDataSource<TestStateDataSource>().instrumentationArgs(), converts = true)
+                source.onDataCaptureEnabled()
+                source.onDataCaptureEnabled()
+                recordSession {
+                    EmbraceInternalApi.internalInterface.reportState(HOSTED_STATE, "hosted-after-restart", clock.now())
+                    source.onStateChange("own-after-restart", clock.now())
+                }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                val listed = part.changeLog().listedChanges().filter { it.name == HOSTED_STATE }.map { it.value }
+                assertEquals(listOf("hosted-after-restart", "own-after-restart"), listed)
+                assertEquals(0, part.sdkCount("state_undeclared_update"))
+                assertEquals(0, part.sdkCount("state_declaration"))
+            },
+        )
+    }
+
+    @Test
+    fun `an oversized opening record leaves the part without an emb-states span and adds to the stopped-journal count`() {
+        assumeRecordedState(otelSdkMode)
+        // 600 states of about 2,000 characters each make the opening record exceed the per-record size cap
+        val states = (0 until 600).map { StateDeclaration("wide-$it", 100, emptyList(), null) }
+        testRule.runTest(
+            persistedRemoteConfig = recordedStateConfig(),
+            testCaseAction = {
+                states.forEach { declaration ->
+                    eventBus.emit(StateDeclaration.KEY, declaration)
+                    val value = "v".repeat(1_990) + declaration.name
+                    eventBus.emit(StateUpdate.KEY, StateUpdate(declaration, value, false, clock.now(), emptyMap(), 0))
+                }
+                recordSession { embrace.logInfo("logged while the journal is absent") }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                assertNull(part.changeLogOrNull())
+                assertTrue(part.sdkCount("state_journal_stopped") >= 1)
+                assertEquals(0, part.sdkCount("state_journal_unread"))
+                val log = getDeliveredLogs(1) { it.body == "logged while the journal is absent" }.single()
+                assertEquals(states.size, unpack(checkNotNull(log.attr(AppStateKeys.PACKED))).keys.count { it.startsWith("wide-") })
             },
         )
     }

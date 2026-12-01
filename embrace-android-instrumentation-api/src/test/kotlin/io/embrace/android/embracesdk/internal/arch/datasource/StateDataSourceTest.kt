@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.state.StateCounts
 import io.embrace.android.embracesdk.internal.state.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.StateUpdate
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -211,6 +212,27 @@ internal class StateDataSourceTest {
     }
 
     @Test
+    fun `trackAppliedLimit for a refused report runs with reportLock released`() {
+        val updates = Collections.synchronizedList(mutableListOf<StateUpdate>())
+        lateinit var recorded: LeavingStateDataSource
+        var reportedWhileCounting = false
+        val telemetry = object : InternalTelemetryService by FakeInternalTelemetryService() {
+            override fun trackAppliedLimit(telemetryType: String, limitType: AppliedLimitType) {
+                // a report from another thread would wait for the lock if this were called with it held
+                val other = thread { recorded.onStateChange("from-another-thread", args.clock.now()) }
+                other.join(TimeUnit.SECONDS.toMillis(5))
+                reportedWhileCounting = !other.isAlive
+            }
+        }
+        recorded = recordedSource(mutableListOf(), updates, telemetry)
+        recorded.onDataCaptureEnabled()
+
+        recorded.onStateChange("refused-for-its-time", args.clock.now() + 1)
+        assertTrue(reportedWhileCounting)
+        assertEquals("from-another-thread", updates.last().value.text)
+    }
+
+    @Test
     fun `hosted values pass through the same checks, and unparseable text is counted separately`() {
         val declarations = mutableListOf<StateDeclaration>()
         val updates = mutableListOf<StateUpdate>()
@@ -254,10 +276,15 @@ internal class StateDataSourceTest {
         assertEquals(updates.last().value.text, recorded.getCurrentStateValue().toString())
     }
 
-    private fun recordedSource(declarations: MutableList<StateDeclaration>, updates: MutableList<StateUpdate>): LeavingStateDataSource {
+    private fun recordedSource(
+        declarations: MutableList<StateDeclaration>,
+        updates: MutableList<StateUpdate>,
+        telemetryService: InternalTelemetryService = FakeInternalTelemetryService(),
+    ): LeavingStateDataSource {
         args = FakeInstrumentationArgs(
             configService = FakeConfigService(stateRecorderEnabled = true),
             processStartTimeMs = PROCESS_START_MS,
+            telemetryService = telemetryService,
         )
         args.eventBus.addHandler(StateChannels.DECLARATION) { declarations.add(it) }
         args.eventBus.addHandler(StateChannels.UPDATE) { updates.add(it) }

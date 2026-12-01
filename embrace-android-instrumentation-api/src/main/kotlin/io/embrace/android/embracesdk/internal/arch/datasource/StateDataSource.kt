@@ -254,39 +254,46 @@ abstract class StateDataSource<T : Any>(
 
     /**
      * Judges one report and publishes it if it is a change, or if it carries a count of changes the instrumentation dropped.
+     * A report that is refused is counted here, after [reportLock] has been released.
      */
     private fun publish(newState: T, timeMs: Long, extraAttributes: Map<String, String>, dropped: Int) {
-        synchronized(reportLock) {
-            val held = publishedValue
-            if (held == null) {
-                count(StateCounts.UNDECLARED_UPDATE)
-                return
-            }
-            if (timeMs < args.processStartTimeMs || timeMs > clock.now()) {
-                count(StateCounts.TIME_REFUSED)
-                if (dropped > 0) {
-                    // a bad timestamp says nothing about the dropped count, so that part is still passed on
-                    args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, held, clock.now(), droppedCount = dropped))
-                }
-                return
-            }
-            val value = newState.toStateValue()
-            val changed = value != held
-            if (!changed && dropped <= 0) {
-                return
-            }
-            var attributes = emptyMap<String, String>()
-            if (changed) {
-                // always called on a change: the call has the side effect of clearing the tallies for the new value
-                val outgoing = outgoingValueAttributes(currentState.get())
-                if (dropped <= 0) {
-                    attributes = if (extraAttributes.isEmpty()) outgoing else outgoing + extraAttributes
-                }
-                currentState.set(newState)
-                publishedValue = value
-            }
-            args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, value, timeMs, attributes, dropped))
+        val refusal = synchronized(reportLock) {
+            judge(newState, timeMs, extraAttributes, dropped)
         }
+        if (refusal != null) {
+            count(refusal)
+        }
+    }
+
+    /**
+     * Does the work of [publish] with [reportLock] held, and returns the name to count a refused report under, or null.
+     */
+    private fun judge(newState: T, timeMs: Long, extraAttributes: Map<String, String>, dropped: Int): String? {
+        val held = publishedValue ?: return StateCounts.UNDECLARED_UPDATE
+        if (timeMs < args.processStartTimeMs || timeMs > clock.now()) {
+            if (dropped > 0) {
+                // a bad timestamp says nothing about the dropped count, so that part is still passed on
+                args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, held, clock.now(), droppedCount = dropped))
+            }
+            return StateCounts.TIME_REFUSED
+        }
+        val value = newState.toStateValue()
+        val changed = value != held
+        if (!changed && dropped <= 0) {
+            return null
+        }
+        var attributes = emptyMap<String, String>()
+        if (changed) {
+            // always called on a change: the call has the side effect of clearing the tallies for the new value
+            val outgoing = outgoingValueAttributes(currentState.get())
+            if (dropped <= 0) {
+                attributes = if (extraAttributes.isEmpty()) outgoing else outgoing + extraAttributes
+            }
+            currentState.set(newState)
+            publishedValue = value
+        }
+        args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, value, timeMs, attributes, dropped))
+        return null
     }
 
     private fun onHostedReport(text: String, timestampMs: Long) {

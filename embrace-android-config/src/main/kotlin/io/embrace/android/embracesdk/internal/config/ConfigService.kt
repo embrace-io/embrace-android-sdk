@@ -51,6 +51,12 @@ interface ConfigService {
     val enabledPctRollouts: List<String>
 
     /**
+     * True when the state recorder is active for this process: its rollout flag selects the device and state capture,
+     * multi-file persistence and the Kotlin OpenTelemetry SDK are all enabled. Evaluated lazily and then cached.
+     */
+    val stateRecorderEnabled: Boolean
+
+    /**
      * The app framework that is currently in use.
      */
     val appFramework: AppFramework

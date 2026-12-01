@@ -181,19 +181,27 @@ public final class io/embrace/android/embracesdk/internal/api/ExperimentApi$Defa
 public abstract interface class io/embrace/android/embracesdk/internal/api/InstrumentationApi {
 	public abstract fun activityLoaded (Landroid/app/Activity;)V
 	public abstract fun addLoadTraceAttribute (Landroid/app/Activity;Ljava/lang/String;Ljava/lang/Object;)V
-	public fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJ)V
-	public abstract fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public synthetic fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJ)V
+	public abstract fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;)V
+	public fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public static synthetic fun addLoadTraceChildSpan$default (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Landroid/app/Activity;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public abstract fun addStartupTraceAttribute (Ljava/lang/String;Ljava/lang/Object;)V
-	public fun addStartupTraceChildSpan (Ljava/lang/String;JJ)V
-	public abstract fun addStartupTraceChildSpan (Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public synthetic fun addStartupTraceChildSpan (Ljava/lang/String;JJ)V
+	public abstract fun addStartupTraceChildSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;)V
+	public fun addStartupTraceChildSpan (Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public static synthetic fun addStartupTraceChildSpan$default (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public abstract fun appReady ()V
 	public abstract fun getSdkCurrentTimeMs ()J
 	public abstract fun observeNavigation (Landroid/app/Activity;Ljava/lang/Object;)V
 }
 
 public final class io/embrace/android/embracesdk/internal/api/InstrumentationApi$DefaultImpls {
-	public static fun addLoadTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Landroid/app/Activity;Ljava/lang/String;JJ)V
-	public static fun addStartupTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Ljava/lang/String;JJ)V
+	public static synthetic fun addLoadTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Landroid/app/Activity;Ljava/lang/String;JJ)V
+	public static fun addLoadTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Landroid/app/Activity;Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public static synthetic fun addLoadTraceChildSpan$default (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Landroid/app/Activity;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun addStartupTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Ljava/lang/String;JJ)V
+	public static fun addStartupTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public static synthetic fun addStartupTraceChildSpan$default (Lio/embrace/android/embracesdk/internal/api/InstrumentationApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
 public abstract interface class io/embrace/android/embracesdk/internal/api/LoggingApi {
@@ -256,8 +264,10 @@ public abstract interface class io/embrace/android/embracesdk/internal/api/SdkAp
 }
 
 public final class io/embrace/android/embracesdk/internal/api/SdkApi$DefaultImpls {
-	public static fun addLoadTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/SdkApi;Landroid/app/Activity;Ljava/lang/String;JJ)V
-	public static fun addStartupTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/SdkApi;Ljava/lang/String;JJ)V
+	public static synthetic fun addLoadTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/SdkApi;Landroid/app/Activity;Ljava/lang/String;JJ)V
+	public static fun addLoadTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/SdkApi;Landroid/app/Activity;Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public static synthetic fun addStartupTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/SdkApi;Ljava/lang/String;JJ)V
+	public static fun addStartupTraceChildSpan (Lio/embrace/android/embracesdk/internal/api/SdkApi;Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
 	public static fun getOpenTelemetryKotlin (Lio/embrace/android/embracesdk/internal/api/SdkApi;)Lio/opentelemetry/kotlin/OpenTelemetry;
 	public static fun logCustomStacktrace (Lio/embrace/android/embracesdk/internal/api/SdkApi;[Ljava/lang/StackTraceElement;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Ljava/lang/String;)V
 	public static fun logError (Lio/embrace/android/embracesdk/internal/api/SdkApi;Ljava/lang/String;)V

@@ -27,7 +27,6 @@ import io.embrace.android.embracesdk.internal.toEmbracePayload
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
@@ -92,18 +91,11 @@ internal class AppStartupTraceTest(
                     name = "custom-span-with-stuff",
                     startTimeMs = customStartTimeMs,
                     endTimeMs = customEndTimeMs,
-                    attributes = mapOf("custom" to "attribute"),
-                    events = listOf(
-                        checkNotNull(
-                            EmbraceSpanEvent.create(
-                                name = "custom-event",
-                                timestampMs = customEndTimeMs,
-                                attributes = mapOf("custom" to "attribute")
-                            )
-                        )
-                    ),
-                    errorCode = ErrorCode.Failure
-                )
+                    errorCode = ErrorCode.Failure,
+                ) {
+                    addAttribute("custom", "attribute")
+                    addEvent("custom-event", customEndTimeMs, mapOf("custom" to "attribute"))
+                }
                 embrace.addStartupTraceAttribute("custom-attribute", "yes")
                 clock.tick(55)
                 activityInitStartMs = clock.now()

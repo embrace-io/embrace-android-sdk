@@ -130,12 +130,11 @@ class StateRecorder(
             journal = next
             journalStopped = false
             val open = StateJournalRecord.Open(partStartMs, snapshot, counts ?: emptyList())
-            if (handOver(next, open)) {
+            val handed = handOver(next, open)
+            if (handed || open.isWritten) {
                 replay?.onPartOpened(open)
-                false
-            } else {
-                true
             }
+            !handed
         }
         countStop(unclosed)
         if (unopened) {
@@ -246,11 +245,14 @@ class StateRecorder(
             value = update.value,
             attributes = state.keep(update.attributes),
         )
-        if (!handOver(target, change)) {
+        val handed = handOver(target, change)
+        if (!handed && !change.isWritten) {
             return STOPPED
         }
+
+        // a failed hand-over can follow a write. The record is then settled as written, and the replay is told as usual
         val replayed = replay?.onChange(change, after, previous) ?: true
-        return if (replayed) 0 else EVENT_LEFT_OUT
+        return (if (handed) 0 else STOPPED) or (if (replayed) 0 else EVENT_LEFT_OUT)
     }
 
     /**

@@ -305,6 +305,51 @@ internal class StateRecorderTest {
     }
 
     @Test
+    fun `a Change settled as written whose offer returns false is replayed and counts one stop`() {
+        val journal = LateFailingJournal { it is StateJournalRecord.Change }
+        recorder.beginJournal(journal, clock.now())
+        report(network, "wifi")
+
+        assertEquals(listOf(1L), replay.changes.map { it.first.sequence })
+        assertEquals(1, telemetry.count(StateCounts.JOURNAL_STOPPED))
+        assertEquals(0, telemetry.count(StateCounts.EVENT_LEFT_OUT))
+
+        // the journal has stopped all the same: nothing after that change is handed over or replayed
+        report(network, "none")
+        recorder.endJournal()
+        assertEquals(2, journal.records.size)
+        assertEquals(1, replay.changes.size)
+        assertEquals(1, telemetry.count(StateCounts.JOURNAL_STOPPED))
+        assertEquals(0, telemetry.count(StateCounts.EVENT_LEFT_OUT))
+    }
+
+    @Test
+    fun `an Open settled as written whose offer returns false is replayed and counts one stop`() {
+        val journal = LateFailingJournal { it is StateJournalRecord.Open }
+        recorder.beginJournal(journal, clock.now())
+
+        assertEquals(1, replay.opened.size)
+        assertEquals(1, telemetry.count(StateCounts.JOURNAL_STOPPED))
+
+        report(network, "wifi")
+        recorder.endJournal()
+        assertEquals(1, journal.records.size)
+        assertTrue(replay.changes.isEmpty())
+        assertEquals(1, telemetry.count(StateCounts.JOURNAL_STOPPED))
+    }
+
+    @Test
+    fun `a Change settled as written whose offer returns false counts state_change_event when the replay is full`() {
+        val journal = LateFailingJournal { it is StateJournalRecord.Change }
+        recorder.beginJournal(journal, clock.now())
+        replay.full = true
+        report(network, "wifi")
+
+        assertEquals(1, telemetry.count(StateCounts.JOURNAL_STOPPED))
+        assertEquals(1, telemetry.count(StateCounts.EVENT_LEFT_OUT))
+    }
+
+    @Test
     fun `onJournalStopped ends listing for the current journal and counts once`() {
         val journal = openJournal()
         report(network, "wifi")

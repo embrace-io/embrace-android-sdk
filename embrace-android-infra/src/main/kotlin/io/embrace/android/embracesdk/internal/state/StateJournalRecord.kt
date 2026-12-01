@@ -33,6 +33,12 @@ sealed class StateJournalRecord {
     }
 
     /**
+     * Whether this record is already known to have reached the file.
+     */
+    val isWritten: Boolean
+        get() = resolution.get() === WRITTEN
+
+    /**
      * Settles whether this record was written. Only the first call has any effect.
      */
     fun resolve(written: Boolean) {
@@ -126,6 +132,10 @@ interface StateJournal {
 
     /**
      * Takes [record] for writing and returns whether it could be handed on. It must not throw and must not block.
+     *
+     * Returning false closes the journal to further offers. It does not by itself say that [record] was dropped: an
+     * implementation that queues can find the record already taken off its queue by a drain that was ending. Callers read
+     * [StateJournalRecord.isWritten], which is settled by the time this returns.
      */
     fun offer(record: StateJournalRecord): Boolean
 

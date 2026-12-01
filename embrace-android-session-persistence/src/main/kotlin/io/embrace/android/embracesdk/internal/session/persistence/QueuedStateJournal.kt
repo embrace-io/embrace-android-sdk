@@ -35,7 +35,8 @@ class QueuedStateJournal(
         }
         queue.add(record)
         if (scheduled.compareAndSet(false, true) && !submit()) {
-            // nothing will run to take what is queued, so it can never reach the file
+            // nothing will run to take what is still queued, so it can never reach the file. A drain that was finishing may
+            // have taken this record first: it has then settled the record, and lowered the flag only after doing so
             refusing = true
             discardQueued()
             return false

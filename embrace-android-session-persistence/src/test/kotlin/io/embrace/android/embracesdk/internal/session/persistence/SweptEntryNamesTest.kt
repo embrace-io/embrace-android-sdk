@@ -58,6 +58,7 @@ internal class SweptEntryNamesTest {
                 SessionPartFile.entries.forEach { file ->
                     assertTrue("${file.fileName} rejected", allowed(listOf(dirName, file.fileName)))
                 }
+                assertTrue("$STATE_JOURNAL_FILE_NAME rejected", allowed(listOf(dirName, STATE_JOURNAL_FILE_NAME)))
             }
         }
     }

@@ -14,4 +14,9 @@ internal interface PreparedLogExporter {
      * Stores [sdkCopy] in the SDK's sink, then runs [beforeExternal], then hands [record] to the app's exporters.
      */
     fun exportPrepared(record: LogRecordData, sdkCopy: Log, beforeExternal: () -> Unit): OperationResultCode
+
+    /**
+     * Hands [record] to the app's exporters and stores nothing in the SDK's sink.
+     */
+    fun exportToAppOnly(record: LogRecordData)
 }

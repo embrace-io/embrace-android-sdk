@@ -69,6 +69,7 @@ object ProfileJourney {
         Embrace.untrackFeatureFlag(key)
     }
 
+    @Suppress("DEPRECATION")
     private fun embraceSpans(iteration: Int) {
         val attributes = mapOf("iteration" to iteration.toString())
 

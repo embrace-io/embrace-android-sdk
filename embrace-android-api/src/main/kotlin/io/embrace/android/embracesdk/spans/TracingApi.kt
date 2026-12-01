@@ -137,6 +137,13 @@ public interface TracingApi {
      * Return the [EmbraceSpan] corresponding to the given [spanId] if it is active or it has completed in the current session.
      * Returns null if a span corresponding to the given [spanId] cannot be found, which can happen if this span never existed or
      * if was completed in a prior session.
+     *
+     * Deprecated: retain the [EmbraceSpan] returned when the span is started, or register a SpanProcessor to observe spans.
+     * If neither fits your use-case, please contact Embrace with feedback.
      */
+    @Deprecated(
+        "Retain the EmbraceSpan returned when starting a span, or use a SpanProcessor instead. " +
+            "If neither fits your use-case, please contact Embrace with feedback.",
+    )
     public fun getSpan(spanId: String): EmbraceSpan?
 }

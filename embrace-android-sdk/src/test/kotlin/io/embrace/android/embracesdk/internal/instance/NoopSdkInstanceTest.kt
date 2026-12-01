@@ -38,6 +38,7 @@ internal class NoopSdkInstanceTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `records nothing`() {
         assertFalse(instance.addUserSessionProperty("key", "value", PropertyScope.Permanent))
         assertFalse(instance.recordCompletedSpan("span", 1, 2))

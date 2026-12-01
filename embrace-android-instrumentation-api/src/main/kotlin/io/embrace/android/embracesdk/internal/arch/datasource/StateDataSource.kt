@@ -6,8 +6,16 @@ import io.embrace.android.embracesdk.internal.arch.SessionPartChangeListener
 import io.embrace.android.embracesdk.internal.arch.SessionPartEndListener
 import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.state.HostedStateReportHandler
+import io.embrace.android.embracesdk.internal.state.StateChannels
+import io.embrace.android.embracesdk.internal.state.StateCounts
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateUpdate
+import io.embrace.android.embracesdk.internal.state.StateValue
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -18,12 +26,16 @@ import java.util.concurrent.atomic.AtomicReference
  * When state capture begins, a span will be cut for each session part that it overlaps with. By default, state capture begins when the
  * data source is created, but it can be deferred to when [onStateChange] is first called if [captureStateOnCreation] is overridden and
  * set to false.
+ *
+ * When [recorded] is true no span token is created. [onDataCaptureEnabled] emits a [StateDeclaration] and an initial
+ * [StateUpdate] with [defaultValue] on the event bus, and [onStateChange] emits a [StateUpdate] for each new value.
  */
 abstract class StateDataSource<T : Any>(
     private val args: InstrumentationArgs,
     private val stateTypeFactory: (initialValue: T) -> SchemaType.State<T>,
     defaultValue: T,
     maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+    changeAttributeKeys: List<String> = emptyList(),
 ) : SessionPartEndListener, SessionPartChangeListener, DataSourceImpl(
     args = args,
     limitStrategy = UpToLimitStrategy { maxTransitions },
@@ -43,6 +55,41 @@ abstract class StateDataSource<T : Any>(
     protected open val captureStateOnCreation: Boolean = true
 
     private val currentState: AtomicReference<T> = AtomicReference(defaultValue)
+
+    /**
+     * Whether state goes to the SDK's ordered recorder rather than into a span of this data source's own.
+     */
+    protected val recorded: Boolean = args.configService.stateRecorderEnabled
+
+    /**
+     * Serialises [publish] when [recorded]. Comparing against the published value and emitting the update have to be one
+     * step, or concurrent callers could emit in a different order than they compared in.
+     */
+    private val reportLock = Any()
+
+    /**
+     * The value last published to the recorder, guarded by [reportLock]. Null until the state has been declared.
+     */
+    private var publishedValue: StateValue? = null
+
+    private val declaration: StateDeclaration by lazy {
+        StateDeclaration(
+            name = stateTypeFactory(defaultValue).stateName,
+            changeLimit = maxTransitions,
+            attributeKeys = changeAttributeKeys,
+            hostedReports = if (acceptsHostedReports) HostedStateReportHandler(::onHostedReport) else null,
+        )
+    }
+
+    /**
+     * Whether a layer hosted on top of the SDK may report values of this state.
+     */
+    protected open val acceptsHostedReports: Boolean = false
+
+    /**
+     * The value a hosted layer's [text] stands for, or null if this state cannot take it.
+     */
+    protected open fun hostedValue(text: String): T? = null
     private val partStateToken: AtomicReference<SessionPartStateToken<T>?> = AtomicReference()
     private val unrecordedTransitions = AtomicReference(noUnrecordedTransitions)
     private val stateCaptureActive = AtomicBoolean(false)
@@ -72,6 +119,10 @@ abstract class StateDataSource<T : Any>(
         transitionAttributes: Map<String, String> = emptyMap(),
         droppedTransitions: Int = 0,
     ) {
+        if (recorded) {
+            publish(newState, transitionTimeMs, transitionAttributes, droppedTransitions)
+            return
+        }
         if (!stateCaptureActive.get()) {
             startStateCapture()
         }
@@ -130,6 +181,9 @@ abstract class StateDataSource<T : Any>(
      * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable.
      */
     fun currentStateAttributes(): Map<String, Any> {
+        if (recorded) {
+            return emptyMap()
+        }
         val value = currentState.get()
         return buildMap {
             put(stateAttributeKey, value)
@@ -151,13 +205,18 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onDataCaptureEnabled() {
-        if (captureStateOnCreation) {
+        if (recorded) {
+            declare()
+        } else if (captureStateOnCreation) {
             startStateCapture()
         }
     }
 
     @CallSuper
     override fun onPreSessionEnd() {
+        if (recorded) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = true
             partStateToken.getAndSet(null)
@@ -168,11 +227,80 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPostSessionChange() {
+        if (recorded) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = false
             createSessionStateSpan(currentState.get())
         }
     }
+
+    /**
+     * Declares the state and gives it its first value, so that it has one from the moment capture begins.
+     */
+    private fun declare() {
+        synchronized(reportLock) {
+            if (publishedValue != null) {
+                return
+            }
+            val first = currentState.get().toStateValue()
+            publishedValue = first
+            stateCaptureActive.set(true)
+            args.eventBus.emit(StateChannels.DECLARATION, declaration)
+            args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, first, clock.now()))
+        }
+    }
+
+    /**
+     * Judges one report and publishes it if it is a change, or if it carries a count of changes the instrumentation dropped.
+     */
+    private fun publish(newState: T, timeMs: Long, extraAttributes: Map<String, String>, dropped: Int) {
+        synchronized(reportLock) {
+            val held = publishedValue
+            if (held == null) {
+                count(StateCounts.UNDECLARED_UPDATE)
+                return
+            }
+            if (timeMs < args.processStartTimeMs || timeMs > clock.now()) {
+                count(StateCounts.TIME_REFUSED)
+                if (dropped > 0) {
+                    // a bad timestamp says nothing about the dropped count, so that part is still passed on
+                    args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, held, clock.now(), droppedCount = dropped))
+                }
+                return
+            }
+            val value = newState.toStateValue()
+            val changed = value != held
+            if (!changed && dropped <= 0) {
+                return
+            }
+            var attributes = emptyMap<String, String>()
+            if (changed) {
+                // always called on a change: the call has the side effect of clearing the tallies for the new value
+                val outgoing = outgoingValueAttributes(currentState.get())
+                if (dropped <= 0) {
+                    attributes = if (extraAttributes.isEmpty()) outgoing else outgoing + extraAttributes
+                }
+                currentState.set(newState)
+                publishedValue = value
+            }
+            args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, value, timeMs, attributes, dropped))
+        }
+    }
+
+    private fun onHostedReport(text: String, timestampMs: Long) {
+        val value = hostedValue(text)
+        if (value == null) {
+            count(StateCounts.HOSTED_VALUE)
+        } else {
+            publish(value, timestampMs, emptyMap(), 0)
+        }
+    }
+
+    private fun T.toStateValue(): StateValue = StateValue.of(toString(), this is SystemStateValue)
+
+    private fun count(name: String) = telemetryService.trackAppliedLimit(name, AppliedLimitType.DROP)
 
     private fun startStateCapture() {
         synchronized(partStateLock) {

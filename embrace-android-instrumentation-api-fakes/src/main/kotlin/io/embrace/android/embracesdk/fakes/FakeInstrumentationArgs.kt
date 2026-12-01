@@ -44,6 +44,7 @@ class FakeInstrumentationArgs(
     override val uuidSource: UuidSource = TestUuidSource(),
     override val ordinalStore: OrdinalStore = FakeOrdinalStore(),
     override val processIdentifier: String = "fake-process-id",
+    override val processStartTimeMs: Long = 0L,
     override val processStateTracker: ProcessStateTracker = FakeProcessStateTracker(),
     override val telemetryService: InternalTelemetryService = FakeInternalTelemetryService(),
     override val packageInfo: PackageInfo? = null,

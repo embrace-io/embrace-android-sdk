@@ -18,7 +18,12 @@ class NavigationStateDataSource(
     stateTypeFactory = ::NavigationState,
     defaultValue = Screen.Initializing,
     maxTransitions = MAX_NAVIGATION_STATE_TRANSITIONS,
+    changeAttributeKeys = SCREEN_ATTRIBUTE_KEYS,
 ) {
+
+    override val acceptsHostedReports: Boolean = true
+
+    override fun hostedValue(text: String): Screen = Screen.Named(text)
 
     override fun onDataCaptureEnabled() {
         super.onDataCaptureEnabled()
@@ -44,5 +49,10 @@ class NavigationStateDataSource(
 
     companion object {
         private const val MAX_NAVIGATION_STATE_TRANSITIONS = 1000
+
+        /**
+         * The only attributes a change of screen carries: the frame counts of the screen being left.
+         */
+        private val SCREEN_ATTRIBUTE_KEYS = listOf("smoothness.dropped_frames", "smoothness.expected_frames")
     }
 }

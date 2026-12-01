@@ -32,6 +32,7 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA },
             logRecordExporter = logRecordExporter,
+            nowNanos = { OBSERVED_NANOS },
         )
     }
 
@@ -75,6 +76,7 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA - EmbCommonAttributes.EMB_EXPERIMENTS },
             logRecordExporter = logRecordExporter,
+            nowNanos = { OBSERVED_NANOS },
         )
         val log = FakeReadWriteLogRecord().apply {
             setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoofed")
@@ -196,6 +198,7 @@ internal class EmbraceLogRecordProcessorTest {
 
     private companion object {
         const val SESSION_ATTRIBUTE_NAME = "session-attr"
+        const val OBSERVED_NANOS = 42_000_000L
         const val EXPERIMENT_RECORDS = "e:checkout-flow:variant-a:1000;f:dark-mode::2000"
         const val DEAD_PROCESS_EXPERIMENT_RECORDS = "e:dead-exp:variant-z:500"
         val METADATA = mapOf(

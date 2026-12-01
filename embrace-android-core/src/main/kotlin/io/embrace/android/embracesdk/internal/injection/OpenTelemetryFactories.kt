@@ -31,6 +31,7 @@ fun createOtelSdkConfig(
     systemInfo: SystemInfo,
     uuidSource: UuidSource,
     errorHandler: ErrorHandler,
+    nowNanos: () -> Long,
     externalOtelConfig: ExternalOtelConfig = ExternalOtelConfig(),
     sessionIdsProvider: () -> SessionIdsProvider? = { null },
     userIdProvider: () -> String? = { null },
@@ -54,6 +55,7 @@ fun createOtelSdkConfig(
     externalConfig = externalOtelConfig,
     stateRecorder = stateRecorder,
     stateRendering = stateRendering,
+    nowNanos = nowNanos,
 )
 
 fun createCurrentSessionPartSpan(

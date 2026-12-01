@@ -41,6 +41,7 @@ class OtelSdkConfig(
     private val eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
+    private val nowNanos: () -> Long,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
     stateRecorder: StateRecorder? = null,
     stateRendering: String? = null,
@@ -131,6 +132,7 @@ class OtelSdkConfig(
             uuidSource,
             eventMetadataProvider,
             logRecordExporter,
+            nowNanos,
         )
     }
 

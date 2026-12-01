@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.fakes.FakeAttributesMutator
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
+import io.embrace.android.embracesdk.fakes.FakeOtelKotlinClock
 import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.fakes.FakeReadWriteSpan
 import io.embrace.android.embracesdk.fakes.FakeSpan
@@ -47,6 +48,7 @@ internal class OtelSdkConfigTest {
             systemInfo = systemInfo,
             uuidSource = TestUuidSource(),
             externalExportDispatcher = immediateExportDispatcher(),
+            nowNanos = FakeOtelKotlinClock()::now,
         )
 
         val attrs = FakeAttributesMutator().apply(configuration.resourceAction).attributes
@@ -120,6 +122,7 @@ internal class OtelSdkConfigTest {
         systemInfo = SystemInfo(),
         uuidSource = TestUuidSource(),
         externalExportDispatcher = immediateExportDispatcher(),
+        nowNanos = FakeOtelKotlinClock()::now,
         externalConfig = externalConfig,
     )
 }

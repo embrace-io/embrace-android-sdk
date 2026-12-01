@@ -78,6 +78,7 @@ internal class ExternalLoggerTest(
     fun `record a log with otel logging API during a session`() {
         var logTime: Long = -1L
         var observedTime: Long = -1L
+        var emitTime: Long = -1L
         var trackStartMs: Long = -1L
         var exportedOTelLog: LogRecordData? = null
         testRule.runTest(
@@ -95,6 +96,8 @@ internal class ExternalLoggerTest(
                     embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAt = trackStartMs)
                     logTime = clock.now().millisToNanos()
                     embrace.addUserSessionProperty("session-attr", "blah", PropertyScope.PERMANENT)
+                    clock.tick(EMIT_DELAY_MS)
+                    emitTime = clock.now().millisToNanos()
                     embLogger.emit(
                         body = "test",
                         eventName = null,
@@ -106,6 +109,7 @@ internal class ExternalLoggerTest(
                     ) {
                         setStringAttribute("foo", "bar")
                         setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoof")
+                        setStringAttribute(OBSERVED_TIME_KEY, "set-by-the-app")
                     }
                     clock.tick(2000L)
                 }
@@ -143,7 +147,16 @@ internal class ExternalLoggerTest(
                         attributes[EmbCommonAttributes.EMB_EXPERIMENTS],
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayload(), getSingleLogEnvelope().getLastLog())
+                // a supplied timestamp makes Embrace's copy carry the emit time, overriding the app's string
+                val delivered = getSingleLogEnvelope().getLastLog()
+                val observed = checkNotNull(delivered.attributes).single { it.key == OBSERVED_TIME_KEY }
+                assertEquals(emitTime.toString(), observed.data)
+                assertEquals("set-by-the-app", exportedOTelLog.attributes[OBSERVED_TIME_KEY])
+                val exported = exportedOTelLog.toEmbracePayload()
+                assertEquals(
+                    exported.copy(attributes = exported.attributes?.filterNot { it.key == OBSERVED_TIME_KEY }),
+                    delivered.copy(attributes = delivered.attributes?.minus(observed)),
+                )
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -155,6 +168,7 @@ internal class ExternalLoggerTest(
     fun `record an event with otel logging API in the background with a span parent`() {
         var logTime: Long = -1L
         var observedTime: Long = -1L
+        var emitTime: Long = -1L
         var userSessionId = ""
         var sessionPartId = ""
         var parentContext: SpanContext? = null
@@ -176,6 +190,8 @@ internal class ExternalLoggerTest(
                 sessionPartId = sessionIds.sessionPartId
                 val span = embOpenTelemetry.getTracer("").startSpan("my-span")
                 parentContext = span.spanContext
+                clock.tick(EMIT_DELAY_MS)
+                emitTime = clock.now().millisToNanos()
                 embLogger.emit(
                     body = "event",
                     eventName = "my.event",
@@ -213,7 +229,16 @@ internal class ExternalLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayload(), getSingleLogEnvelope().getLastLog())
+                // a supplied timestamp makes Embrace's copy carry the emit time; the exported record has none
+                val delivered = getSingleLogEnvelope().getLastLog()
+                val observed = checkNotNull(delivered.attributes).single { it.key == OBSERVED_TIME_KEY }
+                assertEquals(emitTime.toString(), observed.data)
+                assertNull(exportedOTelLog.attributes[OBSERVED_TIME_KEY])
+                val exported = exportedOTelLog.toEmbracePayload()
+                assertEquals(
+                    exported.copy(attributes = exported.attributes?.filterNot { it.key == OBSERVED_TIME_KEY }),
+                    delivered.copy(attributes = delivered.attributes?.minus(observed)),
+                )
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -361,6 +386,9 @@ internal class ExternalLoggerTest(
     }
 
     internal companion object {
+        private const val OBSERVED_TIME_KEY = "emb.observed_time_unix_nano"
+        private const val EMIT_DELAY_MS = 250L
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun modes(): List<Array<Any>> = OtelSdkMode.parameters()

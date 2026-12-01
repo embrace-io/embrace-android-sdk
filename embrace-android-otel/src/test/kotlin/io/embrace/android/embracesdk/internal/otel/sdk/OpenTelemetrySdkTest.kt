@@ -176,6 +176,7 @@ internal class OpenTelemetrySdkTest(
             systemInfo = systemInfo,
             uuidSource = TestUuidSource(),
             externalExportDispatcher = immediateExportDispatcher(),
+            nowNanos = FakeOtelKotlinClock()::now,
         )
         spanExporter = FakeSpanExporter()
         logExporter = FakeLogRecordExporter()

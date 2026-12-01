@@ -5,6 +5,12 @@ package io.embrace.android.embracesdk.internal.otel.logs
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
+import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
+import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
+import io.embrace.android.embracesdk.internal.otel.state.log.LogMark
+import io.embrace.android.embracesdk.internal.otel.state.log.logMark
+import io.embrace.android.embracesdk.internal.payload.Attribute
+import io.embrace.android.embracesdk.internal.state.StateKeys
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
@@ -23,12 +29,16 @@ internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
     private val logRecordExporter: InlineExporter<LogRecordData>,
+    private val nowNanos: () -> Long,
 ) : LogRecordProcessor {
+
+    private val preparedExporter = logRecordExporter as? PreparedLogExporter
 
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
 
     override fun onEmit(log: ReadWriteLogRecord, context: Context) {
         val attributes = log.attributes
+        val mark = context.logMark()
 
         if (!attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
             log.setStringAttribute(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
@@ -58,10 +68,50 @@ internal class EmbraceLogRecordProcessor(
 
         // exported on the calling thread: a crash log has to reach the sink before crash teardown
         // persists the payload and the process dies. See [InlineExporter].
-        logRecordExporter.exportInline(listOf(log))
+        export(log, mark)
     }
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
+
+    private fun export(log: ReadWriteLogRecord, mark: LogMark?) {
+        val exporter = preparedExporter
+        val attributes = log.attributes
+        val observedNanos = observedTimeNanos(log, mark)
+        val unchanged = observedNanos == null && !attributes.hasReservedKeys()
+
+        if (exporter == null || unchanged) {
+            logRecordExporter.exportInline(listOf(log))
+            return
+        }
+
+        val sdkCopy = log.toEmbracePayload(sdkCopyAttributes(attributes, observedNanos))
+        exporter.exportPrepared(log, sdkCopy)
+    }
+
+    private fun observedTimeNanos(log: ReadWriteLogRecord, mark: LogMark?): Long? = when {
+        mark != null -> mark.observedTimeNanos.takeIf { mark.timeGiven }
+        (log.timestamp ?: 0L) > 0L -> nowNanos()
+        else -> null
+    }
+
+    private fun Map<String, Any>.hasReservedKeys(): Boolean =
+        containsKey(StateKeys.OBSERVED_TIME)
+
+    private fun sdkCopyAttributes(
+        attributes: Map<String, Any>,
+        observedNanos: Long?,
+    ): List<Attribute> {
+        val copy = ArrayList<Attribute>(attributes.size + 1)
+        for ((key, value) in attributes) {
+            if (key != StateKeys.OBSERVED_TIME) {
+                copy.add(Attribute(key, value.toPayloadString()))
+            }
+        }
+        if (observedNanos != null) {
+            copy.add(Attribute(StateKeys.OBSERVED_TIME, observedNanos.toString()))
+        }
+        return copy
+    }
 
     /**
      * Whether the record describes a process that has already died, in which case none of the current

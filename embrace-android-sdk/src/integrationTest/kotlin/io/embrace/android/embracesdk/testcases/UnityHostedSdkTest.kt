@@ -17,7 +17,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
  * Validation of the internal API
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-internal class UnityInternalInterfaceTest(
+internal class UnityHostedSdkTest(
     private val otelSdkMode: OtelSdkMode,
 ) {
 
@@ -55,9 +55,9 @@ internal class UnityInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.unityInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.unityInternalInterface.setHostedSdkVersion("1.2.3")
-                    EmbraceInternalApi.unityInternalInterface.setUnityBuildGuid("unity build id")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.addEnvelopeResource("unity_build_id", "unity build id")
                 }
             },
             assertAction = {
@@ -66,7 +66,7 @@ internal class UnityInternalInterfaceTest(
                 assertEquals(AppFramework.Unity, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
-                assertEquals("unity build id", res.unityBuildId)
+                assertEquals("unity build id", res.extras["unity_build_id"])
             }
         )
     }
@@ -77,9 +77,9 @@ internal class UnityInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.unityInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.unityInternalInterface.setHostedSdkVersion("1.2.3")
-                    EmbraceInternalApi.unityInternalInterface.setUnityBuildGuid("unity build id")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.addEnvelopeResource("unity_build_id", "unity build id")
                 }
                 recordSession()
             },
@@ -89,7 +89,7 @@ internal class UnityInternalInterfaceTest(
                 assertEquals(AppFramework.Unity, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
-                assertEquals("unity build id", res.unityBuildId)
+                assertEquals("unity build id", res.extras["unity_build_id"])
             }
         )
     }
@@ -100,15 +100,15 @@ internal class UnityInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.unityInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.unityInternalInterface.setHostedSdkVersion("1.2.3")
-                    EmbraceInternalApi.unityInternalInterface.setUnityBuildGuid("unity build id")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.addEnvelopeResource("unity_build_id", "unity build id")
                 }
 
                 recordSession {
-                    EmbraceInternalApi.unityInternalInterface.setHostedPlatformVersion("28.9.2")
-                    EmbraceInternalApi.unityInternalInterface.setHostedSdkVersion("1.2.4")
-                    EmbraceInternalApi.unityInternalInterface.setUnityBuildGuid("new unity build id")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.2")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.4")
+                    EmbraceInternalApi.internalInterface.addEnvelopeResource("unity_build_id", "new unity build id")
                 }
             },
             assertAction = {
@@ -117,7 +117,7 @@ internal class UnityInternalInterfaceTest(
                 assertEquals(AppFramework.Unity, res.appFramework)
                 assertEquals("28.9.2", res.hostedPlatformVersion)
                 assertEquals("1.2.4", res.hostedSdkVersion)
-                assertEquals("new unity build id", res.unityBuildId)
+                assertEquals("new unity build id", res.extras["unity_build_id"])
             }
         )
     }

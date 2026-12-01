@@ -27,7 +27,6 @@ internal class EnvelopeResourceAdapterTest {
         javascriptPatchNumber = "1",
         hostedPlatformVersion = "2023.1",
         hostedSdkVersion = "1.0.0",
-        unityBuildId = "unity-123",
         deviceManufacturer = "Google",
         deviceModel = "Pixel 6",
         deviceArchitecture = "arm64-v8a",
@@ -42,6 +41,7 @@ internal class EnvelopeResourceAdapterTest {
         usesEmmcStorage = true,
         deviceSocModel = "SM8450",
         extras = mapOf(
+            "unity_build_id" to "unity-123",
             "foo" to "bar",
         ),
     )
@@ -112,7 +112,6 @@ internal class EnvelopeResourceAdapterTest {
         assertEquals(expected.javascriptPatchNumber, observed.javascriptPatchNumber)
         assertEquals(expected.hostedPlatformVersion, observed.hostedPlatformVersion)
         assertEquals(expected.hostedSdkVersion, observed.hostedSdkVersion)
-        assertEquals(expected.unityBuildId, observed.unityBuildId)
         assertEquals(expected.deviceManufacturer, observed.deviceManufacturer)
         assertEquals(expected.deviceModel, observed.deviceModel)
         assertEquals(expected.deviceArchitecture, observed.deviceArchitecture)

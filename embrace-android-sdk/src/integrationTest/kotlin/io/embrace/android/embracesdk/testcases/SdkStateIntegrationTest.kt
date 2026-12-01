@@ -680,14 +680,12 @@ internal class SdkStateIntegrationTest(
         val api = EmbraceInternalApi.internalInterfaceApi
         assertSame(NoopInternalInterfaceApi.internalInterface, api.internalInterface)
         assertSame(NoopInternalInterfaceApi.reactNativeInternalInterface, api.reactNativeInternalInterface)
-        assertSame(NoopInternalInterfaceApi.unityInternalInterface, api.unityInternalInterface)
     }
 
     private fun assertInternalApiIsLive() {
         val api = EmbraceInternalApi.internalInterfaceApi
         assertNotSame(NoopInternalInterfaceApi.internalInterface, api.internalInterface)
         assertNotSame(NoopInternalInterfaceApi.reactNativeInternalInterface, api.reactNativeInternalInterface)
-        assertNotSame(NoopInternalInterfaceApi.unityInternalInterface, api.unityInternalInterface)
     }
 
     /**

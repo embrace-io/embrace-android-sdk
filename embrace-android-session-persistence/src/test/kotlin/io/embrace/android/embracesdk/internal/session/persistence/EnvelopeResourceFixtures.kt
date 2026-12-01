@@ -22,7 +22,6 @@ internal val fullyPopulatedResource = EnvelopeResource(
     javascriptPatchNumber = "javascriptPatchNumber",
     hostedPlatformVersion = "hostedPlatformVersion",
     hostedSdkVersion = "hostedSdkVersion",
-    unityBuildId = "unityBuildId",
     deviceManufacturer = "deviceManufacturer",
     deviceModel = "deviceModel",
     deviceArchitecture = "deviceArchitecture",
@@ -36,7 +35,11 @@ internal val fullyPopulatedResource = EnvelopeResource(
     numCores = 8,
     usesEmmcStorage = true,
     deviceSocModel = "deviceSocModel",
-    extras = mapOf("custom.key" to "custom.value", "other.key" to "other.value"),
+    extras = mapOf(
+        "custom.key" to "custom.value",
+        "other.key" to "other.value",
+        "unity_build_id" to "unityBuildId",
+    ),
 )
 
 internal val fullyPopulatedResourceProto = ResourceProto(
@@ -66,8 +69,11 @@ internal val fullyPopulatedResourceProto = ResourceProto(
     hosted_platform_version = "hostedPlatformVersion",
     hosted_sdk_version = "hostedSdkVersion",
     javascript_patch_number = "javascriptPatchNumber",
-    unity_build_id = "unityBuildId",
     react_native_bundle_id = "reactNativeBundleId",
     react_native_version = "reactNativeVersion",
-    extras = mapOf("custom.key" to "custom.value", "other.key" to "other.value"),
+    extras = mapOf(
+        "custom.key" to "custom.value",
+        "other.key" to "other.value",
+        "unity_build_id" to "unityBuildId",
+    ),
 )

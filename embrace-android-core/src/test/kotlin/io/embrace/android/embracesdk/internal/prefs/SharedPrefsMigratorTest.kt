@@ -122,7 +122,6 @@ internal class SharedPrefsMigratorTest {
         assertEquals("rn-sdk", state.hostedSdkVersion)
         assertEquals("rn", state.hostedPlatformVersion)
         assertEquals("js-patch", state.javaScriptPatchNumber)
-        assertNull(state.unityBuildIdNumber)
     }
 
     @Test

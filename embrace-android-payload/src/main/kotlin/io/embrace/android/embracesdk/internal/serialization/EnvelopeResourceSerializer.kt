@@ -24,11 +24,11 @@ import kotlinx.serialization.json.put
  * Serializer for [EnvelopeResource] that flattens [EnvelopeResource.extras] into the JSON object
  * alongside the known fields.
  *
- * On write, the 29 known fields are emitted in declaration order (nulls omitted), followed by the
+ * On write, the 28 known fields are emitted in declaration order (nulls omitted), followed by the
  * [EnvelopeResource.extras] entries as additional top-level keys (insertion order preserved).
  * [EnvelopeResource.appFramework] is encoded as its integer [AppFramework.value].
  *
- * On read, the 29 known keys are extracted and any remaining (non-null) key is folded back into
+ * On read, the 28 known keys are extracted and any remaining (non-null) key is folded back into
  * [EnvelopeResource.extras] as a stringified value. An unknown `app_framework` integer decodes to
  * null via [AppFramework.fromInt].
  */
@@ -56,7 +56,6 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
             putIfPresent(KEY_JAVASCRIPT_PATCH_NUMBER, value.javascriptPatchNumber)
             putIfPresent(KEY_HOSTED_PLATFORM_VERSION, value.hostedPlatformVersion)
             putIfPresent(KEY_HOSTED_SDK_VERSION, value.hostedSdkVersion)
-            putIfPresent(KEY_UNITY_BUILD_ID, value.unityBuildId)
             putIfPresent(KEY_DEVICE_MANUFACTURER, value.deviceManufacturer)
             putIfPresent(KEY_DEVICE_MODEL, value.deviceModel)
             putIfPresent(KEY_DEVICE_ARCHITECTURE, value.deviceArchitecture)
@@ -104,7 +103,6 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
             javascriptPatchNumber = obj.string(KEY_JAVASCRIPT_PATCH_NUMBER),
             hostedPlatformVersion = obj.string(KEY_HOSTED_PLATFORM_VERSION),
             hostedSdkVersion = obj.string(KEY_HOSTED_SDK_VERSION),
-            unityBuildId = obj.string(KEY_UNITY_BUILD_ID),
             deviceManufacturer = obj.string(KEY_DEVICE_MANUFACTURER),
             deviceModel = obj.string(KEY_DEVICE_MODEL),
             deviceArchitecture = obj.string(KEY_DEVICE_ARCHITECTURE),
@@ -161,7 +159,6 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
     private const val KEY_JAVASCRIPT_PATCH_NUMBER = "javascript_patch_number"
     private const val KEY_HOSTED_PLATFORM_VERSION = "hosted_platform_version"
     private const val KEY_HOSTED_SDK_VERSION = "hosted_sdk_version"
-    private const val KEY_UNITY_BUILD_ID = "unity_build_id"
     private const val KEY_DEVICE_MANUFACTURER = "device_manufacturer"
     private const val KEY_DEVICE_MODEL = "device_model"
     private const val KEY_DEVICE_ARCHITECTURE = "device_architecture"
@@ -192,7 +189,6 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
         KEY_JAVASCRIPT_PATCH_NUMBER,
         KEY_HOSTED_PLATFORM_VERSION,
         KEY_HOSTED_SDK_VERSION,
-        KEY_UNITY_BUILD_ID,
         KEY_DEVICE_MANUFACTURER,
         KEY_DEVICE_MODEL,
         KEY_DEVICE_ARCHITECTURE,

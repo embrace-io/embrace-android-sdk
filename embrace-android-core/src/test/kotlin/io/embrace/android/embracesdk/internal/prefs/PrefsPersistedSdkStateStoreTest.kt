@@ -52,7 +52,6 @@ internal class PrefsPersistedSdkStateStoreTest {
         "embrace.user_session" to legacyUserSessionAttrs,
         "io.embrace.unity.sdk.version" to "1.2.0",
         "io.embrace.unity.version" to "2022.3",
-        "io.embrace.unity.build.id" to "5092abc",
         "io.embrace.jsbundle.url" to "assets://index.android.bundle",
         "io.embrace.jsbundle.id" to "bundle-id",
     )
@@ -63,7 +62,6 @@ internal class PrefsPersistedSdkStateStoreTest {
         "io.embrace.javascript.patch",
         "io.embrace.unity.sdk.version",
         "io.embrace.unity.version",
-        "io.embrace.unity.build.id",
         "io.embrace.flutter.sdk.version",
         "io.embrace.dart.sdk.version",
     )
@@ -79,7 +77,6 @@ internal class PrefsPersistedSdkStateStoreTest {
         userSession = userSession,
         hostedSdkVersion = "1.2.0",
         hostedPlatformVersion = "2022.3",
-        unityBuildIdNumber = "5092abc",
         rnBundleUrl = "assets://index.android.bundle",
         rnBundleId = "bundle-id",
     )
@@ -127,7 +124,6 @@ internal class PrefsPersistedSdkStateStoreTest {
             userSession = this@PrefsPersistedSdkStateStoreTest.userSession
             hostedSdkVersion = "1.2.0"
             hostedPlatformVersion = "2022.3"
-            unityBuildIdNumber = "5092abc"
             rnBundleUrl = "assets://index.android.bundle"
             rnBundleId = "bundle-id"
         }
@@ -153,7 +149,6 @@ internal class PrefsPersistedSdkStateStoreTest {
             userSession = null
             hostedSdkVersion = null
             hostedPlatformVersion = null
-            unityBuildIdNumber = null
             rnBundleUrl = null
             rnBundleId = null
         }
@@ -196,17 +191,15 @@ internal class PrefsPersistedSdkStateStoreTest {
             AppFramework.ReactNative to listOf(
                 "io.embrace.reactnative.sdk.version",
                 "io.embrace.reactnative.version",
-                null,
                 "io.embrace.javascript.patch",
             ),
             AppFramework.Unity to listOf(
                 "io.embrace.unity.sdk.version",
                 "io.embrace.unity.version",
-                "io.embrace.unity.build.id",
                 null,
             ),
-            AppFramework.Flutter to listOf("io.embrace.flutter.sdk.version", "io.embrace.dart.sdk.version", null, null),
-            AppFramework.Native to listOf(null, null, null, null),
+            AppFramework.Flutter to listOf("io.embrace.flutter.sdk.version", "io.embrace.dart.sdk.version", null),
+            AppFramework.Native to listOf(null, null, null),
         ).forEach { (framework, keys) ->
             kvStore = FakeKeyValueStore()
             kvStore.editAndCommit { allHostedSdkKeys.forEach { putString(it, "old") } }
@@ -215,16 +208,15 @@ internal class PrefsPersistedSdkStateStoreTest {
             assertEquals(
                 framework.name,
                 keys.map { key -> key?.let { "old" } },
-                listOf(state.hostedSdkVersion, state.hostedPlatformVersion, state.unityBuildIdNumber, state.javaScriptPatchNumber),
+                listOf(state.hostedSdkVersion, state.hostedPlatformVersion, state.javaScriptPatchNumber),
             )
 
             store.update {
                 hostedSdkVersion = "1"
                 hostedPlatformVersion = "2"
-                unityBuildIdNumber = "3"
                 javaScriptPatchNumber = null
             }
-            val written = keys.zip(listOf("1", "2", "3", null)).mapNotNull { (key, value) -> key?.let { it to value } }
+            val written = keys.zip(listOf("1", "2", null)).mapNotNull { (key, value) -> key?.let { it to value } }
             assertEquals(
                 framework.name,
                 allHostedSdkKeys.associateWith { "old" } + written,

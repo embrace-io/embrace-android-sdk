@@ -53,7 +53,6 @@ import kotlinx.serialization.Serializable
  * @param hostedPlatformVersion The version of the hosted platform engine, i.e.
  * Unity/React Native/Flutter. Previous name: a.unv
  * @param hostedSdkVersion The version of the hosted SDK used. Previous name: a.usv
- * @param unityBuildId (Unity) the Unity build ID number. Previous name: a.ubg
  * @param deviceManufacturer The device manufacturer. Previous name: d.dm
  * @param deviceModel The device model. Previous name: d.do
  * @param deviceArchitecture The CPU architecture used by the device. Previous name: d.da
@@ -119,9 +118,6 @@ data class EnvelopeResource(
 
     /* The version of the hosted SDK used. Previous name: a.usv */
     val hostedSdkVersion: String? = null,
-
-    /* (Unity) the Unity build ID number. Previous name: a.ubg */
-    val unityBuildId: String? = null,
 
     /* The device manufacturer. Previous name: d.dm */
     val deviceManufacturer: String? = null,

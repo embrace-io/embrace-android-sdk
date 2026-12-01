@@ -178,7 +178,7 @@ internal class SessionMetadataWriterTest {
         assertEquals("screenResolution", resource.screen_resolution)
         assertEquals("hostedSdkVersion", resource.hosted_sdk_version)
         assertEquals(
-            mapOf("custom.key" to "custom.value", "other.key" to "other.value"),
+            mapOf("custom.key" to "custom.value", "other.key" to "other.value", "unity_build_id" to "unityBuildId"),
             resource.extras,
         )
     }

@@ -8,15 +8,15 @@ internal class ConnectionTypeTest {
     @Test
     fun `verify deliverability status for each connection type`() {
         ConnectionType.entries.forEach { type ->
-            assertEquals(type != ConnectionType.NONE, type.openForDelivery)
+            assertEquals(type != ConnectionType.None, type.openForDelivery)
         }
     }
 
     @Test
     fun `verify conversion to optimistic connectivity status`() {
-        assertEquals(OptimisticWifi, ConnectionType.WIFI.toOptimisticStatus())
-        assertEquals(OptimisticWan, ConnectionType.WAN.toOptimisticStatus())
-        assertEquals(OptimisticUnknown, ConnectionType.UNKNOWN.toOptimisticStatus())
-        assertEquals(ConnectivityStatus.None, ConnectionType.NONE.toOptimisticStatus())
+        assertEquals(OptimisticWifi, ConnectionType.Wifi.toOptimisticStatus())
+        assertEquals(OptimisticWan, ConnectionType.Wan.toOptimisticStatus())
+        assertEquals(OptimisticUnknown, ConnectionType.Unknown.toOptimisticStatus())
+        assertEquals(ConnectivityStatus.None, ConnectionType.None.toOptimisticStatus())
     }
 }

@@ -29,22 +29,22 @@ class PrefsPersistedSdkStateStore(
 ) : PersistedSdkStateStore {
 
     private val hostedSdkVersionKey: String? = when (appFramework) {
-        AppFramework.REACT_NATIVE -> KEY_REACT_NATIVE_SDK_VERSION
-        AppFramework.UNITY -> KEY_UNITY_SDK_VERSION
-        AppFramework.FLUTTER -> KEY_FLUTTER_SDK_VERSION
-        AppFramework.NATIVE -> null
+        AppFramework.ReactNative -> KEY_REACT_NATIVE_SDK_VERSION
+        AppFramework.Unity -> KEY_UNITY_SDK_VERSION
+        AppFramework.Flutter -> KEY_FLUTTER_SDK_VERSION
+        AppFramework.Native -> null
     }
 
     private val hostedPlatformVersionKey: String? = when (appFramework) {
-        AppFramework.REACT_NATIVE -> KEY_REACT_NATIVE_VERSION
-        AppFramework.UNITY -> KEY_UNITY_VERSION
-        AppFramework.FLUTTER -> KEY_DART_SDK_VERSION
-        AppFramework.NATIVE -> null
+        AppFramework.ReactNative -> KEY_REACT_NATIVE_VERSION
+        AppFramework.Unity -> KEY_UNITY_VERSION
+        AppFramework.Flutter -> KEY_DART_SDK_VERSION
+        AppFramework.Native -> null
     }
 
-    private val unityBuildIdKey: String? = KEY_UNITY_BUILD_ID.takeIf { appFramework == AppFramework.UNITY }
+    private val unityBuildIdKey: String? = KEY_UNITY_BUILD_ID.takeIf { appFramework == AppFramework.Unity }
 
-    private val javaScriptPatchKey: String? = KEY_JAVASCRIPT_PATCH.takeIf { appFramework == AppFramework.REACT_NATIVE }
+    private val javaScriptPatchKey: String? = KEY_JAVASCRIPT_PATCH.takeIf { appFramework == AppFramework.ReactNative }
 
     private val lock = Any()
 

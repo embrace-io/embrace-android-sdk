@@ -13,7 +13,7 @@ internal class EnvelopeResourceAdapterTest {
 
     private val fullResource = EnvelopeResource(
         appVersion = "1.0.0",
-        appFramework = AppFramework.NATIVE,
+        appFramework = AppFramework.Native,
         buildId = "abc123",
         appEcosystemId = "io.embrace.test",
         buildType = "release",
@@ -71,10 +71,10 @@ internal class EnvelopeResourceAdapterTest {
     @Test
     fun testAppFrameworkDeserialization() {
         listOf(
-            1 to AppFramework.NATIVE,
-            2 to AppFramework.REACT_NATIVE,
-            3 to AppFramework.UNITY,
-            4 to AppFramework.FLUTTER,
+            1 to AppFramework.Native,
+            2 to AppFramework.ReactNative,
+            3 to AppFramework.Unity,
+            4 to AppFramework.Flutter,
         ).forEach { (value, expected) ->
             val json = """{"app_framework": $value}"""
             val resource: EnvelopeResource = serializer.fromJson(json, EnvelopeResource.serializer())

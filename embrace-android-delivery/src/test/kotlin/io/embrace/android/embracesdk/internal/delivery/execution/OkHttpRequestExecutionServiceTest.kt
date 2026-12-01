@@ -90,8 +90,8 @@ class OkHttpRequestExecutionServiceTest {
         // when attempting to make a request
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
 
         // then the result should be incomplete
@@ -107,8 +107,8 @@ class OkHttpRequestExecutionServiceTest {
         // when attempting to make a request
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
 
         // then the result should be successful
@@ -123,8 +123,8 @@ class OkHttpRequestExecutionServiceTest {
         // when attempting to make a request
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
 
         // then the result should be other
@@ -143,8 +143,8 @@ class OkHttpRequestExecutionServiceTest {
         // when attempting to make a request
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
 
         // then the result should be too many requests
@@ -161,8 +161,8 @@ class OkHttpRequestExecutionServiceTest {
         )
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
         check(result is ExecutionResult.TooManyRequests)
         assertEquals(30000L, result.retryAfterMs)
@@ -178,8 +178,8 @@ class OkHttpRequestExecutionServiceTest {
         )
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
         check(result is ExecutionResult.TooManyRequests)
         val retryAfterMs = checkNotNull(result.retryAfterMs)
@@ -195,8 +195,8 @@ class OkHttpRequestExecutionServiceTest {
         )
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
         check(result is ExecutionResult.TooManyRequests)
         assertEquals(0L, result.retryAfterMs)
@@ -211,8 +211,8 @@ class OkHttpRequestExecutionServiceTest {
         )
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
         check(result is ExecutionResult.TooManyRequests)
         assertEquals(TimeUnit.HOURS.toMillis(24), result.retryAfterMs)
@@ -228,8 +228,8 @@ class OkHttpRequestExecutionServiceTest {
         )
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
         check(result is ExecutionResult.TooManyRequests)
         assertEquals(TimeUnit.HOURS.toMillis(24), result.retryAfterMs)
@@ -243,8 +243,8 @@ class OkHttpRequestExecutionServiceTest {
         // when attempting to make a request
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
 
         // then the result should be incomplete
@@ -266,8 +266,8 @@ class OkHttpRequestExecutionServiceTest {
         // when attempting to make a request
         val result = requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
 
         // then the result should be failure
@@ -301,8 +301,8 @@ class OkHttpRequestExecutionServiceTest {
             repeat(2) {
                 service.attemptHttpRequest(
                     payloadStream = { testPostBody.byteInputStream() },
-                    envelopeType = SupportedEnvelopeType.SESSION,
-                    payloadType = PayloadType.SESSION.value,
+                    envelopeType = SupportedEnvelopeType.Session,
+                    payloadType = PayloadType.Session.value,
                 )
             }
 
@@ -322,8 +322,8 @@ class OkHttpRequestExecutionServiceTest {
         // when attempting to make a request
         requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION.value,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session.value,
         )
 
         // then the request should include the expected headers
@@ -335,7 +335,7 @@ class OkHttpRequestExecutionServiceTest {
         assertEquals("gzip", request.getHeader("Content-Encoding"))
         assertEquals(testAppId, request.getHeader("X-EM-AID"))
         assertEquals(testDeviceId, request.getHeader("X-EM-DID"))
-        assertEquals(PayloadType.SESSION.value, request.getHeader("X-EM-PAYLOAD-TYPES"))
+        assertEquals(PayloadType.Session.value, request.getHeader("X-EM-PAYLOAD-TYPES"))
     }
 
     @Test
@@ -352,13 +352,13 @@ class OkHttpRequestExecutionServiceTest {
         // when attempting to make a request
         requestExecutionService.attemptHttpRequest(
             payloadStream = { testPostBody.byteInputStream() },
-            envelopeType = SupportedEnvelopeType.LOG,
-            payloadType = PayloadType.AEI.value,
+            envelopeType = SupportedEnvelopeType.Log,
+            payloadType = PayloadType.Aei.value,
         )
 
         // then the request should include the expected headers
         val request = server.takeRequest()
 
-        assertEquals(PayloadType.AEI.value, request.getHeader("X-EM-PAYLOAD-TYPES"))
+        assertEquals(PayloadType.Aei.value, request.getHeader("X-EM-PAYLOAD-TYPES"))
     }
 }

@@ -2,9 +2,6 @@ package io.embrace.android.embracesdk.internal.instrumentation.thread.blockage
 
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.internal.config.resolved.ThreadBlockageConfig
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.BLOCKED
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.BLOCKED_INTERVAL
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.UNBLOCKED
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -66,14 +63,14 @@ internal class ThreadBlockageSamplerTest {
         val intervalMs: Long = 100
 
         // simulate one thread blockage with 100 intervals
-        sampler.onThreadBlockageEvent(BLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
 
         repeat(repeatCount) {
-            sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
             clock.tick(intervalMs)
         }
 
-        sampler.onThreadBlockageEvent(UNBLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
 
         // verify one interval recorded
         val intervals = sampler.getThreadBlockageIntervals()
@@ -113,13 +110,13 @@ internal class ThreadBlockageSamplerTest {
 
         // simulate multiple thread blockages
         repeat(threadBlockageRepeatCount) { index ->
-            sampler.onThreadBlockageEvent(BLOCKED, clock.now())
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
 
             repeat(intervalRepeatCount + index) {
-                sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+                sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
                 clock.tick(intervalMs)
             }
-            sampler.onThreadBlockageEvent(UNBLOCKED, clock.now())
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
         }
 
         // verify 15 intervals were recorded
@@ -153,10 +150,10 @@ internal class ThreadBlockageSamplerTest {
 
         // simulate 110 intervals
         repeat(intervalRepeatCount) {
-            sampler.onThreadBlockageEvent(BLOCKED, clock.now())
-            sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
             clock.tick(intervalMs)
-            sampler.onThreadBlockageEvent(UNBLOCKED, clock.now())
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
         }
 
         // verify maximum of 100 intervals were recorded
@@ -175,10 +172,10 @@ internal class ThreadBlockageSamplerTest {
             config.stacktraceFrameLimit,
         )
 
-        sampler.onThreadBlockageEvent(BLOCKED, clock.now())
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
         clock.tick(5000)
-        sampler.onThreadBlockageEvent(UNBLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
         val intervals = sampler.getThreadBlockageIntervals()
         val interval = intervals.single()
         interval.samples?.forEach { sample ->
@@ -192,7 +189,7 @@ internal class ThreadBlockageSamplerTest {
 
     @Test
     fun `reader after BLOCKED sees valid in-progress interval`() {
-        sampler.onThreadBlockageEvent(BLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
         val intervals = sampler.getThreadBlockageIntervals()
         assertEquals(1, intervals.size)
         val interval = intervals.single()
@@ -208,16 +205,16 @@ internal class ThreadBlockageSamplerTest {
         assertEquals(0, sampler.getThreadBlockageIntervals().size)
 
         // Phase 2: BLOCKED
-        sampler.onThreadBlockageEvent(BLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
         val afterBlocked = sampler.getThreadBlockageIntervals()
         assertEquals(1, afterBlocked.size)
         assertNull(afterBlocked[0].endTime)
         assertEquals(BASELINE_MS, afterBlocked[0].startTime)
         assertNotNull(afterBlocked[0].samples)
 
-        // Phase 3: BLOCKED_INTERVAL (capture a sample)
+        // Phase 3: BlockedInterval (capture a sample)
         clock.tick(100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
         val afterInterval = sampler.getThreadBlockageIntervals()
         assertEquals(1, afterInterval.size)
         assertNull(afterInterval[0].endTime)
@@ -225,13 +222,13 @@ internal class ThreadBlockageSamplerTest {
 
         // Phase 4: More samples
         clock.tick(100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
         val afterMoreIntervals = sampler.getThreadBlockageIntervals()
         assertEquals(2, afterMoreIntervals[0].samples?.size)
 
         // Phase 5: UNBLOCKED
         clock.tick(1000)
-        sampler.onThreadBlockageEvent(UNBLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
         val afterUnblocked = sampler.getThreadBlockageIntervals()
         assertEquals(1, afterUnblocked.size)
         assertNotNull(afterUnblocked[0].endTime)
@@ -247,9 +244,9 @@ internal class ThreadBlockageSamplerTest {
     @Test
     fun `concurrent UNBLOCKED and read produces correct result`() {
         val unblockedTime = BASELINE_MS + 1100
-        sampler.onThreadBlockageEvent(BLOCKED, BASELINE_MS)
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, BASELINE_MS)
         clock.setCurrentTime(BASELINE_MS + 100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, BASELINE_MS + 100)
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, BASELINE_MS + 100)
         clock.setCurrentTime(unblockedTime)
 
         val barrier = CountDownLatch(1)
@@ -257,7 +254,7 @@ internal class ThreadBlockageSamplerTest {
 
         Thread {
             barrier.await()
-            sampler.onThreadBlockageEvent(UNBLOCKED, unblockedTime)
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, unblockedTime)
             writerDone.countDown()
         }.start()
 
@@ -281,9 +278,9 @@ internal class ThreadBlockageSamplerTest {
     fun `concurrent UNBLOCKED plus new BLOCKED and read produces correct result`() {
         val b1UnblockedTime = BASELINE_MS + 1100
         val b2BlockedTime = BASELINE_MS + 1150
-        sampler.onThreadBlockageEvent(BLOCKED, BASELINE_MS)
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, BASELINE_MS)
         clock.setCurrentTime(BASELINE_MS + 100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, BASELINE_MS + 100)
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, BASELINE_MS + 100)
         clock.setCurrentTime(b1UnblockedTime)
 
         val barrier = CountDownLatch(1)
@@ -291,8 +288,8 @@ internal class ThreadBlockageSamplerTest {
 
         Thread {
             barrier.await()
-            sampler.onThreadBlockageEvent(UNBLOCKED, b1UnblockedTime)
-            sampler.onThreadBlockageEvent(BLOCKED, b2BlockedTime)
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, b1UnblockedTime)
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, b2BlockedTime)
             writerDone.countDown()
         }.start()
 
@@ -319,9 +316,9 @@ internal class ThreadBlockageSamplerTest {
 
     @Test
     fun `reader returns in-progress interval when validation passes`() {
-        sampler.onThreadBlockageEvent(BLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
         clock.tick(100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
         clock.tick(500)
 
         // No hook — validation will pass (currentBlockage unchanged)
@@ -337,15 +334,15 @@ internal class ThreadBlockageSamplerTest {
 
     @Test
     fun `writer on separate thread publishes completed interval to reader`() {
-        sampler.onThreadBlockageEvent(BLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
         clock.tick(100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
         clock.tick(1000)
 
         val writerDone = CountDownLatch(1)
 
         Thread {
-            sampler.onThreadBlockageEvent(UNBLOCKED, clock.now())
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
             writerDone.countDown()
         }.start()
         assertTrue(writerDone.await(1, TimeUnit.SECONDS))
@@ -358,9 +355,9 @@ internal class ThreadBlockageSamplerTest {
 
     @Test
     fun `sample snapshot is not mutated by subsequent captureSample calls`() {
-        sampler.onThreadBlockageEvent(BLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
         clock.tick(100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
 
         // Snapshot 1: one sample
         val snapshot1 = sampler.getThreadBlockageIntervals()
@@ -368,9 +365,9 @@ internal class ThreadBlockageSamplerTest {
 
         // Capture two more samples
         clock.tick(100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
         clock.tick(100)
-        sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
 
         // Snapshot 1 is unchanged (snapshot isolation)
         assertEquals(1, checkNotNull(snapshot1[0].samples).size)
@@ -382,7 +379,7 @@ internal class ThreadBlockageSamplerTest {
 
     @Test
     fun `concurrent captureSample and getThreadBlockageIntervals does not throw`() {
-        sampler.onThreadBlockageEvent(BLOCKED, clock.now())
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
 
         val startBarrier = CountDownLatch(1)
         val writerDone = CountDownLatch(1)
@@ -394,7 +391,7 @@ internal class ThreadBlockageSamplerTest {
             startBarrier.await()
             repeat(50) {
                 clock.tick(100)
-                sampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+                sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
             }
             writerDone.countDown()
         }.start()
@@ -444,9 +441,9 @@ internal class ThreadBlockageSamplerTest {
     }
 
     private fun ThreadBlockageSampler.createThreadBlockageInterval(clock: FakeClock, duration: Long) {
-        onThreadBlockageEvent(BLOCKED, clock.now())
-        onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
+        onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
         clock.tick(duration)
-        onThreadBlockageEvent(UNBLOCKED, clock.now())
+        onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
     }
 }

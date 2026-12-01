@@ -70,8 +70,8 @@ internal class OkHttpDataSource(
             activeCalls[call] ?: startRequestInstrumentation(chain.request(), call)
         }
         return when (type) {
-            InterceptorType.APPLICATION -> interceptApplicationRequest(chain, callData)
-            InterceptorType.NETWORK -> interceptNetworkRequest(chain, callData)
+            InterceptorType.Application -> interceptApplicationRequest(chain, callData)
+            InterceptorType.Network -> interceptNetworkRequest(chain, callData)
         }
     }
 

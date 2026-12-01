@@ -82,7 +82,7 @@ internal abstract class MultiFilePersistenceParityTestBase(
      */
     protected fun EmbracePayloadAssertionInterface.deliveredParts(
         expectedParts: Int = 1,
-        state: ProcessState = ProcessState.FOREGROUND,
+        state: ProcessState = ProcessState.Foreground,
     ): List<Envelope<SessionPartPayload>> {
         val envelopes = getSessionEnvelopes(expectedParts, state, assertOrdering = false)
         assertEquals(

@@ -62,7 +62,7 @@ fun createSessionPartReader(
     processIdProvider: () -> String,
 ): SessionPartReader {
     val sessionsDir = EmbTrace.trace("sessions-dir-init") {
-        storage.lazyFile(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
+        storage.lazyFile(SdkDir.TelemetryPendingSessionParts)
     }
     val sessionPartDirectoryStore = EmbTrace.trace("session-part-directory-store-init") {
         SessionPartDirectoryStore(sessionsDir, sessionPersistenceWorker, clock, errorHandler)

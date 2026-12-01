@@ -24,7 +24,7 @@ internal class StoredSessionFixture(session: SimpleSessionFixture = SimpleSessio
     val expectedSpanCount: Int = session.completedSpans.size + session.spanSnapshots.size + 1
 
     private val partFiles: Map<SessionPartFile, ByteArray> = mapOf(
-        SessionPartFile.METADATA to SessionMetadata.ADAPTER.encode(
+        SessionPartFile.Metadata to SessionMetadata.ADAPTER.encode(
             buildSessionMetadata(
                 metadata = session.metadata,
                 resource = session.resource,
@@ -34,11 +34,11 @@ internal class StoredSessionFixture(session: SimpleSessionFixture = SimpleSessio
                 sharedLibSymbolMapping = null,
             ),
         ),
-        SessionPartFile.SPAN_SNAPSHOTS to SpanCollection.ADAPTER.encode(
+        SessionPartFile.SpanSnapshots to SpanCollection.ADAPTER.encode(
             buildSpanSnapshots(session.spanSnapshots),
         ),
         // the session span is logged as a completed span once the session ends
-        SessionPartFile.COMPLETED_SPANS to SpanCollection.ADAPTER.encode(
+        SessionPartFile.CompletedSpans to SpanCollection.ADAPTER.encode(
             buildCompletedSpans(session.completedSpans + session.sessionSpan),
         ),
     )

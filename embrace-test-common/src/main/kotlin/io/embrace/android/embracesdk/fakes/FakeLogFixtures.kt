@@ -13,7 +13,7 @@ fun fakeEmptyLogEnvelope(
 
 val fakeEnvelopeResource = EnvelopeResource(
     appVersion = "1.5",
-    appFramework = AppFramework.NATIVE,
+    appFramework = AppFramework.Native,
     buildId = "555",
     appEcosystemId = "com.my.app",
     sdkVersion = "6.14.0",

@@ -128,7 +128,7 @@ internal class AppStartupTraceTest(
                         assertEquals("attribute", attributesList.findAttributeValue("custom"))
                         assertEquals(true, attributesList.hasEmbraceAttribute(ErrorCodeAttribute.Failure))
                         assertNotNull(events?.single())
-                        assertEquals(Span.Status.ERROR.name, status.statusCode.name)
+                        assertEquals("ERROR", status.statusCode.name)
                     }
                     assertNotNull(activityInitSpan())
                     assertNotNull(activityResumeSpan())
@@ -517,7 +517,7 @@ internal class AppStartupTraceTest(
 
     private fun FakePayloadStorageService.getPersistedCrashedSession(): Envelope<SessionPartPayload> {
         return storedPayloadMetadata()
-            .filter { it.payloadType == PayloadType.SESSION && it.complete }
+            .filter { it.payloadType == PayloadType.Session && it.complete }
             .map { metadata ->
                 testSerializer.fromJson(
                     GZIPInputStream(loadPayloadAsStream(metadata)),

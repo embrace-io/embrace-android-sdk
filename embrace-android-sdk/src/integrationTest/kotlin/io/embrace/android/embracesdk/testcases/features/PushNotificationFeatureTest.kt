@@ -34,7 +34,7 @@ internal class PushNotificationFeatureTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    logPushNotification(NotificationType.NOTIFICATION_AND_DATA)
+                    logPushNotification(NotificationType.NotificationAndData)
                 }
             },
             assertAction = {
@@ -49,7 +49,7 @@ internal class PushNotificationFeatureTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    logPushNotification(NotificationType.DATA)
+                    logPushNotification(NotificationType.Data)
                 }
             },
             assertAction = {
@@ -64,7 +64,7 @@ internal class PushNotificationFeatureTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    logPushNotification(NotificationType.NOTIFICATION)
+                    logPushNotification(NotificationType.Notification)
                 }
             },
             assertAction = {
@@ -79,7 +79,7 @@ internal class PushNotificationFeatureTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    logPushNotification(NotificationType.UNKNOWN)
+                    logPushNotification(NotificationType.Unknown)
                 }
             },
             assertAction = {
@@ -97,7 +97,7 @@ internal class PushNotificationFeatureTest(
             ),
             testCaseAction = {
                 recordSession {
-                    logPushNotification(NotificationType.NOTIFICATION_AND_DATA)
+                    logPushNotification(NotificationType.NotificationAndData)
                 }
             },
             assertAction = {

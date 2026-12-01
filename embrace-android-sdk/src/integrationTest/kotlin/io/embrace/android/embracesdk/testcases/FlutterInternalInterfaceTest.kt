@@ -50,7 +50,7 @@ internal class FlutterInternalInterfaceTest(
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertNull(res.hostedSdkVersion)
                 assertNull(res.hostedPlatformVersion)
             }
@@ -70,7 +70,7 @@ internal class FlutterInternalInterfaceTest(
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
             }
@@ -91,7 +91,7 @@ internal class FlutterInternalInterfaceTest(
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
             }
@@ -116,7 +116,7 @@ internal class FlutterInternalInterfaceTest(
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
             }
@@ -141,7 +141,7 @@ internal class FlutterInternalInterfaceTest(
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertEquals("28.9.2", res.hostedPlatformVersion)
                 assertEquals("1.2.4", res.hostedSdkVersion)
             }

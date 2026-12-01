@@ -77,7 +77,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 internal class SessionOrchestratorTest {
@@ -120,7 +119,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `test initial behavior in background`() {
-        createOrchestrator(ProcessState.BACKGROUND)
+        createOrchestrator(ProcessState.Background)
         assertEquals(orchestrator, appStateTracker.listeners.single())
         assertEquals(0, payloadCollator.sessionCount.get())
         assertEquals(1, payloadCollator.baCount.get())
@@ -137,7 +136,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `test initial behavior in foreground`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         assertEquals(orchestrator, appStateTracker.listeners.single())
         assertEquals(1, payloadCollator.sessionCount.get())
         assertEquals(0, payloadCollator.baCount.get())
@@ -152,12 +151,12 @@ internal class SessionOrchestratorTest {
     @Test
     fun `each transition performs a single commit to the key-value store`() {
         val kvStore = FakeKeyValueStore()
-        val stateStore = PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.NATIVE)
+        val stateStore = PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.Native)
         stateStore.snapshot()
         val initialCommits = kvStore.commitCount
 
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             ordinalStoreOverride = OrdinalStoreImpl(kvStore, FakeErrorHandler()),
             stateStoreOverride = stateStore,
             writeBatcherOverride = PrefsStoreWriteBatcher(kvStore),
@@ -179,7 +178,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `test on foreground call after starting in background`() {
-        createOrchestrator(ProcessState.BACKGROUND)
+        createOrchestrator(ProcessState.Background)
         clock.tick()
         val foregroundTime = clock.now()
         val sessionPartSpan = currentSessionPartSpan.sessionPartSpan
@@ -189,7 +188,7 @@ internal class SessionOrchestratorTest {
         validateSession(
             sessionPartSpan = sessionPartSpan,
             endTimeMs = foregroundTime,
-            endType = LifeEventType.BKGND_STATE,
+            endType = LifeEventType.BkgndState,
         )
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
         with(checkNotNull(activeUserSession())) {
@@ -200,7 +199,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `test on background call after starting in foreground`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         clock.tick()
         val backgroundTime = clock.now()
         val sessionPartSpan = currentSessionPartSpan.sessionPartSpan
@@ -208,14 +207,14 @@ internal class SessionOrchestratorTest {
         validateSession(
             sessionPartSpan = sessionPartSpan,
             endTimeMs = backgroundTime,
-            endType = LifeEventType.STATE,
+            endType = LifeEventType.State,
         )
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
     }
 
     @Test
     fun `saved background activity save overridden after is sent`() {
-        createOrchestrator(ProcessState.BACKGROUND)
+        createOrchestrator(ProcessState.Background)
         clock.tick()
         orchestrator.onSessionDataUpdate()
         sessionCacheExecutor.runCurrentlyBlocked()
@@ -229,7 +228,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `background activity save invoked after ending will not save it again`() {
-        createOrchestrator(ProcessState.BACKGROUND)
+        createOrchestrator(ProcessState.Background)
         clock.tick()
         orchestrator.onForeground()
         clock.tick()
@@ -240,7 +239,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `saved session overridden after it is sent`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         clock.tick()
         sessionCacheExecutor.runCurrentlyBlocked()
         assertEquals(1, store.cachedSessionPartPayloads.size)
@@ -252,7 +251,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `session save invoked after ending will not save it again`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         clock.tick()
         orchestrator.onBackground()
         clock.tick()
@@ -263,7 +262,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `end session with manual in foreground`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         clock.tick(10000)
         val endTimeMs = clock.now()
         val sessionPartSpan = currentSessionPartSpan.sessionPartSpan
@@ -271,7 +270,7 @@ internal class SessionOrchestratorTest {
         validateSession(
             sessionPartSpan = sessionPartSpan,
             endTimeMs = endTimeMs,
-            endType = LifeEventType.MANUAL,
+            endType = LifeEventType.Manual,
         )
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
     }
@@ -279,7 +278,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `end session with manual in background rotates user session and stores payload`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
         val firstUserSession = activeUserSession()
@@ -298,7 +297,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `backgrounding with background activity enabled does not cache empty crash envelope`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         orchestrator.onBackground()
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
     }
@@ -306,7 +305,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `backgrounding with background activity disabled caches empty crash envelope`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = FakeConfigService(config = backgroundActivityConfig(false)),
         )
         orchestrator.onBackground()
@@ -316,7 +315,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `foregrounding with background activity disabled does not cache empty crash envelope`() {
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = FakeConfigService(config = backgroundActivityConfig(false)),
         )
         orchestrator.onForeground()
@@ -326,7 +325,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `test manual session end disabled for session gating`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = FakeConfigService(
                 sessionBehavior = FakeUserSessionBehavior(sessionControlEnabled = true),
             ),
@@ -342,7 +341,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `ending session manually above time threshold succeeds`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = FakeConfigService(),
         )
         clock.tick(10000)
@@ -355,7 +354,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `first manual end always succeeds regardless of time since session start`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = FakeConfigService(),
         )
         clock.tick(1000)
@@ -369,7 +368,7 @@ internal class SessionOrchestratorTest {
     fun `cool-off window is measured from last manual end`() {
         val maxDuration = 2000L
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(customMaxSessionDurationMs = maxDuration),
         )
 
@@ -393,7 +392,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `rate limit of manual end`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = FakeConfigService(),
         )
 
@@ -413,7 +412,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `ending session manually when no session exists does not start a new session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = FakeConfigService(),
         )
         clock.tick(1000)
@@ -423,7 +422,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `end with crash in background`() {
-        createOrchestrator(ProcessState.BACKGROUND)
+        createOrchestrator(ProcessState.Background)
         orchestrator.handleCrash("crashId")
         assertEquals("crashId", destination.attributes[EmbSessionAttributes.EMB_CRASH_ID])
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
@@ -431,7 +430,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `end with crash in foreground`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         orchestrator.handleCrash("crashId")
         assertEquals("crashId", destination.attributes[EmbSessionAttributes.EMB_CRASH_ID])
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
@@ -439,7 +438,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `periodic caching started with initial session`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         assertEquals(0, store.cachedSessionPartPayloads.size)
         sessionCacheExecutor.runCurrentlyBlocked()
         assertEquals(1, store.cachedSessionPartPayloads.size)
@@ -447,14 +446,14 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `test session part span cold start`() {
-        createOrchestrator(ProcessState.BACKGROUND)
+        createOrchestrator(ProcessState.Background)
         orchestrator.onForeground()
         checkNotNull(store.storedSessionPartPayloads.last())
     }
 
     @Test
     fun `test session part span non cold start`() {
-        createOrchestrator(ProcessState.BACKGROUND)
+        createOrchestrator(ProcessState.Background)
         orchestrator.onForeground()
         orchestrator.onBackground()
         checkNotNull(store.storedSessionPartPayloads.last())
@@ -462,7 +461,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `test session part span with crash`() {
-        createOrchestrator(ProcessState.BACKGROUND)
+        createOrchestrator(ProcessState.Background)
         orchestrator.onForeground()
         orchestrator.handleCrash("my-crash-id")
         checkNotNull(store.storedSessionPartPayloads.last())
@@ -470,7 +469,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `user session last activity time is updated every minute for default inactivity timeout`() {
-        createOrchestrator(startingProcessState = ProcessState.FOREGROUND)
+        createOrchestrator(startingProcessState = ProcessState.Foreground)
         val initial = activeUserSession().lastActivityMs
 
         clock.tick(59_000)
@@ -485,7 +484,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `user session last activity time is updated every 20s for short inactivity timeouts`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(customInactivityTimeoutMs = 60_000L),
         )
         val initial = activeUserSession().lastActivityMs
@@ -509,7 +508,7 @@ internal class SessionOrchestratorTest {
                 return backing.update(action)
             }
         }
-        createOrchestrator(startingProcessState = ProcessState.FOREGROUND, stateStoreOverride = flakyStore)
+        createOrchestrator(startingProcessState = ProcessState.Foreground, stateStoreOverride = flakyStore)
 
         failWrites = true
         clock.tick(61_000)
@@ -525,7 +524,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `user session last activity time does not update when app in the background`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = FakeConfigService(
                 config = backgroundActivityConfig(true),
             ),
@@ -541,7 +540,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `user session max duration boundary`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -581,7 +580,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `user session manual end`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
         )
 
@@ -601,7 +600,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `part index increments within user session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -624,7 +623,7 @@ internal class SessionOrchestratorTest {
         val sharedOrdinalStore = FakeOrdinalStore()
 
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             ordinalStoreOverride = sharedOrdinalStore,
         )
@@ -632,7 +631,7 @@ internal class SessionOrchestratorTest {
 
         // New orchestrator with shared ordinal store but fresh metadata store
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             ordinalStoreOverride = sharedOrdinalStore,
             stateStoreOverride = FakePersistedSdkStateStore(),
@@ -643,7 +642,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `user session metadata attributes`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
         )
 
@@ -661,7 +660,7 @@ internal class SessionOrchestratorTest {
         val prePopulated = storeWithUserSession(userSessionId = "restored-id", userSessionNumber = 7L)
 
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             stateStoreOverride = prePopulated,
         )
@@ -679,7 +678,7 @@ internal class SessionOrchestratorTest {
         }
 
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             stateStoreOverride = throwingStore,
         )
@@ -692,7 +691,7 @@ internal class SessionOrchestratorTest {
 
         clock.tick(maxDurationMs)
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             stateStoreOverride = expiredStore,
         )
@@ -709,7 +708,7 @@ internal class SessionOrchestratorTest {
         // simulate process restart after inactivity timeout
         clock.tick(inactivityMs + 1)
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             stateStoreOverride = store,
         )
@@ -725,7 +724,7 @@ internal class SessionOrchestratorTest {
         // simulate process restart before inactivity timeout
         clock.tick(inactivityMs - 1)
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             stateStoreOverride = store,
         )
@@ -738,7 +737,7 @@ internal class SessionOrchestratorTest {
     fun `session is persisted when started`() {
         val freshStore = FakePersistedSdkStateStore()
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             stateStoreOverride = freshStore,
         )
@@ -754,7 +753,7 @@ internal class SessionOrchestratorTest {
     fun `store is overridden for new user session`() {
         val sharedStore = FakePersistedSdkStateStore()
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             stateStoreOverride = sharedStore,
         )
@@ -772,7 +771,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `crash does not advance user session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
         )
 
@@ -793,7 +792,7 @@ internal class SessionOrchestratorTest {
         )
 
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(customMaxSessionDurationMs = configMaxMs),
             stateStoreOverride = persistedStore,
         )
@@ -820,7 +819,7 @@ internal class SessionOrchestratorTest {
         )
 
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(
                 customInactivityTimeoutMs = TimeUnit.SECONDS.toMillis(configInactivitySecs),
             ),
@@ -849,7 +848,7 @@ internal class SessionOrchestratorTest {
         )
 
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
             stateStoreOverride = store,
         )
@@ -863,7 +862,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `clock shifted backwards during new session part terminates and restarts user session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -885,7 +884,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `exceeding inactivity timeout creates a background-only user session that ends on foreground`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -925,7 +924,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `inactivity timeout not exceeded keeps existing user session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundDisabledConfigService(),
         )
 
@@ -947,7 +946,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `inactivity deadline elapsed before timer fires still creates new user session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundDisabledConfigService(),
         )
 
@@ -968,7 +967,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `user session start time matches initial session part start time`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         val userSession = activeUserSession()
         val sessionPart = checkNotNull(sessionTracker.getActiveSessionPart())
         assertEquals(userSession.startTimeMs, sessionPart.startTime)
@@ -976,7 +975,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `user session start time matches session part start time after manual end`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         clock.tick(5000)
         orchestrator.endSessionWithManual()
         val userSession = activeUserSession()
@@ -986,7 +985,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `initial session part creates a session part directory`() {
-        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
+        createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
 
         val directory = sessionPartDirs().single()
         assertEquals(sessionTracker.getActiveSessionPartId(), directory.sessionPartId)
@@ -997,7 +996,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `each new session part creates its own directory`() {
-        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
+        createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val partIds = mutableListOf(checkNotNull(sessionTracker.getActiveSessionPartId()))
 
         clock.tick(10000)
@@ -1016,7 +1015,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `no session part directory is created when multi file persistence is disabled`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         clock.tick(10000)
         orchestrator.onBackground()
 
@@ -1027,7 +1026,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `no session part directory is created when a new session part is not started`() {
         val configService = multiFilePersistenceConfigService(backgroundActivity = false)
-        createOrchestrator(ProcessState.FOREGROUND, configService)
+        createOrchestrator(ProcessState.Foreground, configService)
         val initial = sessionPartDirs().single()
 
         clock.tick(10000)
@@ -1039,7 +1038,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `crash does not create a session part directory`() {
-        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
+        createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val initial = sessionPartDirs().single()
 
         clock.tick(10000)
@@ -1051,7 +1050,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `the session part span is rewritten with its end time when the part ends`() {
-        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
+        createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val first = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
         orchestrator.onBackground()
@@ -1064,7 +1063,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `a crash rewrites the session part span with its end time before the process dies`() {
-        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
+        createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val sessionPartId = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
         orchestrator.handleCrash("crash-id")
@@ -1076,7 +1075,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `a session part that ends without a new part starting still records its end time`() {
         val configService = multiFilePersistenceConfigService(backgroundActivity = false)
-        createOrchestrator(ProcessState.FOREGROUND, configService)
+        createOrchestrator(ProcessState.Foreground, configService)
         val sessionPartId = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
         orchestrator.onBackground()
@@ -1088,7 +1087,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `the single-file store does not receive a session part when multi file persistence is enabled`() {
-        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
+        createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val sessionPartId = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
         orchestrator.onBackground()
@@ -1100,7 +1099,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `no session part envelope is assembled when multi file persistence is enabled`() {
-        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
+        createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val sessionPartId = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
         orchestrator.onBackground()
@@ -1113,7 +1112,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `a session part envelope is assembled when multi file persistence is disabled`() {
-        createOrchestrator(ProcessState.FOREGROUND)
+        createOrchestrator(ProcessState.Foreground)
         clock.tick(10000)
         orchestrator.onBackground()
 
@@ -1125,7 +1124,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `no periodic caching is started when multi file persistence is enabled`() {
-        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
+        createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         assertEquals(0, sessionCacheExecutor.scheduledTasksCount())
 
         clock.tick(2000)
@@ -1235,13 +1234,13 @@ internal class SessionOrchestratorTest {
             start()
         }
         orchestratorStartTimeMs = clock.now()
-        userSessionPropertiesService.addProperty("key", "value", PropertyScope.USER_SESSION)
+        userSessionPropertiesService.addProperty("key", "value", PropertyScope.UserSession)
     }
 
     @Test
     fun `max duration timeout creates new session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -1258,7 +1257,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `max duration timer not scheduled when starting in background`() {
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
         )
         val initialUserSession = activeUserSession()
@@ -1274,7 +1273,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `max duration timer cancelled on manual session end and rescheduled for new session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
         )
 
@@ -1309,7 +1308,7 @@ internal class SessionOrchestratorTest {
         )
 
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = restoredStore,
         )
@@ -1330,7 +1329,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `max duration timer fires while backgrounded and rotates user session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -1353,7 +1352,7 @@ internal class SessionOrchestratorTest {
 
         // The session part created by the BG max-duration rotation must remain BG.
         val activePart = checkNotNull(sessionTracker.getActiveSessionPart())
-        assertEquals(ProcessState.BACKGROUND, activePart.processState)
+        assertEquals(ProcessState.Background, activePart.processState)
 
         // Two extra parts are persisted: end of FG session at onBackground, and end of BG session at max-duration.
         assertEquals(storedBefore + 2, store.storedSessionPartPayloads.size)
@@ -1362,7 +1361,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `manual session end in background with capture disabled terminates without creating a new user session or session part`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = sessionLimitsConfigService(),
         )
         val first = activeUserSession()
@@ -1385,7 +1384,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `inactivity timer fires in background with capture disabled terminates without a phantom user session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundDisabledConfigService(),
         )
         val first = activeUserSession()
@@ -1409,7 +1408,7 @@ internal class SessionOrchestratorTest {
     fun `max duration timer not cancelled when transitioning to background`() {
         // Long inactivity so it can't fire before the max-duration timer and confound the result.
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = FakeConfigService(
                 config = backgroundActivityConfig(true),
                 sessionBehavior = FakeUserSessionBehavior(
@@ -1435,7 +1434,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `max duration timer not rescheduled when foregrounding before it has fired`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -1462,7 +1461,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `max duration timer not scheduled for user session started in background`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -1489,7 +1488,7 @@ internal class SessionOrchestratorTest {
         // session. The inactivity timer scheduled by the late onBackground anchors on the to-be-terminated
         // session — if it survives, it incorrectly rotates the freshly-created BG session.
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
         val first = activeUserSession()
@@ -1518,7 +1517,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `only background-only user session carries the marker attribute in its metadata`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -1536,7 +1535,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `manual end while in background creates a background-only user session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -1567,7 +1566,7 @@ internal class SessionOrchestratorTest {
         // Starting with the clock beyond the inactivity time should not result in a new background only session
         clock.tick(inactivityMs * 1)
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1591,7 +1590,7 @@ internal class SessionOrchestratorTest {
 
         clock.tick(maxDurationMs + 1)
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1617,7 +1616,7 @@ internal class SessionOrchestratorTest {
 
         clock.tick(1000)
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1632,7 +1631,7 @@ internal class SessionOrchestratorTest {
         val store = storeWithUserSession(userSessionId = "expired-id", isBackgroundOnly = false)
         clock.tick(maxDurationMs + 1)
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1652,7 +1651,7 @@ internal class SessionOrchestratorTest {
         val store = storeWithUserSession(userSessionId = "inactive-id", isBackgroundOnly = false)
         clock.tick(inactivityMs + 1)
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1672,7 +1671,7 @@ internal class SessionOrchestratorTest {
         val store = storeWithUserSession(userSessionId = "bg-expired", isBackgroundOnly = true)
         clock.tick(maxDurationMs + 1)
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1691,7 +1690,7 @@ internal class SessionOrchestratorTest {
     fun `userSessionRestoreDecision is restored for a continued regular session`() {
         val store = storeWithUserSession(userSessionId = "live-id", isBackgroundOnly = false)
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1707,7 +1706,7 @@ internal class SessionOrchestratorTest {
     fun `userSessionRestoreDecision is restored and background-only for a continued background-only session`() {
         val store = storeWithUserSession(userSessionId = "bg-live", isBackgroundOnly = true)
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1722,7 +1721,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `userSessionRestoreDecision is null when there is no persisted session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -1733,7 +1732,7 @@ internal class SessionOrchestratorTest {
     fun `userSessionRestoreDecision is terminated with clock mismatch reason if the current timestamp is before the persisted session`() {
         val store = storeWithUserSession(userSessionId = "future-id", startTimeMs = clock.now() + 10_000L)
         createOrchestrator(
-            startingProcessState = ProcessState.FOREGROUND,
+            startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1751,7 +1750,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `background-startup window elapsing resolves unclassified session to background-only`() {
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
         )
 
@@ -1765,7 +1764,7 @@ internal class SessionOrchestratorTest {
         with(checkNotNull(activeUserSession())) {
             assertEquals(initialUserSession.userSessionId, userSessionId)
             assertEquals(true, isBackgroundOnly)
-            assertEquals(StartupType.BACKGROUND, startupClassifier.startupType())
+            assertEquals(StartupType.Background, startupClassifier.startupType())
             assertEquals("1", destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
         }
 
@@ -1779,7 +1778,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `foregrounding within background-startup window does not resolve the startup classification`() {
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
         )
         val initialUserSession = activeUserSession()
@@ -1802,7 +1801,7 @@ internal class SessionOrchestratorTest {
     fun `unclassified user session is persisted as background-only during the window`() {
         val store = FakePersistedSdkStateStore()
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1825,7 +1824,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `manual end during the background-startup window terminates the pending session`() {
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
         )
         val pending = activeUserSession()
@@ -1847,7 +1846,7 @@ internal class SessionOrchestratorTest {
     fun `crash during the background-startup window leaves the pending session untouched`() {
         val store = FakePersistedSdkStateStore()
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1865,7 +1864,7 @@ internal class SessionOrchestratorTest {
 
         clock.tick(1000)
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
             stateStoreOverride = store,
         )
@@ -1888,7 +1887,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `cold start foregrounding within the background-startup window is classified regular`() {
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
         )
         val initialUserSession = activeUserSession()
@@ -1916,7 +1915,7 @@ internal class SessionOrchestratorTest {
     @Test
     fun `background startup timer doesn't reclassify startup if already classified`() {
         createOrchestrator(
-            startingProcessState = ProcessState.BACKGROUND,
+            startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
         )
         val initialUserSession = activeUserSession()
@@ -1926,7 +1925,7 @@ internal class SessionOrchestratorTest {
             appInitEndMs = clock.now() + 1,
             postAppInitTimeMs = clock.now() + 2,
         )
-        assertEquals(StartupType.COLD, startupClassifier.startupType())
+        assertEquals(StartupType.Cold, startupClassifier.startupType())
 
         // The timer fires but doesn't reclassify the startup or classify the user session
         runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
@@ -2072,7 +2071,7 @@ internal class SessionOrchestratorTest {
         endType: LifeEventType,
     ) {
         assertEquals(
-            endType.toString().lowercase(Locale.US),
+            endType.value,
             destination.attributes[EmbSessionAttributes.EMB_SESSION_END_TYPE],
         )
         assertEquals(endTimeMs, checkNotNull(sessionPartSpan).snapshot()?.endTimeNanos?.nanosToMillis())

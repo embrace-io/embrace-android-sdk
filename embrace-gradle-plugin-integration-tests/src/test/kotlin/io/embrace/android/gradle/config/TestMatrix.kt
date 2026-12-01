@@ -21,17 +21,17 @@ sealed class TestMatrix(
     val compileAndTargetSdk: String,
 ) {
 
-    object UnsupportedOldGradleVersion : TestMatrix("8.0.0", "8.0", "2.0.0", JdkEnv.JAVA_17, "34")
+    object UnsupportedOldGradleVersion : TestMatrix("8.0.0", "8.0", "2.0.0", JdkEnv.Java17, "34")
 
     /**
      * The minimum version we support & run tests against.
      */
-    object MinVersion : TestMatrix("8.0.2", "8.0.2", "2.0.21", JdkEnv.JAVA_17, "34")
+    object MinVersion : TestMatrix("8.0.2", "8.0.2", "2.0.21", JdkEnv.Java17, "34")
 
     /**
      * The last AGP 8 line, and the first combination running on JDK 21.
      */
-    object MiddleVersion : TestMatrix("8.13.2", "8.14.5", "2.2.21", JdkEnv.JAVA_21, "36")
+    object MiddleVersion : TestMatrix("8.13.2", "8.14.5", "2.2.21", JdkEnv.Java21, "36")
 
     /**
      * The maximum version we currently run tests against. Newer versions may work, but are not
@@ -42,7 +42,7 @@ sealed class TestMatrix(
         maxVersionProperty("agp"),
         maxVersionProperty("gradle"),
         maxVersionProperty("kotlin"),
-        JdkEnv.JAVA_21,
+        JdkEnv.Java21,
         maxVersionProperty("compileSdk"),
     )
 }

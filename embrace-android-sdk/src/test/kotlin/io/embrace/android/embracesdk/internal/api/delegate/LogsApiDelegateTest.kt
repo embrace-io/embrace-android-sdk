@@ -43,7 +43,7 @@ internal class LogsApiDelegateTest {
         delegate.logMessage("test")
         val log = logService.loggedMessages.single()
         assertEquals("test", log.message)
-        assertEquals(LogSeverity.INFO, log.severity)
+        assertEquals(LogSeverity.Info, log.severity)
         assertNull(log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
     }
 
@@ -53,7 +53,7 @@ internal class LogsApiDelegateTest {
         delegate.logMessage("custom_message", Severity.Warning, props) { setException(IllegalStateException("test")) }
         val log = logService.loggedMessages.single()
         assertEquals("custom_message", log.message)
-        assertEquals(LogSeverity.WARNING, log.severity)
+        assertEquals(LogSeverity.Warning, log.severity)
         assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
         assertEquals("IllegalStateException", log.attributes[ExceptionAttributes.EXCEPTION_TYPE])
         assertEquals("test", log.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
@@ -67,7 +67,7 @@ internal class LogsApiDelegateTest {
         delegate.logMessage("my message", Severity.Error, props) { setCustomStacktrace(RuntimeException().stackTrace) }
         val log = logService.loggedMessages.single()
         assertEquals("my message", log.message)
-        assertEquals(LogSeverity.ERROR, log.severity)
+        assertEquals(LogSeverity.Error, log.severity)
         assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
         assertNull(log.attributes[ExceptionAttributes.EXCEPTION_TYPE])
         assertEquals("my message", log.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
@@ -98,7 +98,7 @@ internal class LogsApiDelegateTest {
         delegate.logError("error")
         val logs = logService.loggedMessages
         assertEquals(listOf("info", "warning", "error"), logs.map { it.message })
-        assertEquals(listOf(LogSeverity.INFO, LogSeverity.WARNING, LogSeverity.ERROR), logs.map { it.severity })
+        assertEquals(listOf(LogSeverity.Info, LogSeverity.Warning, LogSeverity.Error), logs.map { it.severity })
         logs.forEach { assertNull(it.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING]) }
     }
 
@@ -110,10 +110,10 @@ internal class LogsApiDelegateTest {
         delegate.logException(RuntimeException("test"), Severity.Info, props, "custom_message")
         val (default, custom) = logService.loggedMessages
         assertEquals("test", default.message)
-        assertEquals(LogSeverity.ERROR, default.severity)
+        assertEquals(LogSeverity.Error, default.severity)
         assertEquals("handled", default.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
         assertEquals("custom_message", custom.message)
-        assertEquals(LogSeverity.INFO, custom.severity)
+        assertEquals(LogSeverity.Info, custom.severity)
         assertEquals("test", custom.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
         assertEquals("bar", custom.attributes["foo"])
     }
@@ -127,10 +127,10 @@ internal class LogsApiDelegateTest {
         delegate.logCustomStacktrace(stacktrace, Severity.Info, props, "my message")
         val (default, custom) = logService.loggedMessages
         assertEquals("", default.message)
-        assertEquals(LogSeverity.ERROR, default.severity)
+        assertEquals(LogSeverity.Error, default.severity)
         assertEquals("handled", default.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
         assertEquals("my message", custom.message)
-        assertEquals(LogSeverity.INFO, custom.severity)
+        assertEquals(LogSeverity.Info, custom.severity)
         assertEquals("handled", custom.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
         assertEquals("bar", custom.attributes["foo"])
     }
@@ -142,7 +142,7 @@ internal class LogsApiDelegateTest {
         delegate.logMessage("test", Severity.Info, emptyMap(), largeAttachment)
 
         assertEquals(1, telemetryService.appliedLimits.size)
-        assertEquals("attachment" to AppliedLimitType.DROP, telemetryService.appliedLimits.first())
+        assertEquals("attachment" to AppliedLimitType.Drop, telemetryService.appliedLimits.first())
     }
 
     @Test
@@ -156,7 +156,7 @@ internal class LogsApiDelegateTest {
 
         // The 6th attachment should be dropped
         assertEquals(1, telemetryService.appliedLimits.size)
-        assertEquals("attachment" to AppliedLimitType.DROP, telemetryService.appliedLimits.first())
+        assertEquals("attachment" to AppliedLimitType.Drop, telemetryService.appliedLimits.first())
     }
 
     @Test

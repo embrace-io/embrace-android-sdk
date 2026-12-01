@@ -29,7 +29,7 @@ internal fun validateTrace(fileSystem: FileSystem, trace: Path): TraceFormat = t
         traceFormat(source.readUpTo(HEADER_BYTES).toByteArray())
     }
 } catch (exc: IOException) {
-    TraceFormat.UNKNOWN
+    TraceFormat.Unknown
 }
 
 /**
@@ -37,14 +37,14 @@ internal fun validateTrace(fileSystem: FileSystem, trace: Path): TraceFormat = t
  */
 internal fun traceFormat(header: ByteArray): TraceFormat {
     if (header.byteAt(0) != PACKET_TAG) {
-        return TraceFormat.UNKNOWN
+        return TraceFormat.Unknown
     }
     // the first packet's length follows the tag as a base 128 varint
     val terminated = (1..MAX_VARINT_BYTES).any { index ->
         val byte = header.byteAt(index)
         byte >= 0 && byte and CONTINUATION_BIT == 0
     }
-    return if (terminated) TraceFormat.PERFETTO else TraceFormat.UNKNOWN
+    return if (terminated) TraceFormat.Perfetto else TraceFormat.Unknown
 }
 
 /** Returns the unsigned value of the byte at [index], or -1 when the header is shorter than that. */

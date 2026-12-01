@@ -42,7 +42,7 @@ internal class ReactNativeInternalInterfaceTest(
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.REACT_NATIVE, res.appFramework)
+                assertEquals(AppFramework.ReactNative, res.appFramework)
                 assertNull(res.hostedPlatformVersion)
                 assertNull(res.javascriptPatchNumber)
             }
@@ -63,7 +63,7 @@ internal class ReactNativeInternalInterfaceTest(
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.REACT_NATIVE, res.appFramework)
+                assertEquals(AppFramework.ReactNative, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
                 assertEquals("666", res.javascriptPatchNumber)
@@ -87,7 +87,7 @@ internal class ReactNativeInternalInterfaceTest(
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.REACT_NATIVE, res.appFramework)
+                assertEquals(AppFramework.ReactNative, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
                 assertEquals("666", res.javascriptPatchNumber)
@@ -116,7 +116,7 @@ internal class ReactNativeInternalInterfaceTest(
                 val session = getSessionEnvelopes(2).last()
 
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.REACT_NATIVE, res.appFramework)
+                assertEquals(AppFramework.ReactNative, res.appFramework)
                 assertEquals("28.9.2", res.hostedPlatformVersion)
                 assertEquals("1.2.4", res.hostedSdkVersion)
                 assertEquals("999", res.javascriptPatchNumber)

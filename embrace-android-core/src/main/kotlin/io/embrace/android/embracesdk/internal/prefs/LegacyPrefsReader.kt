@@ -38,7 +38,7 @@ class LegacyPrefsReader(
         return LegacyPrefsSnapshot(
             persistedSdkState = state,
             ordinals = ordinals,
-            appVersionStartupScope = Ordinal.APP_VERSION_STARTUP.scopeKey?.let(store::getString),
+            appVersionStartupScope = Ordinal.AppVersionStartup.scopeKey?.let(store::getString),
             networkCaptureRemaining = readNetworkCaptureRemaining(),
             deliveredAeiIds = store.getStringSet(KEY_DELIVERED_AEI_IDS) ?: emptySet(),
         )
@@ -59,16 +59,16 @@ class LegacyPrefsReader(
     private companion object {
 
         /**
-         * [Ordinal.USER_SESSION] shares [Ordinal.SESSION]'s value, so its own stale key is not read.
+         * [Ordinal.UserSession] shares [Ordinal.Session]'s value, so its own stale key is not read.
          * [Ordinal.BACKGROUND_ACTIVITY] is never read.
          */
         val LIVE_ORDINALS = listOf(
-            Ordinal.SESSION,
-            Ordinal.SESSION_PART,
-            Ordinal.CRASH,
-            Ordinal.NATIVE_CRASH,
-            Ordinal.AEI_CRASH,
-            Ordinal.APP_VERSION_STARTUP,
+            Ordinal.Session,
+            Ordinal.SessionPart,
+            Ordinal.Crash,
+            Ordinal.NativeCrash,
+            Ordinal.AeiCrash,
+            Ordinal.AppVersionStartup,
         )
 
         const val KEY_DEVICE_ID = "io.embrace.deviceid"

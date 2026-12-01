@@ -18,16 +18,16 @@ const val CAPTURE_PROFILE_ARGUMENT: String = "embrace.capture"
 enum class CaptureProfile(val key: String, private val resource: String) {
 
     /** The app's own sections and counters, and nothing else. ~120 KB an iteration. */
-    APP_ONLY("app-only", "/perfetto-config-app-only.pbtx"),
+    AppOnly("app-only", "/perfetto-config-app-only.pbtx"),
 
     /** The sections plus the scheduling, frequency, binder, runtime and memory context around them. */
-    WITH_CONTEXT("with-context", "/perfetto-config-with-context.pbtx"),
+    WithContext("with-context", "/perfetto-config-with-context.pbtx"),
 
     /**
      * The sections plus what `MemoryUsageMetric` reads: the app's resident set size (`kmem/rss_stat`)
      * and ART's heap size counter (the `dalvik` category), without the scheduling `with-context` adds.
      */
-    MEMORY("memory", "/perfetto-config-memory.pbtx"),
+    Memory("memory", "/perfetto-config-memory.pbtx"),
     ;
 
     /** The config's text, as androidx.benchmark takes it, read from the resource. */
@@ -37,11 +37,11 @@ enum class CaptureProfile(val key: String, private val resource: String) {
 }
 
 /**
- * The profile [key] names, or [CaptureProfile.APP_ONLY] when there is no key.
+ * The profile [key] names, or [CaptureProfile.AppOnly] when there is no key.
  */
 fun captureProfileWithKey(key: String?): CaptureProfile {
     if (key == null) {
-        return CaptureProfile.APP_ONLY
+        return CaptureProfile.AppOnly
     }
     return checkNotNull(CaptureProfile.entries.firstOrNull { it.key == key }) {
         "unknown $CAPTURE_PROFILE_ARGUMENT '$key'; one of ${CaptureProfile.entries.joinToString { it.key }}"

@@ -49,7 +49,7 @@ class SdkVersionInfo(
     }
 
     private fun PersistedSdkStateEditor.applyHosted(action: HostedSdkVersionEditor.() -> Unit) {
-        if (appFramework == AppFramework.NATIVE) {
+        if (appFramework == AppFramework.Native) {
             return
         }
         val editor = HostedSdkVersionEditor(
@@ -60,10 +60,10 @@ class SdkVersionInfo(
         ).apply(action)
         hostedSdkVersion = editor.hostedSdkVersion
         hostedPlatformVersion = editor.hostedPlatformVersion
-        if (appFramework == AppFramework.UNITY) {
+        if (appFramework == AppFramework.Unity) {
             unityBuildIdNumber = editor.unityBuildIdNumber
         }
-        if (appFramework == AppFramework.REACT_NATIVE) {
+        if (appFramework == AppFramework.ReactNative) {
             javaScriptPatchNumber = editor.javaScriptPatchNumber
         }
     }

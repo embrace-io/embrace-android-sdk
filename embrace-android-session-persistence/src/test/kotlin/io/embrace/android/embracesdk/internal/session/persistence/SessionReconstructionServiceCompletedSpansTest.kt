@@ -36,7 +36,7 @@ internal class SessionReconstructionServiceCompletedSpansTest {
 
         private val endedSpan = inFlightSpan.copy(
             endTimeNanos = 1726739283900000000L,
-            status = Span.Status.OK,
+            status = Span.Status.Ok,
         )
 
         private val secondEndedSpanProto = endedSpanProto.copy(span_id = "aaaaaaaaaaaaaaa5")

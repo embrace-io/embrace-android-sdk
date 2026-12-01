@@ -7,7 +7,7 @@ import java.util.Locale
  * The startup report of a set of [iterations], in iteration order: each trace's health, the SDK-init window, TTID, each
  * canonical section's duration and share of the window, the other `emb-*` sections, and each iteration's init-thread
  * scheduling inside the window. [allSections] lists every other section instead of the [TOP_EXTRAS] with the largest
- * medians. A trace whose health is [TraceHealth.Verdict.UNUSABLE] is left out of every figure after its health.
+ * medians. A trace whose health is [TraceHealth.Verdict.Unusable] is left out of every figure after its health.
  */
 class StartupReport(
     private val iterations: List<AnalyzedIteration>,
@@ -15,7 +15,7 @@ class StartupReport(
 ) {
 
     private val usable: List<AnalyzedIteration> =
-        iterations.filter { it.metrics.health.verdict != TraceHealth.Verdict.UNUSABLE }
+        iterations.filter { it.metrics.health.verdict != TraceHealth.Verdict.Unusable }
 
     private val windows: List<StartupWindow> = usable.mapNotNull { it.metrics.window }
 
@@ -28,7 +28,7 @@ class StartupReport(
         ttidBlock()
         val sectionValues = sectionValues()
         canonicalBlock(sectionValues)
-        sectionValues.remove(StartupWindow.Source.SDK_START.key) // reported as the window, not a section
+        sectionValues.remove(StartupWindow.Source.SdkStart.key) // reported as the window, not a section
         otherSectionsBlock(sectionValues)
         schedulingBlock()
     }
@@ -36,12 +36,12 @@ class StartupReport(
     private fun StringBuilder.healthBlock() {
         val healths = iterations.map { it.metrics.health }
         val counts = healths.groupingBy { it.verdict }.eachCount()
-        val notOk = TraceHealth.Verdict.entries.filter { it != TraceHealth.Verdict.OK && it in counts }
+        val notOk = TraceHealth.Verdict.entries.filter { it != TraceHealth.Verdict.Ok && it in counts }
         line(
-            "trace health: ${counts[TraceHealth.Verdict.OK] ?: 0}/${iterations.size} ${TraceHealth.Verdict.OK.key}" +
+            "trace health: ${counts[TraceHealth.Verdict.Ok] ?: 0}/${iterations.size} ${TraceHealth.Verdict.Ok.key}" +
                 notOk.joinToString("") { ", ${counts.getValue(it)} ${it.key}" },
         )
-        iterations.filter { it.metrics.health.verdict != TraceHealth.Verdict.OK }.forEach { iteration ->
+        iterations.filter { it.metrics.health.verdict != TraceHealth.Verdict.Ok }.forEach { iteration ->
             val health = iteration.metrics.health
             row(HEALTH_ROW, iteration.trace.shortName, health.verdict.key, lossDetail(health))
         }
@@ -158,7 +158,7 @@ class StartupReport(
     private fun StringBuilder.schedulingBlock() {
         line("main-thread scheduling inside the window (contention / slow-execution check):")
         val withWindow = usable.filter { it.metrics.window != null }
-        if (withWindow.isNotEmpty() && withWindow.all { it.metrics.health.scheduling == TraceHealth.SchedulingCoverage.NONE }) {
+        if (withWindow.isNotEmpty() && withWindow.all { it.metrics.health.scheduling == TraceHealth.SchedulingCoverage.None }) {
             line("  none: these traces hold no scheduling data, as the capture records none.")
             return
         }
@@ -168,18 +168,18 @@ class StartupReport(
         withWindow.forEach { iteration ->
             val window = checkNotNull(iteration.metrics.window)
             val coverage = iteration.metrics.health.scheduling
-            if (coverage == TraceHealth.SchedulingCoverage.NONE) {
+            if (coverage == TraceHealth.SchedulingCoverage.None) {
                 row(SCHEDULING_MISSING_ROW, iteration.trace.shortName, window.durationMs, "no scheduling data")
                 return@forEach
             }
             val thread = window.initThread
             val share = thread.waitMs / window.durationMs
             val flag = when {
-                coverage == TraceHealth.SchedulingCoverage.PARTIAL -> "  PARTIAL: scheduling starts inside the window"
+                coverage == TraceHealth.SchedulingCoverage.Partial -> "  PARTIAL: scheduling starts inside the window"
                 share > CONTENTION_THRESHOLD -> "  CONTENDED"
                 else -> ""
             }
-            if (coverage != TraceHealth.SchedulingCoverage.PARTIAL) {
+            if (coverage != TraceHealth.SchedulingCoverage.Partial) {
                 judged++
                 if (share > CONTENTION_THRESHOLD) {
                     contended++
@@ -206,7 +206,7 @@ class StartupReport(
                     "."
                 },
         )
-        val unknown = withWindow.count { it.metrics.health.scheduling == TraceHealth.SchedulingCoverage.UNKNOWN }
+        val unknown = withWindow.count { it.metrics.health.scheduling == TraceHealth.SchedulingCoverage.Unknown }
         if (unknown > 0) {
             line(
                 "  $unknown judged as though their scheduling covered the window: their tracing service doesn't report " +

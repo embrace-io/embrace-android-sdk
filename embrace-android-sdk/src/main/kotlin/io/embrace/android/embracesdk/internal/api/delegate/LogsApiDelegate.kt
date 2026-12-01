@@ -15,9 +15,7 @@ import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.internal.logs.LogService
 import io.embrace.android.embracesdk.internal.logs.attachments.Attachment
 import io.embrace.android.embracesdk.internal.logs.attachments.Attachment.EmbraceHosted
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.ATTACHMENT_TOO_LARGE
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.OVER_MAX_ATTACHMENTS
-import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode.UNKNOWN
+import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentService
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
@@ -91,13 +89,14 @@ internal class LogsApiDelegate(
 
     private fun logAttachmentErrorIfNeeded(obj: Attachment) {
         val msg = when (obj.errorCode) {
-            ATTACHMENT_TOO_LARGE -> "Supplied attachment exceeds 1Mb limit. This attachment will not be uploaded."
-            OVER_MAX_ATTACHMENTS -> "A maximum of 5 attachments are allowed per session. This attachment will not be uploaded."
-            UNKNOWN -> "An unknown error occurred while processing the attachment."
+            AttachmentErrorCode.AttachmentTooLarge -> "Supplied attachment exceeds 1Mb limit. This attachment will not be uploaded."
+            AttachmentErrorCode.OverMaxAttachments ->
+                "A maximum of 5 attachments are allowed per session. This attachment will not be uploaded."
+            AttachmentErrorCode.Unknown -> "An unknown error occurred while processing the attachment."
             else -> return
         }
-        telemetryService.trackAppliedLimit("attachment", AppliedLimitType.DROP)
-        errorHandler.log(msg, RuntimeException(msg), severity = ErrorHandler.Severity.ERROR)
+        telemetryService.trackAppliedLimit("attachment", AppliedLimitType.Drop)
+        errorHandler.log(msg, RuntimeException(msg), severity = ErrorHandler.Severity.Error)
     }
 
     private fun EmbraceLogDsl.toExceptionData(message: String): ExceptionData? {
@@ -106,7 +105,7 @@ internal class LogsApiDelegate(
                 name = it.javaClass.simpleName,
                 message = it.message.orEmpty(),
                 stacktrace = it.getSafeStackTrace()?.let(::serializeStacktrace),
-                logExceptionType = LogExceptionType.HANDLED,
+                logExceptionType = LogExceptionType.Handled,
             )
         }
         stacktraceElements?.let {
@@ -114,7 +113,7 @@ internal class LogsApiDelegate(
                 name = null,
                 message = message,
                 stacktrace = serializeStacktrace(it),
-                logExceptionType = LogExceptionType.HANDLED,
+                logExceptionType = LogExceptionType.Handled,
             )
         }
         return null
@@ -144,12 +143,12 @@ internal class LogsApiDelegate(
         val attrs = attributes.toMutableMap()
 
         // add exception name + message attrs
-        val exceptionType = exceptionData?.logExceptionType ?: LogExceptionType.NONE
+        val exceptionType = exceptionData?.logExceptionType ?: LogExceptionType.None
         exceptionData?.name?.let { attrs[ExceptionAttributes.EXCEPTION_TYPE] = it }
         exceptionData?.message?.let { attrs[ExceptionAttributes.EXCEPTION_MESSAGE] = it }
         exceptionData?.stacktrace?.let { attrs[ExceptionAttributes.EXCEPTION_STACKTRACE] = it }
 
-        if (exceptionType != LogExceptionType.NONE) {
+        if (exceptionType != LogExceptionType.None) {
             attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING] = exceptionType.value
         }
 
@@ -160,9 +159,9 @@ internal class LogsApiDelegate(
 
         // map severity value
         val logSeverity = when (severity) {
-            Severity.Info -> LogSeverity.INFO
-            Severity.Warning -> LogSeverity.WARNING
-            Severity.Error -> LogSeverity.ERROR
+            Severity.Info -> LogSeverity.Info
+            Severity.Warning -> LogSeverity.Warning
+            Severity.Error -> LogSeverity.Error
         }
 
         // send log
@@ -191,8 +190,8 @@ internal class LogsApiDelegate(
 
         return when {
             type != null -> createCustomSchema(type, sendMode) ?: ::Log
-            handledMode == LogExceptionType.UNHANDLED.value -> ::Exception
-            handledMode == LogExceptionType.HANDLED.value -> ::Exception
+            handledMode == LogExceptionType.Unhandled.value -> ::Exception
+            handledMode == LogExceptionType.Handled.value -> ::Exception
             else -> ::Log
         }
     }

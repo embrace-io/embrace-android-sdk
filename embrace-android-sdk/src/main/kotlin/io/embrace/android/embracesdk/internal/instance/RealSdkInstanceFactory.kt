@@ -307,7 +307,7 @@ internal fun createRealSdkInstance(
     val appVersionStartupCounter: Int by lazy {
         EmbTrace.trace("app-version-startup-counter-init") {
             ordinalStore.incrementAndGet(
-                ordinal = Ordinal.APP_VERSION_STARTUP,
+                ordinal = Ordinal.AppVersionStartup,
                 scope = instrumentedConfig.project.getVersionName() ?: "UNKNOWN",
             )
         }
@@ -386,7 +386,7 @@ internal fun createRealSdkInstance(
     }
 
     val crashMarkerFile = lazy {
-        (sdkStorage.dir(SdkDir.INSTALL_STATE) / CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).toFile()
+        (sdkStorage.dir(SdkDir.InstallState) / CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).toFile()
     }
 
     instrumentationRegistry = init("instrumentation-registry") {
@@ -509,7 +509,7 @@ internal fun createRealSdkInstance(
         dataPersistenceWorker?.let { worker ->
             overrides?.payloadStorageService.resolve {
                 createPayloadStorageService(
-                    dir = SdkDir.TELEMETRY_READY,
+                    dir = SdkDir.TelemetryReady,
                     storage = sdkStorage,
                     worker = worker,
                     processIdProvider = processIdProvider,
@@ -526,7 +526,7 @@ internal fun createRealSdkInstance(
         dataPersistenceWorker?.let { worker ->
             overrides?.cacheStorageService.resolve {
                 createPayloadStorageService(
-                    dir = SdkDir.TELEMETRY_PENDING_SNAPSHOTS,
+                    dir = SdkDir.TelemetryPendingSnapshots,
                     storage = sdkStorage,
                     worker = worker,
                     processIdProvider = processIdProvider,

@@ -7,10 +7,10 @@ internal enum class FocalOutcome {
     /**
      * The screen settled: no redraw and no touch for the idle threshold.
      */
-    SETTLED,
+    Settled,
 
     /**
      * The focal moment was cut short before settling (app backgrounded / screen changed).
      */
-    INTERRUPTED,
+    Interrupted,
 }

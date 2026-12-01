@@ -74,7 +74,7 @@ class NetworkRequestDataSourceImpl(
                 domainCountLimiter.canLogNetworkRequest(domain)
             },
             invalidInputCallback = {
-                telemetryService.trackAppliedLimit("network_request", AppliedLimitType.DROP)
+                telemetryService.trackAppliedLimit("network_request", AppliedLimitType.Drop)
             },
         ) {
             val networkRequestSchemaType = SchemaType.NetworkRequest(generateSchemaAttributes(request, url, httpMethod))
@@ -116,7 +116,7 @@ class NetworkRequestDataSourceImpl(
         return captureTelemetry(
             inputValidation = { domainCountLimiter.canLogNetworkRequest(domain) },
             invalidInputCallback = {
-                telemetryService.trackAppliedLimit("network_request", AppliedLimitType.DROP)
+                telemetryService.trackAppliedLimit("network_request", AppliedLimitType.Drop)
             },
         ) {
             // The app's provider decides first, then a valid traceparent header, then the network span parent if one is set

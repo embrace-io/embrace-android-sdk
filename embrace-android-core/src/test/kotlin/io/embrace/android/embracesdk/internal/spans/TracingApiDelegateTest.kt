@@ -227,7 +227,7 @@ internal class TracingApiDelegateTest(
         with(verifyPublicSpan(expectedName, true, ErrorCode.Failure)) {
             assertEquals(expectedStartTimeMs, startTimeNanos?.nanosToMillis())
             assertEquals(expectedEndTimeMs, endTimeNanos?.nanosToMillis())
-            assertTrue(status == Span.Status.ERROR)
+            assertTrue(status == Span.Status.Error)
         }
     }
 
@@ -277,7 +277,7 @@ internal class TracingApiDelegateTest(
         with(verifyPublicSpan(expectedName, false, ErrorCode.UserAbandon)) {
             assertEquals(expectedStartTimeMs, startTimeNanos?.nanosToMillis())
             assertEquals(expectedEndTimeMs, endTimeNanos?.nanosToMillis())
-            assertTrue(status == Span.Status.ERROR)
+            assertTrue(status == Span.Status.Error)
         }
     }
 

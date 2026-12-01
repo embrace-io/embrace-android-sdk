@@ -7,7 +7,7 @@ import org.junit.Test
 
 class HttpCallResultHandlerTest {
 
-    private val endpoint = EmbraceEndpoint.PROGUARD
+    private val endpoint = EmbraceEndpoint.Proguard
 
     @Test
     fun `4xx and 5xx failures fail the build`() {

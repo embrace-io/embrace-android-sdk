@@ -30,13 +30,13 @@ internal class LogSinkImplTest {
         assertEquals(0, logSink.logsForNextBatch().size)
         assertEquals(0, logSink.storedLogCount())
         assertEquals(0, logSink.flushBatch().size)
-        assertEquals(StoreDataResult.SUCCESS, logSink.storeLogs(listOf()))
+        assertEquals(StoreDataResult.Success, logSink.storeLogs(listOf()))
     }
 
     @Test
     fun `storing logs adds to stored logs`() {
         val resultCode = logSink.storeLogs(listOf(Log()))
-        assertEquals(StoreDataResult.SUCCESS, resultCode)
+        assertEquals(StoreDataResult.Success, resultCode)
         assertEquals(1, logSink.logsForNextBatch().size)
         assertEquals(Log(), logSink.logsForNextBatch().first())
     }
@@ -128,14 +128,14 @@ internal class LogSinkImplTest {
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)
         val sink = LogSinkImpl(errorHandler)
         sink.registerLogStoredCallback { error("callback failed") }
-        assertEquals(StoreDataResult.FAILURE, sink.storeLogs(listOf(Log())))
+        assertEquals(StoreDataResult.Failure, sink.storeLogs(listOf(Log())))
         assertEquals(SdkErrorType.LogStoreFail.toString(), errorHandler.sdkErrorMessages.single().msg)
     }
 
     @Test
     fun `logs with IMMEDIATE SendMode are stored in priority log queue`() {
         val resultCode = logSink.storeLogs(listOf(sendImmediatelyLog))
-        assertEquals(StoreDataResult.SUCCESS, resultCode)
+        assertEquals(StoreDataResult.Success, resultCode)
         assertEquals(0, logSink.logsForNextBatch().size)
         val logRequest = checkNotNull(logSink.pollUnbatchedLog())
         assertEquals(sendImmediatelyLog, logRequest.payload)
@@ -146,7 +146,7 @@ internal class LogSinkImplTest {
     @Test
     fun `logs with DEFER SendMode are stored in priority log queue`() {
         val resultCode = logSink.storeLogs(listOf(deferredLog))
-        assertEquals(StoreDataResult.SUCCESS, resultCode)
+        assertEquals(StoreDataResult.Success, resultCode)
         assertEquals(0, logSink.logsForNextBatch().size)
         val logRequest = checkNotNull(logSink.pollUnbatchedLog())
         assertEquals(deferredLog, logRequest.payload)
@@ -157,7 +157,7 @@ internal class LogSinkImplTest {
     @Test
     fun `unbatchable logs are stored in the unbatched log queue`() {
         val resultCode = logSink.storeLogs(listOf(sendImmediatelyLog))
-        assertEquals(StoreDataResult.SUCCESS, resultCode)
+        assertEquals(StoreDataResult.Success, resultCode)
         assertEquals(0, logSink.logsForNextBatch().size)
         assertEquals(sendImmediatelyLog, checkNotNull(logSink.pollUnbatchedLog()).payload)
         assertNull(logSink.pollUnbatchedLog())

@@ -242,9 +242,9 @@ internal class NativeCrashProcessorImplTest {
             timestamp = FakeClock.DEFAULT_FAKE_CURRENT_TIME - 1_000L,
             uuid = uuid,
             processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-            envelopeType = SupportedEnvelopeType.CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = false,
-            payloadType = PayloadType.NATIVE_CRASH,
+            payloadType = PayloadType.NativeCrash,
         )
         val file = File(outputDir, metadata.filename).apply { createNewFile() }
         jniDelegate.addCrashRaw(file.path, args.serializer.toJson(nativeCrash(crashId), NativeCrashData.serializer()))

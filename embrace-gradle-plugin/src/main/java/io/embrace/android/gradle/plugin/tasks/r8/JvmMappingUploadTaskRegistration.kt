@@ -63,7 +63,7 @@ class JvmMappingUploadTaskRegistration : MappingTaskRegistration() {
                     RequestParams(
                         appId = appId,
                         apiToken = apiToken,
-                        endpoint = EmbraceEndpoint.PROGUARD,
+                        endpoint = EmbraceEndpoint.Proguard,
                         fileName = FILE_NAME_MAPPING_TXT,
                         buildId = buildId,
                         baseUrl = baseUrl,

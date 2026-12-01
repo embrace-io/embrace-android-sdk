@@ -14,7 +14,6 @@ import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
-import java.util.Locale
 
 internal class SessionPartSpanAttrPopulatorImpl(
     private val destination: TelemetryDestination,
@@ -29,14 +28,12 @@ internal class SessionPartSpanAttrPopulatorImpl(
     override fun populateSessionPartSpanStartAttrs(sessionPart: SessionPartToken, userSession: UserSessionMetadata?) {
         with(destination) {
             addSessionPartAttribute(EmbSessionAttributes.EMB_COLD_START, sessionPart.isColdStart.toString())
-            addSessionPartAttribute(EmbSessionAttributes.EMB_STATE, sessionPart.processState.name.lowercase(Locale.US))
+            addSessionPartAttribute(EmbSessionAttributes.EMB_STATE, sessionPart.processState.description)
             addSessionPartAttribute(EmbSessionAttributes.EMB_CLEAN_EXIT, false.toString())
             addSessionPartAttribute(EmbSessionAttributes.EMB_TERMINATED, true.toString())
             addSessionPartAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
 
-            sessionPart.startType.toString().lowercase(Locale.US).let {
-                addSessionPartAttribute(EmbSessionAttributes.EMB_SESSION_START_TYPE, it)
-            }
+            addSessionPartAttribute(EmbSessionAttributes.EMB_SESSION_START_TYPE, sessionPart.startType.value)
 
             addSessionPartAttribute(EmbSessionAttributes.EMB_SESSION_PART_NUMBER, sessionPart.sessionPartNumber.toString())
             if (userSession != null) {
@@ -68,7 +65,7 @@ internal class SessionPartSpanAttrPopulatorImpl(
             crashId?.let {
                 addSessionPartAttribute(EmbSessionAttributes.EMB_CRASH_ID, crashId)
             }
-            endType?.toString()?.lowercase(Locale.US)?.let {
+            endType?.value?.let {
                 addSessionPartAttribute(EmbSessionAttributes.EMB_SESSION_END_TYPE, it)
             }
             if (coldStart) {
@@ -80,7 +77,7 @@ internal class SessionPartSpanAttrPopulatorImpl(
                 }
             }
 
-            val logCount = logLimitingService.getCount(LogSeverity.ERROR)
+            val logCount = logLimitingService.getCount(LogSeverity.Error)
             addSessionPartAttribute(EmbSessionAttributes.EMB_ERROR_LOG_COUNT, logCount.toString())
 
             metadataService.getDiskUsage()?.deviceDiskFree?.let { free ->

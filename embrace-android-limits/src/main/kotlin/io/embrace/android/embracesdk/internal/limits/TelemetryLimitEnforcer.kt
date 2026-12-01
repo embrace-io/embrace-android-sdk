@@ -20,7 +20,7 @@ class TelemetryLimitEnforcer(
     fun truncateName(name: String, maxLength: Int): String {
         val truncated = PropertyUtils.truncate(name, maxLength)
         if (truncated != name) {
-            telemetryService.trackAppliedLimit(SPAN_NAME_TELEMETRY_TYPE, AppliedLimitType.TRUNCATE_STRING)
+            telemetryService.trackAppliedLimit(SPAN_NAME_TELEMETRY_TYPE, AppliedLimitType.TruncateString)
         }
         return truncated
     }
@@ -33,7 +33,7 @@ class TelemetryLimitEnforcer(
     ): Map<String, Any> {
         val truncatedEntries = attributes.entries.take(maxCount)
         if (truncatedEntries.size < attributes.size) {
-            telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_TELEMETRY_TYPE, AppliedLimitType.TRUNCATE_ATTRIBUTES)
+            telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_TELEMETRY_TYPE, AppliedLimitType.TruncateAttributes)
         }
         val result = truncatedEntries.associate {
             truncateAttribute(
@@ -44,7 +44,7 @@ class TelemetryLimitEnforcer(
             )
         }
         if (result.size < truncatedEntries.size) {
-            telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_KEY_TELEMETRY_TYPE, AppliedLimitType.DROP)
+            telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_KEY_TELEMETRY_TYPE, AppliedLimitType.Drop)
         }
         return result
     }
@@ -52,7 +52,7 @@ class TelemetryLimitEnforcer(
     fun truncateAttribute(key: String, value: Any, maxKeyLength: Int, maxValueLength: Int): Pair<String, Any> {
         val truncatedKey = PropertyUtils.truncate(key, maxKeyLength)
         if (truncatedKey != key) {
-            telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_KEY_TELEMETRY_TYPE, AppliedLimitType.TRUNCATE_STRING)
+            telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_KEY_TELEMETRY_TYPE, AppliedLimitType.TruncateString)
         }
 
         val truncatedValue = if (exemptFromValueTruncation(key)) {
@@ -61,7 +61,7 @@ class TelemetryLimitEnforcer(
             truncateValue(value, maxValueLength)
         }
         if (truncatedValue != value) {
-            telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_VALUE_TELEMETRY_TYPE, AppliedLimitType.TRUNCATE_STRING)
+            telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_VALUE_TELEMETRY_TYPE, AppliedLimitType.TruncateString)
         }
 
         return Pair(truncatedKey, truncatedValue)
@@ -81,7 +81,7 @@ class TelemetryLimitEnforcer(
     fun <T> capCount(items: List<T>, max: Int, telemetryType: String): List<T> {
         val capped = items.take(max)
         if (capped.size < items.size) {
-            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.DROP)
+            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.Drop)
         }
         return capped
     }

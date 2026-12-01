@@ -16,7 +16,7 @@ internal class SweptRemoteConfigNamesTest {
             PersistedConfig.ETAG_FILE_NAME,
             PersistedConfig.CACHED_CONFIG_FILE_NAME,
         ).forEach { name ->
-            assertTrue("$name rejected", SdkDir.REMOTE_CONFIG.allowedEntries(listOf(name)))
+            assertTrue("$name rejected", SdkDir.RemoteConfig.allowedEntries(listOf(name)))
         }
     }
 }

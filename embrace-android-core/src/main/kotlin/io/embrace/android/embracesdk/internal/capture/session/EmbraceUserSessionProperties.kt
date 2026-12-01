@@ -21,14 +21,14 @@ internal class EmbraceUserSessionProperties(
 
     private val properties: MutableMap<String, PropertyEntry> by lazy {
         stateStore.snapshot().sessionProperties.mapValues {
-            PropertyEntry(it.value, PropertyScope.PERMANENT)
+            PropertyEntry(it.value, PropertyScope.Permanent)
         }.toMutableMap()
     }
 
     private fun persistPermanentProperties() {
         stateStore.update {
             sessionProperties = properties.entries
-                .filter { it.value.scope == PropertyScope.PERMANENT }
+                .filter { it.value.scope == PropertyScope.Permanent }
                 .associate { it.key to it.value.value }
         }
     }
@@ -40,12 +40,12 @@ internal class EmbraceUserSessionProperties(
         synchronized(lock) {
             val totalCount = properties.size
             if (totalCount > propertyLimit || totalCount == propertyLimit && !properties.containsKey(sanitizedKey)) {
-                telemetryService.trackAppliedLimit("session_property", AppliedLimitType.DROP)
+                telemetryService.trackAppliedLimit("session_property", AppliedLimitType.Drop)
                 return false
             }
             val previousScope = properties[sanitizedKey]?.scope
             properties[sanitizedKey] = PropertyEntry(sanitizedValue, scope)
-            if (scope == PropertyScope.PERMANENT || previousScope == PropertyScope.PERMANENT) {
+            if (scope == PropertyScope.Permanent || previousScope == PropertyScope.Permanent) {
                 persistPermanentProperties()
             }
             destination.addSessionPartAttribute(
@@ -62,7 +62,7 @@ internal class EmbraceUserSessionProperties(
     fun remove(sanitizedKey: String): Boolean {
         synchronized(lock) {
             val entry = properties.remove(sanitizedKey) ?: return false
-            if (entry.scope == PropertyScope.PERMANENT) {
+            if (entry.scope == PropertyScope.Permanent) {
                 persistPermanentProperties()
             }
             destination.removeSessionPartAttribute(sanitizedKey.toEmbraceAttributeName())
@@ -84,7 +84,7 @@ internal class EmbraceUserSessionProperties(
         synchronized(lock) {
             val iter = properties.iterator()
             while (iter.hasNext()) {
-                if (iter.next().value.scope == PropertyScope.USER_SESSION) {
+                if (iter.next().value.scope == PropertyScope.UserSession) {
                     iter.remove()
                 }
             }

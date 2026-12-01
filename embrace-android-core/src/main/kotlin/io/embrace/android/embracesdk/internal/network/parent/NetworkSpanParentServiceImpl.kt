@@ -202,7 +202,7 @@ internal class NetworkSpanParentServiceImpl(
 
     private fun reportConflict(replaced: ActiveParent, replacing: ActiveParent) {
         if (!conflictTracker.claimReport(replaced.label, replacing.label)) {
-            telemetryService.trackAppliedLimit(CONFLICT_TELEMETRY_TYPE, AppliedLimitType.DROP)
+            telemetryService.trackAppliedLimit(CONFLICT_TELEMETRY_TYPE, AppliedLimitType.Drop)
             return
         }
         errorHandler.log("Network span parent '${replaced.label}' replaced by '${replacing.label}' while still active")

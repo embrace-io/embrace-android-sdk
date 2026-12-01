@@ -76,7 +76,7 @@ internal class DeliveryConnectivityFeatureTest(
             },
             testCaseAction = {
                 recordSession()
-                simulateConnectionTypeChange(ConnectionType.WIFI)
+                simulateConnectionTypeChange(ConnectionType.Wifi)
             },
             assertAction = {
                 assertEquals(2, getSessionEnvelopes(2).size)

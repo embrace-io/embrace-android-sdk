@@ -285,12 +285,12 @@ internal class CurrentSessionPartSpanImplTests(
         exhaustNetworkSpanBudget()
         createNetworkSpan(DEFAULT_MAX_NETWORK_SPANS_PER_SESSION_PART)
 
-        assertEquals(listOf("network_span" to AppliedLimitType.DROP), fakeTelemetryService.appliedLimits)
+        assertEquals(listOf("network_span" to AppliedLimitType.Drop), fakeTelemetryService.appliedLimits)
 
         repeat(DEFAULT_MAX_INTERNAL_SPANS_PER_SESSION_PART + 1) { createInternalSpan(it) }
 
         assertEquals(
-            listOf("network_span" to AppliedLimitType.DROP, "span" to AppliedLimitType.DROP),
+            listOf("network_span" to AppliedLimitType.Drop, "span" to AppliedLimitType.Drop),
             fakeTelemetryService.appliedLimits,
         )
     }
@@ -345,9 +345,9 @@ internal class CurrentSessionPartSpanImplTests(
 
         assertEquals(
             listOf(
-                "network_span" to AppliedLimitType.DROP,
-                "span" to AppliedLimitType.DROP,
-                "span" to AppliedLimitType.DROP,
+                "network_span" to AppliedLimitType.Drop,
+                "span" to AppliedLimitType.Drop,
+                "span" to AppliedLimitType.Drop,
             ),
             telemetryService.appliedLimits,
         )
@@ -392,7 +392,7 @@ internal class CurrentSessionPartSpanImplTests(
             assertTrue(currentSessionPartSpan.canAddEvent(isBreadcrumb = false))
         }
         assertFalse(currentSessionPartSpan.canAddEvent(isBreadcrumb = false))
-        assertTrue(telemetryService.appliedLimits.contains("span_event" to AppliedLimitType.DROP))
+        assertTrue(telemetryService.appliedLimits.contains("span_event" to AppliedLimitType.Drop))
 
         // the breadcrumb budget is untouched
         assertTrue(currentSessionPartSpan.canAddEvent(isBreadcrumb = true))
@@ -404,7 +404,7 @@ internal class CurrentSessionPartSpanImplTests(
             assertTrue(currentSessionPartSpan.canAddEvent(isBreadcrumb = true))
         }
         assertFalse(currentSessionPartSpan.canAddEvent(isBreadcrumb = true))
-        assertTrue(telemetryService.appliedLimits.contains("span_event" to AppliedLimitType.DROP))
+        assertTrue(telemetryService.appliedLimits.contains("span_event" to AppliedLimitType.Drop))
 
         // the non-breadcrumb budget is untouched
         repeat(DEFAULT_MAX_SPAN_EVENTS_PER_SESSION_PART) {

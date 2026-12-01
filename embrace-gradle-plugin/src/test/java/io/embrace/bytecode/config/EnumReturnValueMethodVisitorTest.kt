@@ -23,7 +23,7 @@ class EnumReturnValueMethodVisitorTest {
 
     @Test
     fun `the instrumented constant is returned`() {
-        assertEquals(ReturnType.MAP, invokeInstrumented(replacedValue = "MAP"))
+        assertEquals(ReturnType.Map, invokeInstrumented(replacedValue = "Map"))
     }
 
     @Test
@@ -57,7 +57,7 @@ class EnumReturnValueMethodVisitorTest {
         val method = writer.visitMethod(Opcodes.ACC_PUBLIC, "value", "()$ENUM_DESCRIPTOR", null, null)
         with(EnumReturnValueMethodVisitor(ENUM_INTERNAL_NAME, replacedValue, ASM_API_VERSION, method)) {
             visitCode()
-            visitFieldInsn(Opcodes.GETSTATIC, ENUM_INTERNAL_NAME, ReturnType.BOOLEAN.name, ENUM_DESCRIPTOR)
+            visitFieldInsn(Opcodes.GETSTATIC, ENUM_INTERNAL_NAME, ReturnType.Boolean.name, ENUM_DESCRIPTOR)
             visitInsn(Opcodes.ARETURN)
             visitMaxs(0, 0)
             visitEnd()

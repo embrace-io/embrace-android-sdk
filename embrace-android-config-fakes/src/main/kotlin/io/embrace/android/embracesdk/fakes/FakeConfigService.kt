@@ -18,7 +18,7 @@ import io.embrace.android.embracesdk.internal.payload.AppFramework
  */
 class FakeConfigService(
     override var config: EmbraceConfig = EmbraceConfig(),
-    override var appFramework: AppFramework = AppFramework.NATIVE,
+    override var appFramework: AppFramework = AppFramework.Native,
     override var appId: String = "abcde",
     var onlyUsingOtelExporters: Boolean = false,
     override var sessionBehavior: UserSessionBehavior = createSessionBehavior(),

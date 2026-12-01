@@ -19,7 +19,7 @@ fun assertEmbraceSpanData(
     expectedEndTimeMs: Long?,
     expectedParentId: String,
     expectedTraceId: String? = null,
-    expectedStatus: Span.Status = Span.Status.UNSET,
+    expectedStatus: Span.Status = Span.Status.Unset,
     expectedErrorCode: ErrorCode? = null,
     expectedCustomAttributes: Map<String, String> = emptyMap(),
     expectedEvents: List<SpanEvent> = emptyList(),

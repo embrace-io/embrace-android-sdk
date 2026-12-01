@@ -20,14 +20,14 @@ internal class NetworkStateDataSourceTest {
     @Test
     fun `every ConnectivityStatus updates the current state properly`() {
         val mapping = mapOf(
-            ConnectivityStatus.None to Status.NOT_REACHABLE,
-            ConnectivityStatus.Unverified to Status.UNVERIFIED,
-            ConnectivityStatus.Wifi(true) to Status.WIFI,
-            ConnectivityStatus.Wifi(false) to Status.WIFI_CONNECTING,
-            ConnectivityStatus.Wan(true) to Status.WAN,
-            ConnectivityStatus.Wan(false) to Status.WAN_CONNECTING,
-            ConnectivityStatus.Unknown(true) to Status.UNKNOWN,
-            ConnectivityStatus.Unknown(false) to Status.UNKNOWN_CONNECTING,
+            ConnectivityStatus.None to Status.NotReachable,
+            ConnectivityStatus.Unverified to Status.Unverified,
+            ConnectivityStatus.Wifi(true) to Status.Wifi,
+            ConnectivityStatus.Wifi(false) to Status.WifiConnecting,
+            ConnectivityStatus.Wan(true) to Status.Wan,
+            ConnectivityStatus.Wan(false) to Status.WanConnecting,
+            ConnectivityStatus.Unknown(true) to Status.Unknown,
+            ConnectivityStatus.Unknown(false) to Status.UnknownConnecting,
         )
         mapping.forEach { (connectivityStatus, expectedState) ->
             dataSource.onNetworkConnectivityStatusChanged(connectivityStatus)

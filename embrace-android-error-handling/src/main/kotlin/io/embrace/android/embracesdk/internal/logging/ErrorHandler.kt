@@ -13,13 +13,13 @@ import java.io.InterruptedIOException
 interface ErrorHandler : AutoCloseable {
 
     enum class Severity {
-        INFO, WARNING, ERROR
+        Info, Warning, Error
     }
 
     /**
      * Logs a message to Logcat.
      */
-    fun log(msg: String, throwable: Throwable? = null, severity: Severity = Severity.WARNING)
+    fun log(msg: String, throwable: Throwable? = null, severity: Severity = Severity.Warning)
 
     /**
      * Tracks an SDK error. This is sent to our own telemetry so should be used sparingly

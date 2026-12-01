@@ -42,7 +42,7 @@ import org.junit.runners.Parameterized
  * SDK's start on the main thread, and the memory metrics are the app's peaks over the whole launch, which only
  * compare between modes and scenarios on one device.
  *
- * The memory metrics need the [CaptureProfile.MEMORY] trace config, so the benchmark refuses any other
+ * The memory metrics need the [CaptureProfile.Memory] trace config, so the benchmark refuses any other
  * profile rather than report no memory.
  */
 @RunWith(Parameterized::class)
@@ -73,9 +73,9 @@ internal class ResurrectionBenchmark(
 
     @Before
     fun requireMemoryProfile() {
-        check(captureProfile == CaptureProfile.MEMORY) {
-            "ResurrectionBenchmark's memory metrics need the ${CaptureProfile.MEMORY.key} capture profile, " +
-                "not ${captureProfile.key}: pass --capture ${CaptureProfile.MEMORY.key}"
+        check(captureProfile == CaptureProfile.Memory) {
+            "ResurrectionBenchmark's memory metrics need the ${CaptureProfile.Memory.key} capture profile, " +
+                "not ${captureProfile.key}: pass --capture ${CaptureProfile.Memory.key}"
         }
     }
 

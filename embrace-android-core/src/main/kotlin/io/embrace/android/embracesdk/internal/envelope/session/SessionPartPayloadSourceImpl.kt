@@ -47,8 +47,8 @@ internal class SessionPartPayloadSourceImpl(
         crashId: String?,
         buildSnapshots: Boolean,
     ): SessionPartPayload {
-        val isCacheAttempt = endType == SessionPartSnapshotType.PERIODIC_CACHE
-        val includeSnapshots = endType != SessionPartSnapshotType.JVM_CRASH
+        val isCacheAttempt = endType == SessionPartSnapshotType.PeriodicCache
+        val includeSnapshots = endType != SessionPartSnapshotType.JvmCrash
 
         // When a session part actually ends (not a periodic cache snapshot, which the dedicated
         // background sweep already covers), fail any in-flight spans that have exceeded their
@@ -57,7 +57,7 @@ internal class SessionPartPayloadSourceImpl(
             spanRepository.stopTimedOutSpans(clock.now())
         }
 
-        if (!endType.forceQuit && processStateTracker.getAppState() == ProcessState.BACKGROUND) {
+        if (!endType.forceQuit && processStateTracker.getAppState() == ProcessState.Background) {
             spanRepository.autoTerminateEmbraceSpans(clock.now())
         }
 

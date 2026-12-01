@@ -29,7 +29,7 @@ internal class SessionPartTrackerImplTest {
         tracker.newActiveSessionPart(
             endSessionPartCallback = {},
             startSessionPartCallback = { newSession },
-            postTransitionProcessState = ProcessState.FOREGROUND,
+            postTransitionProcessState = ProcessState.Foreground,
         )
 
         assertEquals(newSession, tracker.getActiveSessionPart())
@@ -39,14 +39,14 @@ internal class SessionPartTrackerImplTest {
             sessionPartId = "fake",
             userSessionId = "fake-user-session-id",
             startTime = 11L,
-            processState = ProcessState.BACKGROUND,
+            processState = ProcessState.Background,
             isColdStart = false,
-            startType = LifeEventType.MANUAL,
+            startType = LifeEventType.Manual,
         )
         tracker.newActiveSessionPart(
             endSessionPartCallback = {},
             startSessionPartCallback = { anotherSession },
-            postTransitionProcessState = ProcessState.BACKGROUND,
+            postTransitionProcessState = ProcessState.Background,
         )
 
         assertEquals(anotherSession, tracker.getActiveSessionPart())
@@ -55,7 +55,7 @@ internal class SessionPartTrackerImplTest {
         tracker.newActiveSessionPart(
             endSessionPartCallback = {},
             startSessionPartCallback = { null },
-            postTransitionProcessState = ProcessState.FOREGROUND,
+            postTransitionProcessState = ProcessState.Foreground,
         )
 
         assertNull(tracker.getActiveSessionPart())
@@ -82,7 +82,7 @@ internal class SessionPartTrackerImplTest {
                     callbackInvocations.add("new-session")
                     newSessions[i]
                 },
-                postTransitionProcessState = ProcessState.FOREGROUND,
+                postTransitionProcessState = ProcessState.Foreground,
             )
         }
 

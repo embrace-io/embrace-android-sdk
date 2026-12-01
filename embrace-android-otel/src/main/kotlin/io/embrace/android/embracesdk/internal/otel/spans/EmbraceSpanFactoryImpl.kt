@@ -442,7 +442,7 @@ private class EmbraceSpanImpl(
             }
         }
 
-        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.DROP)
+        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.Drop)
         false
     }
 
@@ -542,7 +542,7 @@ private class EmbraceSpanImpl(
                 return
             }
         }
-        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.DROP)
+        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.Drop)
     }
 
     override fun removeSystemAttribute(key: String) {
@@ -650,7 +650,7 @@ private class EmbraceSpanImpl(
             return true
         }
 
-        deps.telemetryService.trackAppliedLimit(SPAN_EVENT_TELEMETRY_TYPE, AppliedLimitType.DROP)
+        deps.telemetryService.trackAppliedLimit(SPAN_EVENT_TELEMETRY_TYPE, AppliedLimitType.Drop)
         return false
     }
 
@@ -682,7 +682,7 @@ private class EmbraceSpanImpl(
             return true
         }
 
-        deps.telemetryService.trackAppliedLimit(SPAN_LINK_TELEMETRY_TYPE, AppliedLimitType.DROP)
+        deps.telemetryService.trackAppliedLimit(SPAN_LINK_TELEMETRY_TYPE, AppliedLimitType.Drop)
         return false
     }
 

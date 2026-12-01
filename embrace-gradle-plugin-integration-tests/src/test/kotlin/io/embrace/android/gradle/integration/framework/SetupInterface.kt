@@ -34,7 +34,7 @@ class SetupInterface(
             serializeRequestBody(NdkUploadHandshakeResponse(requestedSymbols), NdkUploadHandshakeResponse.serializer())
         val response = MockResponse().setBody(json)
         repeat(expectedVariants.size) {
-            enqueueResponse(EmbraceEndpoint.NDK_HANDSHAKE, response)
+            enqueueResponse(EmbraceEndpoint.NdkHandshake, response)
         }
     }
 
@@ -45,7 +45,7 @@ class SetupInterface(
 
     fun SetupInterface.setupEmptyHandshakeResponse() {
         val json = serializeRequestBody(NdkUploadHandshakeResponse(null), NdkUploadHandshakeResponse.serializer())
-        enqueueResponse(EmbraceEndpoint.NDK_HANDSHAKE, MockResponse().setBody(json))
+        enqueueResponse(EmbraceEndpoint.NdkHandshake, MockResponse().setBody(json))
     }
 
     fun SetupInterface.setupMapResponseWithEmptyValues(endpoint: EmbraceEndpoint) {

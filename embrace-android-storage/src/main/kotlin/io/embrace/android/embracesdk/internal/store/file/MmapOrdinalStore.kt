@@ -68,7 +68,7 @@ class MmapOrdinalStore internal constructor(
         /**
          * Atomically writes [path] with [initial] values; map it afterwards with [open].
          * - Don't call it while [path] is mapped: the rename orphans that mapping and its later increments are lost.
-         * - [initial] must not contain [Ordinal.USER_SESSION], which shares [Ordinal.SESSION]'s slot.
+         * - [initial] must not contain [Ordinal.UserSession], which shares [Ordinal.Session]'s slot.
          * - It rethrows anything [fileSystem] throws, so guard the call rather than catching only [IOException].
          */
         @Throws(IOException::class)

@@ -11,9 +11,9 @@ data class TrackedData(
 ) {
     companion object {
         fun experiment(id: String, startTimeMs: Long, variant: String?): TrackedData =
-            TrackedData(ExperimentKind.EXPERIMENT, id, startTimeMs, variant)
+            TrackedData(ExperimentKind.Experiment, id, startTimeMs, variant)
 
         fun featureFlag(id: String, startTimeMs: Long, variant: String?): TrackedData =
-            TrackedData(ExperimentKind.FEATURE_FLAG, id, startTimeMs, variant)
+            TrackedData(ExperimentKind.FeatureFlag, id, startTimeMs, variant)
     }
 }

@@ -5,13 +5,13 @@ import io.opentelemetry.kotlin.tracing.StatusCode
 import io.opentelemetry.kotlin.tracing.StatusData
 
 fun StatusCode.toEmbracePayload(): Status = when (this) {
-    StatusCode.ERROR -> Status.ERROR
-    StatusCode.OK -> Status.OK
-    StatusCode.UNSET -> Status.UNSET
+    StatusCode.ERROR -> Status.Error
+    StatusCode.OK -> Status.Ok
+    StatusCode.UNSET -> Status.Unset
 }
 
 fun StatusData.toEmbracePayload(): Status = when (this) {
-    is StatusData.Error -> Status.ERROR
-    StatusData.Ok -> Status.OK
-    StatusData.Unset -> Status.UNSET
+    is StatusData.Error -> Status.Error
+    StatusData.Ok -> Status.Ok
+    StatusData.Unset -> Status.Unset
 }

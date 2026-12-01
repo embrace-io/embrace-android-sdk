@@ -17,13 +17,13 @@ class InstrumentedConfigMethod(
     private val returnType: ReturnType,
     private val valueProvider: () -> Any?,
     /**
-     * Internal name of the returned enum. Required for [ReturnType.ENUM] and unused otherwise.
+     * Internal name of the returned enum. Required for [ReturnType.Enum] and unused otherwise.
      */
     private val enumInternalName: String? = null,
 ) {
 
     private val descriptor: String = when (returnType) {
-        ReturnType.ENUM -> "()L${checkNotNull(enumInternalName)};"
+        ReturnType.Enum -> "()L${checkNotNull(enumInternalName)};"
         else -> returnType.descriptor
     }
 
@@ -35,37 +35,37 @@ class InstrumentedConfigMethod(
     fun getMethodVisitor(api: Int, visitor: MethodVisitor): MethodVisitor {
         val result = valueProvider() ?: return visitor
         return when (returnType) {
-            ReturnType.BOOLEAN -> BooleanReturnValueMethodVisitor(
+            ReturnType.Boolean -> BooleanReturnValueMethodVisitor(
                 result as Boolean,
                 api,
                 visitor,
             )
-            ReturnType.INT -> IntReturnValueMethodVisitor(
+            ReturnType.Int -> IntReturnValueMethodVisitor(
                 result as Int,
                 api,
                 visitor,
             )
-            ReturnType.LONG -> LongReturnValueMethodVisitor(
+            ReturnType.Long -> LongReturnValueMethodVisitor(
                 result as Long,
                 api,
                 visitor,
             )
-            ReturnType.STRING -> StringReturnValueMethodVisitor(
+            ReturnType.String -> StringReturnValueMethodVisitor(
                 result as String,
                 api,
                 visitor,
             )
-            ReturnType.STRING_LIST -> StringListReturnValueMethodVisitor(
+            ReturnType.StringList -> StringListReturnValueMethodVisitor(
                 result as List<String>,
                 api,
                 visitor,
             )
-            ReturnType.MAP -> MapReturnValueMethodVisitor(
+            ReturnType.Map -> MapReturnValueMethodVisitor(
                 result as Map<String, String>,
                 api,
                 visitor,
             )
-            ReturnType.ENUM -> EnumReturnValueMethodVisitor(
+            ReturnType.Enum -> EnumReturnValueMethodVisitor(
                 checkNotNull(enumInternalName),
                 result as String,
                 api,

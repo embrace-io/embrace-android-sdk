@@ -246,7 +246,7 @@ internal class EmbraceSpanImplTest(
             assertSnapshot(
                 expectedStartTimeMs = expectedStartTimeMs,
                 expectedEndTimeMs = expectedEndTimeMs,
-                expectedStatus = Span.Status.ERROR,
+                expectedStatus = Span.Status.Error,
             )
             validateStoppedSpan()
         }
@@ -262,7 +262,7 @@ internal class EmbraceSpanImplTest(
             assertSnapshot(
                 expectedStartTimeMs = expectedStartTimeMs,
                 expectedEndTimeMs = expectedEndTimeMs,
-                expectedStatus = Span.Status.ERROR,
+                expectedStatus = Span.Status.Error,
             )
             validateStoppedSpan()
         }
@@ -614,7 +614,7 @@ internal class EmbraceSpanImplTest(
             addSystemAttribute(key = "overflow-key", value = "value")
             assertEquals(max, attributes().size)
             assertNull(embraceSpan.snapshot()?.attributes?.findAttributeValue("overflow-key"))
-            assertTrue(telemetryService.appliedLimits.contains("span_attribute" to AppliedLimitType.DROP))
+            assertTrue(telemetryService.appliedLimits.contains("span_attribute" to AppliedLimitType.Drop))
 
             // updates to already-present keys still succeed while at the cap
             addSystemAttribute(key = "system-key0", value = "updated")
@@ -736,7 +736,7 @@ internal class EmbraceSpanImplTest(
             assertTrue(hasEmbraceAttribute(EmbType.System.LowPower))
             assertTrue(hasEmbraceAttribute(PrivateSpan))
             assertEquals(expectedStartTimeMs.millisToNanos(), snapshot.startTimeNanos)
-            assertEquals(Span.Status.UNSET, snapshot.status)
+            assertEquals(Span.Status.Unset, snapshot.status)
 
             val snapshotEvent = checkNotNull(snapshot.events).single()
             assertEquals(EXPECTED_EVENT_NAME, snapshotEvent.name)
@@ -965,7 +965,7 @@ internal class EmbraceSpanImplTest(
         // every add that lost the race to the limit reported the drop exactly once
         val expectedDrops = THREAD_COUNT * attemptsPerThread - max
         assertEquals(expectedDrops, telemetryService.appliedLimits.size)
-        assertTrue(telemetryService.appliedLimits.all { it == "span_event" to AppliedLimitType.DROP })
+        assertTrue(telemetryService.appliedLimits.all { it == "span_event" to AppliedLimitType.Drop })
     }
 
     @Test
@@ -1067,7 +1067,7 @@ internal class EmbraceSpanImplTest(
 
             // the two rejected adds are tracked as drops; a rejected removal has nothing to drop
             assertEquals(dropsAfterStop + 2, telemetryService.appliedLimits.size)
-            assertTrue(telemetryService.appliedLimits.all { it == "span_attribute" to AppliedLimitType.DROP })
+            assertTrue(telemetryService.appliedLimits.all { it == "span_attribute" to AppliedLimitType.Drop })
         }
     }
 
@@ -1080,7 +1080,7 @@ internal class EmbraceSpanImplTest(
 
             assertTrue(start())
             assertEquals(1, notifications.get())
-            assertEquals(Span.Status.OK, checkNotNull(snapshot()).status)
+            assertEquals(Span.Status.Ok, checkNotNull(snapshot()).status)
 
             assertTrue(end())
             assertEquals(StatusData.Ok, spanExporter.exportedSpans.single { it.name == EXPECTED_SPAN_NAME }.status)
@@ -1097,7 +1097,7 @@ internal class EmbraceSpanImplTest(
             status = StatusData.Error("too late")
 
             assertEquals(StatusData.Ok, status)
-            assertEquals(Span.Status.OK, checkNotNull(snapshot()).status)
+            assertEquals(Span.Status.Ok, checkNotNull(snapshot()).status)
             assertEquals(afterStop, notifications.get())
         }
     }
@@ -1153,7 +1153,7 @@ internal class EmbraceSpanImplTest(
         // every add that lost the race to the limit reported the drop exactly once
         val expectedDrops = CONCURRENT_THREAD_COUNT * CONCURRENT_OPS_PER_THREAD - max
         assertEquals(expectedDrops, telemetryService.appliedLimits.size)
-        assertTrue(telemetryService.appliedLimits.all { it == "span_attribute" to AppliedLimitType.DROP })
+        assertTrue(telemetryService.appliedLimits.all { it == "span_attribute" to AppliedLimitType.Drop })
     }
 
     @Test
@@ -1284,7 +1284,7 @@ internal class EmbraceSpanImplTest(
         expectedStartTimeMs: Long,
         expectedEndTimeMs: Long? = null,
         expectedType: EmbType = EmbType.Performance.Default,
-        expectedStatus: Span.Status = Span.Status.UNSET,
+        expectedStatus: Span.Status = Span.Status.Unset,
         eventCount: Int = 0,
         expectedEmbraceAttributes: Int = 1,
         expectedCustomAttributeCount: Int = 0,

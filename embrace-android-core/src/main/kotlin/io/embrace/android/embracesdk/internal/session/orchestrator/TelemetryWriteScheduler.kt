@@ -10,9 +10,9 @@ import java.util.concurrent.atomic.AtomicReference
  * Controls the logic for when buffered telemetry should be written. Telemetry is added via [write]
  * and then buffered internally in [TelemetryQueue].
  *
- * The chosen [WriteStrategy] dictates when the queue is drained. [WriteStrategy.DEBOUNCED] will wait
+ * The chosen [WriteStrategy] dictates when the queue is drained. [WriteStrategy.Debounced] will wait
  * for an appropriate time threshold to prevent bursty operations causing lots of sequential disk writes.
- * [WriteStrategy.IMMEDIATE] will attempt to write immediately on a background worker, cancelling any scheduled
+ * [WriteStrategy.Immediate] will attempt to write immediately on a background worker, cancelling any scheduled
  * tasks that are not already in-progress.
  *
  * Note that telemetry is always written on the worker - the caller is responsible for waiting for writes to finish
@@ -30,12 +30,12 @@ internal class TelemetryWriteScheduler<T>(
         /**
          * Debounce writes so that they happen after a delay has elapsed. This should be the default case.
          */
-        DEBOUNCED,
+        Debounced,
 
         /**
          * Enqueue a write on the worker immediately. This should be for moments where the SDK can't wait (i.e. transitions or crash time).
          */
-        IMMEDIATE,
+        Immediate,
     }
 
     private val armed = AtomicBoolean()
@@ -67,8 +67,8 @@ internal class TelemetryWriteScheduler<T>(
 
     private fun applyTiming(timing: WriteStrategy) {
         when (timing) {
-            WriteStrategy.DEBOUNCED -> arm()
-            WriteStrategy.IMMEDIATE -> flush()
+            WriteStrategy.Debounced -> arm()
+            WriteStrategy.Immediate -> flush()
         }
     }
 

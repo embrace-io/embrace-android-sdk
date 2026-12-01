@@ -94,7 +94,7 @@ internal class PeriodicPartCacheTest(
 
     private fun FakePayloadStorageService.getLastCachedPart(): Envelope<SessionPartPayload>? =
         storedPayloadMetadata()
-            .filter { it.payloadType == PayloadType.SESSION }
+            .filter { it.payloadType == PayloadType.Session }
             .let { sessions ->
                 return if (sessions.isEmpty()) {
                     null

@@ -22,7 +22,7 @@ internal class EnvelopeResourceSourceImplTest {
     @Test
     fun getEnvelopeResource() {
         val hostedSdkVersionInfo =
-            createHostedSdkVersionInfo(AppFramework.UNITY, FakePersistedSdkStateStore(), errorHandler)
+            createHostedSdkVersionInfo(AppFramework.Unity, FakePersistedSdkStateStore(), errorHandler)
         hostedSdkVersionInfo.update {
             hostedSdkVersion = "1.2.0"
             hostedPlatformVersion = "19"
@@ -31,7 +31,7 @@ internal class EnvelopeResourceSourceImplTest {
         val source = EnvelopeResourceSourceImpl(
             FakeConfigService(),
             hostedSdkVersionInfo,
-            AppEnvironment.Environment.PROD,
+            AppEnvironment.Environment.Prod,
             FakeDevice(),
             "",
             53,
@@ -42,7 +42,7 @@ internal class EnvelopeResourceSourceImplTest {
         val envelope = source.getEnvelopeResource()
 
         assertEquals("2.5.1", envelope.appVersion)
-        assertEquals(AppFramework.NATIVE, envelope.appFramework)
+        assertEquals(AppFramework.Native, envelope.appFramework)
         assertEquals("com.fake.package", envelope.appEcosystemId)
         assertEquals("fakeBuildId", envelope.buildId)
         assertEquals("fakeBuildType", envelope.buildType)
@@ -134,7 +134,7 @@ internal class EnvelopeResourceSourceImplTest {
         assertEquals(SdkErrorType.EnvelopeResourceKeyConflict.toString(), error.msg)
         assertEquals(
             "Envelope resource extra 'hosted_platform_version' collides with a built-in resource field " +
-                "(appFramework=NATIVE)",
+                "(appFramework=Native)",
             error.throwable?.message,
         )
         assertEquals("0.72", source.getEnvelopeResource().extras["hosted_platform_version"])
@@ -231,8 +231,8 @@ internal class EnvelopeResourceSourceImplTest {
         useKotlinSdk: Boolean = false,
     ) = EnvelopeResourceSourceImpl(
         configService,
-        createHostedSdkVersionInfo(AppFramework.UNITY, FakePersistedSdkStateStore(), errorHandler),
-        AppEnvironment.Environment.PROD,
+        createHostedSdkVersionInfo(AppFramework.Unity, FakePersistedSdkStateStore(), errorHandler),
+        AppEnvironment.Environment.Prod,
         device,
         "",
         53,

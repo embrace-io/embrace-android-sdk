@@ -17,6 +17,6 @@ object OnLongClickBytecodeEntrypoint {
     fun onLongClick(view: View?) {
         // apps commonly call listener.onLongClick(null) directly
         view ?: return
-        tapDataSource?.logTouchEvent(view, TapBreadcrumbType.LONG_PRESS)
+        tapDataSource?.logTouchEvent(view, TapBreadcrumbType.LongPress)
     }
 }

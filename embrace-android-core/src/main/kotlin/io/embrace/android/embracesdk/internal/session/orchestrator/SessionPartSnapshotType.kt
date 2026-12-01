@@ -13,16 +13,16 @@ enum class SessionPartSnapshotType(
     /**
      * The end session happened in the normal way (i.e. process state changes or manual/timed end).
      */
-    NORMAL_END(forceQuit = false),
+    NormalEnd(forceQuit = false),
 
     /**
      * The end session is being constructed so that it can be periodically cached. This avoids
      * the scenario of data loss in the event of NDK crashes.
      */
-    PERIODIC_CACHE(forceQuit = true),
+    PeriodicCache(forceQuit = true),
 
     /**
      * The end session is being constructed because of a JVM crash.
      */
-    JVM_CRASH(forceQuit = false),
+    JvmCrash(forceQuit = false),
 }

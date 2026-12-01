@@ -8,7 +8,7 @@ plugins {
 }
 
 project.tasks.register("testTask", GenerateRnSourcemapTask) { task ->
-    integrationTest.configureGradleUploadTask(project, task, EmbraceEndpoint.SOURCE_MAP, "sourcemap.json")
+    integrationTest.configureGradleUploadTask(project, task, EmbraceEndpoint.SourceMap, "sourcemap.json")
 
     task.sourcemap.set(
             project.layout.projectDirectory.file("source.map")

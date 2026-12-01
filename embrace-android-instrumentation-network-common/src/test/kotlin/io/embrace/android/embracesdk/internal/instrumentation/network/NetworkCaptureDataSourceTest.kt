@@ -392,9 +392,9 @@ internal class NetworkCaptureDataSourceTest {
 
         assertEquals(2, telemetryService.appliedLimits.size)
         assertEquals("network_body", telemetryService.appliedLimits[0].first)
-        assertEquals(AppliedLimitType.TRUNCATE_STRING, telemetryService.appliedLimits[0].second)
+        assertEquals(AppliedLimitType.TruncateString, telemetryService.appliedLimits[0].second)
         assertEquals("network_body", telemetryService.appliedLimits[1].first)
-        assertEquals(AppliedLimitType.TRUNCATE_STRING, telemetryService.appliedLimits[1].second)
+        assertEquals(AppliedLimitType.TruncateString, telemetryService.appliedLimits[1].second)
     }
 
     @Test

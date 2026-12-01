@@ -54,7 +54,7 @@ internal class SdkStateHolderFactoryTest {
             }
         }
         assertTrue(preStartServices.externalOtelConfig.hasConfiguredOtlpExport())
-        assertEquals(SdkState.FAILED, holder.state)
+        assertEquals(SdkState.Failed, holder.state)
     }
 
     @Test
@@ -72,7 +72,7 @@ internal class SdkStateHolderFactoryTest {
         holder.start(context)
         assertFalse(servicesCreated)
         assertFalse(holder.api.isStarted)
-        assertEquals(SdkState.DISABLED, holder.state)
+        assertEquals(SdkState.Disabled, holder.state)
     }
 
     @Test
@@ -102,7 +102,7 @@ internal class SdkStateHolderFactoryTest {
             overrides = SdkOverrides(appContext = { error("failed to init") }),
         )
         holder.start(context)
-        assertEquals(SdkState.FAILED, holder.state)
+        assertEquals(SdkState.Failed, holder.state)
         assertTrue(workerThreadPool.closed.await(AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
     }
 
@@ -114,7 +114,7 @@ internal class SdkStateHolderFactoryTest {
             overrides = SdkOverrides(appContext = { error("failed to init") }),
         )
         holder.start(context)
-        assertEquals(SdkState.FAILED, holder.state)
+        assertEquals(SdkState.Failed, holder.state)
         assertTrue(sdkFile.exists())
 
         holder.close()
@@ -135,12 +135,12 @@ internal class SdkStateHolderFactoryTest {
             overrides = SdkOverrides(appContext = { error("failed to init") }),
         )
         holder.start(noStorage)
-        assertEquals(SdkState.FAILED, holder.state)
+        assertEquals(SdkState.Failed, holder.state)
         holder.close()
-        assertEquals(SdkState.DISABLED, holder.state)
+        assertEquals(SdkState.Disabled, holder.state)
     }
 
-    private fun createSdkFile(): File = File(testSdkStorage(context).dir(SdkDir.TELEMETRY_READY).toFile(), "payload").apply {
+    private fun createSdkFile(): File = File(testSdkStorage(context).dir(SdkDir.TelemetryReady).toFile(), "payload").apply {
         parentFile?.mkdirs()
         writeText("data")
     }

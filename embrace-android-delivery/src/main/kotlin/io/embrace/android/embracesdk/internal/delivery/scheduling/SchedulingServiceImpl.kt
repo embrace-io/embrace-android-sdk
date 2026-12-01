@@ -331,7 +331,7 @@ class SchedulingServiceImpl(
             return false
         }
 
-        if (envelopeType != SupportedEnvelopeType.CRASH && resurrectionComplete.isAvailable) {
+        if (envelopeType != SupportedEnvelopeType.Crash && resurrectionComplete.isAvailable) {
             return false
         }
 

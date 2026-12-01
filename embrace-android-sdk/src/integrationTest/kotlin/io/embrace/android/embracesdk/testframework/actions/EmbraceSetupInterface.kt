@@ -282,7 +282,7 @@ internal class EmbraceSetupInterface(
             userSessionId = userSessionId,
             sessionPartId = sessionPartId,
         )
-        val sessionsDir = testSdkStorage(fakeContext).lazyFile(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
+        val sessionsDir = testSdkStorage(fakeContext).lazyFile(SdkDir.TelemetryPendingSessionParts)
         check(File(sessionsDir.value, directory.dirName).mkdirs()) {
             "Could not create session part directory ${directory.dirName}"
         }
@@ -313,7 +313,7 @@ internal class EmbraceSetupInterface(
         name = "emb-session",
         startTimeNanos = timestamp.millisToNanos(),
         endTimeNanos = (timestamp + 1000L).millisToNanos(),
-        status = Span.Status.UNSET,
+        status = Span.Status.Unset,
         events = emptyList(),
         attributes = listOf(
             Attribute(key = "emb.type", data = "ux.session"),

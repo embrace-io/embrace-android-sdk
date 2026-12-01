@@ -17,15 +17,15 @@ import io.embrace.android.embracesdk.internal.utils.Provider
  * All lifecycle transitions happen under a single lock and follow [SdkState]:
  *
  * ```
- * NOT_STARTED --start() succeeds--> ENABLED --close()----> DISABLED
- *      |   |                                                ^  ^
- *      |   +--start() fails--> FAILED --close()-------------+  |
- *      +-------close() or start() disabled by config-----------+
+ * NotStarted --start() succeeds--> Enabled --close()----> Disabled
+ *      |   |                                               ^  ^
+ *      |   +--start() fails--> Failed --close()------------+  |
+ *      +-------close() or start() disabled by config----------+
  * ```
  *
  * Starting means the public start call, from when it is made until it returns. During it, the [SdkInstance] is created by
  * [realSdkInstanceFactory], which applies the start's [SdkConfig], and then enabled: the start fails if
- * [SdkInstance.enable] does. Once it has succeeded, the SDK transitions to [SdkState.ENABLED] and serves calls, including
+ * [SdkInstance.enable] does. Once it has succeeded, the SDK transitions to [SdkState.Enabled] and serves calls, including
  * through the public `isStarted`, while
  * [SdkInstance.onEnabled] finishes the instance's init before the start returns. A null instance means the SDK is
  * disabled by config. Each change of [SdkState] is a transition, which points the public API at the instance that serves
@@ -34,12 +34,12 @@ import io.embrace.android.embracesdk.internal.utils.Provider
  * Once the SDK fails or is disabled, calls that still reach the buffer are dropped.
  *
  * Only one attempt is made to start the SDK. A start that does not succeed closes any instance that was created, keeping
- * the telemetry the SDK persisted, moves the SDK to [SdkState.FAILED], routes all subsequent calls to [failed] and
+ * the telemetry the SDK persisted, moves the SDK to [SdkState.Failed], routes all subsequent calls to [failed] and
  * discards any buffered calls. The holder coordinates deleting that telemetry, which only [close] does, once.
  * It disables the instance a start enabled, which deletes the telemetry once its own workers have stopped. After a start
  * that failed or was disabled by config, and so left no instance to disable, it runs the deletion that
  * [persistedTelemetryDeletion] returned for the start's context instead. Nothing else the SDK stores, such as remote
- * config, is deleted. Neither [SdkState.FAILED] nor [SdkState.DISABLED] can be started again. Exceptions are reported to
+ * config, is deleted. Neither [SdkState.Failed] nor [SdkState.Disabled] can be started again. Exceptions are reported to
  * [errorHandler] rather than thrown. A disable made during start, by code running on the start thread, is applied once
  * the start completes rather than interrupting it.
  */
@@ -61,7 +61,7 @@ internal class SdkStateHolder(
     val api: SdkApiDispatcher = SdkApiDispatcher(preStart, telemetryService, errorHandler, ::start, ::close)
 
     @Volatile
-    var state: SdkState = SdkState.NOT_STARTED
+    var state: SdkState = SdkState.NotStarted
         private set
 
     // only read and written under lock
@@ -72,7 +72,7 @@ internal class SdkStateHolder(
     private var telemetryDeletionOnDisable: (() -> Unit)? = null
 
     /**
-     * Starts the SDK, configured by [config] if supplied. Has no effect unless the SDK is in [SdkState.NOT_STARTED].
+     * Starts the SDK, configured by [config] if supplied. Has no effect unless the SDK is in [SdkState.NotStarted].
      */
     fun start(context: Context, config: (SdkConfig.() -> Unit)? = null) {
         EmbTrace.trace("sdk-start") {
@@ -105,9 +105,9 @@ internal class SdkStateHolder(
 
             // Unless the SDK is already disabled, disable the instance, which deletes the telemetry if a start enabled it,
             // and shut down the error handler.
-            if (state != SdkState.DISABLED) {
+            if (state != SdkState.Disabled) {
                 val previous = api.target
-                transition(disabled(), SdkState.DISABLED)
+                transition(disabled(), SdkState.Disabled)
                 // calls that still reach the pre-start buffer are dropped, even in a group drained to the instance going
                 // away
                 errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { preStart.disable() }
@@ -137,7 +137,7 @@ internal class SdkStateHolder(
                 reportStartFailure(exc)
                 terminate(
                     next = failed(),
-                    nextState = SdkState.FAILED,
+                    nextState = SdkState.Failed,
                     context = context,
                     deleteTelemetryOnDisable = true,
                 )
@@ -149,14 +149,14 @@ internal class SdkStateHolder(
             if (next == null) {
                 terminate(
                     next = disabled(),
-                    nextState = SdkState.DISABLED,
+                    nextState = SdkState.Disabled,
                     context = context,
                     deleteTelemetryOnDisable = true,
                 )
             } else {
                 val enabled = tryEnable(next, context)
                 if (enabled) {
-                    transition(next, SdkState.ENABLED)
+                    transition(next, SdkState.Enabled)
                     next.onEnabled()
                 } else if (pendingCall == PendingCall.Disable) {
                     // A disable was made during this start, so disable the instance, which deletes the telemetry once its
@@ -164,7 +164,7 @@ internal class SdkStateHolder(
                     errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { next.disable() }
                     terminate(
                         next = failed(),
-                        nextState = SdkState.FAILED,
+                        nextState = SdkState.Failed,
                         context = context,
                         deleteTelemetryOnDisable = false,
                     )
@@ -172,7 +172,7 @@ internal class SdkStateHolder(
                     errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { next.close() }
                     terminate(
                         next = failed(),
-                        nextState = SdkState.FAILED,
+                        nextState = SdkState.Failed,
                         context = context,
                         deleteTelemetryOnDisable = true,
                     )

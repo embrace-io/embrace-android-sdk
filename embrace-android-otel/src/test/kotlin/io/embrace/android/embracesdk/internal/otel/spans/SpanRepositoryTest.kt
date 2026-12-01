@@ -185,7 +185,7 @@ internal class SpanRepositoryTest {
 
         repository.autoTerminateEmbraceSpans(now = 1000L)
 
-        // the whole ON_BACKGROUND tree is stopped at the same time, including descendants of an already-stopped span
+        // the whole OnBackground tree is stopped at the same time, including descendants of an already-stopped span
         listOf(autoRoot, child, grandchild, childOfStoppedChild).forEach { span ->
             assertFalse(span.isRecording)
             assertEquals(1000L, span.spanEndTimeMs)
@@ -246,7 +246,7 @@ internal class SpanRepositoryTest {
     fun `verify default completed otel span state`() {
         assertEquals(0, repository.completedOtelSpans().size)
         assertEquals(0, repository.flushOtelSpans().size)
-        assertEquals(StoreDataResult.SUCCESS, repository.storeCompletedOtelSpans(listOf()))
+        assertEquals(StoreDataResult.Success, repository.storeCompletedOtelSpans(listOf()))
     }
 
     @Test

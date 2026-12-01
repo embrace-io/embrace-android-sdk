@@ -25,7 +25,7 @@ class ExportBuildInfoTest {
         rule.runTest(
             fixture = "android-simple",
             tasks = listOf("assembleDebug", "assembleRelease"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             additionalArgs = listOf("-Pembrace.exportBuildInfo=true"),
             assertions = { projectDir ->
                 val buildInfo = readBuildInfoExport(projectDir, "release")
@@ -42,7 +42,7 @@ class ExportBuildInfoTest {
         rule.runTest(
             fixture = "android-simple",
             tasks = listOf("assembleRelease"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             expectedOutcome = TaskOutcome.UP_TO_DATE,
             additionalArgs = listOf(
                 "-Pembrace.exportBuildInfo=true",
@@ -56,7 +56,7 @@ class ExportBuildInfoTest {
                 assertTrue(buildInfo.buildId.matches(Regex("[A-F0-9]{32}")))
                 assertNotEquals(INVALID_BUILD_ID, buildInfo.buildId)
                 assertNotEquals(firstBuildId, buildInfo.buildId)
-                verifyNoRequestsSent(EmbraceEndpoint.BUILD_DATA)
+                verifyNoRequestsSent(EmbraceEndpoint.BuildData)
             },
         )
 
@@ -64,7 +64,7 @@ class ExportBuildInfoTest {
         rule.runTest(
             fixture = "android-simple",
             tasks = listOf("assembleRelease"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             expectedOutcome = TaskOutcome.UP_TO_DATE,
             setup = { projectDir ->
                 File(projectDir, "src/main/embrace-config.json").delete()

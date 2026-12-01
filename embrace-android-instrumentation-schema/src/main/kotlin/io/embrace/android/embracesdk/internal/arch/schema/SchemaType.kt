@@ -41,10 +41,10 @@ sealed class SchemaType(
      */
     fun attributes(): Map<String, Any> {
         val sendMode = telemetryType.sendMode
-        return if (sendMode == SendMode.DEFAULT) {
+        return if (sendMode == SendMode.Default) {
             schemaAttributes
         } else {
-            schemaAttributes.plus(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to sendMode.name)
+            schemaAttributes.plus(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to sendMode.value)
         }
     }
 
@@ -396,14 +396,14 @@ sealed class SchemaType(
         initialValue: Status,
     ) : State<NetworkState.Status>(initialValue, "network") {
         enum class Status(private val value: String) {
-            NOT_REACHABLE(EmbNetworkStateAttributes.NetworkStatusValues.NOT_REACHABLE),
-            UNVERIFIED(EmbNetworkStateAttributes.NetworkStatusValues.UNVERIFIED),
-            WIFI(EmbNetworkStateAttributes.NetworkStatusValues.WIFI),
-            WIFI_CONNECTING(EmbNetworkStateAttributes.NetworkStatusValues.WIFI_CONNECTING),
-            WAN(EmbNetworkStateAttributes.NetworkStatusValues.WAN),
-            WAN_CONNECTING(EmbNetworkStateAttributes.NetworkStatusValues.WAN_CONNECTING),
-            UNKNOWN(EmbNetworkStateAttributes.NetworkStatusValues.UNKNOWN),
-            UNKNOWN_CONNECTING(EmbNetworkStateAttributes.NetworkStatusValues.UNKNOWN_CONNECTING),
+            NotReachable(EmbNetworkStateAttributes.NetworkStatusValues.NOT_REACHABLE),
+            Unverified(EmbNetworkStateAttributes.NetworkStatusValues.UNVERIFIED),
+            Wifi(EmbNetworkStateAttributes.NetworkStatusValues.WIFI),
+            WifiConnecting(EmbNetworkStateAttributes.NetworkStatusValues.WIFI_CONNECTING),
+            Wan(EmbNetworkStateAttributes.NetworkStatusValues.WAN),
+            WanConnecting(EmbNetworkStateAttributes.NetworkStatusValues.WAN_CONNECTING),
+            Unknown(EmbNetworkStateAttributes.NetworkStatusValues.UNKNOWN),
+            UnknownConnecting(EmbNetworkStateAttributes.NetworkStatusValues.UNKNOWN_CONNECTING),
             ;
 
             override fun toString(): String = value
@@ -413,9 +413,9 @@ sealed class SchemaType(
     class PowerState(initialValue: PowerMode) :
         State<PowerState.PowerMode>(initialValue, "power") {
         enum class PowerMode(private val value: String) {
-            NORMAL(EmbPowerStateAttributes.PowerModeValues.NORMAL),
-            LOW(EmbPowerStateAttributes.PowerModeValues.LOW),
-            UNKNOWN(EmbPowerStateAttributes.PowerModeValues.UNKNOWN),
+            Normal(EmbPowerStateAttributes.PowerModeValues.NORMAL),
+            Low(EmbPowerStateAttributes.PowerModeValues.LOW),
+            Unknown(EmbPowerStateAttributes.PowerModeValues.UNKNOWN),
             ;
 
             override fun toString(): String = value

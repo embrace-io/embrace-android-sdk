@@ -8,7 +8,7 @@ import io.embrace.android.embracesdk.fakes.FakeSchedulingService
 import io.embrace.android.embracesdk.fakes.FakeSectionRecorder
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.SESSION
+import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
@@ -30,7 +30,7 @@ internal class IntakeServiceCountersTest {
     private val serializer = TestPlatformSerializer()
     private val clock = FakeClock()
     private val sessionEnvelope = Envelope(data = SessionPartPayload(spans = listOf(Span(name = "session-span"))))
-    private val sessionMetadata = StoredTelemetryMetadata(clock.now(), "uuid", "pid", SESSION)
+    private val sessionMetadata = StoredTelemetryMetadata(clock.now(), "uuid", "pid", SupportedEnvelopeType.Session)
 
     private lateinit var recorder: FakeSectionRecorder
     private lateinit var executorService: BlockableExecutorService

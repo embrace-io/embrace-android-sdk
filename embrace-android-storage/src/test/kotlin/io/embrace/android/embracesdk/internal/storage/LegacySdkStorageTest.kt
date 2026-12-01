@@ -38,13 +38,13 @@ internal class LegacySdkStorageTest {
     @Test
     fun `every dir resolves to its 9x path in the files dir`() {
         val expected = mapOf(
-            SdkDir.REMOTE_CONFIG to "embrace_remote_config",
-            SdkDir.INSTALL_STATE to "embrace",
-            SdkDir.TELEMETRY_READY to "embrace_payloads",
-            SdkDir.TELEMETRY_PENDING_SNAPSHOTS to "embrace_cache",
-            SdkDir.TELEMETRY_PENDING_SESSION_PARTS to "embrace_sessions_split",
-            SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES to "embrace_native",
-            SdkDir.TELEMETRY_LOG_ENVELOPES to "embrace_envelopes",
+            SdkDir.RemoteConfig to "embrace_remote_config",
+            SdkDir.InstallState to "embrace",
+            SdkDir.TelemetryReady to "embrace_payloads",
+            SdkDir.TelemetryPendingSnapshots to "embrace_cache",
+            SdkDir.TelemetryPendingSessionParts to "embrace_sessions_split",
+            SdkDir.TelemetryPendingNativeCrashes to "embrace_native",
+            SdkDir.TelemetryLogEnvelopes to "embrace_envelopes",
         )
         assertEquals(expected, LegacySdkStorage.LEGACY_DIR_NAMES)
         expected.forEach { (dir, name) ->
@@ -58,14 +58,14 @@ internal class LegacySdkStorageTest {
 
     @Test
     fun `path does not create the dir`() {
-        assertEquals(filesDir / "embrace_remote_config", storage.path(SdkDir.REMOTE_CONFIG))
+        assertEquals(filesDir / "embrace_remote_config", storage.path(SdkDir.RemoteConfig))
         assertFalse(fsRule.fileSystem.exists(filesDir))
     }
 
     @Test
     fun `dirs without a 9x location track an error and resolve to the files dir`() {
         val containers = SdkDir.entries - LegacySdkStorage.LEGACY_DIR_NAMES.keys
-        assertEquals(setOf(SdkDir.TELEMETRY, SdkDir.TELEMETRY_PENDING), containers.toSet())
+        assertEquals(setOf(SdkDir.Telemetry, SdkDir.TelemetryPending), containers.toSet())
 
         containers.forEach { dir ->
             assertEquals(filesDir, storage.path(dir))
@@ -95,23 +95,23 @@ internal class LegacySdkStorageTest {
         val storage = LegacySdkStorage(fsRule.fileSystem, filesDir, { error("no cache dir") }, errorHandler)
         writeData(filesDir)
 
-        assertEquals(filesDir / "embrace_payloads", storage.dir(SdkDir.TELEMETRY_READY))
-        assertEquals(filesDir / "embrace_payloads", storage.dir(SdkDir.TELEMETRY_READY))
-        assertEquals(filesDir / "embrace", storage.dir(SdkDir.INSTALL_STATE))
+        assertEquals(filesDir / "embrace_payloads", storage.dir(SdkDir.TelemetryReady))
+        assertEquals(filesDir / "embrace_payloads", storage.dir(SdkDir.TelemetryReady))
+        assertEquals(filesDir / "embrace", storage.dir(SdkDir.InstallState))
         assertEquals(listOf("PayloadStorageFail", "PayloadStorageFail"), errorHandler.sdkErrorMessages.map { it.msg })
     }
 
     @Test
     fun `install state falls back to the cache dir itself`() {
         writeData(filesDir)
-        assertEquals(cacheDir, storage.dir(SdkDir.INSTALL_STATE))
+        assertEquals(cacheDir, storage.dir(SdkDir.InstallState))
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test
     fun `remote config has no fallback`() {
         writeData(filesDir)
-        assertEquals(filesDir / "embrace_remote_config", storage.dir(SdkDir.REMOTE_CONFIG))
+        assertEquals(filesDir / "embrace_remote_config", storage.dir(SdkDir.RemoteConfig))
         assertFalse(cacheDirResolved)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }

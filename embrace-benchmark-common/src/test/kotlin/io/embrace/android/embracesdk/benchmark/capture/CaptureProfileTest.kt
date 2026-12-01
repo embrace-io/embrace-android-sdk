@@ -22,7 +22,7 @@ internal class CaptureProfileTest {
 
     @Test
     fun `no key means app-only`() {
-        assertEquals(CaptureProfile.APP_ONLY, captureProfileWithKey(null))
+        assertEquals(CaptureProfile.AppOnly, captureProfileWithKey(null))
     }
 
     @Test
@@ -48,7 +48,7 @@ internal class CaptureProfileTest {
         CaptureProfile.entries.forEach { profile ->
             assertEquals(
                 profile.key,
-                profile == CaptureProfile.WITH_CONTEXT,
+                profile == CaptureProfile.WithContext,
                 profile.traceConfig.contains("sched/sched_switch"),
             )
         }
@@ -59,7 +59,7 @@ internal class CaptureProfileTest {
         CaptureProfile.entries.forEach { profile ->
             assertEquals(
                 profile.key,
-                profile == CaptureProfile.MEMORY,
+                profile == CaptureProfile.Memory,
                 profile.traceConfig.contains("kmem/rss_stat"),
             )
         }

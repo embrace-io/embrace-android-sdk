@@ -150,7 +150,7 @@ internal class ExternalTracerTest(
                     expectedStartTimeMs = checkNotNull(startTimeMs),
                     expectedEndTimeMs = checkNotNull(childEndTimeMs),
                     expectedParentId = checkNotNull(parent.spanId),
-                    expectedStatus = Span.Status.ERROR,
+                    expectedStatus = Span.Status.Error,
                     expectedErrorCode = ErrorCode.Failure,
                     expectedEvents = listOf(
                         SpanEvent(

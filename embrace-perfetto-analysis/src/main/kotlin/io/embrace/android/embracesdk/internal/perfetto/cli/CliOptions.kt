@@ -7,7 +7,7 @@ internal data class CliOptions(
     val inputs: List<Path>,
     val dryRun: Boolean = false,
     val operations: List<String> = emptyList(),
-    val format: ReportFormat = ReportFormat.MARKDOWN,
+    val format: ReportFormat = ReportFormat.Markdown,
     val output: Path,
 ) {
     val input: Path get() = inputs.first()

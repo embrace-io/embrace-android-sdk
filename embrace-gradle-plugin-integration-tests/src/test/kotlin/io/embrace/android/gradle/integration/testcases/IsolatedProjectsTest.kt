@@ -23,7 +23,7 @@ class IsolatedProjectsTest {
             additionalArgs = listOf(
                 "-Dorg.gradle.unsafe.isolated-projects=true",
             ),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             assertions = {
                 verifyBuildTelemetryRequestSent(
                     listOf("debug", "release"),

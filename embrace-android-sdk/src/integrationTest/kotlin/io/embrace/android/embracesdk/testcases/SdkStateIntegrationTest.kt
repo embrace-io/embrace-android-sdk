@@ -92,7 +92,7 @@ internal class SdkStateIntegrationTest(
         private const val DUMMY_CONTENT = "Hello, world!"
         private const val WORKER_TERMINATION_WAIT_MS = 1000L
         private const val STORAGE_KEPT_WAIT_MS = 500
-        private val STARTUP_SWEPT_DIRS = setOf(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
+        private val STARTUP_SWEPT_DIRS = setOf(SdkDir.TelemetryPendingSessionParts)
         private val sdkDisabledConfig = RemoteConfig(threshold = 0)
         private fun File.sentinelFile(): File = File(File(this, TEST_SUBDIR_NAME), TEST_FILE_NAME)
 
@@ -137,10 +137,10 @@ internal class SdkStateIntegrationTest(
                 calls = ApiCalls(clock.now())
                 assertTrue(calls.callBufferedApis(embrace))
                 calls.callDroppedApis(embrace)
-                assertEquals(SdkState.NOT_STARTED, sdkState)
+                assertEquals(SdkState.NotStarted, sdkState)
 
                 startSdk(context, calls.sdkConfig)
-                assertEquals(SdkState.ENABLED, sdkState)
+                assertEquals(SdkState.Enabled, sdkState)
                 recordSession {
                     embrace.startSpan(SPAN_1).stop()
                     embrace.logMessage(LOG_2)
@@ -174,15 +174,15 @@ internal class SdkStateIntegrationTest(
             startSdk = false,
             testCaseAction = {
                 embrace.disable()
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
 
                 startSdk(context)
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertFalse(embrace.isStarted)
                 assertInternalApiIsNoop()
             },
             assertAction = {
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertEquals(0, getLogEnvelopes(0).size)
                 assertEquals(0, getSessionEnvelopes(0).size)
             },
@@ -193,7 +193,7 @@ internal class SdkStateIntegrationTest(
     fun `NOT_STARTED to ENABLED - successful start`() {
         testRule.runTest(
             testCaseAction = {
-                assertEquals(SdkState.ENABLED, sdkState)
+                assertEquals(SdkState.Enabled, sdkState)
                 assertTrue(embrace.isStarted)
                 recordSession {
                     assertNotNull(embrace.currentUserSessionId)
@@ -219,7 +219,7 @@ internal class SdkStateIntegrationTest(
                 }
             },
             testCaseAction = {
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertFalse(embrace.isStarted)
                 recordSession {
                     embrace.logMessage(LOG_1)
@@ -243,7 +243,7 @@ internal class SdkStateIntegrationTest(
         val failure = IllegalStateException("module graph failure")
         testRule.runTest(
             expectSdkToStart = false,
-            expectedSdkState = SdkState.FAILED,
+            expectedSdkState = SdkState.Failed,
             setupAction = {
                 errorHandler = getFakeErrorHandler().apply {
                     throwOnSdkError = false
@@ -251,7 +251,7 @@ internal class SdkStateIntegrationTest(
                 constructionFailure = failure
             },
             testCaseAction = {
-                assertEquals(SdkState.FAILED, sdkState)
+                assertEquals(SdkState.Failed, sdkState)
                 assertFalse(embrace.isStarted)
                 assertInternalApiIsNoop()
                 recordSession {
@@ -260,7 +260,7 @@ internal class SdkStateIntegrationTest(
 
                 // a failed start is not retried
                 startSdk(context)
-                assertEquals(SdkState.FAILED, sdkState)
+                assertEquals(SdkState.Failed, sdkState)
             },
             assertAction = {
                 assertEquals(
@@ -283,7 +283,7 @@ internal class SdkStateIntegrationTest(
         lateinit var lifecycleOwner: TestLifecycleOwner
         testRule.runTest(
             expectSdkToStart = false,
-            expectedSdkState = SdkState.FAILED,
+            expectedSdkState = SdkState.Failed,
             setupAction = {
                 getFakeErrorHandler().throwOnSdkError = false
                 createSentinelFiles()
@@ -291,7 +291,7 @@ internal class SdkStateIntegrationTest(
                 lifecycleOwner = fakeLifecycleOwner
             },
             testCaseAction = {
-                assertEquals(SdkState.FAILED, sdkState)
+                assertEquals(SdkState.Failed, sdkState)
                 assertFalse(embrace.isStarted)
                 assertInternalApiIsNoop()
                 assertEquals(0, lifecycleOwner.observerCount)
@@ -313,7 +313,7 @@ internal class SdkStateIntegrationTest(
         val failure = IllegalStateException("instance start failure")
         testRule.runTest(
             expectSdkToStart = false,
-            expectedSdkState = SdkState.FAILED,
+            expectedSdkState = SdkState.Failed,
             setupAction = {
                 errorHandler = getFakeErrorHandler().apply {
                     throwOnSdkError = false
@@ -321,7 +321,7 @@ internal class SdkStateIntegrationTest(
                 startFailure = failure
             },
             testCaseAction = {
-                assertEquals(SdkState.FAILED, sdkState)
+                assertEquals(SdkState.Failed, sdkState)
                 assertFalse(embrace.isStarted)
             },
             assertAction = {
@@ -338,7 +338,7 @@ internal class SdkStateIntegrationTest(
                 recordSession {
                     val userSessionId = embrace.currentUserSessionId
                     startSdk(context)
-                    assertEquals(SdkState.ENABLED, sdkState)
+                    assertEquals(SdkState.Enabled, sdkState)
                     assertEquals(userSessionId, embrace.currentUserSessionId)
                 }
             },
@@ -370,7 +370,7 @@ internal class SdkStateIntegrationTest(
                     embrace.logMessage(LOG_2)
 
                     embrace.disable()
-                    assertEquals(SdkState.DISABLED, sdkState)
+                    assertEquals(SdkState.Disabled, sdkState)
                     assertFalse(embrace.isStarted)
 
                     embrace.startSpan(SPAN_3).stop()
@@ -490,12 +490,12 @@ internal class SdkStateIntegrationTest(
             },
             testCaseAction = {
                 embrace.disable()
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
 
                 calls = ApiCalls(clock.now())
                 assertFalse(calls.callBufferedApis(embrace))
                 calls.callDroppedApis(embrace, disabled = true)
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 recordSession()
             },
             assertAction = {
@@ -517,7 +517,7 @@ internal class SdkStateIntegrationTest(
             testCaseAction = {
                 embrace.disable()
                 embrace.disable()
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertFalse(embrace.isStarted)
             },
             assertAction = {
@@ -538,7 +538,7 @@ internal class SdkStateIntegrationTest(
             },
             testCaseAction = {
                 embrace.disable()
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertNull(embrace.currentUserSessionId)
 
                 calls = ApiCalls(clock.now())
@@ -546,7 +546,7 @@ internal class SdkStateIntegrationTest(
                 calls.callDroppedApis(embrace, disabled = true)
 
                 startSdk(context, calls.sdkConfig)
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertFalse(embrace.isStarted)
                 assertNull(embrace.currentUserSessionId)
                 recordSession()
@@ -595,7 +595,7 @@ internal class SdkStateIntegrationTest(
             testCaseAction = {
                 assertInternalApiIsNoop()
                 startSdk(context)
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertInternalApiIsNoop()
             },
         )
@@ -608,7 +608,7 @@ internal class SdkStateIntegrationTest(
             expectSdkToStart = false,
             testCaseAction = {
                 startSdk(context)
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertFalse(embrace.isStarted)
             },
             assertAction = {
@@ -627,9 +627,9 @@ internal class SdkStateIntegrationTest(
             },
             testCaseAction = {
                 embrace.disable()
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 startSdk(context)
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertFalse(embrace.isStarted)
                 assertInternalApiIsNoop()
             },
@@ -650,12 +650,12 @@ internal class SdkStateIntegrationTest(
                 assertInternalApiIsLive()
 
                 embrace.disable()
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertInternalApiIsNoop()
                 assertFalse(EmbraceInternalApi.internalInterface.isNetworkSpanForwardingEnabled())
 
                 startSdk(context)
-                assertEquals(SdkState.DISABLED, sdkState)
+                assertEquals(SdkState.Disabled, sdkState)
                 assertInternalApiIsNoop()
             },
             assertAction = {

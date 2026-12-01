@@ -94,11 +94,11 @@ internal class ProcessStateTrackerTest {
 
     @Test
     fun `app state is whatever the lifecycle tracker reports`() {
-        lifecycleTracker.state = ProcessState.BACKGROUND
-        assertEquals(ProcessState.BACKGROUND, stateService.getAppState())
+        lifecycleTracker.state = ProcessState.Background
+        assertEquals(ProcessState.Background, stateService.getAppState())
 
-        lifecycleTracker.state = ProcessState.FOREGROUND
-        assertEquals(ProcessState.FOREGROUND, stateService.getAppState())
+        lifecycleTracker.state = ProcessState.Foreground
+        assertEquals(ProcessState.Foreground, stateService.getAppState())
     }
 
     @Test

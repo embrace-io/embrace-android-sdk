@@ -36,7 +36,7 @@ internal class PayloadCachingServiceImpl(
     ) {
         deliveryTracer?.onCachingStarted()
         partCacher.start {
-            if (state != ProcessState.BACKGROUND || stateChanged.getAndSet(false)) {
+            if (state != ProcessState.Background || stateChanged.getAndSet(false)) {
                 onSessionCache(initial, state, snapshotter)
             }
             null

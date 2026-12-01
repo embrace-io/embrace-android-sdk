@@ -39,7 +39,7 @@ internal class ConfigServiceImplTest {
 
     @Test
     fun `test app framework`() {
-        assertEquals(AppFramework.NATIVE, service.appFramework)
+        assertEquals(AppFramework.Native, service.appFramework)
     }
 
     @Test(expected = IllegalArgumentException::class)

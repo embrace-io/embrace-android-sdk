@@ -133,7 +133,7 @@ internal class ExternalLoggerTest(
                         expectedSeverityText = "DANG",
                         expectedUserSessionId = userSessionId,
                         expectedSessionPartId = session.getSessionPartId(),
-                        expectedProcessState = ProcessState.FOREGROUND,
+                        expectedProcessState = ProcessState.Foreground,
                         expectedSessionProperties = mapOf("session-attr" to "blah"),
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
@@ -212,7 +212,7 @@ internal class ExternalLoggerTest(
                         expectedSeverityText = "",
                         expectedUserSessionId = userSessionId,
                         expectedSessionPartId = sessionPartId,
-                        expectedProcessState = ProcessState.BACKGROUND,
+                        expectedProcessState = ProcessState.Background,
                         expectedSessionProperties = mapOf("bg-attr" to "blah"),
                         expectedAttributes = mapOf("foo" to "bar"),
                     )

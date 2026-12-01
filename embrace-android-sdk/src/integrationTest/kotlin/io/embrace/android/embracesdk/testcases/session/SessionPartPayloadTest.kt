@@ -65,7 +65,7 @@ internal class SessionPartPayloadTest(
                         assertTrue(checkNotNull(osVersion).isNotBlank())
                         assertTrue(checkNotNull(osName).isNotBlank())
                         assertTrue(checkNotNull(deviceModel).isNotBlank())
-                        assertEquals(AppFramework.NATIVE, appFramework)
+                        assertEquals(AppFramework.Native, appFramework)
                     }
                     assertTrue(getUserSessionId().isNotBlank())
                 }
@@ -171,8 +171,8 @@ internal class SessionPartPayloadTest(
                 val messages = getSessionEnvelopes(2)
                 val first = messages[0]
                 first.findSessionPartSpan().attributes?.assertMatches(mapOf(
-                    EmbSessionAttributes.EMB_SESSION_START_TYPE to LifeEventType.STATE.name.lowercase(Locale.ENGLISH),
-                    EmbSessionAttributes.EMB_SESSION_END_TYPE to LifeEventType.STATE.name.lowercase(Locale.ENGLISH),
+                    EmbSessionAttributes.EMB_SESSION_START_TYPE to LifeEventType.State.name.lowercase(Locale.ENGLISH),
+                    EmbSessionAttributes.EMB_SESSION_END_TYPE to LifeEventType.State.name.lowercase(Locale.ENGLISH),
                     EmbSessionAttributes.EMB_ERROR_LOG_COUNT to 0
                 ))
 
@@ -195,7 +195,7 @@ internal class SessionPartPayloadTest(
                 recordSession()
             },
             assertAction = {
-                val bas = getSessionEnvelopes(expectedSize = 3, state = ProcessState.BACKGROUND)
+                val bas = getSessionEnvelopes(expectedSize = 3, state = ProcessState.Background)
                 val sessions = getSessionEnvelopes(3)
                 val firstBa = bas[0]
                 val secondBa = bas[1]

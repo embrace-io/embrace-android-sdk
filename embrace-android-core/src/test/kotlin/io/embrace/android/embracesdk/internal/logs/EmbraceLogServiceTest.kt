@@ -62,7 +62,7 @@ internal class EmbraceLogServiceTest {
         val properties = mapOf("password" to "123456", "status" to "success")
 
         // when logging a message with those properties
-        logService.log("message", LogSeverity.INFO, properties, ::Log)
+        logService.log("message", LogSeverity.Info, properties, ::Log)
 
         // then the sensitive key is redacted
         val log = destination.logEvents.single()
@@ -91,27 +91,27 @@ internal class EmbraceLogServiceTest {
 
         // when logging exactly the allowed count of each type
         repeat(testLogLimit) {
-            logService.log("info", LogSeverity.INFO, emptyMap(), ::Log)
-            logService.log("warning!", LogSeverity.WARNING, emptyMap(), ::Log)
-            logService.log("error!", LogSeverity.ERROR, emptyMap(), ::Log)
+            logService.log("info", LogSeverity.Info, emptyMap(), ::Log)
+            logService.log("warning!", LogSeverity.Warning, emptyMap(), ::Log)
+            logService.log("error!", LogSeverity.Error, emptyMap(), ::Log)
         }
 
         // then the logs are all logged
         assertEquals(testLogLimit * 3, destination.logEvents.size)
 
         // when logging one more of each type
-        logService.log("info", LogSeverity.INFO, emptyMap(), ::Log)
-        logService.log("warning!", LogSeverity.WARNING, emptyMap(), ::Log)
-        logService.log("error!", LogSeverity.ERROR, emptyMap(), ::Log)
+        logService.log("info", LogSeverity.Info, emptyMap(), ::Log)
+        logService.log("warning!", LogSeverity.Warning, emptyMap(), ::Log)
+        logService.log("error!", LogSeverity.Error, emptyMap(), ::Log)
 
         // then the logs are not logged
         assertEquals(testLogLimit * 3, destination.logEvents.size)
 
         // and the drops are tracked
         assertEquals(3, fakeTelemetryService.appliedLimits.size)
-        assertTrue(fakeTelemetryService.appliedLimits.contains("info_log" to AppliedLimitType.DROP))
-        assertTrue(fakeTelemetryService.appliedLimits.contains("warning_log" to AppliedLimitType.DROP))
-        assertTrue(fakeTelemetryService.appliedLimits.contains("error_log" to AppliedLimitType.DROP))
+        assertTrue(fakeTelemetryService.appliedLimits.contains("info_log" to AppliedLimitType.Drop))
+        assertTrue(fakeTelemetryService.appliedLimits.contains("warning_log" to AppliedLimitType.Drop))
+        assertTrue(fakeTelemetryService.appliedLimits.contains("error_log" to AppliedLimitType.Drop))
     }
 
     @Test
@@ -123,7 +123,7 @@ internal class EmbraceLogServiceTest {
         logService = createEmbraceLogService()
 
         // when logging a message that exceeds the limit
-        logService.log("message", LogSeverity.INFO, emptyMap(), ::Log)
+        logService.log("message", LogSeverity.Info, emptyMap(), ::Log)
 
         // then the message is not ellipsized
         val log = destination.logEvents.single()
@@ -139,7 +139,7 @@ internal class EmbraceLogServiceTest {
         logService = createEmbraceLogService()
 
         // when logging a message that exceeds the limit
-        logService.log("abcdef", LogSeverity.INFO, emptyMap(), ::Log)
+        logService.log("abcdef", LogSeverity.Info, emptyMap(), ::Log)
 
         // then the message is trimmed
         val log = destination.logEvents.single()
@@ -147,7 +147,7 @@ internal class EmbraceLogServiceTest {
 
         // and the truncation is tracked
         assertEquals(1, fakeTelemetryService.appliedLimits.size)
-        assertEquals("info_log" to AppliedLimitType.TRUNCATE_STRING, fakeTelemetryService.appliedLimits.first())
+        assertEquals("info_log" to AppliedLimitType.TruncateString, fakeTelemetryService.appliedLimits.first())
     }
 
     @Test
@@ -156,7 +156,7 @@ internal class EmbraceLogServiceTest {
             config = EmbraceConfig(log = { LogConfig(maxMessageLength = { 5 }) }),
         )
         logService = createEmbraceLogService()
-        logService.log("a😀bcdef", LogSeverity.INFO, emptyMap(), ::Log)
+        logService.log("a😀bcdef", LogSeverity.Info, emptyMap(), ::Log)
         assertEquals("a...", destination.logEvents.single().message)
     }
 
@@ -164,13 +164,13 @@ internal class EmbraceLogServiceTest {
     fun `log messages in Unity are trimmed to Unity max length`() {
         // given a config with message limit and app framework Unity
         fakeConfigService = FakeConfigService(
-            appFramework = AppFramework.UNITY,
+            appFramework = AppFramework.Unity,
             config = EmbraceConfig(log = { LogConfig(maxMessageLength = { 5 }) }),
         )
         logService = createEmbraceLogService()
 
         // when logging a message that exceeds the logMessageMaximumAllowedLength
-        logService.log("abcdef", LogSeverity.INFO, emptyMap(), ::Log)
+        logService.log("abcdef", LogSeverity.Info, emptyMap(), ::Log)
 
         // then the message is not trimmed
         val log = destination.logEvents.single()
@@ -180,7 +180,7 @@ internal class EmbraceLogServiceTest {
         val unityMaxAllowedLength = 16384
         logService.log(
             "a".repeat(unityMaxAllowedLength + 1),
-            LogSeverity.INFO,
+            LogSeverity.Info,
             emptyMap(),
             ::Log,
         )
@@ -196,7 +196,7 @@ internal class EmbraceLogServiceTest {
         val message = "message"
 
         // when logging the message
-        logService.log(message, LogSeverity.INFO, emptyMap(), ::Log)
+        logService.log(message, LogSeverity.Info, emptyMap(), ::Log)
 
         // then the message is logged
         val log = destination.logEvents.single()
@@ -207,18 +207,18 @@ internal class EmbraceLogServiceTest {
     fun `get error logs count returns the correct number`() {
         // when logging some error messages
         repeat(5) {
-            logService.log("error!", LogSeverity.ERROR, emptyMap(), ::Log)
+            logService.log("error!", LogSeverity.Error, emptyMap(), ::Log)
         }
 
         // then the correct number of error logs is returned
-        assertEquals(5, logLimitingService.getCount(LogSeverity.ERROR))
+        assertEquals(5, logLimitingService.getCount(LogSeverity.Error))
     }
 
     @Test
     fun `log properties truncated properly`() {
         logService.log(
             message = "message",
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             attributes = tooBigProperties,
             schemaProvider = ::Log,
         )
@@ -228,10 +228,10 @@ internal class EmbraceLogServiceTest {
         assertEquals(truncatedProps, logProps)
 
         // and the truncations are tracked
-        assertTrue(fakeTelemetryService.appliedLimits.contains("info_log" to AppliedLimitType.TRUNCATE_ATTRIBUTES))
-        assertTrue(fakeTelemetryService.appliedLimits.contains("log_attribute_key" to AppliedLimitType.TRUNCATE_STRING))
+        assertTrue(fakeTelemetryService.appliedLimits.contains("info_log" to AppliedLimitType.TruncateAttributes))
+        assertTrue(fakeTelemetryService.appliedLimits.contains("log_attribute_key" to AppliedLimitType.TruncateString))
         assertTrue(
-            fakeTelemetryService.appliedLimits.contains("log_attribute_value" to AppliedLimitType.TRUNCATE_STRING),
+            fakeTelemetryService.appliedLimits.contains("log_attribute_value" to AppliedLimitType.TruncateString),
         )
     }
 
@@ -241,7 +241,7 @@ internal class EmbraceLogServiceTest {
         val longList = List(300) { "abcde" }
         logService.log(
             message = "message",
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             attributes = mapOf(
                 "long" to 5L,
                 "bool" to true,
@@ -259,7 +259,7 @@ internal class EmbraceLogServiceTest {
         assertEquals(longList.toString().take(1021) + "...", attributes["longList"])
         assertEquals(
             1,
-            fakeTelemetryService.appliedLimits.count { it == "log_attribute_value" to AppliedLimitType.TRUNCATE_STRING },
+            fakeTelemetryService.appliedLimits.count { it == "log_attribute_value" to AppliedLimitType.TruncateString },
         )
     }
 
@@ -267,7 +267,7 @@ internal class EmbraceLogServiceTest {
     fun `unserializable log values turned into error string`() {
         logService.log(
             message = "message",
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             attributes = mapOf("badvalue" to UnSerializableClass()),
             schemaProvider = ::Log,
         )
@@ -278,7 +278,7 @@ internal class EmbraceLogServiceTest {
     fun `a value that fails to stringify keeps the other attributes`() {
         logService.log(
             message = "message",
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             attributes = mapOf("bad" to ThrowingToString(), "exception.stacktrace" to "trace", "status" to "ok"),
             schemaProvider = ::Log,
         )
@@ -294,13 +294,13 @@ internal class EmbraceLogServiceTest {
         val prefix = "k".repeat(200)
         logService.log(
             message = "message",
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             attributes = mapOf("${prefix}1" to "first", "${prefix}2" to "second"),
             schemaProvider = ::Log,
         )
         val attributes = destination.logEvents.single().schemaType.attributes()
         assertEquals("second", attributes[prefix.take(125) + "..."])
-        assertTrue(fakeTelemetryService.appliedLimits.contains("log_attribute_key" to AppliedLimitType.DROP))
+        assertTrue(fakeTelemetryService.appliedLimits.contains("log_attribute_key" to AppliedLimitType.Drop))
     }
 
     @Test
@@ -309,7 +309,7 @@ internal class EmbraceLogServiceTest {
         logService = createEmbraceLogService()
         logService.log(
             message = "message",
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             attributes = tooBigProperties,
             schemaProvider = ::Log,
         )

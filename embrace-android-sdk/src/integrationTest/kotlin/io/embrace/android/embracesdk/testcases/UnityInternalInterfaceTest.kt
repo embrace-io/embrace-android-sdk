@@ -50,7 +50,7 @@ internal class UnityInternalInterfaceTest(
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.UNITY, res.appFramework)
+                assertEquals(AppFramework.Unity, res.appFramework)
                 assertNull(res.hostedSdkVersion)
                 assertNull(res.hostedPlatformVersion)
             }
@@ -71,7 +71,7 @@ internal class UnityInternalInterfaceTest(
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.UNITY, res.appFramework)
+                assertEquals(AppFramework.Unity, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
                 assertEquals("unity build id", res.unityBuildId)
@@ -94,7 +94,7 @@ internal class UnityInternalInterfaceTest(
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.UNITY, res.appFramework)
+                assertEquals(AppFramework.Unity, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
                 assertEquals("unity build id", res.unityBuildId)
@@ -122,7 +122,7 @@ internal class UnityInternalInterfaceTest(
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.UNITY, res.appFramework)
+                assertEquals(AppFramework.Unity, res.appFramework)
                 assertEquals("28.9.2", res.hostedPlatformVersion)
                 assertEquals("1.2.4", res.hostedSdkVersion)
                 assertEquals("new unity build id", res.unityBuildId)
@@ -157,14 +157,14 @@ internal class UnityInternalInterfaceTest(
                     expectedMessage = "Unity exception",
                     expectedSeverityNumber = SeverityNumber.ERROR,
                     expectedTimeMs = sessionStartTimeMs,
-                    expectedType = LogExceptionType.HANDLED.value,
+                    expectedType = LogExceptionType.Handled.value,
                     expectedExceptionName = expectedName,
                     expectedExceptionMessage = expectedMessage,
                     expectedEmbType = "sys.exception",
                     expectedState = "foreground",
                 )
                 val sendMode = log.attributes?.findAttributeValue(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE)
-                assertEquals(SendMode.IMMEDIATE, SendMode.fromString(sendMode))
+                assertEquals(SendMode.Immediate, SendMode.fromString(sendMode))
             }
         )
     }
@@ -195,14 +195,14 @@ internal class UnityInternalInterfaceTest(
                     expectedMessage = "Unity exception",
                     expectedSeverityNumber = SeverityNumber.ERROR,
                     expectedTimeMs = sessionStartTimeMs,
-                    expectedType = LogExceptionType.UNHANDLED.value,
+                    expectedType = LogExceptionType.Unhandled.value,
                     expectedExceptionName = expectedName,
                     expectedExceptionMessage = expectedMessage,
                     expectedEmbType = "sys.exception",
                     expectedState = "foreground",
                 )
                 val sendMode = log.attributes?.findAttributeValue(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE)
-                assertEquals(SendMode.IMMEDIATE, SendMode.fromString(sendMode))
+                assertEquals(SendMode.Immediate, SendMode.fromString(sendMode))
             }
         )
     }

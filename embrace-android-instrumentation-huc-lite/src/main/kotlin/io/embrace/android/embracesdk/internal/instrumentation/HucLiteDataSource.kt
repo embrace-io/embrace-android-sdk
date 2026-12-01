@@ -81,7 +81,7 @@ class HucLiteDataSource(
                     connection = wrappedConnection,
                     shouldRecord = domainCountLimiter::canLogNetworkRequest,
                     onLimitReached = {
-                        telemetryService.trackAppliedLimit("huc_network_request", AppliedLimitType.DROP)
+                        telemetryService.trackAppliedLimit("huc_network_request", AppliedLimitType.Drop)
                     },
                     clock = clock,
                     telemetryDestination = telemetryDestination,

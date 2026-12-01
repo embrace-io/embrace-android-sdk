@@ -64,7 +64,7 @@ internal class NoopSdkInstance(
                 errorHandler.log(msg, Throwable(msg))
             } else {
                 val msg = "$message, cannot $action. Subsequent dropped calls will not be logged."
-                errorHandler.log(msg, Throwable(msg), severity = ErrorHandler.Severity.INFO)
+                errorHandler.log(msg, Throwable(msg), severity = ErrorHandler.Severity.Info)
             }
         }
     }

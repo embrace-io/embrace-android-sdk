@@ -120,7 +120,7 @@ class EnabledFeatureConfigInstrumentationKtTest {
                         webViewConfig = WebViewLocalConfig(
                             captureWebViews = true,
                             captureQueryParams = true,
-                            fragmentCapture = WebViewLocalConfig.FragmentCapture.REDACT,
+                            fragmentCapture = WebViewLocalConfig.FragmentCapture.Redact,
                         ),
                         viewConfig = ViewLocalConfig(
                             enableAutomaticActivityCapture = true,

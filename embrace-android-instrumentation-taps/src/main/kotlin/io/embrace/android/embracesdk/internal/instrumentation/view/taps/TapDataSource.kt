@@ -35,7 +35,7 @@ class TapDataSource(
 
     private fun logTap(coords: Pair<Float, Float>, tag: String) {
         captureTelemetry {
-            captureUiEvent(coords, tag, TapBreadcrumbType.TAP)
+            captureUiEvent(coords, tag, TapBreadcrumbType.Tap)
         }
     }
 

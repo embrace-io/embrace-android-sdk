@@ -157,11 +157,11 @@ class SpanRepository(
                 true
             }
             if (!stored) {
-                return StoreDataResult.FAILURE
+                return StoreDataResult.Failure
             }
             handOver(spans, completedSpansListeners)
         }
-        return StoreDataResult.SUCCESS
+        return StoreDataResult.Success
     }
 
     /**

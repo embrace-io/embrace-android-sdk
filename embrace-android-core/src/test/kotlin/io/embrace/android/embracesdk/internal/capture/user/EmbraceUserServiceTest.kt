@@ -50,7 +50,7 @@ internal class EmbraceUserServiceTest {
         )
 
         // load user info
-        service = EmbraceUserService(PrefsPersistedSdkStateStore(store, clock, TestUuidSource(), AppFramework.NATIVE), clock, errorHandler)
+        service = EmbraceUserService(PrefsPersistedSdkStateStore(store, clock, TestUuidSource(), AppFramework.Native), clock, errorHandler)
     }
 
     @Test

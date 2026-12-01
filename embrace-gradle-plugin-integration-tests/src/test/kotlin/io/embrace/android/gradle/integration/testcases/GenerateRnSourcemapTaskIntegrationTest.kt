@@ -34,7 +34,7 @@ class GenerateRnSourcemapTaskIntegrationTest {
                 verifyOutputFile(projectDir.buildFile("output"))
 
                 // 2. assert that a request took place
-                val request = fetchRequest(EmbraceEndpoint.SOURCE_MAP)
+                val request = fetchRequest(EmbraceEndpoint.SourceMap)
                 assertHeaders(request, "multipart/form-data", "abcde")
 
                 // 3. assert the multipart form data contains bundle info

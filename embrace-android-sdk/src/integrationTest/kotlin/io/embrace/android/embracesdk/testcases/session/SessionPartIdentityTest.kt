@@ -238,7 +238,7 @@ internal class SessionPartIdentityTest(
                 val ids = messages.map { it.getSessionPartId() }.toSet()
                 assertEquals(SESSION_COUNT, ids.size)
 
-                val bas = getSessionEnvelopes(SESSION_COUNT, ProcessState.BACKGROUND, waitTimeMs = 10000)
+                val bas = getSessionEnvelopes(SESSION_COUNT, ProcessState.Background, waitTimeMs = 10000)
                 val baIds = bas.map { it.getSessionPartId() }.toSet()
                 assertEquals(SESSION_COUNT, baIds.size)
             }

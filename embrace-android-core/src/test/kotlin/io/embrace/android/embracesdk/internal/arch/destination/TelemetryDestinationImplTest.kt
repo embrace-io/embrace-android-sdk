@@ -75,7 +75,7 @@ internal class TelemetryDestinationImplTest {
         )
         impl.addLog(
             schemaType = expectedSchemaType,
-            severity = LogSeverity.ERROR,
+            severity = LogSeverity.Error,
             message = "test",
         )
         logger.logs.single().assertFakeEvent(
@@ -97,7 +97,7 @@ internal class TelemetryDestinationImplTest {
                     customAttributes = mapOf("long" to 5L, "list" to listOf("a", "b"), "bytes" to byteArrayOf(1, 2)),
                 ),
             ),
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             message = "test",
         )
         val attributes = logger.logs.single().attributes
@@ -142,7 +142,7 @@ internal class TelemetryDestinationImplTest {
         val expectedSchemaType = Log(TelemetryAttributes())
         impl.addLog(
             schemaType = expectedSchemaType,
-            severity = LogSeverity.ERROR,
+            severity = LogSeverity.Error,
             message = "test",
             isPrivate = true,
         )
@@ -156,7 +156,7 @@ internal class TelemetryDestinationImplTest {
 
         impl.addLog(
             schemaType = expectedSchemaType,
-            severity = LogSeverity.ERROR,
+            severity = LogSeverity.Error,
             message = "test",
             isPrivate = false,
         )
@@ -175,7 +175,7 @@ internal class TelemetryDestinationImplTest {
         val fakeTimeMs = DEFAULT_FAKE_CURRENT_TIME
         impl.addLog(
             schemaType = Log(TelemetryAttributes()),
-            severity = LogSeverity.ERROR,
+            severity = LogSeverity.Error,
             message = "test",
             timestampMs = fakeTimeMs,
         )
@@ -384,7 +384,7 @@ internal class TelemetryDestinationImplTest {
         assertEquals(name, span.name)
         assertEquals(startTimeMs, span.spanStartTimeMs)
         assertEquals(endTimeMs, span.spanEndTimeMs)
-        assertEquals(Span.Status.ERROR, span.status.statusCode.toEmbracePayload())
+        assertEquals(Span.Status.Error, span.status.statusCode.toEmbracePayload())
         assertTrue(span.hasEmbraceAttribute(type))
         assertTrue(span.hasEmbraceAttribute(errorCode))
         assertEquals(type, span.type)

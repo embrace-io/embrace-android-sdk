@@ -31,7 +31,7 @@ fun Span.toFailedSpan(endTimeMs: Long): Span {
     return copy(
         endTimeNanos = endTimeMs.millisToNanos(),
         parentSpanId = parentSpanId ?: OtelIds.INVALID_SPAN_ID,
-        status = Span.Status.ERROR,
+        status = Span.Status.Error,
         attributes = newAttributes.map { Attribute(it.key, it.value.toPayloadString()) }.plus(attributes ?: emptyList()),
     )
 }

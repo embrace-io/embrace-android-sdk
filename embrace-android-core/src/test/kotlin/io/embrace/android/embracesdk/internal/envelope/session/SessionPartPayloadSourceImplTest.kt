@@ -56,14 +56,14 @@ internal class SessionPartPayloadSourceImplTest {
 
     @Test
     fun `session crash`() {
-        val payload = impl.getSessionPartPayload(SessionPartSnapshotType.JVM_CRASH, false)
+        val payload = impl.getSessionPartPayload(SessionPartSnapshotType.JvmCrash, false)
         assertPayloadPopulated(payload = payload, hasSessionSnapshot = false, hasNonSessionSnapshots = false)
         assertNotNull(payload.spans?.single())
     }
 
     @Test
     fun `session cache`() {
-        val payload = impl.getSessionPartPayload(SessionPartSnapshotType.PERIODIC_CACHE, false)
+        val payload = impl.getSessionPartPayload(SessionPartSnapshotType.PeriodicCache, false)
         assertPayloadPopulated(payload = payload, hasSessionSnapshot = true, hasNonSessionSnapshots = true)
         val span = checkNotNull(payload.spans?.single())
         assertEquals("cache-span", span.name)
@@ -75,13 +75,13 @@ internal class SessionPartPayloadSourceImplTest {
             snapshotFailure = OutOfMemoryError()
         }
         spanRepository.trackStartedEmbraceSpan(failingSpan)
-        val payload = impl.getSessionPartPayload(SessionPartSnapshotType.PERIODIC_CACHE, false)
+        val payload = impl.getSessionPartPayload(SessionPartSnapshotType.PeriodicCache, false)
         assertPayloadPopulated(payload = payload, hasSessionSnapshot = true, hasNonSessionSnapshots = true)
     }
 
     @Test
     fun `session lifecycle change`() {
-        val payload = impl.getSessionPartPayload(SessionPartSnapshotType.NORMAL_END, true)
+        val payload = impl.getSessionPartPayload(SessionPartSnapshotType.NormalEnd, true)
         assertPayloadPopulated(payload = payload, hasSessionSnapshot = false, hasNonSessionSnapshots = true)
         assertNotNull(payload.spans?.single())
     }
@@ -107,7 +107,7 @@ internal class SessionPartPayloadSourceImplTest {
         )
 
         clock.tick(2000L)
-        source.getSessionPartPayload(SessionPartSnapshotType.NORMAL_END, true)
+        source.getSessionPartPayload(SessionPartSnapshotType.NormalEnd, true)
 
         assertFalse(timedOutSpan.isRecording)
         assertEquals(ErrorCodeAttribute.Failure, timedOutSpan.errorCode)
@@ -116,20 +116,20 @@ internal class SessionPartPayloadSourceImplTest {
     @Test
     fun `ending a session part without a payload applies the same side effects`() {
         val endingSpan = checkNotNull(currentSessionPartSpan.sessionPartSpan)
-        impl.endSessionPart(SessionPartSnapshotType.NORMAL_END, true)
+        impl.endSessionPart(SessionPartSnapshotType.NormalEnd, true)
         assertFalse(endingSpan.isRecording)
         assertNotEquals(endingSpan, currentSessionPartSpan.sessionPartSpan)
     }
 
     @Test
     fun `ending a session part without a payload does not snapshot in flight spans`() {
-        impl.endSessionPart(SessionPartSnapshotType.NORMAL_END, true)
+        impl.endSessionPart(SessionPartSnapshotType.NormalEnd, true)
         assertEquals(0, activeSpan.snapshotCount)
     }
 
     @Test
     fun `building a session part payload does snapshot in flight spans`() {
-        impl.getSessionPartPayload(SessionPartSnapshotType.NORMAL_END, true)
+        impl.getSessionPartPayload(SessionPartSnapshotType.NormalEnd, true)
         assertEquals(1, activeSpan.snapshotCount)
     }
 
@@ -154,7 +154,7 @@ internal class SessionPartPayloadSourceImplTest {
         )
 
         clock.tick(2000L)
-        source.endSessionPart(SessionPartSnapshotType.NORMAL_END, true)
+        source.endSessionPart(SessionPartSnapshotType.NormalEnd, true)
 
         assertFalse(timedOutSpan.isRecording)
         assertEquals(ErrorCodeAttribute.Failure, timedOutSpan.errorCode)
@@ -174,18 +174,18 @@ internal class SessionPartPayloadSourceImplTest {
             currentSessionPartSpan,
             repository,
             FakeOtelPayloadMapper(),
-            FakeProcessStateTracker(ProcessState.BACKGROUND),
+            FakeProcessStateTracker(ProcessState.Background),
             FakeClock(),
             FakeErrorHandler(),
         )
-        source.endSessionPart(SessionPartSnapshotType.NORMAL_END, true)
+        source.endSessionPart(SessionPartSnapshotType.NormalEnd, true)
         assertFalse(terminatedSpan.isRecording)
     }
 
     @Test
     fun `a crash that ends without a payload still ends the session part`() {
         val endingSpan = checkNotNull(currentSessionPartSpan.sessionPartSpan)
-        impl.endSessionPart(SessionPartSnapshotType.JVM_CRASH, false, crashId = "crash-id")
+        impl.endSessionPart(SessionPartSnapshotType.JvmCrash, false, crashId = "crash-id")
         assertNull(currentSessionPartSpan.sessionPartSpan)
         assertFalse(endingSpan.isRecording)
         assertEquals(ErrorCodeAttribute.Failure, endingSpan.errorCode)
@@ -203,7 +203,7 @@ internal class SessionPartPayloadSourceImplTest {
             FakeClock(),
             FakeErrorHandler(),
         )
-        source.endSessionPart(SessionPartSnapshotType.NORMAL_END, true)
+        source.endSessionPart(SessionPartSnapshotType.NormalEnd, true)
         assertTrue(otelPayloadMapper.recordCalled)
     }
 

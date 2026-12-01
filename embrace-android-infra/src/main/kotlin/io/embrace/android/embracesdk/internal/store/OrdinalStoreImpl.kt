@@ -41,7 +41,7 @@ class OrdinalStoreImpl(
     }
 
     private fun sanitize(ordinal: Ordinal): Ordinal = when (ordinal) {
-        Ordinal.USER_SESSION -> Ordinal.SESSION
+        Ordinal.UserSession -> Ordinal.Session
         else -> ordinal
     }
 }

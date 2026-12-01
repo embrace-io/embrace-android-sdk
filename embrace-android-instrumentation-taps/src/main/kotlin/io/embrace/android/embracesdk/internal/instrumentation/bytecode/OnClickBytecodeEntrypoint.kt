@@ -16,6 +16,6 @@ object OnClickBytecodeEntrypoint {
     @JvmStatic
     fun onClick(view: View?) {
         view ?: return
-        tapDataSource?.logTouchEvent(view, TapBreadcrumbType.TAP)
+        tapDataSource?.logTouchEvent(view, TapBreadcrumbType.Tap)
     }
 }

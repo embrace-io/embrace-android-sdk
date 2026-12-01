@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.PayloadType.Companion.fromValue
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
+import io.embrace.android.embracesdk.internal.delivery.caching.SINGLE_FILE_PERSISTENCE_DEPRECATION
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
@@ -26,6 +27,7 @@ internal class PayloadStoreImpl(
     private val sessionIdsProvider: () -> SessionIdsSnapshot,
 ) : PayloadStore {
 
+    @Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
     override fun storeSessionPartPayload(envelope: Envelope<SessionPartPayload>) {
         intakeService.take(
             intake = envelope,
@@ -36,6 +38,7 @@ internal class PayloadStoreImpl(
         )
     }
 
+    @Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
     override fun cacheSessionPartSnapshot(envelope: Envelope<SessionPartPayload>) {
         intakeService.take(
             intake = envelope,

@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.delivery.caching
 
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
@@ -10,6 +12,7 @@ import io.embrace.android.embracesdk.internal.session.orchestrator.PayloadStore
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import java.util.concurrent.atomic.AtomicBoolean
 
+@Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
 internal class PayloadCachingServiceImpl(
     private val partCacher: PeriodicSessionPartCacher,
     private val clock: Clock,

@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.session.caching
 
+import io.embrace.android.embracesdk.internal.delivery.caching.SINGLE_FILE_PERSISTENCE_DEPRECATION
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
@@ -11,6 +12,7 @@ import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
+@Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
 class PeriodicSessionPartCacher(
     private val worker: BackgroundWorker,
     private val errorHandler: ErrorHandler,

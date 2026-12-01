@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.testcases.features
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.fixtures.fakeSessionStoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectionType
+import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.worker.Worker.Priority.DataPersistenceWorker
@@ -35,6 +36,7 @@ internal class PruningFeatureTest(
     @Test
     fun `stored payloads are pruned appropriately`() {
         testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(pctMultiFilePersistenceEnabled = 0f),
             testCaseAction = {
                 simulateConnectionTypeChange(ConnectionType.None)
                 repeat(STORAGE_LIMIT + OVERAGE) { k ->

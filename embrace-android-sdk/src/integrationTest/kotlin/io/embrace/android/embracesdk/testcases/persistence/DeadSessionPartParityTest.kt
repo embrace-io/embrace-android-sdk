@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.findEventsOfType
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.getLogOfType
+import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
@@ -23,7 +24,6 @@ import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testcases.features.createNativeSymbolsForCurrentArch
-import io.embrace.android.embracesdk.testcases.persistence.MultiFilePersistenceParityTestBase.PersistenceMode
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
@@ -260,8 +260,8 @@ internal class DeadSessionPartParityTest(
         val sessionSpan = deliveredSessionSpan()
         val startMs = sessionSpan.startTimeNanos?.nanosToMillis()
         val expectedEndMs = when (persistenceMode) {
-            PersistenceMode.SINGLE_FILE -> singleFileEndMs ?: startMs
-            PersistenceMode.MULTI_FILE -> multiFileEndMs ?: startMs
+            PersistenceMode.SingleFile -> singleFileEndMs ?: startMs
+            PersistenceMode.MultiFile -> multiFileEndMs ?: startMs
         }
         assertEquals(expectedEndMs, sessionSpan.endTimeNanos?.nanosToMillis())
     }
@@ -307,10 +307,7 @@ internal class DeadSessionPartParityTest(
     }
 
     private fun remoteConfig() = RemoteConfig(
-        pctMultiFilePersistenceEnabled = when (persistenceMode) {
-            PersistenceMode.MULTI_FILE -> 100.0f
-            PersistenceMode.SINGLE_FILE -> 0.0f
-        },
+        pctMultiFilePersistenceEnabled = persistenceMode.pctEnabled,
         backgroundActivityConfig = BackgroundActivityRemoteConfig(100f),
     )
 
@@ -348,8 +345,6 @@ internal class DeadSessionPartParityTest(
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
-        fun modes(): List<Array<Any>> = PersistenceMode.entries.flatMap { persistenceMode ->
-            OtelSdkMode.entries.map { otelSdkMode -> arrayOf(persistenceMode, otelSdkMode) }
-        }
+        fun modes(): List<Array<Any>> = PersistenceMode.parameters(OtelSdkMode.entries)
     }
 }

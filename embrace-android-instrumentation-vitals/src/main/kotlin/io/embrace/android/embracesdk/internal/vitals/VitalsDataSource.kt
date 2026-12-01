@@ -92,6 +92,11 @@ internal class VitalsDataSource(
     private var focalTracker: FocalMomentTracker? = null
 
     @Volatile
+    @VisibleForTesting
+    internal var vitalsCollector: VitalsCollector? = null
+        private set
+
+    @Volatile
     private var smoothnessCapture: SmoothnessCapture? = null
 
     @Volatile
@@ -145,6 +150,10 @@ internal class VitalsDataSource(
         focalTracker = tracker
         tracker.subscribe()
 
+        val collector = VitalsCollector(args.eventBus)
+        vitalsCollector = collector
+        collector.subscribe()
+
         if (responsivenessEnabled) {
             val responsiveness = InteractionResponsivenessCapture(
                 eventBus = args.eventBus,
@@ -183,8 +192,9 @@ internal class VitalsDataSource(
 
         val listener = VitalsActivityListener(
             navigationListener = screenLoad,
-            // the focal moment tracker must be first in the list
-            frameListeners = arrayOf(tracker, smoothness, screenLoad, frameCountListener),
+            // The focal moment tracker must be first, so a frame that ends a moment does so before anything counts it. The collector
+            // comes next, so every capture sees the frame already counted.
+            frameListeners = arrayOf(tracker, collector, smoothness, screenLoad, frameCountListener),
             navSource = ActivityNavigationSource(screenLoad),
             frameMetricsHandler = handler,
             frameMetricsStrategy = frameMetricsStrategy,
@@ -205,11 +215,13 @@ internal class VitalsDataSource(
         screenLoadRelay?.close()
         smoothnessCapture?.close()
         responsivenessCapture?.close()
+        vitalsCollector?.close()
         // posted ahead of the scheduler stopping, so it runs after any touch already queued for the Vitals thread
         focalTracker?.close()
         vitalsScheduler?.stop()
         vitalsScheduler = null
         focalTracker = null
+        vitalsCollector = null
         smoothnessCapture = null
         responsivenessCapture = null
         screenLoadRelay = null

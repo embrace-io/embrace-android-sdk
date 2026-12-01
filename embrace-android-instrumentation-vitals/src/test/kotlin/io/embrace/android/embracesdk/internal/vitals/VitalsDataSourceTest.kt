@@ -213,7 +213,7 @@ internal class VitalsDataSourceTest {
     }
 
     @Test
-    fun `at API 31+ frames are budgeted and counted against the display's live refresh rate`() {
+    fun `at API 31+ frames are budgeted and counted against the display's live refresh rate, in the screen counts and the collector`() {
         val display = mockk<Display> { every { refreshRate } returns 60f }
         val listener = slot<DisplayManager.DisplayListener>()
         val displayManager = mockk<DisplayManager>(relaxed = true) {
@@ -228,12 +228,21 @@ internal class VitalsDataSourceTest {
         activity.get().renderFrame(durationMs = 30)
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 0, expected = 1), args.collectScreenAttributes())
+        val afterOnTimeFrame = checkNotNull(dataSource.vitalsCollector).snapshot()
+        assertEquals(1L, afterOnTimeFrame.frameCount)
+        assertEquals(1L, afterOnTimeFrame.expectedFrames)
+        assertEquals(0L, afterOnTimeFrame.droppedFrames)
 
         every { display.refreshRate } returns 120f
         listener.captured.onDisplayChanged(Display.DEFAULT_DISPLAY)
         activity.get().renderFrame(durationMs = 30)
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 3, expected = 4), args.collectScreenAttributes())
+        val droppedFrame = checkNotNull(dataSource.vitalsCollector).totalsSince(afterOnTimeFrame)
+        assertEquals(1L, droppedFrame.frameCount)
+        assertEquals(4L, droppedFrame.expectedFrames)
+        assertEquals(3L, droppedFrame.droppedFrames)
+        assertTrue(droppedFrame.jankNanos > 0L)
 
         dataSource.onDataCaptureDisabled()
         verify { displayManager.unregisterDisplayListener(listener.captured) }

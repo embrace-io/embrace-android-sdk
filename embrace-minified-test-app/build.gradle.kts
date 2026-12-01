@@ -35,11 +35,11 @@ android {
         create("compat") {
             dimension = "otelSdk"
             buildConfigField("boolean", "USE_KOTLIN_SDK", "false")
+            proguardFile("compat-proguard-rules.pro")
         }
         create("regular") {
             dimension = "otelSdk"
             buildConfigField("boolean", "USE_KOTLIN_SDK", "true")
-            proguardFile("regular-proguard-rules.pro")
         }
     }
 

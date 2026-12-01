@@ -2,5 +2,5 @@
 # this app doesn't apply. Targets the interface because callers invoke it through
 # EnabledFeatureConfig, which R8 can't always resolve to EnabledFeatureConfigImpl.
 -assumevalues interface io.embrace.android.embracesdk.internal.config.instrumented.schema.EnabledFeatureConfig {
-    boolean isOtelKotlinSdkEnabled() return true;
+    boolean isOtelKotlinSdkEnabled() return false;
 }

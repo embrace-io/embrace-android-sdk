@@ -15,27 +15,13 @@ internal class SdkVersionInfoTest {
     private val info = SdkVersionInfo(store, errorHandler, AppFramework.Unity)
 
     @Test
-    fun `unity stores every value except the javascript patch`() {
-        info.updateAll()
-        assertEquals("4.1.0", store.state.hostedSdkVersion)
-        assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertNull(store.state.javaScriptPatchNumber)
-    }
-
-    @Test
-    fun `react native stores every value`() {
-        SdkVersionInfo(store, errorHandler, AppFramework.ReactNative).updateAll()
-        assertEquals("4.1.0", store.state.hostedSdkVersion)
-        assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertEquals("53", store.state.javaScriptPatchNumber)
-    }
-
-    @Test
-    fun `flutter stores only the sdk and platform versions`() {
-        SdkVersionInfo(store, errorHandler, AppFramework.Flutter).updateAll()
-        assertEquals("4.1.0", store.state.hostedSdkVersion)
-        assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertNull(store.state.javaScriptPatchNumber)
+    fun `hosted frameworks store every value`() {
+        listOf(AppFramework.Unity, AppFramework.ReactNative, AppFramework.Flutter).forEach { framework ->
+            val store = FakePersistedSdkStateStore()
+            SdkVersionInfo(store, errorHandler, framework).updateAll()
+            assertEquals(framework.name, "4.1.0", store.state.hostedSdkVersion)
+            assertEquals(framework.name, "0.72", store.state.hostedPlatformVersion)
+        }
     }
 
     @Test
@@ -110,6 +96,5 @@ internal class SdkVersionInfoTest {
     private fun SdkVersionInfo.updateAll() = update {
         hostedSdkVersion = "4.1.0"
         hostedPlatformVersion = "0.72"
-        javaScriptPatchNumber = "53"
     }
 }

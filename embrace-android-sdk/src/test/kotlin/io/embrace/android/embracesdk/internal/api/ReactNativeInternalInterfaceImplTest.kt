@@ -60,20 +60,6 @@ internal class ReactNativeInternalInterfaceImplTest {
     }
 
     @Test
-    fun testSetJavaScriptPatchNumberNull() {
-        impl.setJavaScriptPatchNumber("123")
-        impl.setJavaScriptPatchNumber(null)
-        assertEquals("123", store.state.javaScriptPatchNumber)
-    }
-
-    @Test
-    fun testSetJavaScriptPatchNumberEmpty() {
-        impl.setJavaScriptPatchNumber("123")
-        impl.setJavaScriptPatchNumber("")
-        assertEquals("123", store.state.javaScriptPatchNumber)
-    }
-
-    @Test
     fun testSetHostedPlatformVersionNull() {
         impl.setHostedPlatformVersion("0.1")
         impl.setHostedPlatformVersion(null)

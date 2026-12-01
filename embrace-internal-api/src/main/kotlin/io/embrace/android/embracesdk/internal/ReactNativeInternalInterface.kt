@@ -20,11 +20,6 @@ interface ReactNativeInternalInterface : EmbraceInternalInterface {
     )
 
     /**
-     * @suppress
-     */
-    fun setJavaScriptPatchNumber(number: String?)
-
-    /**
      * Sets the React Native Bundle URL.
      * @param context the context
      * @param url the JavaScript bundle URL

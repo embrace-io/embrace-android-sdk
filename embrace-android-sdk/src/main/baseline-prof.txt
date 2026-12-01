@@ -2148,7 +2148,6 @@ HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;-><i
 HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->addChangeListener(Lkotlin/jvm/functions/Function0;)V
 HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->getHostedPlatformVersion()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->getHostedSdkVersion()Ljava/lang/String;
-HSPLio/embrace/android/embracesdk/internal/envelope/metadata/SdkVersionInfo;->getJavaScriptPatchNumber()Ljava/lang/String;
 Lio/embrace/android/embracesdk/internal/envelope/resource/Device;
 Lio/embrace/android/embracesdk/internal/envelope/resource/DeviceImpl$$ExternalSyntheticLambda0;
 HSPLio/embrace/android/embracesdk/internal/envelope/resource/DeviceImpl$$ExternalSyntheticLambda0;-><init>()V
@@ -4928,7 +4927,6 @@ HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getExtras(
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getHostedPlatformVersion()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getHostedSdkVersion()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getJailbroken()Ljava/lang/Boolean;
-HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getJavascriptPatchNumber()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getNumCores()Ljava/lang/Integer;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getOsCode()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getOsName()Ljava/lang/String;
@@ -5863,7 +5861,6 @@ HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getDeviceId
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getHostedPlatformVersion()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getHostedSdkVersion()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getInstallTimestampMs()J
-HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getJavaScriptPatchNumber()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getRnBundleId()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getRnBundleUrl()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/store/PersistedSdkState;->getSessionProperties()Ljava/util/Map;

@@ -25,9 +25,6 @@ internal class ForwardingInternalInterface(
     override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) =
         target().reactNativeInternalInterface.logUnhandledJsException(name, message, type, stacktrace)
 
-    override fun setJavaScriptPatchNumber(number: String?) =
-        target().reactNativeInternalInterface.setJavaScriptPatchNumber(number)
-
     override fun setJavaScriptBundleUrl(context: Context, url: String) =
         target().reactNativeInternalInterface.setJavaScriptBundleUrl(context, url)
 }

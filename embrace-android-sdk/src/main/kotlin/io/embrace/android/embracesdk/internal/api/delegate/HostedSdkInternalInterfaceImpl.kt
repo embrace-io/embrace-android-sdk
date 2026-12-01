@@ -71,12 +71,6 @@ internal class HostedSdkInternalInterfaceImpl(
         }
     }
 
-    override fun setJavaScriptPatchNumber(number: String?) = record("set_javascript_patch_number") {
-        if (!number.isNullOrEmpty()) {
-            hostedSdkVersionInfo.update { javaScriptPatchNumber = number }
-        }
-    }
-
     override fun setJavaScriptBundleUrl(context: Context, url: String) = record("set_javascript_bundle_url") {
         rnBundleIdTracker.value.setReactNativeBundleId(url)
     }

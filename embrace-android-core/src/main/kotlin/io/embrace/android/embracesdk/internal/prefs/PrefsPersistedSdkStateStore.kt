@@ -42,8 +42,6 @@ class PrefsPersistedSdkStateStore(
         AppFramework.Native -> null
     }
 
-    private val javaScriptPatchKey: String? = KEY_JAVASCRIPT_PATCH.takeIf { appFramework == AppFramework.ReactNative }
-
     private val lock = Any()
 
     @Volatile
@@ -86,7 +84,6 @@ class PrefsPersistedSdkStateStore(
             userSession = store.getStringMap(KEY_USER_SESSION)?.let(::decodeUserSession),
             hostedSdkVersion = hostedSdkVersionKey?.let(store::getString),
             hostedPlatformVersion = hostedPlatformVersionKey?.let(store::getString),
-            javaScriptPatchNumber = javaScriptPatchKey?.let(store::getString),
             rnBundleUrl = store.getString(KEY_RN_BUNDLE_URL),
             rnBundleId = store.getString(KEY_RN_BUNDLE_ID),
         )
@@ -115,9 +112,6 @@ class PrefsPersistedSdkStateStore(
         }
         hostedPlatformVersionKey?.let { key ->
             putIfChanged(previous.hostedPlatformVersion, state.hostedPlatformVersion) { putString(key, it) }
-        }
-        javaScriptPatchKey?.let { key ->
-            putIfChanged(previous.javaScriptPatchNumber, state.javaScriptPatchNumber) { putString(key, it) }
         }
         putIfChanged(previous.rnBundleUrl, state.rnBundleUrl) { putString(KEY_RN_BUNDLE_URL, it) }
         putIfChanged(previous.rnBundleId, state.rnBundleId) { putString(KEY_RN_BUNDLE_ID, it) }
@@ -167,7 +161,6 @@ class PrefsPersistedSdkStateStore(
         const val KEY_LAST_ACTIVITY_TS = "emb.user_session_last_activity_ts"
         const val KEY_REACT_NATIVE_SDK_VERSION = "io.embrace.reactnative.sdk.version"
         const val KEY_REACT_NATIVE_VERSION = "io.embrace.reactnative.version"
-        const val KEY_JAVASCRIPT_PATCH = "io.embrace.javascript.patch"
         const val KEY_UNITY_SDK_VERSION = "io.embrace.unity.sdk.version"
         const val KEY_UNITY_VERSION = "io.embrace.unity.version"
         const val KEY_FLUTTER_SDK_VERSION = "io.embrace.flutter.sdk.version"

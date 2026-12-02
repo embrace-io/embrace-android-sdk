@@ -7,7 +7,7 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.WorkerThread
 import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
 import io.embrace.android.embracesdk.internal.utils.VersionChecker
-import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessReporter
+import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessCapture
 
 /**
  * Extracts `(vsyncNanos, frameDispatchNanos, jankBudgetNanos)` from a [FrameMetrics]. The concrete strategy is
@@ -65,7 +65,7 @@ internal interface FrameMetricsStrategy {
         @RequiresApi(Build.VERSION_CODES.N)
         fun create(
             refreshIntervalNanos: Long,
-            jankHeuristicMultiplier: Double = SmoothnessReporter.DEFAULT_JANK_HEURISTIC_MULTIPLIER,
+            jankHeuristicMultiplier: Double = SmoothnessCapture.DEFAULT_JANK_HEURISTIC_MULTIPLIER,
             versionChecker: VersionChecker = BuildVersionChecker,
         ): FrameMetricsStrategy = when {
             versionChecker.isAtLeast(Build.VERSION_CODES.O) ->

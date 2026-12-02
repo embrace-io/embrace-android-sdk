@@ -31,7 +31,7 @@ internal class VitalsFrameMetricsListenerTest {
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)
         val errors = OnceUiCallbackErrorTracker(errorHandler)
         val listeners =
-            List(2) { VitalsFrameMetricsListener(FakeFocalInteractionCallbacks(), throwingStrategy, errors) }
+            List(2) { VitalsFrameMetricsListener(arrayOf(FakeSignalListener()), throwingStrategy, errors) }
         repeat(5) {
             listeners.forEach { it.onFrameMetricsAvailable(mockk<Window>(), mockk<FrameMetrics>(), 0) }
         }
@@ -130,7 +130,7 @@ internal class VitalsFrameMetricsListenerTest {
 
     @Test
     fun `frames that present on time while a frame is stuck don't shorten its stall`() {
-        val callbacks = FakeFocalInteractionCallbacks()
+        val callbacks = FakeSignalListener()
         val listener = listener(callbacks)
 
         // A RenderThread animation keeps presenting every vsync while the main thread blocks the frame intended at 0
@@ -142,7 +142,7 @@ internal class VitalsFrameMetricsListenerTest {
 
     @Test
     fun `pipelined stuck frames count each vsync once`() {
-        val callbacks = FakeFocalInteractionCallbacks()
+        val callbacks = FakeSignalListener()
         val listener = listener(callbacks)
 
         listener.frame(startNanos = 0L, totalNanos = 6 * SIXTY_HZ)
@@ -155,7 +155,7 @@ internal class VitalsFrameMetricsListenerTest {
 
     @Test
     fun `a stuck frame that ends within an earlier stall adds no jank and one vsync`() {
-        val callbacks = FakeFocalInteractionCallbacks()
+        val callbacks = FakeSignalListener()
         val listener = listener(callbacks)
 
         listener.frame(startNanos = 0L, totalNanos = 6 * SIXTY_HZ)
@@ -168,7 +168,7 @@ internal class VitalsFrameMetricsListenerTest {
     fun `an earlier stall that ended before the frame's budget changes nothing`() {
         forEachSdk(O, S) { sdkInt ->
             val strategy = strategy(sdkInt = sdkInt)
-            val callbacks = FakeFocalInteractionCallbacks()
+            val callbacks = FakeSignalListener()
             val listener = listener(callbacks, strategy)
 
             listener.frame(startNanos = 3 * SIXTY_HZ, totalNanos = 6 * SIXTY_HZ) // stalls through 9 intervals
@@ -180,8 +180,8 @@ internal class VitalsFrameMetricsListenerTest {
 
     @Test
     fun `each window tracks its own stalls`() {
-        val first = FakeFocalInteractionCallbacks()
-        val second = FakeFocalInteractionCallbacks()
+        val first = FakeSignalListener()
+        val second = FakeSignalListener()
 
         listener(first).frame(startNanos = 0L, totalNanos = 6 * SIXTY_HZ)
         listener(second).frame(startNanos = SIXTY_HZ, totalNanos = 6 * SIXTY_HZ)
@@ -190,11 +190,34 @@ internal class VitalsFrameMetricsListenerTest {
         assertEquals(6, second.frames.single().second)
     }
 
+    @Test
+    fun `each frame reaches every frame listener, in order`() {
+        val order = mutableListOf<String>()
+        val first = FakeSignalListener()
+        val second = FakeSignalListener()
+        val listener = VitalsFrameMetricsListener(
+            arrayOf(
+                FrameListener { _, _, _, _ -> order += "first" },
+                first,
+                FrameListener { _, _, _, _ -> order += "second" },
+                second,
+            ),
+            strategy(),
+            OnceUiCallbackErrorTracker(FakeErrorHandler()),
+        )
+
+        listener.frame(startNanos = 0L, totalNanos = 6 * SIXTY_HZ)
+
+        assertEquals(listOf("first", "second"), order)
+        assertEquals(first.frames, second.frames)
+        assertEquals(1, first.frames.size)
+    }
+
     private fun strategy(intervalNanos: Long = SIXTY_HZ, multiplier: Double = 2.0, sdkInt: Int = S) =
         FrameMetricsStrategy.create(intervalNanos, multiplier, VersionChecker { min -> sdkInt >= min })
 
-    private fun listener(callbacks: FakeFocalInteractionCallbacks, frameMetricsStrategy: FrameMetricsStrategy = strategy()) =
-        VitalsFrameMetricsListener(callbacks, frameMetricsStrategy, OnceUiCallbackErrorTracker(FakeErrorHandler()))
+    private fun listener(callbacks: FakeSignalListener, frameMetricsStrategy: FrameMetricsStrategy = strategy()) =
+        VitalsFrameMetricsListener(arrayOf(callbacks), frameMetricsStrategy, OnceUiCallbackErrorTracker(FakeErrorHandler()))
 
     /** The frame's `(jankNanos, expectedFrames)` with no earlier stall to overlap. */
     private fun FrameMetricsStrategy.frameAlone(
@@ -203,7 +226,7 @@ internal class VitalsFrameMetricsListenerTest {
         firstDraw: Boolean = false,
         deadlineNanos: Long = 0L,
     ): Pair<Long, Int> {
-        val callbacks = FakeFocalInteractionCallbacks()
+        val callbacks = FakeSignalListener()
         listener(callbacks, this).frame(startNanos, totalNanos, firstDraw, deadlineNanos)
         return callbacks.frames.single()
     }

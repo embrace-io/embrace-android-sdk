@@ -89,6 +89,7 @@ internal class FocalMomentTracker(
     private var windowStartNanos = 0L
     private var windowStartEpochMs = 0L
     private var touchHeld = false
+    private var reportMarked = false
     private var settledEndNanos = 0L
     private var mainThreadCheckPending = false
     private var mainThreadCheckPostedMs = 0L
@@ -184,6 +185,7 @@ internal class FocalMomentTracker(
         windowStartEpochMs = clock.now()
         state = State.Open
         touchHeld = true
+        reportMarked = false
         eventBus.emit(
             FocalMomentStart.KEY,
             FocalMomentStart(
@@ -196,6 +198,21 @@ internal class FocalMomentTracker(
         // Started on the Vitals thread, not at the touch-down's processing time, so hop latency is never reported as a block.
         startProbe()
         settle.notifyActivity(nowMs)
+    }
+
+    /**
+     * Marks the open focal moment as worth reporting, so it ends with [FocalMomentEnd.reported] set. Any vital may mark it, and
+     * marking it again changes nothing. With no moment open it does nothing, so it never marks the next one. This should be called
+     * as soon as a vital crosses its reporting threshold.
+     *
+     * A mark must be made no later than the moment's last frame or block: once its [FocalMomentEnd] is being delivered the moment
+     * has ended, and a mark made then is ignored.
+     */
+    @WorkerThread
+    fun markForReport() {
+        if (state != State.None) {
+            reportMarked = true
+        }
     }
 
     @WorkerThread
@@ -293,7 +310,7 @@ internal class FocalMomentTracker(
         probe?.stop()
         eventBus.emit(
             FocalMomentEnd.KEY,
-            FocalMomentEnd(FocalMomentType.Interaction, outcome, windowStartNanos, windowStartEpochMs, endNanos),
+            FocalMomentEnd(FocalMomentType.Interaction, outcome, windowStartNanos, windowStartEpochMs, endNanos, reportMarked),
         )
     }
 

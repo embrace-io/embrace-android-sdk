@@ -112,6 +112,7 @@ internal class InteractionResponsivenessCaptureTest {
             startUptimeNanos = windowStartMs * NANOS_PER_MS,
             startEpochMs = windowStartEpochMs,
             endUptimeNanos = endMs * NANOS_PER_MS,
+            reported = true,
         )
         eventBus.emit(FocalMomentEnd.KEY, end)
     }

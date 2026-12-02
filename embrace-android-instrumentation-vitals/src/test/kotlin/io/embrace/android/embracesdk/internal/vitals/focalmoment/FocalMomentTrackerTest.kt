@@ -266,7 +266,10 @@ internal class FocalMomentTrackerTest {
         assertTrue("a settled moment hasn't ended yet", ends.isEmpty())
 
         tracker.screenStop() // ends it, settled at the frame
-        assertEquals(FocalMomentEnd(FocalMomentType.Interaction, FocalOutcome.Settled, start, 0L, start + 16.ms), ends.single())
+        assertEquals(
+            FocalMomentEnd(FocalMomentType.Interaction, FocalOutcome.Settled, start, 0L, start + 16.ms, reported = false),
+            ends.single(),
+        )
 
         tracker.touchMove() // a move opens the next moment
         redraw(vsyncNanos = start + 170.ms)
@@ -277,6 +280,34 @@ internal class FocalMomentTrackerTest {
         assertEquals(start + 170.ms, ends.last().endUptimeNanos)
         assertEquals(2, starts.size)
         assertEquals(2, ends.size)
+    }
+
+    @Test
+    fun `a moment ends reported only when marked while open, and the mark never carries into another moment`() {
+        tracker.markForReport() // no moment open: marks nothing
+        tracker.touchDown(nowMs())
+        tracker.screenStop()
+        assertFalse("unmarked", ends.last().reported)
+
+        tracker.touchDown(nowMs())
+        tracker.markForReport()
+        tracker.markForReport() // the same as marking once
+        tracker.screenStop()
+        assertTrue("marked while open", ends.last().reported)
+
+        tracker.touchDown(nowMs())
+        tracker.screenStop()
+        assertFalse("the previous moment's mark doesn't carry", ends.last().reported)
+
+        tracker.touchDown(nowMs())
+        tracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms)
+        settleAfter(150)
+        tracker.markForReport() // settled, but not yet ended
+        tracker.screenStop()
+        assertEquals(FocalOutcome.Settled, ends.last().outcome)
+        assertTrue("marked while settled", ends.last().reported)
+        assertEquals(4, ends.size)
     }
 
     @Test

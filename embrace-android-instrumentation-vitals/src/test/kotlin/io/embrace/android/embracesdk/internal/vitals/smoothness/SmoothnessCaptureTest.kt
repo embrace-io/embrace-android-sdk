@@ -122,8 +122,14 @@ internal class SmoothnessCaptureTest {
 
     /** Ends the moment, which started at [startEpochMs] on the wall clock and ran for [durationMs]. */
     private fun end(outcome: FocalOutcome, startEpochMs: Long, durationMs: Long) {
-        val end =
-            FocalMomentEnd(FocalMomentType.Interaction, outcome, 0L, startEpochMs, endUptimeNanos = durationMs * NANOS_PER_MS)
+        val end = FocalMomentEnd(
+            type = FocalMomentType.Interaction,
+            outcome = outcome,
+            startUptimeNanos = 0L,
+            startEpochMs = startEpochMs,
+            endUptimeNanos = durationMs * NANOS_PER_MS,
+            reported = true,
+        )
         eventBus.emit(FocalMomentEnd.KEY, end)
     }
 

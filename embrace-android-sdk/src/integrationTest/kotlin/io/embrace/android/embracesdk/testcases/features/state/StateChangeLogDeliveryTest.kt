@@ -214,11 +214,11 @@ internal class StateChangeLogDeliveryTest {
     }
 
     /**
-     * Pins a known shortfall: the first part's span is made as the SDK starts, while its journal opens at the first foreground,
-     * once the data sources have given values. Fixing either end makes this fail.
+     * With background activity not captured, the first part's span starts with the SDK, and the part opens at the first
+     * activity, by which time the data sources have given values.
      */
     @Test
-    fun `a cold start's first foreground part has no number on its span though its log begins above zero`() {
+    fun `an ordinary launch's first part opens with values though its span, begun with the SDK, has no start number`() {
         testRule.runTest(
             persistedRemoteConfig = v2Config(),
             testCaseAction = {

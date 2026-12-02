@@ -19,6 +19,7 @@ import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
+import java.util.WeakHashMap
 
 /**
  * Emits a log record for each recorded change and part opening, for the app's own log processors and exporters only. A record
@@ -42,6 +43,10 @@ class StateReplay(
     // guarded by lock
     private var drainScheduled = false
 
+    // guarded by lock. The worker can append a record before the recorder hands this its event, so each journal's progress is
+    // kept to settle an event that arrives late. Weak keys let an ended part's journal go.
+    private val progress = WeakHashMap<StateJournal, JournalProgress>()
+
     private val emitContext: Context = rootContext().set(StateContextKeys.APP_ONLY_RECORD, true)
 
     override fun onJournalOpened(journal: StateJournal, opening: StateJournalRecord.Opening, snapshot: StateSnapshot) {
@@ -49,28 +54,37 @@ class StateReplay(
             return
         }
         // snapshots bypass the bound
-        synchronized(lock) {
-            waiting.addLast(PendingEvent(journal, opening, opening.seq, snapshot, null))
+        val schedule = synchronized(lock) {
+            enqueue(PendingEvent(journal, opening, opening.seq, snapshot, null))
+        }
+        if (schedule) {
+            scheduleDrain()
         }
     }
 
     override fun onChange(journal: StateJournal, change: StateJournalRecord.Change, snapshot: StateSnapshot, previous: StateEntry?) {
-        val queued = synchronized(lock) {
+        var queued = true
+        val schedule = synchronized(lock) {
             if (waiting.size >= maxWaitingEvents) {
+                queued = false
                 false
             } else {
-                waiting.addLast(PendingEvent(journal, change, change.seq, snapshot, previous))
-                true
+                enqueue(PendingEvent(journal, change, change.seq, snapshot, previous))
             }
         }
         if (!queued) {
             telemetryService.trackAppliedLimit(StateDropCount.CHANGE_EVENT.telemetryName, AppliedLimitType.DROP)
+        }
+        if (schedule) {
+            scheduleDrain()
         }
     }
 
     override fun onAppended(journal: StateJournal, record: StateJournalRecord) {
         val appendedUpTo = record.position()
         val schedule = synchronized(lock) {
+            val journalProgress = progress.getOrPut(journal, ::JournalProgress)
+            journalProgress.appendedThrough = maxOf(journalProgress.appendedThrough, appendedUpTo)
             // a journal's events wait in the order of its records, so the first one past this record ends the walk
             waiting.asSequence()
                 .filter { it.journal === journal && !it.appended }
@@ -85,12 +99,24 @@ class StateReplay(
 
     override fun onStopped(journal: StateJournal) {
         val schedule = synchronized(lock) {
+            progress.getOrPut(journal, ::JournalProgress).stopped = true
             waiting.removeAll { it.journal === journal && !it.appended }
             claimDrain()
         }
         if (schedule) {
             scheduleDrain()
         }
+    }
+
+    // must be called holding lock. An event of a stopped journal is dropped uncounted, as onStopped drops those already waiting.
+    private fun enqueue(event: PendingEvent): Boolean {
+        val journalProgress = progress[event.journal]
+        if (journalProgress?.stopped == true) {
+            return false
+        }
+        event.appended = journalProgress != null && event.position <= journalProgress.appendedThrough
+        waiting.addLast(event)
+        return claimDrain()
     }
 
     // must be called holding lock
@@ -103,10 +129,13 @@ class StateReplay(
     }
 
     private fun scheduleDrain() {
-        try {
-            worker.submit(::drain)
+        // the SDK's own pool hands back a task it already canceled once it is shut down, rather than throwing
+        val rejected = try {
+            worker.submit(::drain).isCancelled
         } catch (ignored: Exception) {
-            // rejected during shutdown: pending events are dropped
+            true
+        }
+        if (rejected) {
             synchronized(lock) {
                 drainScheduled = false
             }
@@ -209,6 +238,14 @@ class StateReplay(
         val previous: StateEntry?,
     ) {
         var appended: Boolean = false
+    }
+
+    /**
+     * How far a journal's records have been appended, and whether it stopped.
+     */
+    private class JournalProgress {
+        var appendedThrough: Long = Long.MIN_VALUE
+        var stopped: Boolean = false
     }
 
     private companion object {

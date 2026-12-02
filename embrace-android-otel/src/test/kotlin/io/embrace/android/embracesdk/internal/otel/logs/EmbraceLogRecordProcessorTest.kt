@@ -2,6 +2,7 @@
 
 package io.embrace.android.embracesdk.internal.otel.logs
 
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.fakes.TestUuidSource
@@ -32,6 +33,8 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA },
             logRecordExporter = logRecordExporter,
+            sdkScopeName = SDK_SCOPE_NAME,
+            clock = FakeClock(),
         )
     }
 
@@ -75,6 +78,8 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA - EmbCommonAttributes.EMB_EXPERIMENTS },
             logRecordExporter = logRecordExporter,
+            sdkScopeName = SDK_SCOPE_NAME,
+            clock = FakeClock(),
         )
         val log = FakeReadWriteLogRecord().apply {
             setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoofed")
@@ -195,6 +200,7 @@ internal class EmbraceLogRecordProcessorTest {
         onEmit(log, currentContext())
 
     private companion object {
+        const val SDK_SCOPE_NAME = "io.embrace.android.embracesdk"
         const val SESSION_ATTRIBUTE_NAME = "session-attr"
         const val EXPERIMENT_RECORDS = "e:checkout-flow:variant-a:1000;f:dark-mode::2000"
         const val DEAD_PROCESS_EXPERIMENT_RECORDS = "e:dead-exp:variant-z:500"

@@ -176,6 +176,7 @@ internal class OpenTelemetrySdkTest(
             systemInfo = systemInfo,
             uuidSource = TestUuidSource(),
             externalExportDispatcher = immediateExportDispatcher(),
+            clock = FakeClock(),
         )
         spanExporter = FakeSpanExporter()
         logExporter = FakeLogRecordExporter()

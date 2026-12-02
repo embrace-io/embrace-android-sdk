@@ -28,8 +28,11 @@ import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 internal class StateReplayTest {
@@ -255,6 +258,47 @@ internal class StateReplayTest {
     }
 
     @Test
+    fun `an event handed over after its record was appended goes out at once`() {
+        val replay = createReplay()
+        val change = change(3, "network", "none")
+        replay.onAppended(journal, change)
+        replay.onChange(journal, change, snapshot(3, network("none")), null)
+        awaitWorker()
+
+        assertEquals(listOf(3L), logger.sequenceNumbers())
+    }
+
+    @Test
+    fun `an event handed over after its journal stopped is dropped and holds back no later journal`() {
+        val replay = createReplay()
+        replay.onStopped(journal)
+        replay.onChange(journal, change(3, "network", "none"), snapshot(3, network("none")), null)
+        val opening = opening(3, network("none"))
+        replay.onJournalOpened(nextJournal, opening, snapshot(3, network("none")))
+        replay.onAppended(nextJournal, opening)
+        awaitWorker()
+
+        assertEquals(listOf(StateAttributeKeys.SNAPSHOT_EVENT_NAME), logger.events.map { it.eventName })
+        assertTrue(telemetryService.appliedLimits.isEmpty())
+    }
+
+    @Test
+    fun `a drain the worker cancels is scheduled again at the next append`() {
+        executor.shutdownNow()
+        executor = CancelFirstExecutor()
+        val replay = createReplay()
+        val first = change(1, "network", "wifi")
+        replay.onChange(journal, first, snapshot(1, network("wifi")), null)
+        replay.onAppended(journal, first)
+        val second = change(2, "network", "none")
+        replay.onChange(journal, second, snapshot(2, network("none")), null)
+        replay.onAppended(journal, second)
+        awaitWorker()
+
+        assertEquals(listOf(1L, 2L), logger.sequenceNumbers())
+    }
+
+    @Test
     fun `queue bound drops and counts change events but admits snapshots`() {
         val replay = createReplay(maxWaitingEvents = 2)
         val opening = opening(2, network("wifi"))
@@ -392,6 +436,21 @@ internal class StateReplayTest {
         generated: Boolean = false,
         attributes: Map<String, String> = emptyMap(),
     ) = StateJournalRecord.Change(seq, timeMs, name, value, generated, attributes)
+
+    /**
+     * Hands back its first task already canceled, as the SDK's pool does once shut down, and runs the rest.
+     */
+    private class CancelFirstExecutor : ScheduledThreadPoolExecutor(1) {
+        private var canceledOne = false
+
+        override fun submit(task: Runnable): Future<*> {
+            if (canceledOne) {
+                return super.submit(task)
+            }
+            canceledOne = true
+            return FutureTask(task, Unit).apply { cancel(false) }
+        }
+    }
 
     private class TestJournal : StateJournal {
         override fun handOver(record: StateJournalRecord): HandOverResult = HandOverResult.HANDED_OVER

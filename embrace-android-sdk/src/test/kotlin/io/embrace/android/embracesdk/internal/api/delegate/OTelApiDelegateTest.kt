@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.fakes.FakeAttributesMutator
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
@@ -51,6 +52,7 @@ internal class OTelApiDelegateTest(
             systemInfo = SystemInfo(),
             uuidSource = TestUuidSource(),
             externalExportDispatcher = ExternalExportDispatcher(FakeErrorHandler()),
+            clock = FakeClock(),
         )
         otelSdkWrapper = OtelSdkWrapper(
             otelClock = FakeOtelKotlinClock(),

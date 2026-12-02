@@ -14,11 +14,13 @@ class EndingSpanValues {
         if (values == null) {
             return action()
         }
+        // a processor can end another span on the same thread, so the outer span's values come back afterwards
+        val outer = current()
         set(values)
         try {
             return action()
         } finally {
-            set(null)
+            set(outer)
         }
     }
 

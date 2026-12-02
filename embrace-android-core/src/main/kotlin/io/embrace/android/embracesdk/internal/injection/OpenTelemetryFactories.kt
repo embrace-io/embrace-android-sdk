@@ -35,7 +35,7 @@ fun createOtelSdkConfig(
     sessionIdsProvider: () -> SessionIdsProvider? = { null },
     userIdProvider: () -> String? = { null },
     eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
-    clock: io.embrace.android.embracesdk.internal.clock.Clock? = null,
+    clock: io.embrace.android.embracesdk.internal.clock.Clock,
     stateConfig: StateOtelConfig? = null,
 ): OtelSdkConfig = OtelSdkConfig(
     spanRepository = spanRepository,

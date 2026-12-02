@@ -33,8 +33,8 @@ internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
     private val logRecordExporter: StagedLogRecordExporter,
-    private val sdkScopeName: String? = null,
-    private val clock: Clock? = null,
+    private val sdkScopeName: String,
+    private val clock: Clock,
     private val stateConfig: StateOtelConfig? = null,
 ) : LogRecordProcessor {
 
@@ -128,14 +128,14 @@ internal class EmbraceLogRecordProcessor(
      * flag instead.
      */
     private fun isAppRecordGivenTime(log: ReadWriteLogRecord): Boolean =
-        sdkScopeName != null && (log.timestamp ?: 0) > 0 && log.instrumentationScopeInfo.name != sdkScopeName
+        (log.timestamp ?: 0) > 0 && log.instrumentationScopeInfo.name != sdkScopeName
 
     private fun observedTimeNanos(log: ReadWriteLogRecord, context: Context): Long =
         if (context.get(StateContextKeys.GIVEN_TIME) == true) {
             // TelemetryDestinationImpl wrote its clock reading into the observed time field
             log.observedTimestamp ?: 0
         } else {
-            (clock?.now() ?: 0).millisToNanos()
+            clock.now().millisToNanos()
         }
 
     private fun MutableList<Attribute>.addPackedStamp(stamp: StateLogStamp) {

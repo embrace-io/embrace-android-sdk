@@ -108,8 +108,7 @@ class StateJournalWriter internal constructor(
             var record = queue.poll()
             while (record != null) {
                 if (writing) {
-                    val next = record
-                    errorHandler.guardSdkCode(SdkErrorType.StateJournalWriteFail) { append(next) }
+                    appendOrStop(record)
                 }
                 record = queue.poll()
             }
@@ -118,6 +117,23 @@ class StateJournalWriter internal constructor(
             // hand-over
             if (queue.isEmpty() || !drainScheduled.compareAndSet(false, true)) {
                 return
+            }
+        }
+    }
+
+    /**
+     * A throw nothing below expects still ends the journal, so the file never skips a record it was handed.
+     */
+    private fun appendOrStop(record: StateJournalRecord) {
+        try {
+            append(record)
+        } catch (exc: Exception) {
+            val open = file
+            if (open != null) {
+                failWrite(open, exc)
+            } else {
+                trackFailure(exc)
+                stopWriting()
             }
         }
     }

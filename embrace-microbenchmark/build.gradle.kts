@@ -68,7 +68,10 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.benchmark.junit4)
-    androidTestImplementation(project(":embrace-android-otel-fakes"))
+    androidTestImplementation(project(":embrace-android-otel-fakes")) {
+        // the fakes' test helpers bring Robolectric, whose permission granter would replace the device's own on an emulator
+        exclude(group = "org.robolectric")
+    }
 
     testImplementation(libs.junit)
     testImplementation(project(":embrace-test-common"))

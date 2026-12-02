@@ -44,7 +44,7 @@ class OtelSdkConfig(
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
-    private val clock: Clock? = null,
+    private val clock: Clock,
     val stateConfig: StateOtelConfig? = null,
 ) : AutoCloseable {
 

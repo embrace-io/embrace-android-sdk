@@ -141,7 +141,7 @@ internal class SdkApiDispatcherTest {
         sdk.setNetworkSpanParent(NoopEmbraceSdkSpan)
         sdk.setNetworkSpanParent(FakeSpanContext())
         sdk.clearNetworkSpanParent(NoopNetworkSpanParentToken)
-        sdk.setNetworkSpanParentProvider { NetworkSpanParent.USE_DEFAULT }
+        sdk.setNetworkSpanParentProvider { NetworkSpanParent.UseDefault }
         assertEquals(
             listOf(
                 "log_message",

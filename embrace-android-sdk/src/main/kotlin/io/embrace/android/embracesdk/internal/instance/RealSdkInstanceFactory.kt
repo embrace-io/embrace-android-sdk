@@ -432,7 +432,7 @@ internal fun createRealSdkInstance(
                     if (networkSpanParentService.isInitialized()) {
                         networkSpanParentService.value.appDecision(request)
                     } else {
-                        NetworkSpanParent.USE_DEFAULT
+                        NetworkSpanParent.UseDefault
                     }
             },
         )

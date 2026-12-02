@@ -123,7 +123,7 @@ class NetworkRequestDataSourceImpl(
             val decision = networkSpanParents.appDecision(
                 MutableHttpRequestInfoImpl(startData.httpMethod, startData.url, startData.nativeRequest),
             )
-            val headerParent = validTraceparent.takeIf { decision === NetworkSpanParent.USE_DEFAULT }
+            val headerParent = validTraceparent.takeIf { decision === NetworkSpanParent.UseDefault }
             val chosenParent = chosenParent(decision, headerParent)
             val spanToken = destination.startSpanCapture(
                 schemaType = SchemaType.NetworkRequest(requestStartAttributes(url, httpMethod)),
@@ -166,7 +166,7 @@ class NetworkRequestDataSourceImpl(
      * [headerParent] names one.
      */
     private fun chosenParent(decision: NetworkSpanParent, headerParent: TraceParent?): NetworkSpanParent? = when {
-        decision !== NetworkSpanParent.USE_DEFAULT -> decision
+        decision !== NetworkSpanParent.UseDefault -> decision
         headerParent == null -> networkSpanParents.currentParent()
         else -> null
     }

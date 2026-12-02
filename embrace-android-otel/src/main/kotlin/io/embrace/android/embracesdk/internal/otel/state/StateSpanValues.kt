@@ -19,7 +19,7 @@ class StateSpanValues(val start: StateSnapshot?) {
         get() = start?.seq ?: 0
 
     /**
-     * The values a verbose span shows: every state's value at its start, then each value that differed at its end.
+     * Attributes for the verbose span rendering: all values when the span started, plus those that had changed by its end.
      */
     fun verboseAttributes(): Map<String, Any> {
         val startSnapshot = start ?: return emptyMap()

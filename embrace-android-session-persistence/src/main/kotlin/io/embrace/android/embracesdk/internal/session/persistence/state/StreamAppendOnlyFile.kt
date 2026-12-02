@@ -4,8 +4,8 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Appends to [file] through a stream kept open across appends. Each append is one unbuffered write, so a write that
- * returned is with the OS and survives the process dying.
+ * Appends to [file] through a stream kept open across appends. Every append is a single unbuffered write, which hands the
+ * bytes to the OS before returning, so they outlive the process.
  */
 internal class StreamAppendOnlyFile(file: File) : AppendOnlyFile {
 

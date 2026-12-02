@@ -34,8 +34,8 @@ interface EmbraceInternalInterface {
 
     /**
      * Reports [value] as the value of the state named [name], which took effect at [timestampMs] on the SDK's clock, as
-     * `getSdkCurrentTimeMs()` reads it. The report goes to the data source that declared the state, which judges it as it judges
-     * its own. It does nothing unless the second version of state capture runs.
+     * `getSdkCurrentTimeMs()` reads it. The report is routed to whichever data source owns the state, and that source applies its own
+     * checks. It does nothing unless the second version of state capture runs.
      */
     fun reportState(name: String, value: String, timestampMs: Long)
 }

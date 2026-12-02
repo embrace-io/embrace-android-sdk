@@ -8,8 +8,8 @@ import io.embrace.android.embracesdk.internal.state.StateEntry
 sealed class StateJournalRecord {
 
     /**
-     * What a part opens with: every value as of the last change before the part and that change's number, the part's start time,
-     * and each state's count of changes made with no session part since the previous journal ended or the process started.
+     * First record of a part's journal: the values and sequence number in force when the part began, its start time, and per state
+     * how many changes happened outside any part since the last journal ended or the process started.
      */
     class Opening(
         val seq: Long,
@@ -19,7 +19,7 @@ sealed class StateJournalRecord {
     ) : StateJournalRecord()
 
     /**
-     * A change the part lists, with the time its reporter gave and the attributes its state declared.
+     * One change in the part, with the reporter's timestamp and the attributes the state declared.
      */
     class Change(
         val seq: Long,
@@ -31,8 +31,8 @@ sealed class StateJournalRecord {
     ) : StateJournalRecord()
 
     /**
-     * The first change in a part that a limit refused: a state's own limit when [stateName] is not null, the global limit when
-     * it is.
+     * Written when a limit first turned a change away in this part. [stateName] identifies the state whose own limit applied; it is
+     * null for the global limit.
      */
     class Limit(
         val stateName: String?,
@@ -42,7 +42,7 @@ sealed class StateJournalRecord {
     ) : StateJournalRecord()
 
     /**
-     * What a part closes with.
+     * Last record of a part's journal, with the final counts.
      */
     class Close(
         val lastSeq: Long,
@@ -52,8 +52,8 @@ sealed class StateJournalRecord {
     ) : StateJournalRecord()
 
     /**
-     * A state's counts as its part closes, for a state that had a change refused or drops reported. [ownLimit], [finalValue] and
-     * [finalSeq] are present only for a state that had a change refused, [ownLimit] only when its own limit refused one.
+     * A state's counts as its part closes, for a state with refused changes or reported drops. [ownLimit], [finalValue] and
+     * [finalSeq] are set only when something was refused, and [ownLimit] only when the state's own limit refused it.
      */
     class ClosedState(
         val name: String,

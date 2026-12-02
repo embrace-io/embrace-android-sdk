@@ -69,7 +69,7 @@ internal class StateRecorderImplTest {
     }
 
     @Test
-    fun `the first declaration of a name stands and bad names are refused`() {
+    fun `a name declared twice keeps its first declaration, and invalid names are rejected`() {
         val second = StateDeclaration("network", 5, emptyList())
         recorder.onDeclaration(second)
         recorder.onDeclaration(network)
@@ -141,7 +141,7 @@ internal class StateRecorderImplTest {
     }
 
     @Test
-    fun `a time older than the window resolves to nothing`() {
+    fun `a timestamp that has fallen out of the retained window has no snapshot`() {
         repeat(StateRecorderImpl.WINDOW_SIZE) {
             clock.tick(10)
             report(network, "value-$it")
@@ -155,7 +155,7 @@ internal class StateRecorderImplTest {
     }
 
     @Test
-    fun `a change made with no journal open moves the values and is counted on the next opening`() {
+    fun `a change reported while no journal is open updates the values and is tallied when the next journal opens`() {
         val first = FakeStateJournal()
         report(network, "unknown")
         recorder.switchJournal(first, 1_000)
@@ -179,7 +179,7 @@ internal class StateRecorderImplTest {
     }
 
     @Test
-    fun `a part that opens before any state has a value opens at zero with no values`() {
+    fun `a journal that opens while every state is still unset starts at sequence zero with no entries`() {
         val journal = FakeStateJournal()
         recorder.switchJournal(journal, 500)
         report(network, "unknown")

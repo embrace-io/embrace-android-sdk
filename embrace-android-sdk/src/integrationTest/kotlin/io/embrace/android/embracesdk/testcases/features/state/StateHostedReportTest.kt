@@ -51,7 +51,7 @@ internal class StateHostedReportTest {
     }
 
     @Test
-    fun `the latest report of a state stands whichever layer made it`() {
+    fun `the most recent report of a state wins whether native code or a hosted SDK sent it`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {
@@ -111,7 +111,7 @@ internal class StateHostedReportTest {
     }
 
     @Test
-    fun `a hosted report is not counted as a use of the call where the second version is off`() {
+    fun `a hosted report adds no usage count when the second version is disabled`() {
         testRule.runTest(
             persistedRemoteConfig = RemoteConfig(pctMultiFilePersistenceEnabled = 100.0f),
             testCaseAction = {

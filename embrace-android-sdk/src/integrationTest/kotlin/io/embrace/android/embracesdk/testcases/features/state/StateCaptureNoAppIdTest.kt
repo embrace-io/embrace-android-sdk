@@ -21,7 +21,7 @@ internal class StateCaptureNoAppIdTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule()
 
     @Test
-    fun `an app with no app id gets nothing of the second version on what it exports`() {
+    fun `an app without an app id exports nothing produced by the second version`() {
         testRule.runTest(
             instrumentedConfig = FakeInstrumentedConfig(project = FakeProjectConfig(appId = null)),
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),

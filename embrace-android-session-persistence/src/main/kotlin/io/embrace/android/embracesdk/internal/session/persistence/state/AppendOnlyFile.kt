@@ -1,7 +1,7 @@
 package io.embrace.android.embracesdk.internal.session.persistence.state
 
 /**
- * A file that is only appended to, but for being cut back to an earlier length after a write that failed part way.
+ * Append-only storage that can also truncate back to a known length, to discard a partially written record.
  */
 internal interface AppendOnlyFile : AutoCloseable {
 

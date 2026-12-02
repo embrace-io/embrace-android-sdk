@@ -193,7 +193,7 @@ internal class EmbraceLogRecordProcessorStateTest {
     }
 
     @Test
-    fun `without state capture a log given no time takes the inline path untouched`() {
+    fun `with state capture disabled, a log that has no timestamp follows the original inline path unchanged`() {
         val log = appLog().apply { setStringAttribute(StateAttributeKeys.STEM + "custom", "mine") }
         createProcessor(stateCapture = false).onEmit(log, rootContext())
 

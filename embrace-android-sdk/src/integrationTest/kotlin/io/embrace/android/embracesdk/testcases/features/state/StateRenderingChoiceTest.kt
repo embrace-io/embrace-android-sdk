@@ -18,8 +18,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Which rendering of state an app's own exporters get: the default follows what the app receives, and the local setting
- * overrides it.
+ * Chooses the state rendering for an app's own exporters: the app's receivers set the default and the local setting
+ * takes precedence.
  */
 @RunWith(RobolectricTestRunner::class)
 internal class StateRenderingChoiceTest {
@@ -54,7 +54,7 @@ internal class StateRenderingChoiceTest {
     }
 
     @Test
-    fun `an app that receives logs gets its spans with the two numbers and no values by default`() {
+    fun `an app with log receivers defaults to spans that carry both sequence numbers and no values`() {
         testRule.runTest(
             persistedRemoteConfig = v2OnRemoteConfig(),
             preSdkStartAction = { embrace.addSpanExporter(appSpans) },

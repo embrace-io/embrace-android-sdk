@@ -21,7 +21,7 @@ internal class StateChangeTimeTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule()
 
     @Test
-    fun `a change learned late keeps the time it happened and is numbered when it is recorded`() {
+    fun `a late-reported change keeps its original time but takes the sequence number of when it was recorded`() {
         var happenedAtMs = 0L
         var recordedAtMs = 0L
         testRule.runTest(
@@ -55,7 +55,7 @@ internal class StateChangeTimeTest {
     }
 
     @Test
-    fun `a change dated before the process started or after now is refused and counted`() {
+    fun `a change timestamped before process start or in the future is rejected and counted`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {

@@ -20,7 +20,7 @@ internal class StateCaptureJavaOtelTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule(OtelSdkMode.COMPAT)
 
     @Test
-    fun `on the Java OpenTelemetry implementation the second version stays off and the first runs`() {
+    fun `when the Java OpenTelemetry implementation is in use, the second version stays disabled and the first keeps running`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {

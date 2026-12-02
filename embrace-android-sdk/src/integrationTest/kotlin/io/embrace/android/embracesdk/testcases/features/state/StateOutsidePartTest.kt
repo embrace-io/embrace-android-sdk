@@ -18,7 +18,7 @@ internal class StateOutsidePartTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule()
 
     @Test
-    fun `a change made between parts is listed in neither and the next part counts it and opens with it`() {
+    fun `a change between two parts is listed in neither, but the next part counts it and starts from its value`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {
@@ -45,7 +45,7 @@ internal class StateOutsidePartTest {
     }
 
     @Test
-    fun `a change made after a process's last part is in no count and no change log`() {
+    fun `a change after a process's final part appears in no change log and no count`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {

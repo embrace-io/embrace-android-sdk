@@ -129,7 +129,7 @@ class StateReplay(
     }
 
     private fun scheduleDrain() {
-        // the SDK's own pool hands back a task it already canceled once it is shut down, rather than throwing
+        // after shutdown the SDK's pool returns a canceled task instead of throwing, so check for that too
         val rejected = try {
             worker.submit(::drain).isCancelled
         } catch (ignored: Exception) {
@@ -228,7 +228,7 @@ class StateReplay(
     }
 
     /**
-     * An event waiting for its record's append and then for the worker. [position] orders the records a journal was handed.
+     * An event queued until its record is appended and a worker is free to emit it. [position] orders the records a journal was handed.
      */
     private class PendingEvent(
         val journal: StateJournal,

@@ -111,7 +111,7 @@ internal class HostedSdkInternalInterfaceImplTest {
     }
 
     @Test
-    fun `reporting a state does nothing and is not counted without a recorder`() {
+    fun `reportState is a no-op without a recorder and does not count as an API call`() {
         impl.reportState("screen-automatic", "Home", 0)
         assertEquals(emptyList<String>(), telemetryService.apiCalls)
         assertEquals(emptyList<Any>(), telemetryService.appliedLimits)

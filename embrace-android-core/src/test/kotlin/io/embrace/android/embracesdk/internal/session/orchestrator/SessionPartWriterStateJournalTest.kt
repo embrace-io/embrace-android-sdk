@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Covers how the part writer begins and ends each part's state journal, on a real worker thread and real files.
+ * Exercises the state journal lifecycle driven by the part writer, using a real worker thread and real files.
  */
 internal class SessionPartWriterStateJournalTest {
 

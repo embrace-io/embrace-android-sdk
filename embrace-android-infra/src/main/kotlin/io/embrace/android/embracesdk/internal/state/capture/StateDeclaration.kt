@@ -4,8 +4,8 @@ import io.embrace.android.embracesdk.internal.state.StateText
 import io.embrace.android.embracesdk.internal.utils.event.EventKey
 
 /**
- * What a data source states about its state once, before the state's first value: its name, how many changes of it a session
- * part lists, the attribute keys a change may carry, and whether it takes reports from outside the SDK.
+ * A data source's one-time description of its state, given before the first value: the name, the per-part change limit, which
+ * attribute keys a change may include, and whether reports from outside the SDK are accepted.
  *
  * The keys and the limit are normalized as the declaration is made. The recorder judges the name.
  */

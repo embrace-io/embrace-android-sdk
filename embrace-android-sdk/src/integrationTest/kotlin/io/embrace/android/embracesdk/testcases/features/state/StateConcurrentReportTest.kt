@@ -19,7 +19,7 @@ internal class StateConcurrentReportTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule()
 
     @Test
-    fun `changes reported on several threads at once each get a number of their own and stamps match the history`() {
+    fun `concurrent reports from multiple threads each get a unique number, and log stamps agree with the history`() {
         val names = (1..THREADS).map { "worker-$it" }
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
@@ -64,7 +64,7 @@ internal class StateConcurrentReportTest {
     }
 
     @Test
-    fun `a log and a span made between two changes a millisecond apart carry the first change's number`() {
+    fun `a log or span created between two changes one millisecond apart carries the earlier change's number`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {

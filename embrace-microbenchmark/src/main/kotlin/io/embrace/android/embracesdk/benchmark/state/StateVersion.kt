@@ -1,7 +1,7 @@
 package io.embrace.android.embracesdk.benchmark.state
 
 /**
- * Which way of capturing state a benchmark runs: a span for each state in each part, or one recorder and a journal.
+ * The state capture approach a benchmark exercises: per-state spans in every part, or a single recorder with a journal.
  */
 enum class StateVersion {
     V1,

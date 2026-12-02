@@ -49,7 +49,7 @@ internal class StateCurrentValueTest {
     }
 
     @Test
-    fun `every state has a value in every log from the time its data source starts`() {
+    fun `once a data source has started, each log is stamped with a value for its state`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {
@@ -75,7 +75,7 @@ internal class StateCurrentValueTest {
     }
 
     @Test
-    fun `a value the SDK made up is marked where the network's value is not`() {
+    fun `a value the SDK generated carries a marker, unlike the network's value`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {

@@ -323,7 +323,7 @@ class StateRecorderImpl(
     }
 
     /**
-     * What to count once the lock is let go.
+     * What to count after the lock is released.
      */
     private class Outcome(
         val dropCount: StateDropCount? = null,

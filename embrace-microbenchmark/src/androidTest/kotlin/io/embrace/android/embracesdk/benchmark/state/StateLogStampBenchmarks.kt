@@ -15,8 +15,8 @@ import org.junit.runners.Parameterized
 /**
  * One log through the SDK's real logging path with states captured. v1 adds an attribute for each state from every data source's
  * current value; v2 adds the current snapshot's packed text and number to Embrace's copy, and the plain attributes to the record
- * where the app has an exporter of its own. The packed text is made once for each snapshot, so the first log after a change
- * pays for it and later ones do not.
+ * where the app has an exporter of its own. The packed text is cached per snapshot, so building it is a cost paid by one
+ * log per change.
  */
 @RunWith(Parameterized::class)
 class StateLogStampBenchmarks(

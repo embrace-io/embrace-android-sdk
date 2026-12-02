@@ -20,13 +20,13 @@ class StateJournalContents(
     val showsStop: Boolean,
 ) {
 
-    /** Whether the end of the part was not recorded. */
+    /** True when the journal has no closing record. */
     val cutShort: Boolean
         get() = close == null
 
     /**
-     * The highest sequence number the journal holds: of its opening, its last listed change, the first change each limit
-     * refused, and its close.
+     * The largest sequence number found in any record: the opening, the final change, each limit record, and the close
+     * when present.
      */
     val highestSeq: Long
         get() {

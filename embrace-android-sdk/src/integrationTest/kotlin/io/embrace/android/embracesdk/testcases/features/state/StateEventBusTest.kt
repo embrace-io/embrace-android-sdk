@@ -19,7 +19,7 @@ internal class StateEventBusTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule()
 
     @Test
-    fun `a listener on the event bus sees every update a data source makes, and the change log holds the same`() {
+    fun `event bus handlers receive every data source update, while the change log lists the resulting changes`() {
         val heard = CopyOnWriteArrayList<StateUpdate>()
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),

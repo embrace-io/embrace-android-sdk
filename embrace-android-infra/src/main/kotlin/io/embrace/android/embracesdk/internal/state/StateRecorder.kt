@@ -15,8 +15,8 @@ interface StateRecorder : StateSnapshotSource {
     fun declaration(name: String): StateDeclaration?
 
     /**
-     * Closes the open journal, if there is one, and opens [next], if it is not null, in one step under the recorder's lock. A part
-     * that directly follows another switches from one journal to the next. Where no part follows, [next] is null.
+     * Closes the open journal, if any, and opens [next], if not null, atomically under the recorder's lock so that no change can
+     * land between the two. [next] is null when no part follows.
      */
     fun switchJournal(next: StateJournal?, partStartTimeMs: Long)
 }

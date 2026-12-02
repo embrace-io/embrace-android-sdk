@@ -21,8 +21,8 @@ import java.util.concurrent.atomic.AtomicReference
  * set to false.
  *
  * Where the second version of state capture runs, the data source instead declares its state once, as capture starts, and reports each
- * change to the state recorder: it makes no span, does nothing at a session part's boundary, and adds nothing to logs itself. Its
- * [maxTransitions] is then the limit it declares, [stateKeys] the attribute keys a change may carry, and [hostedValue], when given,
+ * change to the state recorder. In that mode it creates no span, ignores session part boundaries, and leaves logs to the recorder. Its
+ * [maxTransitions] is then the limit it declares, [stateKeys] names the attributes a change can include, and [hostedValue], when given,
  * turns a hosted SDK's text into a value, which makes the state take hosted reports.
  */
 abstract class StateDataSource<T : Any>(

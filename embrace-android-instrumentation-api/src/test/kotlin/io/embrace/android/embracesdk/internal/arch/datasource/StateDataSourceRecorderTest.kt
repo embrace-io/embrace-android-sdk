@@ -58,7 +58,7 @@ internal class StateDataSourceRecorderTest {
     }
 
     @Test
-    fun `capture declares the state then gives its first value and a second start does nothing`() {
+    fun `enabling capture twice declares the state once and emits its first value once`() {
         val dataSource = TestStateDataSource(args, limit = 250, keys = listOf("a", "emb.state.b"))
         dataSource.onDataCaptureEnabled()
         dataSource.onDataCaptureEnabled()
@@ -75,7 +75,7 @@ internal class StateDataSourceRecorderTest {
     }
 
     @Test
-    fun `a data source reporting to the recorder makes no span, ignores part boundaries and adds nothing to logs`() {
+    fun `reporting through the recorder creates no span, ignores session boundaries and contributes no log attributes`() {
         val dataSource = TestStateDataSource(args)
         dataSource.onDataCaptureEnabled()
         dataSource.onStateChange("a", NOW)
@@ -89,7 +89,7 @@ internal class StateDataSourceRecorderTest {
     }
 
     @Test
-    fun `a repeat is not emitted and values that differ only past the cut are one value`() {
+    fun `a repeated value is suppressed, and values identical up to the truncation point count as one`() {
         val dataSource = TestStateDataSource(args)
         dataSource.onDataCaptureEnabled()
         val long = "x".repeat(2_500)
@@ -116,7 +116,7 @@ internal class StateDataSourceRecorderTest {
     }
 
     @Test
-    fun `a time outside the sdk clock refuses the report and the same value later in range is a change`() {
+    fun `out-of-range timestamps are rejected, but the same value with a valid timestamp is a change`() {
         val dataSource = TestStateDataSource(args)
         dataSource.onDataCaptureEnabled()
         dataSource.onStateChange("early", PROCESS_START - 1)
@@ -155,7 +155,7 @@ internal class StateDataSourceRecorderTest {
     }
 
     @Test
-    fun `the attributes of the value being left are gathered only for a change and let go with drops`() {
+    fun `previous-value attributes are gathered only when a change is emitted and omitted when drops occurred`() {
         val dataSource = LeavingAttributesDataSource(args)
         dataSource.onDataCaptureEnabled()
         dataSource.onStateChange("a", NOW, transitionAttributes = mapOf("extra" to "1"))
@@ -187,7 +187,7 @@ internal class StateDataSourceRecorderTest {
     }
 
     @Test
-    fun `a hosted text the data source cannot take is counted for its text before its time`() {
+    fun `a hosted text the data source rejects is counted as a text failure even when its time is also invalid`() {
         val dataSource = TestStateDataSource(args)
         dataSource.onDataCaptureEnabled()
         val receiver = checkNotNull(recorder.declaration("test")?.hostedReceiver)
@@ -218,7 +218,7 @@ internal class StateDataSourceRecorderTest {
     }
 
     @Test
-    fun `a data source whose first value would be empty declares with its first report that has a text`() {
+    fun `a state with an empty default is declared on the first report that carries text`() {
         val dataSource = TestStateDataSource(args, defaultValue = "")
         dataSource.onDataCaptureEnabled()
 

@@ -67,7 +67,7 @@ internal class StateSpanLinkExportTest {
                 appSpans.awaitSpan("changed").assertExportedNumbers(seqA, seqB)
                 appSpans.awaitSpan("unchanged").assertExportedNumbers(seqB, null)
 
-                // a span still running as its part ends is delivered as a snapshot that already carries its start number
+                // an unfinished span is delivered as a snapshot at part end and already has its start number
                 val running = session.data.spanSnapshots.orEmpty().single { it.name == "running" }
                 assertEquals(seqB.toString(), running.attributes.payloadAttribute(StateAttributeKeys.SEQ))
                 assertNull(running.attributes.payloadAttribute(StateAttributeKeys.END_SEQ))
@@ -136,7 +136,7 @@ internal class StateSpanLinkExportTest {
     }
 
     @Test
-    fun `in the verbose rendering an app's exporter gets a span's values at its start and end, and Embrace never does`() {
+    fun `verbose rendering gives an app's exporter the span's start and end values, but never gives them to Embrace`() {
         testRule.runTest(
             persistedRemoteConfig = v2OnRemoteConfig(),
             setupAction = { stateRenderingSetting = "verbose" },

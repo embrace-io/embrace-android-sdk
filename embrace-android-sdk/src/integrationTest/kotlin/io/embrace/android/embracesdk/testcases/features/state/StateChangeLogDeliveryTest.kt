@@ -187,6 +187,32 @@ internal class StateChangeLogDeliveryTest {
         )
     }
 
+    @Test
+    fun `the part after one that reached a limit starts from its last number, refused changes included`() {
+        val refused = 5
+        testRule.runTest(
+            persistedRemoteConfig = v2Config(backgroundActivity = true),
+            testCaseAction = {
+                recordSession {
+                    repeat(TEST_STATE_LIMIT + refused) { reportTestState("over-the-limit-$it") }
+                }
+                recordSession { reportTestState("next-foreground") }
+            },
+            assertAction = {
+                val logs = (getSessionEnvelopes(2) + getSessionEnvelopes(2, state = ProcessState.BACKGROUND))
+                    .sortedBy { it.findSessionPartSpan().startTimeNanos }
+                    .map { it.changeLog() }
+
+                val limited = logs.single { it.attr(StateAttributeKeys.DROPPED_CHANGES) != null }
+                assertEquals(refused.toString(), limited.attr(StateAttributeKeys.DROPPED_CHANGES))
+                assertTrue(logs.indexOf(limited) < logs.lastIndex)
+                logs.zipWithNext { before, after ->
+                    assertEquals(before.lastSeq(), checkNotNull(after.attr(StateAttributeKeys.INITIAL_SEQ)).toLong())
+                }
+            },
+        )
+    }
+
     /**
      * Pins a known shortfall: the first part's span is made as the SDK starts, while its journal opens at the first foreground,
      * once the data sources have given values. Fixing either end makes this fail.
@@ -245,7 +271,7 @@ internal class StateChangeLogDeliveryTest {
     }
 
     @Test
-    fun `a span's numbers resolve against the change log in its payload to its values at start and end`() {
+    fun `a span's start and end numbers are looked up in the change log that ships with it to recover its values`() {
         testRule.runTest(
             persistedRemoteConfig = v2Config(),
             testCaseAction = {

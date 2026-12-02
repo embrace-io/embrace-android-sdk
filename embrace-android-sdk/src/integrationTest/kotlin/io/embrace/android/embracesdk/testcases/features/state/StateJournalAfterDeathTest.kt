@@ -78,7 +78,7 @@ internal class StateJournalAfterDeathTest {
     }
 
     @Test
-    fun `a part whose process crashed in the JVM is delivered next launch with a whole log and its limit counts`() {
+    fun `a part from a process that crashed on the JVM is delivered at the next launch with a complete log and limit counts`() {
         val changes = 105
         testRule.runTest(
             persistedRemoteConfig = v2Config(),
@@ -137,14 +137,14 @@ internal class StateJournalAfterDeathTest {
                 StateAttributeKeys.FINAL_SEQ_PREFIX + TEST_STATE,
             ).forEach { key -> assertNull(key, changeLog.attr(key)) }
 
-            // every change written before the kill is listed, each one number after the last, until the limit stopped them
+            // all changes persisted before the kill are listed with consecutive numbers, up to the point the limit cut them off
             val testValues = changeLog.changesOf(TEST_STATE).map { it.attr(StateAttributeKeys.NEW_VALUE) }
             assertEquals(listOf("before-span") + (0 until TEST_STATE_LIMIT - 1).map { "value-$it" }, testValues)
             val initialSeq = checkNotNull(changeLog.attr(StateAttributeKeys.INITIAL_SEQ)).toLong()
             val seqs = changeLog.events.orEmpty().map { it.seqNumber() }
             assertEquals((initialSeq + 1..initialSeq + seqs.size).toList(), seqs)
 
-            // the first refused change is the highest number the journal holds
+            // the highest number in the journal belongs to the first change the limit refused
             val highestSeq = seqs.last() + 1
             val leftRunning = checkNotNull(envelope.data.spans).single { it.name == "left-running" }
             assertEquals(Span.Status.ERROR, leftRunning.status)
@@ -190,7 +190,7 @@ internal class StateJournalAfterDeathTest {
     }
 
     @Test
-    fun `a launch with the switch off delivers a dead part with no change log, end numbers or crash stamp`() {
+    fun `with the switch off, the next launch delivers a dead part without a change log, end numbers or crash stamp`() {
         lateinit var deadPart: SessionIdsSnapshot
         killActiveSessionPart(instrumentedConfig = nativeCrashConfig) {
             deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
@@ -220,7 +220,7 @@ internal class StateJournalAfterDeathTest {
     }
 
     @Test
-    fun `a journal of a version no reader knows is left unread and counted once in the reading launch`() {
+    fun `a journal in an unsupported version is skipped and counted once in the launch that finds it`() {
         assertUnreadJournal { journal ->
             val bytes = journal.readBytes()
             // the version is the varint after the first tag
@@ -266,7 +266,7 @@ internal class StateJournalAfterDeathTest {
     }
 
     @Test
-    fun `changes a dead process never replayed do not reach the next launch's exporters`() {
+    fun `changes that a dead process had not yet replayed are not sent to exporters on the next launch`() {
         killActiveSessionPart(
             setupAction = { getFakedWorkerExecutor(Worker.Background.StateReplayWorker).blockingMode = true },
         ) {

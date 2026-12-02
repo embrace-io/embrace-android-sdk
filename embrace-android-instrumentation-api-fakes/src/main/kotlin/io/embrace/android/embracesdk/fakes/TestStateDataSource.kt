@@ -7,7 +7,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
 
 /**
  * State data source that accepts any value, including [TestStateValue]. Where it reports to the state recorder it takes hosted
- * reports, and refuses the one text [REFUSED_HOSTED_TEXT], since none of the SDK's own data sources refuse a text.
+ * reports, and rejects the text [REFUSED_HOSTED_TEXT], because the SDK's real data sources never reject a text.
  */
 class TestStateDataSource(
     args: InstrumentationArgs,

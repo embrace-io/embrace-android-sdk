@@ -94,8 +94,8 @@ class StateJournalWriter internal constructor(
     }
 
     /**
-     * A worker of the SDK's that has been shut down hands back a task it already canceled rather than throwing, and
-     * either is a hand-over that failed.
+     * After shutdown the SDK's worker returns an already canceled task instead of throwing. Both outcomes mean the drain
+     * was not accepted.
      */
     private fun submitDrain(): Boolean = try {
         !worker.submit(drainTask).isCancelled

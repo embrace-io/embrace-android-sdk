@@ -27,7 +27,7 @@ internal class StateCaptureSwitchTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule()
 
     @Test
-    fun `with the second version switched off a part carries the first version's states and nothing of the second`() {
+    fun `with the second version disabled, a part holds only the first version's states`() {
         testRule.runTest(
             persistedRemoteConfig = RemoteConfig(pctStateV2Enabled = 0.0f, pctMultiFilePersistenceEnabled = 100.0f),
             testCaseAction = { recordPartWithTelemetry() },
@@ -65,7 +65,7 @@ internal class StateCaptureSwitchTest {
     }
 
     @Test
-    fun `with the first version's switch off the second version does nothing`() {
+    fun `turning the first version's switch off disables the second version too`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig().copy(pctStateCaptureEnabledV2 = 0.0f),
             // no state data source is registered with state capture off
@@ -83,7 +83,7 @@ internal class StateCaptureSwitchTest {
     }
 
     @Test
-    fun `without multi-file persistence the second version stays off and the first runs`() {
+    fun `if multi-file persistence is unavailable, the second version stays disabled and the first keeps running`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig().copy(pctMultiFilePersistenceEnabled = 0.0f),
             testCaseAction = { recordPartWithTelemetry() },

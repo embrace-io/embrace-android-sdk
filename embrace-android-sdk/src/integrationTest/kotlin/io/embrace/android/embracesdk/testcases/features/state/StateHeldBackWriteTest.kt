@@ -32,7 +32,7 @@ internal class StateHeldBackWriteTest {
     private val appSpans = RecordingAppSpanExporter()
 
     @Test
-    fun `a change is in the next log and span while its write waits, and its replay event waits for the write`() {
+    fun `while a change's write is held back, the next log and span already reflect it but its replay event is not emitted yet`() {
         var loggedSeq: Long? = null
         var spanSeq: Long? = null
         testRule.runTest(

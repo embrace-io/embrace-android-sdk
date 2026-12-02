@@ -99,7 +99,7 @@ internal class StateEventReplayExportTest {
                     assertEquals(previous?.second, event.text(StateAttributeKeys.PREVIOUS_VALUE_TYPE))
                     current[name] = change.attributes.payloadAttribute(StateAttributeKeys.NEW_VALUE) to
                         change.attributes.payloadAttribute(StateAttributeKeys.NEW_VALUE_TYPE)
-                    // association is the default where the app receives logs, so a change carries no values
+                    // with logs received by the app the rendering defaults to association, which leaves values off a change
                     assertEquals(emptyList<String>(), event.attributes.keys.filter { it.startsWith(StateAttributeKeys.VALUE_PREFIX) })
                 }
 

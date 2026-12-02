@@ -85,7 +85,7 @@ internal class StateJournalWriterTest {
     }
 
     @Test
-    fun `a later change costs what the first did but for the width of its number and leaves earlier bytes alone`() {
+    fun `a change with a larger number grows the file by one byte more than the first change and never alters earlier bytes`() {
         createPartDir()
         val writer = writer()
         writer.handOver(opening())

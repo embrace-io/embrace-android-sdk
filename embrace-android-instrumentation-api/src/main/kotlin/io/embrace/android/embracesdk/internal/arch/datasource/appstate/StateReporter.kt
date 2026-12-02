@@ -15,9 +15,9 @@ import io.embrace.android.embracesdk.internal.utils.event.EventBus
  * Judges one data source's reports of its state, and the reports a hosted SDK makes into it, and emits each change to the recorder
  * over the event bus.
  *
- * Its lock is held from reading the value it holds until the recorder returns, so two reports on different threads cannot leave an
- * older value as the last one emitted. The value it holds is the last one emitted, which is also what decides that a report is a
- * repeat, so it and the recorder never disagree on what a change is.
+ * Reading the held value and handing the change to the recorder happen under one lock, so concurrent reports cannot emit an older
+ * value after a newer one. The held value is the last one emitted and is what a repeat is compared with, which keeps this class and
+ * the recorder in agreement about what counts as a change.
  */
 internal class StateReporter<T : Any>(
     private val name: String,
@@ -85,7 +85,7 @@ internal class StateReporter<T : Any>(
     }
 
     /**
-     * Returns what to count once the lock is let go, if anything.
+     * Returns what to count after the lock is released, if anything.
      */
     private fun judge(
         value: T,

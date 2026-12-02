@@ -116,7 +116,7 @@ internal class StateLogStampExportTest {
                 assertEquals(RECORD_ATTRIBUTE_LIMIT, record.attributes.size)
                 assertTrue((0 until spareRoom).all { record.attributes.containsKey("own.$it") })
                 assertEquals(expectedOrder.take(KEPT_STAMP_ATTRIBUTES), record.attributes.keys.stateStemKeys())
-                // the packed form goes on after the record is converted, so the limit leaves Embrace's copy whole
+                // the packed text is attached to Embrace's copy after conversion, which is why the attribute limit does not trim it
                 assertEquals(stored.payloadText(StateAttributeKeys.SEQ), record.attributes[StateAttributeKeys.SEQ].toString())
             },
         )

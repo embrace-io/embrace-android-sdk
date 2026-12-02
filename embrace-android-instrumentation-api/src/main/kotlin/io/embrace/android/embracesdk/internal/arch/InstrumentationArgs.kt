@@ -168,7 +168,7 @@ interface InstrumentationArgs {
     val processIdentifier: String
 
     /**
-     * When the process started, on [clock]. It is never later than the moment the SDK started.
+     * When the process started, on [clock]. This is at or before the instant the SDK itself started.
      */
     val processStartTimeMs: Long
 

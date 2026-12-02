@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The change log is built from the journal at delivery, so the limits that drop a part's other telemetry never reach it.
+ * The change log is assembled from the journal when a part is delivered, so limits that trim the part's other telemetry do not affect it.
  */
 @RunWith(RobolectricTestRunner::class)
 internal class StateChangeLogUnderLimitsTest {

@@ -30,7 +30,7 @@ internal class StateOlderSourcesTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule()
 
     @Test
-    fun `the older network status and low power telemetry is still sent beside their states`() {
+    fun `legacy network status and low power telemetry keeps being sent alongside the new states`() {
         testRule.runTest(
             instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(powerSaveCapture = true)),
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),

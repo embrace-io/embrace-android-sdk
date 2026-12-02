@@ -4,8 +4,8 @@ import io.embrace.android.embracesdk.internal.utils.event.EventKey
 
 /**
  * A data source's report of its state's value, emitted on the event bus under the data source's lock. [value] has already been
- * cut. [attributes] describe the value being left and are empty when [drops] is above zero. [drops] counts changes the data source
- * dropped since its last update.
+ * cut. [attributes] belong to the previous value, not the new one, and are empty when [drops] is above zero. [drops] counts changes
+ * the data source dropped since its last update.
  */
 class StateUpdate(
     val declaration: StateDeclaration,

@@ -18,7 +18,7 @@ internal class StateChangeAttributesTest {
     val testRule: SdkIntegrationTestRule = stateCaptureTestRule()
 
     @Test
-    fun `a change keeps only the first seven keys its state declared and cannot overwrite its value`() {
+    fun `a change retains at most seven of its state's declared keys and cannot replace the value`() {
         val declaredKeys = listOf(StateAttributeKeys.NEW_VALUE, "emb.state.checkout-step") + (1..9).map { "key$it" }
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),

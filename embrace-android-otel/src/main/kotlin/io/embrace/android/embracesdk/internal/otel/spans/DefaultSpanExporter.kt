@@ -16,6 +16,7 @@ internal class DefaultSpanExporter(
     private val externalExporters: List<SpanExporter>,
     private val exportCheck: () -> Boolean,
     private val externalExportDispatcher: ExternalExportDispatcher,
+    private val externalView: (SpanData) -> SpanData = { it },
 ) : SpanExporter, InlineExporter<SpanData> {
 
     override fun exportInline(telemetry: List<SpanData>): OperationResultCode {
@@ -25,7 +26,9 @@ internal class DefaultSpanExporter(
         val result = spanRepository.storeCompletedOtelSpans(telemetry.map(SpanData::toEmbracePayload))
 
         if (result == StoreDataResult.SUCCESS && externalExporters.isNotEmpty()) {
-            externalExportDispatcher.dispatch(externalExporters) { it.export(telemetry) }
+            // externalView runs after storeCompletedOtelSpans succeeded
+            val external = telemetry.map(externalView)
+            externalExportDispatcher.dispatch(externalExporters) { it.export(external) }
         }
 
         return when (result) {

@@ -14,6 +14,8 @@ import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteri
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.state.OtelStateSupport
+import io.embrace.android.embracesdk.internal.otel.state.span.StateSpanData
+import io.embrace.android.embracesdk.internal.otel.state.span.StateSpanProcessor
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
@@ -107,6 +109,11 @@ class OtelSdkConfig(
             externalExporters = externalConfig.getSpanExporters().map(::PrivateTelemetryFilteringSpanExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
+            externalView = { data ->
+                // the span's readings are current on this thread while it ends, which is when it is exported
+                val link = stateSupport?.shownSpanLink()
+                if (link == null) data else StateSpanData(data, link)
+            },
         )
     }
     val spanProcessor: SpanProcessor by lazy {
@@ -139,7 +146,10 @@ class OtelSdkConfig(
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        externalConfig.getSpanProcessors().map { PrivateTelemetryFilteringSpanProcessor(it, exportCheck) }
+        externalConfig.getSpanProcessors().map { processor ->
+            val wrapped = stateSupport?.let { StateSpanProcessor(processor, it) } ?: processor
+            PrivateTelemetryFilteringSpanProcessor(wrapped, exportCheck)
+        }
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {

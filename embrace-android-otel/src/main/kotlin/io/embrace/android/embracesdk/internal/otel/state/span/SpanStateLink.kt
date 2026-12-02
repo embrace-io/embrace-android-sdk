@@ -42,4 +42,12 @@ class SpanStateLink(val start: StateSnapshot) {
         }
         return attributes
     }
+
+    /**
+     * [attributes] with [valueAttributes] added, or [attributes] itself when there are none.
+     */
+    fun addValuesTo(attributes: Map<String, Any>): Map<String, Any> {
+        val values = valueAttributes()
+        return if (values.isEmpty()) attributes else attributes + values
+    }
 }

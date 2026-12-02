@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.otel.state
 
 import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
+import io.embrace.android.embracesdk.internal.otel.state.span.SpanStateLink
 import io.embrace.android.embracesdk.internal.otel.state.span.SpanStateLinkScope
 import io.embrace.android.embracesdk.internal.state.StateRecorder
 
@@ -42,4 +43,9 @@ class OtelStateSupport(
      */
     val showsValuesOnSpans: Boolean
         get() = rendering?.showsValues == true
+
+    /**
+     * The link of the span starting or ending on this thread, if the app's span receivers are shown the values.
+     */
+    fun shownSpanLink(): SpanStateLink? = if (showsValuesOnSpans) spanLinkScope.current() else null
 }

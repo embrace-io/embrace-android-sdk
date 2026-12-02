@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.utils.UuidSource
+import io.embrace.android.embracesdk.internal.state.StateLogStamp
 
 class FakeTelemetryDestination(
     private val uuidSource: UuidSource = TestUuidSource(),
@@ -29,6 +30,7 @@ class FakeTelemetryDestination(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        stateStamp: StateLogStamp?,
     ) {
         logEvents.add(FakeLogData(schemaType, severity, message))
     }

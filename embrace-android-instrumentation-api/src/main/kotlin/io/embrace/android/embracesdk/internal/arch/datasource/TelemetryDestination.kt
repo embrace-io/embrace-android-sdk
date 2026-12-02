@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.arch.datasource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.state.StateLogStamp
 
 /**
  * Declares functions for capturing telemetry.
@@ -10,7 +11,8 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 interface TelemetryDestination {
 
     /**
-     * Captures a log.
+     * Captures a log. [stateStamp] gives the state values a native crash's log carries, which are those of the process that
+     * crashed rather than the ones that hold now.
      */
     fun addLog(
         schemaType: SchemaType,
@@ -18,6 +20,7 @@ interface TelemetryDestination {
         message: String,
         isPrivate: Boolean = false,
         timestampMs: Long? = null,
+        stateStamp: StateLogStamp? = null,
     )
 
     /**

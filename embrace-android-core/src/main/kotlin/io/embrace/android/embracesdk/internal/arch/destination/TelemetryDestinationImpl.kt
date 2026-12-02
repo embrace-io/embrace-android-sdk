@@ -27,6 +27,7 @@ import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.tracing.createSpanContext
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import io.embrace.android.embracesdk.internal.state.StateLogStamp
 
 class TelemetryDestinationImpl(
     private val clock: Clock,
@@ -44,6 +45,7 @@ class TelemetryDestinationImpl(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        stateStamp: StateLogStamp?,
     ) {
         val logTimeMs = timestampMs ?: clock.now()
         val severityNumber = when (severity) {

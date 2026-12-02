@@ -146,12 +146,12 @@ internal class OrphanSweeperTest {
         val orphan = write(root / "orphan")
         assertEquals(1, sweep())
         assertFalse(fileSystem.exists(orphan))
-        assertEquals("1", fileSystem.read(marker) { readUtf8() })
+        assertEquals(SdkStorageLayout.LAYOUT_VERSION.toString(), fileSystem.read(marker) { readUtf8() })
     }
 
     @Test
     fun `an equal marker sweeps`() {
-        write(marker, "1")
+        write(marker, SdkStorageLayout.LAYOUT_VERSION.toString())
         val orphan = write(root / "orphan")
         assertEquals(1, sweep())
         assertFalse(fileSystem.exists(orphan))

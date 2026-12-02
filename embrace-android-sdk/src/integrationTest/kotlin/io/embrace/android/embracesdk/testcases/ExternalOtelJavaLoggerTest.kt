@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.state.StateAttributeKeys
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordExporter
 import io.embrace.android.embracesdk.otel.java.getJavaOpenTelemetry
@@ -280,10 +281,13 @@ internal class ExternalOtelJavaLoggerTest(
         assertEquals(expectedOtelJavaLogRecordData.spanContext.traceId, traceId ?: OtelJavaSpanContext.getInvalid().traceId)
         assertEquals(expectedOtelJavaLogRecordData.severity?.severityNumber, severityNumber)
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
-        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap()
+        // a record given a time also says in Embrace's copy when the SDK saw it; the test clock has not moved since the time was set
+        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap() +
+            (StateAttributeKeys.OBSERVED_TIME to expectedOtelJavaLogRecordData.timestampEpochNanos.toString())
         checkNotNull(attributes).forEach { attr ->
             assertEquals(expectedAttributes[attr.key], attr.data)
         }
+        assertEquals(1, attributes?.count { it.key == StateAttributeKeys.OBSERVED_TIME })
     }
 
     internal companion object {

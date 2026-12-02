@@ -60,6 +60,17 @@
           },
           "minProperties": 1
         },
+        "app_state": {
+          "type": "object",
+          "properties": {
+            "rendering": {
+              "description": "How app state reaches the app's own OpenTelemetry exporters. 'association' sends spans their sequence numbers and each change as a log event; 'verbose' also puts the state values on exported spans. Defaults to 'association' when the app has a log processor or exporter, and to 'verbose' when it has only span ones.",
+              "type": "string",
+              "enum": ["association", "verbose"]
+            }
+          },
+          "minProperties": 1
+        },
         "multi_file_persistence_enabled": {
           "description": "Persists session telemetry using the multi-file layout, written in parallel with the existing single-file payload writer. Can be overridden by remote config.",
           "default": false,

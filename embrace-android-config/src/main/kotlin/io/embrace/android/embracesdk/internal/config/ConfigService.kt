@@ -51,6 +51,18 @@ interface ConfigService {
     val enabledPctRollouts: List<String>
 
     /**
+     * Whether the second version of state capture runs in this process. It is decided once, as the SDK starts, and is true only
+     * where its own switch selects the device and the first version's switch, multi-file persistence and the Kotlin
+     * OpenTelemetry implementation are all on.
+     */
+    val stateCaptureV2Enabled: Boolean
+
+    /**
+     * The rendering of state the app set in its config file, as written there, or null when it set none.
+     */
+    val stateRenderingSetting: String?
+
+    /**
      * The app framework that is currently in use.
      */
     val appFramework: AppFramework

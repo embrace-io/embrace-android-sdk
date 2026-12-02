@@ -12,11 +12,19 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
+import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
+import io.embrace.android.embracesdk.internal.session.persistence.DecodedSessionPart
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateChangeLogBuilder
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalContents
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalRead
+import io.embrace.android.embracesdk.internal.state.StateDropCount
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import java.io.File
@@ -49,6 +57,9 @@ import java.util.concurrent.TimeoutException
  * This means that if the initial intake pass at SDK start is aborted, the only intake pass that
  * will look for incomplete, dead session parts to be resurrected, a resurrected part can be picked
  * up by any subsquent pass because it is just a regular, completed session part to be delivered.
+ *
+ * When a usable state journal comes with a part, a change log span built from it is appended after the part's other
+ * spans on every read.
  */
 class SessionPartReader(
     internal val sessionsDir: Lazy<File>,
@@ -60,6 +71,7 @@ class SessionPartReader(
     private val processIdProvider: () -> String,
     private val configService: ConfigService,
     private val errorHandler: ErrorHandler,
+    private val telemetryService: InternalTelemetryService? = null,
 ) {
     /**
      * The session parts whose intake attempt has failed at least once.
@@ -72,6 +84,13 @@ class SessionPartReader(
      * and an interrupted wait doesn't count towards that.
      */
     private val incomplete: MutableMap<SessionPartDirectory, PendingIntake> = ConcurrentHashMap()
+
+    /**
+     * Parts already counted as having an unusable journal; a retry must not count them twice.
+     */
+    private val unreadJournals: MutableSet<SessionPartDirectory> = Collections.newSetFromMap(ConcurrentHashMap())
+
+    private val changeLogBuilder = StateChangeLogBuilder()
 
     /**
      * Reads every completed session part on disk, returning only once each one has been handed to
@@ -98,6 +117,7 @@ class SessionPartReader(
                 val storedSet = stored.toSet()
                 failed.retainAll(storedSet)
                 incomplete.keys.retainAll(storedSet)
+                unreadJournals.retainAll(storedSet)
 
                 val directories = stored
                     .filterNot(writeTracker::isWriting)
@@ -163,27 +183,9 @@ class SessionPartReader(
         isLastPartOfUserSession: Boolean,
         performingResurrection: Boolean,
     ): Boolean {
-        val intake = incomplete.remove(directory) ?: run {
-            val part = reconstructionService.reconstruct(directory)
-            if (part == null) {
-                // No need to log as the failed construction is recorded elsewhere
-                directoryStore.delete(directory)
-                return true
-            }
-            val deliverable = deliverable(
-                envelope = part.envelope,
-                directory = directory,
-                isLastPartOfUserSession = isLastPartOfUserSession,
-                performingResurrection = performingResurrection,
-                lastWrittenMs = part.lastWrittenMs,
-            ) ?: return true
-            val task = intakeService.take(
-                intake = deliverable.envelope,
-                metadata = directory.createMetadata(deliverable.processIdentifier),
-                onStored = { directoryStore.delete(directory) },
-            )
-            PendingIntake(task, deliverable.afterStored)
-        }
+        val intake = incomplete.remove(directory)
+            ?: startIntake(directory, isLastPartOfUserSession, performingResurrection)
+            ?: return true
 
         val result = try {
             intake.task.get(INTAKE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -245,11 +247,75 @@ class SessionPartReader(
     }
 
     /**
+     * Reconstructs the part in [directory] and hands it to the intake service, or returns null if there is nothing to
+     * hand over, in which case the part has been deleted.
+     */
+    private fun startIntake(
+        directory: SessionPartDirectory,
+        isLastPartOfUserSession: Boolean,
+        performingResurrection: Boolean,
+    ): PendingIntake? {
+        val part = reconstructionService.reconstruct(directory)
+        if (part == null) {
+            // No need to log as the failed construction is recorded elsewhere
+            directoryStore.delete(directory)
+            return null
+        }
+        countUnreadJournal(part, directory)
+        val stateJournal = (part.stateJournal as? StateJournalRead.Read)?.contents
+        val deliverable = deliverable(
+            envelope = part.envelope,
+            directory = directory,
+            isLastPartOfUserSession = isLastPartOfUserSession,
+            performingResurrection = performingResurrection,
+            lastWrittenMs = part.lastWrittenMs,
+            stateJournal = stateJournal,
+        ) ?: return null
+        val task = intakeService.take(
+            intake = stateJournal?.let { withChangeLog(deliverable.envelope, it) } ?: deliverable.envelope,
+            metadata = directory.createMetadata(deliverable.processIdentifier),
+            onStored = { directoryStore.delete(directory) },
+        )
+        return PendingIntake(task, deliverable.afterStored)
+    }
+
+    /**
      * If [intake] stored its part, does what waited on that, such as sending the part's native crash.
      */
     private fun runAfterStored(intake: PendingIntake, result: IntakeResult) {
         if (result == IntakeResult.STORED) {
             errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, intake.afterStored)
+        }
+    }
+
+    /**
+     * Skipped where the session span lacks a part id, as no change log could be built for it anyway.
+     */
+    private fun countUnreadJournal(part: DecodedSessionPart, directory: SessionPartDirectory) {
+        if (part.stateJournal !is StateJournalRead.Unread) {
+            return
+        }
+        val sessionPartSpan = part.envelope.getSessionPartSpan()
+        if (sessionPartSpan != null && sessionPartSpan.findSessionPartId() == null) {
+            return
+        }
+        if (unreadJournals.add(directory)) {
+            telemetryService?.trackAppliedLimit(StateDropCount.JOURNAL_UNREAD.telemetryName, AppliedLimitType.DROP)
+        }
+    }
+
+    /**
+     * [envelope] with its change log as the last span, or as it is where it has no session part span with a part id.
+     */
+    private fun withChangeLog(
+        envelope: Envelope<SessionPartPayload>,
+        stateJournal: StateJournalContents,
+    ): Envelope<SessionPartPayload> = errorHandler.guardSdkCode(SdkErrorType.StateJournalReadFail, envelope) {
+        val changeLog = envelope.getSessionPartSpan()?.let { changeLogBuilder.build(stateJournal, it) }
+        if (changeLog == null) {
+            envelope
+        } else {
+            envelope.copy(data = envelope.data.copy(spans = envelope.data.spans.orEmpty() + changeLog))
         }
     }
 
@@ -274,6 +340,7 @@ class SessionPartReader(
         isLastPartOfUserSession: Boolean,
         performingResurrection: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalContents?,
     ): Deliverable? {
         val recordedProcessIdentifier = envelope.findProcessIdentifier()
         val processIdentifier = recordedProcessIdentifier ?: processIdProvider()
@@ -283,7 +350,7 @@ class SessionPartReader(
             recordedProcessIdentifier != processIdProvider()
         }
         return if (isDead) {
-            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs)?.let {
+            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs, stateJournal)?.let {
                 Deliverable(it.envelope, processIdentifier, it.afterStored)
             }
         } else {
@@ -301,6 +368,7 @@ class SessionPartReader(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalContents?,
     ): MultiFileDeadPartResurrector.ResurrectedPart? {
         val resurrected = errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, null) {
             deadPartResurrector.resurrect(
@@ -309,6 +377,7 @@ class SessionPartReader(
                 processIdentifier = processIdentifier,
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 lastWrittenMs = lastWrittenMs,
+                stateJournal = stateJournal,
             )
         }
         if (resurrected == null) {
@@ -330,6 +399,8 @@ class SessionPartReader(
 
     private fun Envelope<SessionPartPayload>.findProcessIdentifier(): String? =
         getSessionPartSpan()?.attributes?.findAttributeValue(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER)
+
+    private fun Span.findSessionPartId(): String? = attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID)
 
     /**
      * An intake of a session part, the work for the reader to do once it has stored the part, and

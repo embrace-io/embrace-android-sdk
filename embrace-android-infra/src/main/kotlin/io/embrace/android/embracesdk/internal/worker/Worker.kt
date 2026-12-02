@@ -59,5 +59,10 @@ sealed class Worker(val threadName: String) {
          * latency-sensitive registration tasks such as [IoRegWorker].
          */
         object HttpRequestWorker : Background("http-request")
+
+        /**
+         * Emits state events to app log processors and exporters, apart from the workers the SDK shares.
+         */
+        object StateReplayWorker : Background("state-replay")
     }
 }

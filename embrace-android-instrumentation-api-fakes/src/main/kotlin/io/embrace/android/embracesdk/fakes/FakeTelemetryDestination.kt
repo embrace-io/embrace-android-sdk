@@ -17,6 +17,7 @@ class FakeTelemetryDestination(
 ) : TelemetryDestination {
 
     val logEvents: MutableList<FakeLogData> = mutableListOf()
+    val logStateStamps: MutableList<StateLogStamp?> = mutableListOf()
     val addedEvents = mutableListOf<FakeSessionEvent>()
     val attributes = mutableMapOf<String, String>()
     val sessionPartAttributeWrites: MutableList<Pair<String, String>> = mutableListOf()
@@ -33,6 +34,7 @@ class FakeTelemetryDestination(
         stateStamp: StateLogStamp?,
     ) {
         logEvents.add(FakeLogData(schemaType, severity, message))
+        logStateStamps.add(stateStamp)
     }
 
     override fun addSessionPartEvent(schemaType: SchemaType, startTimeMs: Long): Boolean {

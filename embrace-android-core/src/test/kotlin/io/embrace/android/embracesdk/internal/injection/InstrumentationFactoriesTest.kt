@@ -22,6 +22,7 @@ import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.network.http.HttpRequestInfo
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -54,6 +55,7 @@ internal class InstrumentationFactoriesTest {
             uuidSource = initServices.uuidSource,
             ordinalStore = FakeOrdinalStore(),
             processIdentifier = "pid",
+            processStartTimeMs = 1_000L,
             processStateTracker = FakeProcessStateTracker(),
             navigationTrackingService = FakeNavigationTrackingService(),
             telemetryService = initServices.telemetryService,
@@ -76,6 +78,7 @@ internal class InstrumentationFactoriesTest {
         assertSame(configService, args.configService)
         assertSame(destination, args.destination)
         assertSame(sdkStorage, args.sdkStorage)
+        assertEquals(1_000L, args.processStartTimeMs)
 
         assertSame(deliveredAeiStore, args.deliveredAeiStore)
         assertSame(networkCaptureRuleStore, args.networkCaptureRuleStore)

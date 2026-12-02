@@ -1,9 +1,9 @@
 package io.embrace.android.embracesdk.internal.otel.logs
 
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
-import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
 import io.embrace.android.embracesdk.internal.otel.sdk.StoreDataResult
+import io.embrace.android.embracesdk.internal.payload.Log
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
@@ -17,7 +17,7 @@ internal class DefaultLogRecordExporter(
     private val externalExporters: List<LogRecordExporter>,
     private val exportCheck: () -> Boolean,
     private val externalExportDispatcher: ExternalExportDispatcher,
-) : LogRecordExporter, InlineExporter<LogRecordData> {
+) : LogRecordExporter, StagedLogRecordExporter {
 
     override fun exportInline(telemetry: List<LogRecordData>): OperationResultCode {
         if (!exportCheck()) {
@@ -25,14 +25,33 @@ internal class DefaultLogRecordExporter(
         }
         val result = logSink.storeLogs(telemetry.map(LogRecordData::toEmbracePayload))
 
-        if (result == StoreDataResult.SUCCESS && externalExporters.isNotEmpty()) {
-            val snapshot = telemetry.map { (it as? ReadableLogRecord)?.toLogRecordData() ?: it }
-            externalExportDispatcher.dispatch(externalExporters) { it.export(snapshot) }
+        if (result == StoreDataResult.SUCCESS) {
+            dispatchToAppExporters(telemetry)
         }
 
         return when (result) {
             StoreDataResult.SUCCESS -> OperationResultCode.Success
             StoreDataResult.FAILURE -> OperationResultCode.Failure
+        }
+    }
+
+    override fun storeEmbraceCopy(copy: Log): StoreDataResult? {
+        if (!exportCheck()) {
+            return null
+        }
+        return logSink.storeLogs(listOf(copy))
+    }
+
+    override fun exportToAppExporters(records: List<LogRecordData>) {
+        if (exportCheck()) {
+            dispatchToAppExporters(records)
+        }
+    }
+
+    private fun dispatchToAppExporters(records: List<LogRecordData>) {
+        if (externalExporters.isNotEmpty()) {
+            val snapshot = records.map { (it as? ReadableLogRecord)?.toLogRecordData() ?: it }
+            externalExportDispatcher.dispatch(externalExporters) { it.export(snapshot) }
         }
     }
 

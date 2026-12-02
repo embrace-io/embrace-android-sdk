@@ -10,13 +10,16 @@ import java.io.IOException
 /**
  * Reconstructs the telemetry persisted in a session part directory into an envelope that can be
  * delivered.
+ *
+ * A part's state journal is read too where [readStateJournals] is set.
  */
 class SessionReconstructionService(
     private val sessionsDir: Lazy<File>,
     private val errorHandler: ErrorHandler,
+    readStateJournals: Boolean = false,
 ) {
 
-    private val decoder = SessionPartDecoder(errorHandler)
+    private val decoder = SessionPartDecoder(errorHandler, readStateJournals)
 
     /**
      * Reconstructs the envelope for the given session part, along with when its files were last

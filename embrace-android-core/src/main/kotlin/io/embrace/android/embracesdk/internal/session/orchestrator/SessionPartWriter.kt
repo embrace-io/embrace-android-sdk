@@ -19,6 +19,12 @@ interface SessionPartWriter {
     fun onSessionPartEnded(sessionPartId: String, crashing: Boolean = false)
 
     /**
+     * The orchestrator has finished a transition, with or without a new part. Closes the state journal of a part that
+     * ended with nothing yet replacing it.
+     */
+    fun onSessionPartChangeComplete()
+
+    /**
      * User information has changed and should be persisted.
      */
     fun onMetadataChanged()

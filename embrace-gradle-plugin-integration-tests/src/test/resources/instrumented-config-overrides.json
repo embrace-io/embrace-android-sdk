@@ -1,6 +1,15 @@
 {
   "values": [
     {
+      "className": "AppStateLocalConfigImpl",
+      "methods": [
+        {
+          "signature": "getRendering()Ljava/lang/String;",
+          "returnValue": "verbose"
+        }
+      ]
+    },
+    {
       "className": "BaseUrlConfigImpl",
       "methods": [
         {

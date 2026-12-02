@@ -19,5 +19,10 @@ interface StateReplaySink {
     /**
      * [change] was listed in [journal], producing [snapshot]. [previous] is the state's value before it, absent for its first.
      */
-    fun onChange(journal: StateJournal, change: StateJournalRecord.Change, snapshot: StateSnapshot, previous: StateEntry?)
+    fun onChange(
+        journal: StateJournal,
+        change: StateJournalRecord.Change,
+        snapshot: StateSnapshot,
+        previous: StateEntry?,
+    )
 }

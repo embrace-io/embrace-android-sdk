@@ -40,6 +40,9 @@
       "capture_unity_thread": true
     },
     "multi_file_persistence_enabled": true,
+    "app_state": {
+      "rendering": "verbose"
+    },
     "view_config": {
       "enable_automatic_activity_capture": false
     },

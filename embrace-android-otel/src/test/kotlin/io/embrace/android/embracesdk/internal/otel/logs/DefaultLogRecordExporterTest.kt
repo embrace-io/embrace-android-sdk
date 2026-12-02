@@ -6,6 +6,8 @@ import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
+import io.embrace.android.embracesdk.internal.otel.sdk.StoreDataResult
+import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
@@ -13,6 +15,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.Executor
@@ -39,6 +42,41 @@ internal class DefaultLogRecordExporterTest {
 
         assertFalse(logSink.logsForNextBatch().isEmpty())
         assertEquals(data.toEmbracePayload(), logSink.logsForNextBatch()[0])
+    }
+
+    @Test
+    fun `stored copy goes to the sink alone and app exporters get the record`() {
+        val logSink: LogSink = LogSinkImpl(FakeErrorHandler())
+        val appExporter = FakeLogRecordExporter()
+        val exporter = exporter(logSink, listOf(appExporter))
+        val record = FakeReadWriteLogRecord().apply { setStringAttribute("on.record", "yes") }
+        val copy = record.toEmbracePayload().copy(attributes = listOf(Attribute("on.copy", "yes")))
+
+        assertEquals(StoreDataResult.SUCCESS, exporter.storeEmbraceCopy(copy))
+        assertEquals(listOf(copy), logSink.logsForNextBatch())
+        assertTrue(appExporter.exportedLogs.isEmpty())
+
+        exporter.exportToAppExporters(listOf(record))
+        assertEquals("yes", appExporter.exportedLogs.single().attributes["on.record"])
+        assertEquals(1, logSink.logsForNextBatch().size)
+    }
+
+    @Test
+    fun `staged steps do nothing while export is disabled`() {
+        val logSink: LogSink = LogSinkImpl(FakeErrorHandler())
+        val appExporter = FakeLogRecordExporter()
+        val exporter = DefaultLogRecordExporter(
+            logSink = logSink,
+            externalExporters = listOf(appExporter),
+            exportCheck = { false },
+            externalExportDispatcher = immediateExportDispatcher(),
+        )
+        val record = FakeReadWriteLogRecord()
+
+        assertNull(exporter.storeEmbraceCopy(record.toEmbracePayload()))
+        exporter.exportToAppExporters(listOf(record))
+        assertTrue(logSink.logsForNextBatch().isEmpty())
+        assertTrue(appExporter.exportedLogs.isEmpty())
     }
 
     @Test

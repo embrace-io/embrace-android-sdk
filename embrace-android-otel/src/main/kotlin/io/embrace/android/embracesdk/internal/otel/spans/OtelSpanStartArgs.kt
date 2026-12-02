@@ -5,6 +5,8 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
+import io.embrace.android.embracesdk.internal.otel.state.StateContextKeys
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanValues
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.rootContext
@@ -50,10 +52,14 @@ class OtelSpanStartArgs(
         }
     }
 
-    fun startSpan(startTimeMs: Long): Span {
+    /**
+     * Starts the OTel span. [stateValues], when given, travels in the context the span is started with, so the processors
+     * that see the span start read the same state the span was linked to.
+     */
+    fun startSpan(startTimeMs: Long, stateValues: StateSpanValues? = null): Span {
         return tracer.startSpan(
             name = initialSpanName,
-            parentContext = parentContext,
+            parentContext = stateValues?.let { parentContext.set(StateContextKeys.SPAN_STATE, it) } ?: parentContext,
             spanKind = spanKind ?: SpanKind.INTERNAL,
             startTimestamp = startTimeMs.millisToNanos(),
             action = spanCreationAction,

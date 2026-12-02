@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.otel.config
 
 import io.embrace.android.embracesdk.internal.SystemInfo
+import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.DefaultLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.EmbraceLogRecordProcessor
@@ -13,9 +14,12 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.StateOtelConfig
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanProcessor
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.semconv.AndroidAttributes
@@ -40,6 +44,8 @@ class OtelSdkConfig(
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    private val clock: Clock? = null,
+    val stateConfig: StateOtelConfig? = null,
 ) : AutoCloseable {
 
     val resourceAction: AttributesMutator.() -> Unit
@@ -59,6 +65,11 @@ class OtelSdkConfig(
 
             externalConfig.getResourceAttributes().forEach {
                 setStringAttribute(it.key, it.value)
+            }
+
+            // last, so it overrides an app-supplied value and matches emb.entity.id on state events
+            if (stateConfig != null) {
+                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
             }
         }
 
@@ -97,6 +108,7 @@ class OtelSdkConfig(
             externalExporters = externalConfig.getSpanExporters().map(::PrivateTelemetryFilteringSpanExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
+            stateConfig = stateConfig,
         )
     }
     val spanProcessor: SpanProcessor by lazy {
@@ -119,14 +131,20 @@ class OtelSdkConfig(
 
     val logRecordProcessor: LogRecordProcessor by lazy {
         EmbraceLogRecordProcessor(
-            uuidSource,
-            eventMetadataProvider,
-            logRecordExporter,
+            uuidSource = uuidSource,
+            metadataProvider = eventMetadataProvider,
+            logRecordExporter = logRecordExporter,
+            sdkScopeName = sdkName,
+            clock = clock,
+            stateConfig = stateConfig,
         )
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        externalConfig.getSpanProcessors().map { PrivateTelemetryFilteringSpanProcessor(it, exportCheck) }
+        externalConfig.getSpanProcessors().map { processor ->
+            val stateProcessor = stateConfig?.let { StateSpanProcessor(processor, it) } ?: processor
+            PrivateTelemetryFilteringSpanProcessor(stateProcessor, exportCheck)
+        }
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {

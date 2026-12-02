@@ -441,6 +441,8 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                // in finally so a transition that threw still releases the ended part
+                sessionPartWriter?.onSessionPartChangeComplete()
                 userSessionEvents.deliverPending()
             }
         }

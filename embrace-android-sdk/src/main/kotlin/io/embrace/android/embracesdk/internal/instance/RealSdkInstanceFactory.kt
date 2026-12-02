@@ -3,6 +3,9 @@ package io.embrace.android.embracesdk.internal.instance
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.os.Build.VERSION_CODES
+import android.os.Process
+import android.os.SystemClock
 import io.embrace.android.embracesdk.SessionStateEvent
 import io.embrace.android.embracesdk.internal.api.delegate.BreadcrumbApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.ExperimentApiDelegate
@@ -24,6 +27,7 @@ import io.embrace.android.embracesdk.internal.capture.crumbs.BreadcrumbDataSourc
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentTrackingService
 import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropertiesService
 import io.embrace.android.embracesdk.internal.capture.user.UserService
+import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.config.behavior.SensitiveKeysBehavior
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
@@ -88,12 +92,17 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.otel.state.StateOtelConfig
+import io.embrace.android.embracesdk.internal.otel.state.StateReplay
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycleRelay
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
 import io.embrace.android.embracesdk.internal.spans.TracingApiDelegate
+import io.embrace.android.embracesdk.internal.state.capture.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.capture.StateUpdate
+import io.embrace.android.embracesdk.internal.state.recorder.StateRecorderImpl
 import io.embrace.android.embracesdk.internal.storage.EmbraceStorageService
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.StatFsAvailabilityChecker
@@ -102,6 +111,7 @@ import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
+import io.embrace.android.embracesdk.internal.utils.VersionChecker
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.worker.PriorityWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
@@ -154,6 +164,7 @@ internal fun createRealSdkInstance(
     lateinit var spanService: Lazy<SpanService>
     lateinit var embraceSpanFactory: EmbraceSpanFactory
     lateinit var sessionOrchestrator: SessionOrchestrator
+    lateinit var stateReplay: Lazy<StateReplay?>
 
     val startupClassifier = init(name = "startup-classifier", recordDuration = true) {
         StartupClassifierImpl()
@@ -161,6 +172,15 @@ internal fun createRealSdkInstance(
 
     val workerThreadPool = init("worker-thread-pool") { configLoadServices.workerThreadPool }
     val configService = init("config-service") { configLoadServices.configService }
+
+    // The replay is built further down, and only on first use, so the recorder asks for it each time it needs it.
+    val stateRecorder: StateRecorderImpl? = init("state-recorder") {
+        if (configService.stateCaptureV2Enabled) {
+            StateRecorderImpl(clock, telemetryService, { stateReplay.value })
+        } else {
+            null
+        }
+    }
 
     val otelSignalContext = init("otel-signal-context") {
         OtelSignalContext(
@@ -186,6 +206,10 @@ internal fun createRealSdkInstance(
 
     val logSink = init("log-sink") { LogSinkImpl(errorHandler) }
 
+    val stateOtelConfig = stateRecorder?.let {
+        StateOtelConfig(it, configService.stateRenderingSetting, preStartServices.externalOtelConfig)
+    }
+
     val otelSdkConfig = lazy {
         EmbTrace.trace("otel-sdk-config-init") {
             overrides?.otelSdkConfig.resolve {
@@ -200,6 +224,8 @@ internal fun createRealSdkInstance(
                     sessionIdsProvider = otelSignalContext::getSessionIdsProvider,
                     userIdProvider = otelSignalContext::getUserId,
                     eventMetadataProvider = otelSignalContext::getEventMetadata,
+                    clock = clock,
+                    stateConfig = stateOtelConfig,
                 )
             }
         }
@@ -268,7 +294,21 @@ internal fun createRealSdkInstance(
             redactionFunction = createRedactionFunction(sensitiveKeysBehavior),
             telemetryService = telemetryService,
             errorHandler = errorHandler,
+            stateConfig = stateOtelConfig,
         )
+    }
+
+    stateReplay = lazy {
+        stateOtelConfig?.takeIf { it.hasAppLogReceivers }?.let {
+            StateReplay(
+                loggerProvider = { otelSdkWrapper.value.sdkLogger },
+                worker = workerThreadPool.backgroundWorker(Worker.Background.StateReplayWorker),
+                processIdentifierProvider = { otelSdkConfig.value.processIdentifier },
+                verbose = it.verbose,
+                telemetryService = telemetryService,
+                errorHandler = errorHandler,
+            )
+        }
     }
 
     spanService = lazy {
@@ -349,6 +389,7 @@ internal fun createRealSdkInstance(
             spanService = spanService.value,
             loggerSupplier = { otelSdkWrapper.value.sdkLogger },
             currentSessionPartSpan = currentSessionPartSpan,
+            stateCaptureEnabled = stateRecorder != null,
         )
     }
 
@@ -391,6 +432,12 @@ internal fun createRealSdkInstance(
         overrides?.instrumentationRegistry.resolve { InstrumentationRegistryImpl(errorHandler) }
     }
 
+    // Registered before any data source exists, so no declaration or first value is emitted with nobody listening.
+    stateRecorder?.let { recorder ->
+        eventBus.addHandler(StateDeclaration.KEY) { recorder.onDeclaration(it) }
+        eventBus.addHandler(StateUpdate.KEY) { recorder.onUpdate(it) }
+    }
+
     val instrumentationArgs = init(name = "instrumentation-args", recordDuration = true) {
         createInstrumentationArgs(
             configService = configService,
@@ -407,6 +454,7 @@ internal fun createRealSdkInstance(
             uuidSource = uuidSource,
             ordinalStore = ordinalStore,
             processIdentifier = otelSdkConfig.value.processIdentifier,
+            processStartTimeMs = processStartTimeMs(clock, versionChecker, sdkStartTimeMs),
             processStateTracker = processStateTracker,
             navigationTrackingService = navigationTrackingService,
             telemetryService = telemetryService,
@@ -759,6 +807,8 @@ internal fun createRealSdkInstance(
                 },
                 restoreDecisionProvider = { sessionOrchestrator.userSessionRestoreDecision },
                 processIdProvider = processIdProvider,
+                telemetryService = telemetryService,
+                readStateJournals = stateRecorder != null,
             )
         } else {
             null
@@ -802,6 +852,8 @@ internal fun createRealSdkInstance(
                 sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.SessionPersistenceWorker),
                 sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 sessionPartReader = sessionPartReader,
+                stateRecorder = stateRecorder,
+                stateAppendListener = { stateReplay.value },
             )
         }
     }
@@ -900,6 +952,7 @@ internal fun createRealSdkInstance(
                 hostedSdkVersionInfo = hostedSdkVersionInfo,
                 errorHandler = errorHandler,
                 telemetryService = telemetryService,
+                stateRecorder = stateRecorder,
             ),
             viewTrackingApiDelegate = ViewTrackingApiDelegate(
                 registry = instrumentationRegistry,
@@ -933,3 +986,15 @@ internal fun createRealSdkInstance(
 
 private inline fun <T> init(name: String, recordDuration: Boolean = false, supplier: () -> T): T =
     EmbTrace.trace("$name-init", recordDuration) { supplier() }
+
+/**
+ * When this process started, read on [clock] and never later than [sdkStartTimeMs]. Where the platform does not say,
+ * which is before API 24, the SDK's own start stands in.
+ */
+private fun processStartTimeMs(clock: Clock, versionChecker: VersionChecker, sdkStartTimeMs: Long): Long {
+    if (!versionChecker.isAtLeast(VERSION_CODES.N)) {
+        return sdkStartTimeMs
+    }
+    val deviceStartTimeMs = clock.now() - SystemClock.elapsedRealtime()
+    return minOf(deviceStartTimeMs + Process.getStartElapsedRealtime(), sdkStartTimeMs)
+}

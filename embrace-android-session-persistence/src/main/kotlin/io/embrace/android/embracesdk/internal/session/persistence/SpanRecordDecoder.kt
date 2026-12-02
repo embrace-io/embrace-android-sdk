@@ -15,7 +15,7 @@ import java.io.IOException
  * Each write to the collection ends with the time it was made, and the latest of them is kept as
  * when the collection was last written.
  */
-internal abstract class SpanRecordDecoder(protected val collection: SpanCollectionReader) {
+internal abstract class SpanRecordDecoder(protected val collection: ProtoFrameReader) {
 
     private var corruption: Throwable? = null
     private var versioned = false

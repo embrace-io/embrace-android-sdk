@@ -7,16 +7,24 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalRead
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalReader
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import okio.BufferedSource
 import java.io.IOException
 
 /**
- * Turns the bytes persisted for one session part back into the envelope that can be delivered.
+ * Turns the bytes persisted for one session part back into the envelope that can be delivered. [readStateJournal] is
+ * the reading process's setting, whatever the process that wrote the part had.
  */
 class SessionPartDecoder(
     private val errorHandler: ErrorHandler,
+    private val readStateJournal: Boolean = false,
 ) {
+
+    private val journalReader = StateJournalReader(onUndecodable = {
+        errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, it)
+    })
 
     /**
      * Decodes the session part [source] holds, or null if it cannot be read.
@@ -60,7 +68,20 @@ class SessionPartDecoder(
         )
         val lastWrittenMs =
             maxOf(metadataProto.written_at_ms, completedSpansFile.lastWrittenMs, spanSnapshotsFile.lastWrittenMs)
-        return DecodedSessionPart(envelope, lastWrittenMs.takeIf { it > 0 })
+        return DecodedSessionPart(envelope, lastWrittenMs.takeIf { it > 0 }, readStateJournal(source))
+    }
+
+    private fun readStateJournal(source: SessionPartSource): StateJournalRead {
+        if (!readStateJournal || !source.exists(SessionPartFile.STATE_JOURNAL)) {
+            return StateJournalRead.Absent
+        }
+        return SystemTrace.trace(SessionPartFile.STATE_JOURNAL.traceSection) {
+            try {
+                source.open(SessionPartFile.STATE_JOURNAL)?.use(journalReader::read) ?: StateJournalRead.Absent
+            } catch (exc: IOException) {
+                StateJournalRead.Unread
+            }
+        }
     }
 
     /**

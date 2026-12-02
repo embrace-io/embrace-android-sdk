@@ -1,7 +1,9 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
+import io.embrace.android.embracesdk.internal.otel.state.StateContextKeys
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
+import io.embrace.android.embracesdk.internal.state.StateAttributeKeys
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.export.OperationResultCode
@@ -20,6 +22,10 @@ internal class EmbraceSpanProcessor(
 
     override fun onStart(span: ReadWriteSpan, parentContext: Context) {
         span.setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
+        // Embrace's processor runs first in the composite, so app processors see this in onStart
+        parentContext.get(StateContextKeys.SPAN_STATE)?.startSeq?.takeIf { it > 0 }?.let { seq ->
+            span.setLongAttribute(StateAttributeKeys.SEQ, seq)
+        }
         sessionIdsProvider()?.let { provider ->
             val ids = provider.getActiveSessionIds()
             span.setStringAttribute(EmbSessionAttributes.EMB_SESSION_PART_ID, ids.sessionPartId)

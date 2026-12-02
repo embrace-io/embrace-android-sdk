@@ -20,7 +20,7 @@ internal fun readSpanSnapshots(
     maxRecords: Int = MAX_PERSISTED_SPANS,
     supersededIds: Set<String> = emptySet(),
 ): DecodedSpans = SnapshotDecoder(
-    SpanCollectionReader(source, maxBytes, maxRecordBytes),
+    ProtoFrameReader(source, maxBytes, maxRecordBytes),
     maxSpans,
     maxRecords,
     supersededIds,
@@ -30,7 +30,7 @@ internal fun readSpanSnapshots(
  * Accumulates the latest state of each span as the records are read.
  */
 private class SnapshotDecoder(
-    collection: SpanCollectionReader,
+    collection: ProtoFrameReader,
     private val maxSpans: Int,
     private val maxRecords: Int,
     private val supersededIds: Set<String>,

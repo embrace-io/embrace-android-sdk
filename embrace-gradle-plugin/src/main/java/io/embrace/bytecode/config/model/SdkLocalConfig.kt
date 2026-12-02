@@ -112,6 +112,12 @@ data class SdkLocalConfig(
 
     @SerialName("app_framework")
     val appFramework: String? = null,
+
+    /**
+     * How app state reaches the app's own exporters
+     */
+    @SerialName("app_state")
+    val appState: AppStateLocalConfig? = null,
 ) : java.io.Serializable {
 
     companion object {

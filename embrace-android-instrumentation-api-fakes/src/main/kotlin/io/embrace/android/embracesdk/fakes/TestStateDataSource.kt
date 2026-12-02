@@ -6,15 +6,27 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.State
 import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
 
 /**
- * State data source that accepts any value, including [TestStateValue].
+ * State data source that accepts any value, including [TestStateValue]. Where it reports to the state recorder it takes hosted
+ * reports, and refuses the one text [REFUSED_HOSTED_TEXT], since none of the SDK's own data sources refuse a text.
  */
 class TestStateDataSource(
     args: InstrumentationArgs,
+    defaultValue: Any = "UNKNOWN",
+    limit: Int = 100,
+    keys: List<String> = emptyList(),
+    hostedValue: ((String) -> Any?)? = { text -> text.takeUnless { it == REFUSED_HOSTED_TEXT } },
 ) : StateDataSource<Any>(
     args = args,
     stateTypeFactory = ::TestState,
-    defaultValue = "UNKNOWN",
-)
+    defaultValue = defaultValue,
+    maxTransitions = limit,
+    stateKeys = keys,
+    hostedValue = hostedValue,
+) {
+    companion object {
+        const val REFUSED_HOSTED_TEXT: String = "refused-by-test-state"
+    }
+}
 
 class TestState(initialValue: Any) : State<Any>(initialValue, "test")
 

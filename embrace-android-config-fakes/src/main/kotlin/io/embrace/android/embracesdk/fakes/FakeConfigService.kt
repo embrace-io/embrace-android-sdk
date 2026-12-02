@@ -28,6 +28,8 @@ class FakeConfigService(
         createNetworkSpanForwardingBehavior(traceparentInjectionBehavior),
     override val otelBehavior: OtelBehavior = createOtelBehavior(),
     override var enabledPctRollouts: List<String> = emptyList(),
+    override var stateCaptureV2Enabled: Boolean = false,
+    override var stateRenderingSetting: String? = null,
     override var buildInfo: BuildInfo = BuildInfo(
         "fakeBuildId",
         "fakeBuildType",

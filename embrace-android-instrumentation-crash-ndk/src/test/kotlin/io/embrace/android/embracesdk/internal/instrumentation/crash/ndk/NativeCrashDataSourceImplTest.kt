@@ -10,6 +10,9 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.NativeC
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.NativeCrash.embNativeCrashSymbols
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.state.StateEntry
+import io.embrace.android.embracesdk.internal.state.StateLogStamp
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.utils.toUTF8String
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -186,6 +189,26 @@ internal class NativeCrashDataSourceImplTest {
         val attributes = args.destination.logEvents.single().schemaType.attributes()
         assertEquals(testNativeCrashData.crash, attributes[embNativeCrashException])
         assertEquals("{\"key\":\"value\"}", attributes[embNativeCrashSymbols])
+    }
+
+    @Test
+    fun `the state stamp handed over with a native crash goes to its log`() {
+        crashProcessor.addNativeCrashData(testNativeCrashData)
+        val stamp = StateLogStamp(StateSnapshot(7, listOf(StateEntry("network", "wifi", false)), 0), setOf("network"))
+
+        nativeCrashDataSource.sendNativeCrash(
+            nativeCrash = testNativeCrashData,
+            userSessionProperties = emptyMap(),
+            metadata = emptyMap(),
+            stateStamp = stamp,
+        )
+        nativeCrashDataSource.sendNativeCrash(
+            nativeCrash = testNativeCrashData,
+            userSessionProperties = emptyMap(),
+            metadata = emptyMap(),
+        )
+
+        assertEquals(listOf(stamp, null), args.destination.logStateStamps)
     }
 
     @Test

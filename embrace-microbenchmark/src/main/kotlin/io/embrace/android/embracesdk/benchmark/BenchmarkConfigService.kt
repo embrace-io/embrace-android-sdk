@@ -34,6 +34,8 @@ internal class BenchmarkConfigService(
         NetworkSpanForwardingBehaviorImpl(traceparentInjectionBehavior, thresholdCheck, InstrumentedConfigImpl, remoteConfig)
     override val otelBehavior: OtelBehavior = OtelBehaviorImpl(thresholdCheck, InstrumentedConfigImpl, remoteConfig)
     override val enabledPctRollouts: List<String> = emptyList()
+    override val stateCaptureV2Enabled: Boolean = false
+    override val stateRenderingSetting: String? = null
     override val appFramework: AppFramework = AppFramework.NATIVE
     override val appId: String = "abcde"
     override val buildInfo: BuildInfo = BuildInfo(null, null, null, null, "1.0", "1", "io.embrace.benchmark")

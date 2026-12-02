@@ -74,6 +74,40 @@ internal class ConfigServiceImplTest {
         }
     }
 
+    @Test
+    fun `state capture v2 runs only where its switch and every switch it depends on are on`() {
+        val allOn = RemoteConfig(
+            pctStateV2Enabled = 100f,
+            pctMultiFilePersistenceEnabled = 100f,
+            otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100f),
+        )
+        mapOf(
+            null to false,
+            allOn to true,
+            allOn.copy(pctStateV2Enabled = null) to false,
+            allOn.copy(pctStateV2Enabled = 0f) to false,
+            allOn.copy(pctStateCaptureEnabledV2 = 0f) to false,
+            allOn.copy(pctMultiFilePersistenceEnabled = 0f) to false,
+            allOn.copy(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 0f)) to false,
+        ).forEach { (persisted, expected) ->
+            assertEquals("$persisted", expected, createService(persisted = persisted).stateCaptureV2Enabled)
+        }
+    }
+
+    @Test
+    fun `state capture v2 rollout is reported only where v2 runs under a partial rollout`() {
+        val dependencies = RemoteConfig(
+            pctMultiFilePersistenceEnabled = 100f,
+            otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100f),
+        )
+        mapOf(1f to false, 50f to true, 100f to false).forEach { (pct, expected) ->
+            val service = createService(persisted = dependencies.copy(pctStateV2Enabled = pct))
+            assertEquals("pct=$pct", expected, "ast" in service.enabledPctRollouts)
+        }
+        val v1Off = createService(persisted = dependencies.copy(pctStateV2Enabled = 50f, pctStateCaptureEnabledV2 = 0f))
+        assertFalse("ast" in v1Off.enabledPctRollouts)
+    }
+
     /**
      * Create a new instance of the [ConfigServiceImpl]
      */

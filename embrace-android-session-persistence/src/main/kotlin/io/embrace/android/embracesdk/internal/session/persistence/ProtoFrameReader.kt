@@ -8,12 +8,13 @@ import java.io.EOFException
 import java.io.IOException
 
 /**
- * Reads the records of an append-only collection of spans. Frames are pulled one at a time, so
- * each caller can apply its own limits before the next is consumed.
+ * Reads the frames of an append-only file of protobuf records, such as a part's span collections or
+ * its state journal. Frames are pulled one at a time, so each caller can apply its own limits
+ * before the next is consumed.
  *
- * Reading stops at the end of the collection, at a limit, or at a frame that cannot be followed.
+ * Reading stops at the end of the file, at a limit, or at a frame that cannot be followed.
  */
-internal class SpanCollectionReader(
+internal class ProtoFrameReader(
     private val source: BufferedSource,
     private val maxBytes: Long,
     private val maxRecordBytes: Long,
@@ -23,7 +24,8 @@ internal class SpanCollectionReader(
     private var remaining = maxBytes
 
     /** The length the frame just announced declares, or -1 if it could not be peeked. */
-    private var declaredLength = -1L
+    var declaredLength: Long = -1L
+        private set
 
     /** Whether reading stopped at a limit rather than at the end of what was written. */
     var stoppedAtLimit: Boolean = false
@@ -46,6 +48,13 @@ internal class SpanCollectionReader(
     } catch (exc: IOException) {
         recordCorruption(exc)
         null
+    }
+
+    /** Whether the frame just announced holds length-delimited bytes, such as a record. */
+    fun isLengthDelimited(): Boolean = try {
+        reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED
+    } catch (exc: IOException) {
+        false
     }
 
     /** Skips the frame just announced, which is not charged against the size budget. */

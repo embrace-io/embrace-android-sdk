@@ -18,22 +18,26 @@ import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
+import io.embrace.android.embracesdk.internal.otel.state.StateContextKeys
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.StateLogStamp
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.tracing.createSpanContext
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import io.embrace.android.embracesdk.internal.state.StateLogStamp
 
 class TelemetryDestinationImpl(
     private val clock: Clock,
     private val spanService: SpanService,
     private val loggerSupplier: Provider<Logger>,
     private val currentSessionPartSpan: CurrentSessionPartSpan,
+    private val stateCaptureEnabled: Boolean = false,
 ) : TelemetryDestination {
 
     override var sessionUpdateAction: (() -> Unit)? = null
@@ -54,10 +58,13 @@ class TelemetryDestinationImpl(
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
+        // observed time is this call's clock reading, even when the caller supplied the event time
+        val observedTimeNanos = if (timestampMs != null) TimeUnit.MILLISECONDS.toNanos(clock.now()) else logTimeNanos
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            observedTimestamp = observedTimeNanos,
+            context = logContext(schemaType, timestampMs != null, stateStamp),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {
@@ -74,6 +81,30 @@ class TelemetryDestinationImpl(
         }
 
         sessionUpdateAction?.invoke()
+    }
+
+    /**
+     * Builds the emit context with the given-time flag and a replacement stamp where needed. Null lets the logger use the
+     * current context.
+     */
+    private fun logContext(schemaType: SchemaType, givenTime: Boolean, stateStamp: StateLogStamp?): Context? {
+        val stamp = when {
+            !stateCaptureEnabled -> null
+            schemaType is SchemaType.NativeCrash -> stateStamp ?: StateContextKeys.NO_STAMP
+            schemaType is SchemaType.AeiLog -> StateContextKeys.NO_STAMP
+            else -> null
+        }
+        if (!givenTime && stamp == null) {
+            return null
+        }
+        var context = currentContext()
+        if (givenTime) {
+            context = context.set(StateContextKeys.GIVEN_TIME, true)
+        }
+        if (stamp != null) {
+            context = context.set(StateContextKeys.LOG_STAMP, stamp)
+        }
+        return context
     }
 
     override fun startSpanCapture(

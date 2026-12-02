@@ -16,7 +16,7 @@ internal fun readCompletedSpans(
     maxRecordBytes: Long = MAX_RECORD_BYTES,
     maxSpans: Int = MAX_PERSISTED_SPANS,
 ): DecodedSpans = CompletedSpansDecoder(
-    SpanCollectionReader(source, maxBytes, maxRecordBytes),
+    ProtoFrameReader(source, maxBytes, maxRecordBytes),
     maxSpans,
 ).read()
 
@@ -24,7 +24,7 @@ internal fun readCompletedSpans(
  * Accumulates the ended spans in the order they were logged.
  */
 private class CompletedSpansDecoder(
-    collection: SpanCollectionReader,
+    collection: ProtoFrameReader,
     private val maxSpans: Int,
 ) : SpanRecordDecoder(collection) {
 

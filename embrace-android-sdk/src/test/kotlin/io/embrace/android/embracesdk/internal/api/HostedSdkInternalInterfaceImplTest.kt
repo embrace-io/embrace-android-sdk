@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.api
 
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -12,6 +13,9 @@ import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersion
 import io.embrace.android.embracesdk.internal.injection.createHostedSdkVersionInfo
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
+import io.embrace.android.embracesdk.internal.state.capture.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.recorder.StateRecorderImpl
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -104,5 +108,45 @@ internal class HostedSdkInternalInterfaceImplTest {
         )
         assertFalse(throwingImpl.isNetworkSpanForwardingEnabled())
         assertEquals(1, errorHandler.sdkErrorMessages.size)
+    }
+
+    @Test
+    fun `reporting a state does nothing and is not counted without a recorder`() {
+        impl.reportState("screen-automatic", "Home", 0)
+        assertEquals(emptyList<String>(), telemetryService.apiCalls)
+        assertEquals(emptyList<Any>(), telemetryService.appliedLimits)
+    }
+
+    @Test
+    fun `a state report reaches the receiver its declaration carries and every call is counted`() {
+        val recorder = StateRecorderImpl(FakeClock(), telemetryService, { null })
+        val received = mutableListOf<Pair<String, Long>>()
+        recorder.onDeclaration(
+            StateDeclaration("hosted", limit = 10, keys = emptyList(), hostedReceiver = { text, time -> received.add(text to time) }),
+        )
+        recorder.onDeclaration(StateDeclaration("platform-only", limit = 10, keys = emptyList()))
+        val withRecorder = HostedSdkInternalInterfaceImpl(
+            logsApi = unimplemented(),
+            configService = FakeConfigService(),
+            resourceSource = FakeEnvelopeResourceSource(),
+            instrumentationRegistry = unimplemented(),
+            serializer = unimplemented(),
+            rnBundleIdTracker = lazy { unimplemented() },
+            hostedSdkVersionInfo = hostedSdkVersionInfo,
+            errorHandler = errorHandler,
+            telemetryService = telemetryService,
+            stateRecorder = recorder,
+        )
+
+        withRecorder.reportState("hosted", "Home", 1_234)
+        withRecorder.reportState("unknown", "Home", 1_234)
+        withRecorder.reportState("platform-only", "", 1_234)
+
+        assertEquals(listOf("Home" to 1_234L), received)
+        assertEquals(List(3) { "report_state" }, telemetryService.apiCalls)
+        assertEquals(
+            List(2) { "state_undeclared_update" to AppliedLimitType.DROP },
+            telemetryService.appliedLimits,
+        )
     }
 }

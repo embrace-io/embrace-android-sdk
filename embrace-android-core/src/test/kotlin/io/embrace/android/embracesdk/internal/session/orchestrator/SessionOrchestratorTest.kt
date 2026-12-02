@@ -20,6 +20,7 @@ import io.embrace.android.embracesdk.fakes.FakePayloadMessageCollator
 import io.embrace.android.embracesdk.fakes.FakePayloadStore
 import io.embrace.android.embracesdk.fakes.FakePersistedSdkStateStore
 import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
+import io.embrace.android.embracesdk.fakes.FakeStateRecorder
 import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
 import io.embrace.android.embracesdk.fakes.FakeUserSessionPropertiesService
 import io.embrace.android.embracesdk.fakes.FakeVersionChecker
@@ -1050,6 +1051,42 @@ internal class SessionOrchestratorTest {
     }
 
     @Test
+    fun `backgrounding into a new part switches journals without a gap`() {
+        val recorder = FakeStateRecorder()
+        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService(), stateRecorder = recorder)
+        clock.tick(10000)
+        orchestrator.onBackground()
+
+        assertEquals(2, recorder.switches.size)
+        assertTrue(recorder.switches.all { it.next != null })
+        assertEquals(clock.now(), recorder.switches.last().partStartTimeMs)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `backgrounding with no new part closes the journal at the end of the transition`() {
+        val recorder = FakeStateRecorder()
+        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService(backgroundActivity = false), stateRecorder = recorder)
+        clock.tick(10000)
+        orchestrator.onBackground()
+
+        assertEquals(2, recorder.switches.size)
+        assertNull(recorder.switches.last().next)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `a crash closes the part's journal before the writer waits for its worker`() {
+        val recorder = FakeStateRecorder()
+        createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService(), stateRecorder = recorder)
+        clock.tick(10000)
+        orchestrator.handleCrash("crash-id")
+
+        assertEquals(2, recorder.switches.size)
+        assertNull(recorder.switches.last().next)
+    }
+
+    @Test
     fun `the session part span is rewritten with its end time when the part ends`() {
         createOrchestrator(ProcessState.FOREGROUND, multiFilePersistenceConfigService())
         val first = checkNotNull(sessionTracker.getActiveSessionPartId())
@@ -1142,6 +1179,7 @@ internal class SessionOrchestratorTest {
         ordinalStoreOverride: OrdinalStore? = null,
         stateStoreOverride: PersistedSdkStateStore? = null,
         writeBatcherOverride: StoreWriteBatcher? = null,
+        stateRecorder: FakeStateRecorder? = null,
     ) {
         store = FakePayloadStore()
         appStateTracker = FakeProcessStateTracker(startingProcessState)
@@ -1197,6 +1235,7 @@ internal class SessionOrchestratorTest {
             currentSessionPartSpan,
             { emptyList() },
             FakeInternalTelemetryService(),
+            stateRecorder = stateRecorder,
         )
         currentSessionPartSpan.onSessionSpanCompleted = { sessionPartWriter.onSpanCompleted(it) }
 

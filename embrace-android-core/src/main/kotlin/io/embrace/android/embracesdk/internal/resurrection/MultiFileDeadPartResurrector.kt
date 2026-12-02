@@ -4,7 +4,9 @@ import io.embrace.android.embracesdk.internal.instrumentation.crash.ndk.NativeCr
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
+import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalContents
 import io.embrace.android.embracesdk.internal.utils.Provider
 
 /**
@@ -18,18 +20,23 @@ import io.embrace.android.embracesdk.internal.utils.Provider
  * The resurrection itself is done by [SessionPartResurrector]; this works out what it needs for one
  * part at a time, as [PayloadResurrectionServiceImpl] does across every cached payload at launch.
  * Only single-file mode caches session payloads, so once that mode is removed, these can be merged.
+ *
+ * With [readsStateJournals] set, a part that cannot be resurrected for want of a session span still sends its native
+ * crash here, with the journal's stamp, because the caller deletes the part and the journal along with it.
  */
 class MultiFileDeadPartResurrector(
     private val resurrector: SessionPartResurrector,
     private val nativeCrashServiceProvider: Provider<NativeCrashService?>,
     private val restoreDecisionProvider: Provider<UserSessionRestoreDecision?>,
+    private val readsStateJournals: Boolean = false,
 ) {
 
     /**
      * Returns what [deadPart] should be delivered as, or null if it does not hold exactly one
      * session part span. [processIdentifier] is the process that persisted it, and
      * [isLastPartOfUserSession] is whether no later part of the same user session is on disk.
-     * [lastWrittenMs] is the last time the part's files were written, if they record it.
+     * [lastWrittenMs] is the last time the part's files were written, if they record it. [stateJournal] is what
+     * the part's state journal held, where it could be used.
      */
     fun resurrect(
         deadPart: Envelope<SessionPartPayload>,
@@ -37,6 +44,7 @@ class MultiFileDeadPartResurrector(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalContents? = null,
     ): ResurrectedPart? {
         val restoreDecision = restoreDecisionProvider()?.takeIf { it.userSessionId == directory.userSessionId }
         val terminationReason = if (isLastPartOfUserSession) {
@@ -58,8 +66,34 @@ class MultiFileDeadPartResurrector(
             isBackgroundOnly = restoreDecision?.backgroundOnly == true,
             lastWrittenMs = lastWrittenMs,
             sendNativeCrash = { send -> sendNativeCrash = send },
-        ) ?: return null
+            stateJournal = stateJournal,
+        )
+        if (envelope == null) {
+            if (readsStateJournals && nativeCrashService != null && deadPart.getSessionPartSpan() == null) {
+                sendCrashOfPartWithoutSpan(nativeCrashService, deadPart, directory, processIdentifier, stateJournal)
+            }
+            return null
+        }
         return ResurrectedPart(envelope) { sendNativeCrash?.invoke() }
+    }
+
+    private fun sendCrashOfPartWithoutSpan(
+        nativeCrashService: NativeCrashService,
+        deadPart: Envelope<SessionPartPayload>,
+        directory: SessionPartDirectory,
+        processIdentifier: String,
+        stateJournal: StateJournalContents?,
+    ) {
+        val crash = nativeCrashService.getNativeCrashes().firstOrNull { it.sessionPartId == directory.sessionPartId } ?: return
+        resurrector.sendNativeCrash(
+            nativeCrashService = nativeCrashService,
+            nativeCrash = crash,
+            sessionPartId = directory.sessionPartId,
+            deadPart = deadPart,
+            processIdentifier = processIdentifier,
+            stateJournal = stateJournal,
+        )
+        nativeCrashService.deleteNativeCrash(crash)
     }
 
     /**

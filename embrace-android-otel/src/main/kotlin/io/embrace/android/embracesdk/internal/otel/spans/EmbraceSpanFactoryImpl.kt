@@ -18,9 +18,12 @@ import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
+import io.embrace.android.embracesdk.internal.otel.state.StateOtelConfig
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanValues
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Link
+import io.embrace.android.embracesdk.internal.state.StateAttributeKeys
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.truncatedStacktraceText
@@ -48,6 +51,7 @@ class EmbraceSpanFactoryImpl(
     redactionFunction: ((key: String, value: String) -> String)? = null,
     telemetryService: InternalTelemetryService,
     errorHandler: ErrorHandler,
+    stateConfig: StateOtelConfig? = null,
 ) : EmbraceSpanFactory {
 
     private val deps = SpanDependencies(
@@ -58,6 +62,7 @@ class EmbraceSpanFactoryImpl(
         redactionFunction = redactionFunction,
         telemetryService = telemetryService,
         errorHandler = errorHandler,
+        stateConfig = stateConfig,
     )
 
     override fun create(otelSpanStartArgs: OtelSpanStartArgs): EmbraceSdkSpan = EmbraceSpanImpl(
@@ -78,6 +83,7 @@ private class SpanDependencies(
     val redactionFunction: ((key: String, value: String) -> String)?,
     val telemetryService: InternalTelemetryService,
     val errorHandler: ErrorHandler,
+    val stateConfig: StateOtelConfig?,
 )
 
 private const val SPAN_LINK_TELEMETRY_TYPE = "span_link"
@@ -119,6 +125,20 @@ private class EmbraceSpanImpl(
 
     @Volatile
     private var discarded: Boolean = false
+
+    // the number of the state the span started under, and whether its start could be placed among the snapshots kept at all
+    @Volatile
+    private var stateStartSeq: Long = 0
+
+    @Volatile
+    private var stateLinked: Boolean = false
+
+    @Volatile
+    private var stateEndSeq: Long = 0
+
+    // verbose only; cleared on stop and discard
+    @Volatile
+    private var stateValues: StateSpanValues? = null
 
     override val terminationMode: SpanTerminationMode = otelSpanStartArgs.terminationMode
 
@@ -227,10 +247,18 @@ private class EmbraceSpanImpl(
 
         synchronized(startedSpan) {
             val args = startArgs ?: return@guard false
-            val newSpan = args.startSpan(attemptedStartTimeMs)
+            val startState = deps.stateConfig?.let { StateSpanValues(it.snapshotSource.snapshotAt(attemptedStartTimeMs)) }
+            val newSpan = args.startSpan(attemptedStartTimeMs, startState)
             if (newSpan.isRecording()) {
                 startedSpan.set(newSpan)
                 startArgs = null
+                if (startState != null) {
+                    stateLinked = startState.start != null
+                    stateStartSeq = startState.startSeq
+                    if (deps.stateConfig?.verbose == true) {
+                        stateValues = startState
+                    }
+                }
             } else {
                 return@guard false
             }
@@ -299,8 +327,15 @@ private class EmbraceSpanImpl(
                 populateAttributes(spanToStop)
                 populateEvents(spanToStop)
                 populateLinks(spanToStop)
+                linkEndState(spanToStop, attemptedEndTimeMs)
 
-                spanToStop.end(attemptedEndTimeMs.millisToNanos())
+                val ending = stateValues
+                val endingSpanValues = deps.stateConfig?.endingSpanValues
+                if (endingSpanValues != null && ending != null) {
+                    endingSpanValues.during(ending) { spanToStop.end(attemptedEndTimeMs.millisToNanos()) }
+                } else {
+                    spanToStop.end(attemptedEndTimeMs.millisToNanos())
+                }
 
                 successful = !isRecording
                 if (successful) {
@@ -336,6 +371,7 @@ private class EmbraceSpanImpl(
      * the remainder of the session part.
      */
     private fun releaseRetainedData() {
+        stateValues = null
         synchronized(collectionLock) {
             systemEvents = null
             customEvents = null
@@ -412,6 +448,9 @@ private class EmbraceSpanImpl(
         // Reserved attribute that can't be set by customers.
         // In the future, this should be expanded to more reserved attributes.
         if (key == EmbCommonAttributes.EMB_EXPERIMENTS) {
+            return@guard false
+        }
+        if (deps.stateConfig != null && StateAttributeKeys.isReserved(key)) {
             return@guard false
         }
 
@@ -611,8 +650,35 @@ private class EmbraceSpanImpl(
     private fun redactCustomLinks(customLinks: List<EmbraceLinkData>): List<EmbraceLinkData> =
         customLinks.map { it.copy(attributes = it.attributes.redactIfSensitive()) }
 
-    private fun getAttributesPayload(): List<Attribute> =
-        systemAttributes.toEmbracePayload() + customAttributes.redactIfSensitive().toEmbracePayload()
+    private fun getAttributesPayload(): List<Attribute> {
+        val attributes = systemAttributes.toEmbracePayload() + customAttributes.redactIfSensitive().toEmbracePayload()
+        val startSeq = stateStartSeq
+        val endSeq = stateEndSeq
+        return when {
+            endSeq > 0 && startSeq > 0 -> attributes + Attribute(StateAttributeKeys.SEQ, startSeq.toString()) +
+                Attribute(StateAttributeKeys.END_SEQ, endSeq.toString())
+            endSeq > 0 -> attributes + Attribute(StateAttributeKeys.END_SEQ, endSeq.toString())
+            startSeq > 0 -> attributes + Attribute(StateAttributeKeys.SEQ, startSeq.toString())
+            else -> attributes
+        }
+    }
+
+    /**
+     * Writes the end sequence number when the end snapshot is newer than the start one, and records the end snapshot for
+     * verbose values.
+     */
+    private fun linkEndState(spanToStop: Span, endTimeMs: Long) {
+        val stateConfig = deps.stateConfig ?: return
+        if (!stateLinked) {
+            return
+        }
+        val end = stateConfig.snapshotSource.snapshotAt(endTimeMs) ?: return
+        if (end.seq > stateStartSeq) {
+            spanToStop.setLongAttribute(StateAttributeKeys.END_SEQ, end.seq)
+            stateEndSeq = end.seq
+        }
+        stateValues?.end = end
+    }
 
     private fun canSnapshot(): Boolean = spanId != null && spanStartTimeMs > UNSET_TIME
 

@@ -2,8 +2,8 @@ package io.embrace.android.embracesdk.internal.state
 
 /**
  * A point-in-time copy of all state values, tagged with the sequence number of the change that produced it. A snapshot is never
- * changed once made, so it can be read from any thread. Its two written forms are each built once, on first use, and then shared by every
- * reader of the same snapshot.
+ * changed once made, so it can be read from any thread. Its two written forms are built on first use and then shared by every
+ * reader of the same snapshot. Two readers that race for the first use may each build them, so that no log waits on another.
  */
 class StateSnapshot(
     val seq: Long,
@@ -15,7 +15,7 @@ class StateSnapshot(
      * The text added to Embrace's own payload. Pairs look like `name=value` and are separated by `;`; a generated value uses `~`
      * instead of `=`.
      */
-    val packed: String by lazy {
+    val packed: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val builder = StringBuilder()
         entries.forEachIndexed { index, entry ->
             if (index > 0) {
@@ -32,7 +32,7 @@ class StateSnapshot(
      * The attributes an app's exporter receives, in write order: for each state, a value type entry if the SDK generated the
      * value, followed by the value.
      */
-    val plain: List<Pair<String, String>> by lazy {
+    val plain: List<Pair<String, String>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val attributes = ArrayList<Pair<String, String>>(entries.size * 2)
         entries.forEach { entry ->
             if (entry.generated) {

@@ -95,8 +95,20 @@ internal class SdkIntegrationTestRule(
      * The opentelemetry-kotlin implementation to run against.
      */
     val otelSdkMode: OtelSdkMode,
+
+    /**
+     * Which of the rule's own exporters are registered with the SDK. A test of what an app gets when it receives only
+     * spans, or nothing, turns the others off, and then cannot use the assertions that read from them.
+     */
+    private val ownExporters: OwnExporters = OwnExporters.SPANS_AND_LOGS,
     private val embraceSetupInterfaceSupplier: Provider<EmbraceSetupInterface> = { EmbraceSetupInterface() },
 ) : ExternalResource() {
+
+    enum class OwnExporters(val registersSpans: Boolean, val registersLogs: Boolean) {
+        SPANS_AND_LOGS(registersSpans = true, registersLogs = true),
+        SPANS(registersSpans = true, registersLogs = false),
+        NONE(registersSpans = false, registersLogs = false),
+    }
 
     /**
      * Instance of the test harness that is recreating on every test iteration
@@ -192,8 +204,12 @@ internal class SdkIntegrationTestRule(
             sdkStateHolder = createStateHolder(deliveryTracer)
             preSdkStartAction(preSdkStart)
             //TODO: Filtered span and log exporters should be migrated to Kotlin.
-            sdkStateHolder.api.addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
-            sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            if (ownExporters.registersSpans) {
+                sdkStateHolder.api.addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
+            }
+            if (ownExporters.registersLogs) {
+                sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            }
 
             // persist config here before the SDK starts up: the SDK reads it during start()
             persistConfig(persistedConfig)

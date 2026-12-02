@@ -3,6 +3,8 @@ package io.embrace.android.embracesdk.testcases.features.state
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.findSpansByName
 import io.embrace.android.embracesdk.assertions.findSpansOfType
+import io.embrace.android.embracesdk.fakes.EmptyDefaultState
+import io.embrace.android.embracesdk.fakes.EmptyDefaultStateDataSource
 import io.embrace.android.embracesdk.fakes.LazyInitStateDataSource
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.fakes.TestStateValue
@@ -532,6 +534,49 @@ internal class StateRecorderFeatureTest {
                 assertEquals("4", envelope.limitCount("state_hosted_value"))
                 assertEquals("2", envelope.limitCount("state_undeclared_update"))
                 assertNull(envelope.limitCount("state_change_time"))
+            },
+        )
+    }
+
+    @Test
+    fun `EmptyDefaultStateDataSource adds nothing to logs or emb-states before its first non-empty onStateChange`() {
+        var firstValueMs = 0L
+        testRule.runTest(
+            persistedRemoteConfig = RECORDER_ON,
+            testCaseAction = {
+                recordSession {
+                    val hosted = EmbraceInternalApi.internalInterface
+                    val source = addDataSource(::EmptyDefaultStateDataSource)
+                    clock.tick(10)
+
+                    // the recorder has not heard of the state, so it cannot route a hosted report to the data source
+                    hosted.reportState(EmptyDefaultState.NAME, "hosted-too-soon", clock.now())
+                    source.onStateChange("", clock.now(), droppedTransitions = 2)
+                    embrace.logInfo("before")
+
+                    clock.tick(10)
+                    firstValueMs = clock.now() - 5
+                    source.onStateChange("first", firstValueMs)
+                    hosted.reportState(EmptyDefaultState.NAME, "hosted", clock.now())
+                    embrace.logInfo("after")
+                }
+            },
+            assertAction = {
+                val envelope = getSingleSessionEnvelope()
+                val changeLog = envelope.changeLog()
+                val listed = changeLog.events.orEmpty().filter { it.name == "emb-state-${EmptyDefaultState.NAME}" }
+                val values = listed.map { event -> event.attributes?.single { it.key == "emb.app.state.new_value" }?.data }
+                assertEquals(listOf("first", "hosted"), values)
+                assertEquals(firstValueMs * 1_000_000, listed.first().timestampNanos)
+                assertEquals("2", changeLog.attr("emb.app.state.dropped_count.${EmptyDefaultState.NAME}"))
+
+                val logs = getSingleLogEnvelope()
+                assertFalse(EmptyDefaultState.NAME in logs.bodyLog("before").stateValues())
+                assertEquals("hosted", logs.bodyLog("after").stateValues()[EmptyDefaultState.NAME])
+
+                // the default and the empty report are each counted, and so is the hosted report that had nowhere to go
+                assertEquals("2", envelope.limitCount("state_hosted_value"))
+                assertEquals("1", envelope.limitCount("state_undeclared_update"))
             },
         )
     }

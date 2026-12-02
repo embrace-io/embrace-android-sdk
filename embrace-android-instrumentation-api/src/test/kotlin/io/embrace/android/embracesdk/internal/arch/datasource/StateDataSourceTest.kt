@@ -15,6 +15,7 @@ import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -287,32 +288,45 @@ internal class StateDataSourceTest {
     }
 
     @Test
-    fun `an empty default value emits a declaration and no update until a non-empty report arrives`() {
+    fun `an empty default value emits nothing until a non-empty report, which emits the declaration and then the first update`() {
         val declarations = mutableListOf<StateDeclaration>()
         val updates = mutableListOf<StateUpdate>()
         val recorded = recordedSource(declarations, updates, defaultValue = "")
+        val emitted = mutableListOf<String>()
+        args.eventBus.addHandler(StateChannels.DECLARATION) { emitted.add("declaration") }
+        args.eventBus.addHandler(StateChannels.UPDATE) { emitted.add("update") }
         val now = args.clock.now()
 
         recorded.onDataCaptureEnabled()
-        assertEquals(1, declarations.size)
-        assertTrue(updates.isEmpty())
+        assertTrue(emitted.isEmpty())
         assertEquals(1, limitCount(StateCounts.HOSTED_VALUE))
 
-        // refused reports have no value to pass their dropped counts on with, so those wait for the first value
+        // refused reports emit nothing either, and their dropped counts wait
         recorded.onStateChange("", now, droppedTransitions = 1)
         recorded.onStateChange("too-late", now + 1, droppedTransitions = 2)
-        checkNotNull(declarations.single().hostedReports).onHostedReport("", now)
-        assertTrue(updates.isEmpty())
-        assertEquals(3, limitCount(StateCounts.HOSTED_VALUE))
+        assertTrue(emitted.isEmpty())
+        assertEquals(2, limitCount(StateCounts.HOSTED_VALUE))
         assertEquals(1, limitCount(StateCounts.TIME_REFUSED))
         assertEquals(0, limitCount(StateCounts.UNDECLARED_UPDATE))
 
         // a count below zero that comes with the first value takes nothing off what was held back
-        recorded.onStateChange("first", now, transitionAttributes = mapOf("extra" to "1"), droppedTransitions = -1)
+        recorded.onStateChange("first", PROCESS_START_MS, transitionAttributes = mapOf("extra" to "1"), droppedTransitions = -1)
+        assertEquals(listOf("declaration", "update"), emitted)
+        with(updates.single()) {
+            assertSame(declarations.single(), declaration)
+            assertEquals("first", value.text)
+            assertEquals(PROCESS_START_MS, timestampMs)
+            assertEquals(3, droppedCount)
+            assertTrue(attributes.isEmpty())
+        }
+
+        // from here on it behaves as a state declared at the start does
         recorded.onStateChange("second", now)
+        checkNotNull(declarations.single().hostedReports).onHostedReport("", now)
         assertEquals(listOf("first", "second"), updates.map { it.value.text })
-        assertEquals(listOf(3, 0), updates.map { it.droppedCount })
-        assertEquals(listOf(emptyMap(), mapOf("left" to "first")), updates.map { it.attributes })
+        assertEquals(mapOf("left" to "first"), updates.last().attributes)
+        assertEquals(0, updates.last().droppedCount)
+        assertEquals(3, limitCount(StateCounts.HOSTED_VALUE))
     }
 
     @Test
@@ -328,11 +342,11 @@ internal class StateDataSourceTest {
         assertEquals(listOf("UNKNOWN", "a"), updates.map { it.value.text })
         assertTrue((args.telemetryService as FakeInternalTelemetryService).appliedLimits.isEmpty())
 
-        // nor does it for a state whose first value was refused
-        val withoutValue = recordedSource(declarations.apply { clear() }, updates.apply { clear() }, defaultValue = "")
-        withoutValue.onDataCaptureEnabled()
-        withoutValue.onDataCaptureEnabled()
-        assertEquals(1, declarations.size)
+        // nor does it for a data source whose default value is an empty string, which has emitted nothing yet
+        val undeclared = recordedSource(declarations.apply { clear() }, updates.apply { clear() }, defaultValue = "")
+        undeclared.onDataCaptureEnabled()
+        undeclared.onDataCaptureEnabled()
+        assertTrue(declarations.isEmpty())
         assertTrue(updates.isEmpty())
         assertEquals(1, limitCount(StateCounts.HOSTED_VALUE))
     }

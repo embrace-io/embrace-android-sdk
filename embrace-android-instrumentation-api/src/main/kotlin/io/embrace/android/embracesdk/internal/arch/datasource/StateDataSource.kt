@@ -28,7 +28,8 @@ import java.util.concurrent.atomic.AtomicReference
  * set to false.
  *
  * When [recorded] is true no span token is created. [onDataCaptureEnabled] emits a [StateDeclaration] and an initial
- * [StateUpdate] with [defaultValue] on the event bus, and [onStateChange] emits a [StateUpdate] for each new value.
+ * [StateUpdate] with [defaultValue] on the event bus, and [onStateChange] emits a [StateUpdate] for each new value. An
+ * empty [defaultValue] string is skipped: the first [onStateChange] with a non-empty one emits both instead.
  */
 abstract class StateDataSource<T : Any>(
     private val args: InstrumentationArgs,
@@ -68,19 +69,18 @@ abstract class StateDataSource<T : Any>(
     private val reportLock = Any()
 
     /**
-     * Whether the state has been declared to the recorder, guarded by [reportLock].
+     * Whether capture has begun in recorded mode, guarded by [reportLock].
      */
-    private var declared = false
+    private var captureStarted = false
 
     /**
-     * The value last published to the recorder, guarded by [reportLock]. Null until the state is declared, and from then on
-     * for as long as no report has given it a value.
+     * The value last published to the recorder, guarded by [reportLock]. Null until the state is declared: the declaration
+     * and the first value are always emitted together.
      */
     private var publishedValue: StateValue? = null
 
     /**
-     * Dropped changes that were reported while the state had no value to pass them on with, guarded by [reportLock]. They go
-     * out with the state's first value.
+     * Dropped changes reported before the state was declared, guarded by [reportLock]. They go out with its first value.
      */
     private var heldBackDrops = 0
 
@@ -218,7 +218,7 @@ abstract class StateDataSource<T : Any>(
     @CallSuper
     override fun onDataCaptureEnabled() {
         if (recorded) {
-            declare()
+            startRecordedCapture()
         } else if (captureStateOnCreation) {
             startStateCapture()
         }
@@ -249,29 +249,35 @@ abstract class StateDataSource<T : Any>(
     }
 
     /**
-     * Emits the declaration and then an update with the default value. Only the first call does anything. If the default
-     * value's string is empty no update follows the declaration, and the state has no value until a report supplies one.
+     * Only the first call does anything: capture can be enabled more than once, and a state is declared once.
      */
-    private fun declare() {
-        val firstValueRefused = synchronized(reportLock) {
-            if (declared) {
+    private fun startRecordedCapture() {
+        val defaultRefused = synchronized(reportLock) {
+            if (captureStarted) {
                 return
             }
-            declared = true
+            captureStarted = true
             stateCaptureActive.set(true)
-            args.eventBus.emit(StateChannels.DECLARATION, declaration)
             val first = currentState.get().toStateValue()
             if (first.text.isEmpty()) {
                 true
             } else {
-                publishedValue = first
-                args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, first, clock.now()))
+                declare(first, clock.now(), 0)
                 false
             }
         }
-        if (firstValueRefused) {
+        if (defaultRefused) {
             count(StateCounts.HOSTED_VALUE)
         }
+    }
+
+    /**
+     * Emits the declaration and the state's [first] value back to back, so the recorder never holds one without the other.
+     */
+    private fun declare(first: StateValue, timeMs: Long, dropped: Int) {
+        publishedValue = first
+        args.eventBus.emit(StateChannels.DECLARATION, declaration)
+        args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, first, timeMs, droppedCount = dropped))
     }
 
     /**
@@ -291,7 +297,7 @@ abstract class StateDataSource<T : Any>(
      * Does the work of [publish] with [reportLock] held, and returns the name to count a refused report under, or null.
      */
     private fun judge(newState: T, timeMs: Long, extraAttributes: Map<String, String>, dropped: Int): String? {
-        if (!declared) {
+        if (!captureStarted) {
             return StateCounts.UNDECLARED_UPDATE
         }
         val held = publishedValue
@@ -307,28 +313,36 @@ abstract class StateDataSource<T : Any>(
             return refusal
         }
 
+        if (held == null) {
+            // nothing was emitted for the empty default, so the declaration goes out with this value. The call is made for its
+            // side effect, as below
+            outgoingValueAttributes(currentState.get())
+            currentState.set(newState)
+            declare(value, timeMs, withHeldBackDrops(dropped))
+            return null
+        }
+
         val changed = value != held
-        val drops = withHeldBackDrops(dropped)
-        if (!changed && drops <= 0) {
+        if (!changed && dropped <= 0) {
             return null
         }
         var attributes = emptyMap<String, String>()
         if (changed) {
             // always called on a change: the call has the side effect of clearing the tallies for the new value
             val outgoing = outgoingValueAttributes(currentState.get())
-            if (drops <= 0 && held != null) {
+            if (dropped <= 0) {
                 attributes = if (extraAttributes.isEmpty()) outgoing else outgoing + extraAttributes
             }
             currentState.set(newState)
             publishedValue = value
         }
-        args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, value, timeMs, attributes, drops))
+        args.eventBus.emit(StateChannels.UPDATE, StateUpdate(declaration, value, timeMs, attributes, dropped))
         return null
     }
 
     /**
-     * Passes on the [dropped] count of a report that was itself refused: with a repeat of the value the state holds, or, while
-     * it holds none, with its first value when that comes.
+     * Forwards the [dropped] count of a refused report: on a repeat of the current value, or, before the state is declared,
+     * by adding it to [heldBackDrops].
      */
     private fun passOnDrops(held: StateValue?, dropped: Int) {
         if (dropped <= 0) {
@@ -342,8 +356,8 @@ abstract class StateDataSource<T : Any>(
     }
 
     /**
-     * Returns [dropped] with any count held back for the state's first value added to it, and holds nothing back any more.
-     * With nothing held back [dropped] is returned as it is.
+     * Returns [heldBackDrops] added to [dropped], taking a [dropped] below zero as none, and resets it. With nothing held
+     * back, [dropped] is returned as it is.
      */
     private fun withHeldBackDrops(dropped: Int): Int {
         val held = heldBackDrops

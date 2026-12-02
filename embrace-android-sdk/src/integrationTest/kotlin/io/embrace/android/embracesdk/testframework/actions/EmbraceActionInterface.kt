@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.fakes.HasBackStack
 import io.embrace.android.embracesdk.fakes.HasNavController
 import io.embrace.android.embracesdk.fakes.TestNavHostFragmentActivity
 import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSource
 import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectionType
@@ -300,6 +301,14 @@ internal class EmbraceActionInterface(
     inline fun <reified T : DataSource> findDataSource(): T {
         val registry = (instrumentationRegistrySupplier() as FakeInstrumentationRegistry)
         return checkNotNull(registry.findByType(T::class))
+    }
+
+    /**
+     * Registers a data source with the running SDK, for a test of one that no instrumentation provider creates.
+     */
+    fun <T : DataSource> addDataSource(factory: (InstrumentationArgs) -> T): T {
+        val registry = (instrumentationRegistrySupplier() as FakeInstrumentationRegistry)
+        return checkNotNull(registry.add { factory(registry.args) })
     }
 
     private inline fun <reified T> simulateNavControllerNavigation(

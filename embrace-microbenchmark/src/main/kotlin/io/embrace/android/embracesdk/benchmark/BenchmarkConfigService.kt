@@ -19,11 +19,14 @@ import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 
 /**
- * A [ConfigService] that resolves every behavior from [remoteConfig] and the default instrumented config.
+ * A [ConfigService] that resolves every behavior from [remoteConfig] and the default instrumented config. State capture v2 is
+ * set directly, since the benchmarks build its parts themselves rather than through the SDK's start.
  */
 internal class BenchmarkConfigService(
     thresholdCheck: BehaviorThresholdCheck,
     remoteConfig: RemoteConfig,
+    override var stateCaptureV2Enabled: Boolean = false,
+    override var stateRenderingSetting: String? = null,
 ) : ConfigService {
     override val config: EmbraceConfig = EmbraceConfig()
     override val sessionBehavior: UserSessionBehavior = UserSessionBehaviorImpl(remoteConfig)
@@ -34,8 +37,6 @@ internal class BenchmarkConfigService(
         NetworkSpanForwardingBehaviorImpl(traceparentInjectionBehavior, thresholdCheck, InstrumentedConfigImpl, remoteConfig)
     override val otelBehavior: OtelBehavior = OtelBehaviorImpl(thresholdCheck, InstrumentedConfigImpl, remoteConfig)
     override val enabledPctRollouts: List<String> = emptyList()
-    override val stateCaptureV2Enabled: Boolean = false
-    override val stateRenderingSetting: String? = null
     override val appFramework: AppFramework = AppFramework.NATIVE
     override val appId: String = "abcde"
     override val buildInfo: BuildInfo = BuildInfo(null, null, null, null, "1.0", "1", "io.embrace.benchmark")

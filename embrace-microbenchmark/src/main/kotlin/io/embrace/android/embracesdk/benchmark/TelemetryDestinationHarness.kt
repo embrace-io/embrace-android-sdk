@@ -15,7 +15,9 @@ import io.embrace.android.embracesdk.internal.injection.createCurrentSessionPart
 import io.embrace.android.embracesdk.internal.injection.createOtelSdkConfig
 import io.embrace.android.embracesdk.internal.injection.createRedactionFunction
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
+import io.embrace.android.embracesdk.internal.otel.state.StateOtelConfig
 import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkWrapper
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
@@ -31,14 +33,20 @@ import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
+import io.opentelemetry.kotlin.logging.Logger
 
 /**
  * [useKotlinSdk] selects the opentelemetry-kotlin implementation that backs the OTel module.
  * [clock] supplies every timestamp the recorded telemetry carries.
+ * [stateConfig] turns on what state capture v2 adds to logs, [eventMetadataProvider] is what every log is enriched with,
+ * and [externalOtelConfig] holds the app's own processors and exporters.
  */
 internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
+    stateConfig: StateOtelConfig? = null,
+    eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
+    externalOtelConfig: ExternalOtelConfig = ExternalOtelConfig(),
 ) {
 
     private val initServices = TestInitServices(clock)
@@ -63,6 +71,10 @@ internal class TelemetryDestinationHarness(
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
+                externalOtelConfig = externalOtelConfig,
+                eventMetadataProvider = eventMetadataProvider,
+                clock = initServices.clock,
+                stateConfig = stateConfig,
             ),
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,
@@ -96,7 +108,11 @@ internal class TelemetryDestinationHarness(
         redactionFunction = createRedactionFunction(SensitiveKeysBehavior(configService.config.sensitiveKeys)),
         telemetryService = initServices.telemetryService,
         errorHandler = initServices.errorHandler,
+        stateConfig = stateConfig,
     )
+
+    val sdkLogger: Logger
+        get() = otelSdkWrapper.sdkLogger
 
     val spanService: SpanService by lazy {
         SpanServiceImpl(
@@ -118,6 +134,7 @@ internal class TelemetryDestinationHarness(
         spanService = spanService,
         loggerSupplier = { otelSdkWrapper.sdkLogger },
         currentSessionPartSpan = currentSessionPartSpan,
+        stateCaptureEnabled = stateConfig != null,
     )
 
     /**

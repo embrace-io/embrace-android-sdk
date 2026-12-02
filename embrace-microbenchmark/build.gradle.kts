@@ -11,6 +11,8 @@ android {
 
     defaultConfig {
         minSdk = 26
+        // installed beside other checkouts' test packages on a shared device, so it needs an id none of them uses
+        testApplicationId = "io.embrace.android.embracesdk.microbenchmark.test"
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY"
     }

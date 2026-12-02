@@ -49,7 +49,7 @@ class StateSnapshot(
 
     private fun appendEscaped(builder: StringBuilder, text: String) {
         text.forEach { char ->
-            if (char == ';' || char == '=' || char == '~' || char == '\\') {
+            if (char in ESCAPED_CHARACTERS) {
                 builder.append('\\')
             }
             builder.append(char)
@@ -57,6 +57,8 @@ class StateSnapshot(
     }
 
     companion object {
+        private const val ESCAPED_CHARACTERS = ";=~\\"
+
         /**
          * The snapshot that holds before any state has a value.
          */

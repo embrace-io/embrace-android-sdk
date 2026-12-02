@@ -13,6 +13,8 @@ attribute_groups:
       - ref: smoothness.held_idle_threshold_ms
       - ref: smoothness.jank_heuristic_multiplier
       - ref: smoothness.frame_trace
+      - ref: smoothness.worst_window_dropped_frames
+      - ref: smoothness.longest_stuck_ms
   - id: emb.frame_counts
     visibility: public
     stability: development
@@ -67,3 +69,13 @@ attributes:
     brief: "Base64-encoded, varint-packed per-frame duration trace over the focal moment, for a sampled fraction of devices. Diagnostic aid while smoothness thresholds are being tuned."
     stability: development
     examples: ["AQIDBA=="]
+  - key: smoothness.worst_window_dropped_frames
+    type: int
+    brief: "The most 60fps-reference frames dropped by one group of janky frames over the focal moment: the jank of the janky frames that became visible in the second from the group's first, capped at 60."
+    stability: development
+    examples: [10, 60]
+  - key: smoothness.longest_stuck_ms
+    type: int
+    brief: "The longest run of consecutive janky frames over the focal moment, in milliseconds of wall time."
+    stability: development
+    examples: [120, 2000]

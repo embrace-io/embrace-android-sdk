@@ -30,8 +30,9 @@ import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
  * which the vitals captures observe to capture their own data over each moment.
  *
  * Focal moments are time-adjusted to cover any poor user experiences. The start will get back-dated if there was a frame busy rendering
- * when the focal moment opened. While a quiet moment only settles once a round trip through the main thread shows that the main thread
- * isn't busy, so a moment never ends while the main thread is blocked.
+ * when the focal moment opened, and a capture can back-date it further with [backdateTo] to cover what it counts. While a quiet
+ * moment only settles once a round trip through the main thread shows that the main thread isn't busy, so a moment never ends
+ * while the main thread is blocked.
  *
  * When interaction responsiveness is captured, a [MainThreadProbe] also runs while a moment
  * is open, and each block it reports is emitted as a [MainThreadBlock] event; blocks don't affect the moment itself.
@@ -93,7 +94,7 @@ internal class FocalMomentTrackerImpl(
 
     private var state = State.None
 
-    // The start of the moment's window, back-dated to cover any frame in flight when it opened.
+    // The start of the moment's window, back-dated to cover any frame in flight when it opened, or a janky frame group it counts.
     private var windowStartNanos = 0L
     private var windowStartEpochMs = 0L
     private var touchHeld = false
@@ -142,7 +143,10 @@ internal class FocalMomentTrackerImpl(
     @WorkerThread
     private fun continueWithFrame(vsyncNanos: Long, frameDispatchNanos: Long) {
         state = State.Open
-        backdateStart(frameDispatchNanos)
+        // focal moments are expected to cover whole frame groups, interactions, main thread blocks, etc.
+        // as such: when a focal moment is started mid-frame, we backdate it to the frame dispatch time - even though we get the frame data
+        // at the end (vsync) time.
+        backdateTo(frameDispatchNanos)
         settle.notifyActivity(vsyncNanos.nanosToMillis())
     }
 
@@ -231,14 +235,15 @@ internal class FocalMomentTrackerImpl(
         }
     }
 
+    /**
+     * Shifts the start epoch by the same amount as the window's start, so the end stays put. A capture calls it so the moment covers
+     * everything it counts, such as a janky frame group already in progress when it opened.
+     */
     @WorkerThread
-    private fun backdateStart(frameDispatchNanos: Long) {
-        // A frame that becomes visible during the moment is part of it in full, so the moment's window must also cover the render
-        // that produced it. We back-date the window's start to when the engine dispatched the frame's work, if that predates it,
-        // shifting the start epoch by the same amount so the end stays put.
-        if (frameDispatchNanos < windowStartNanos) {
-            windowStartEpochMs -= (windowStartNanos - frameDispatchNanos).nanosToMillis()
-            windowStartNanos = frameDispatchNanos
+    override fun backdateTo(startNanos: Long) {
+        if (state != State.None && startNanos < windowStartNanos) {
+            windowStartEpochMs -= (windowStartNanos - startNanos).nanosToMillis()
+            windowStartNanos = startNanos
         }
     }
 

@@ -275,7 +275,8 @@ internal class VitalsDataSourceTest {
         activity.get().touch(MotionEvent.ACTION_DOWN)
         activity.get().touch(MotionEvent.ACTION_UP)
         dataSource.idleVitalsThread() // the focal moment opens
-        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos() + 16.ms)
+        // janky enough to mark the moment for report
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos() + 16.ms, totalNanos = JANKY_FRAME_NANOS)
 
         // quiet past the idle threshold: once a responsive main thread answers the check, the moment settles, its end held back in
         // case a late frame continues it
@@ -304,6 +305,7 @@ internal class VitalsDataSourceTest {
         activity.get().touch(MotionEvent.ACTION_DOWN, downTime)
         activity.get().touch(MotionEvent.ACTION_UP)
         dataSource.idleVitalsThread() // the focal moment opens and starts the probe
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos()) // on time, so only the block marks it
 
         // a 250ms block, 100ms into which the quiet moment's settle comes due on the Vitals thread
         Handler(Looper.getMainLooper()).post {
@@ -326,6 +328,25 @@ internal class VitalsDataSourceTest {
         assertEquals("234", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
         assertEquals("50", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS])
         assertEquals("16", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_PROBE_INTERVAL_MS])
+        val smoothness = args.smoothnessSpans().single() // the block marked the whole moment, so smoothness reports it too
+        // its frame was on time, so it has no worst group or stuck run
+        assertFalse(smoothness.attributes.containsKey(EmbSmoothnessAttributes.SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES))
+        assertFalse(smoothness.attributes.containsKey(EmbSmoothnessAttributes.SMOOTHNESS_LONGEST_STUCK_MS))
+    }
+
+    @Test
+    fun `a clean moment emits neither span`() {
+        val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
+        val activity = dataSource.startScreen()
+
+        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_UP)
+        dataSource.idleVitalsThread()
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos())
+        dataSource.stopScreen(activity, args.eventBus)
+
+        assertTrue(args.smoothnessSpans().isEmpty())
+        assertTrue(args.responsivenessSpans().isEmpty())
     }
 
     @Test
@@ -335,6 +356,8 @@ internal class VitalsDataSourceTest {
 
         activity.get().touch(MotionEvent.ACTION_MOVE)
         dataSource.idleVitalsThread()
+        // a move carries no dispatch delay, so a janky frame marks the moment
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos(), totalNanos = JANKY_FRAME_NANOS)
         dataSource.stopScreen(activity, args.eventBus)
 
         val attributes = args.responsivenessSpans().single().attributes
@@ -348,7 +371,7 @@ internal class VitalsDataSourceTest {
         val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true, eventBus = eventBus)
         val activity = dataSource.startScreen()
 
-        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_DOWN, eventTime = SystemClock.uptimeMillis() - REPORT_MS) // slow enough to report
         dataSource.idleVitalsThread()
         eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, 1, 0L, ScreenStop.Reason.Navigated))
         dataSource.idleVitalsThread()
@@ -380,7 +403,7 @@ internal class VitalsDataSourceTest {
         dataSource.emit(1)
         val activity = dataSource.startScreen()
 
-        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_DOWN, eventTime = SystemClock.uptimeMillis() - REPORT_MS) // slow enough to report
         dataSource.idleVitalsThread()
         dataSource.stopScreen(activity, args.eventBus)
 
@@ -439,13 +462,18 @@ internal class VitalsDataSourceTest {
     }
 
     /**
-     * Delivers one on-time frame, which became visible at [vsyncNanos], to [activity]'s frame-metrics listeners on the Vitals
-     * thread, where the platform delivers them, and waits for it to be handled.
+     * Delivers one frame, which became visible at [vsyncNanos] after rendering for [totalNanos] (on time by default), to
+     * [activity]'s frame-metrics listeners on the Vitals thread, where the platform delivers them, and waits for it to be handled.
      */
-    private fun VitalsDataSource.renderFrameOnVitalsThread(activity: Activity, vsyncNanos: Long) {
+    private fun VitalsDataSource.renderFrameOnVitalsThread(
+        activity: Activity,
+        vsyncNanos: Long,
+        totalNanos: Long = 0L,
+    ) {
         val frame = FrameMetricsBuilder()
-            .setMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP, vsyncNanos)
+            .setMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP, vsyncNanos - totalNanos)
             .setMetric(FrameMetrics.VSYNC_TIMESTAMP, vsyncNanos)
+            .setMetric(FrameMetrics.DRAW_DURATION, totalNanos) // the frame's total duration is the sum of its stages
             .build()
         checkNotNull(vitalsScheduler).handler.post { shadowOf(activity.window).reportOnFrameMetricsAvailable(frame) }
         idleVitalsThread()
@@ -494,5 +522,11 @@ internal class VitalsDataSourceTest {
 
     private companion object {
         const val TIMEOUT_MS = 5_000L
+
+        // the default interaction-responsiveness report threshold
+        const val REPORT_MS = 200L
+
+        // 250ms at 60Hz overruns its 33ms budget by 217ms: 13 reference frames, past the default smoothness report threshold of 10
+        const val JANKY_FRAME_NANOS = 250_000_000L
     }
 }

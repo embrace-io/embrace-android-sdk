@@ -7,12 +7,14 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.MainThreadBlock
 
 /**
  * Captures the interaction responsiveness of each focal moment: the dispatch delay of the touch-down that opened it, taken from its
- * [FocalMomentStart], and the [MainThreadBlock]s reported before its [FocalMomentEnd]. Emits an [InteractionResponsivenessResult] for
- * every moment. Everything runs on the Vitals thread.
+ * [FocalMomentStart], and the [MainThreadBlock]s reported before its [FocalMomentEnd]. A dispatch delay or block of at least
+ * [reportMs] marks the moment for report; only a reported moment emits an [InteractionResponsivenessResult]. Everything runs on the
+ * Vitals thread.
  */
 internal class InteractionResponsivenessCapture(
     // Focal moment start, block and end events are handled from it once subscribed.
@@ -20,6 +22,9 @@ internal class InteractionResponsivenessCapture(
     private val emit: (InteractionResponsivenessResult) -> Unit,
     private val blockThresholdMs: Long,
     private val probeIntervalMs: Long,
+    private val reportMs: Long,
+    // Its open moment is marked for report.
+    private val tracker: FocalMomentTracker,
 ) : AutoCloseable {
 
     // The earlier of the opening touch-down's event and processed times, or NO_INPUT if no touch-down opened the moment.
@@ -59,6 +64,9 @@ internal class InteractionResponsivenessCapture(
         if (start.hasInput) {
             inputStartMs = minOf(start.inputEventUptimeMs, start.inputProcessedUptimeMs)
             dispatchDelayMs = maxOf(start.inputProcessedUptimeMs - start.inputEventUptimeMs, 0L)
+            if (dispatchDelayMs >= reportMs) {
+                tracker.markForReport()
+            }
         } else {
             inputStartMs = FocalMomentStart.NO_INPUT
             dispatchDelayMs = NO_DISPATCH_DELAY
@@ -73,10 +81,16 @@ internal class InteractionResponsivenessCapture(
         }
         totalBlockedMs += durationMs
         blockCount++
+        if (durationMs >= reportMs) {
+            tracker.markForReport()
+        }
     }
 
     @WorkerThread
     private fun onFocalMomentEnd(end: FocalMomentEnd) {
+        if (!end.reported) {
+            return
+        }
         // from the opening touch-down, or from the start of the moment's final window if no touch-down opened it
         val startNanos = if (inputStartMs == FocalMomentStart.NO_INPUT) end.startUptimeNanos else inputStartMs.millisToNanos()
         emit(

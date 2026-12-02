@@ -311,6 +311,20 @@ internal class FocalMomentTrackerImplTest {
     }
 
     @Test
+    fun `backdateTo moves only an open moment's start earlier, with its start epoch`() {
+        tracker.backdateTo(start - 500.ms) // no moment open: does nothing
+        tracker.touchDown(nowMs())
+        tracker.backdateTo(start - 100.ms)
+        tracker.backdateTo(start - 50.ms) // later than the start: ignored
+        tracker.screenStop()
+
+        val end = ends.single()
+        assertEquals(start - 100.ms, end.startUptimeNanos)
+        assertEquals("the epoch moves with it, from the clock's 0", -100L, end.startEpochMs)
+        assertEquals("the moment opened when it opened", start, starts.single().openedUptimeNanos)
+    }
+
+    @Test
     fun `an in-flight frame back-dates the start to its render dispatch, but ends at its visible vsync`() {
         tracker.touchDown(nowMs()) // focal moment opens here, at start (the touch-down)
         tracker.touchEnd() // finger up -> tight threshold

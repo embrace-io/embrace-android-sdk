@@ -29,6 +29,14 @@ internal interface FocalMomentTracker {
     @WorkerThread
     fun markForReport()
 
+    /**
+     * Back-dates the open focal moment's window to [startNanos], on the `SystemClock.uptimeMillis` timebase in nanoseconds, if that
+     * predates its start, so the moment covers everything a capture counts in it, such as a janky frame group already in progress
+     * when it opened. With no moment open it does nothing.
+     */
+    @WorkerThread
+    fun backdateTo(startNanos: Long)
+
     companion object {
         const val DEFAULT_IDLE_THRESHOLD_MS = 100L
 

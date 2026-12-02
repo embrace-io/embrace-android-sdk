@@ -41,6 +41,12 @@ object EmbSmoothnessAttributes {
     const val SMOOTHNESS_JANK_HEURISTIC_MULTIPLIER: String = "smoothness.jank_heuristic_multiplier"
 
     /**
+     * The longest run of consecutive janky frames over the focal moment, in milliseconds of wall time.
+     */
+    @ExperimentalSemconv
+    const val SMOOTHNESS_LONGEST_STUCK_MS: String = "smoothness.longest_stuck_ms"
+
+    /**
      * Total jank over the focal moment, expressed in 60fps-reference frames.
      */
     @ExperimentalSemconv
@@ -51,4 +57,10 @@ object EmbSmoothnessAttributes {
      */
     @ExperimentalSemconv
     const val SMOOTHNESS_OUTCOME: String = "smoothness.outcome"
+
+    /**
+     * The most 60fps-reference frames dropped by one group of janky frames over the focal moment: the jank of the janky frames that became visible in the second from the group's first, capped at 60.
+     */
+    @ExperimentalSemconv
+    const val SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES: String = "smoothness.worst_window_dropped_frames"
 }

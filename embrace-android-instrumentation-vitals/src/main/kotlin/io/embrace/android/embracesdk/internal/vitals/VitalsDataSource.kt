@@ -160,6 +160,8 @@ internal class VitalsDataSource(
                 emit = ::emitInteractionResponsivenessResult,
                 blockThresholdMs = blockThresholdMs,
                 probeIntervalMs = MainThreadProbe.DEFAULT_PACE_MS,
+                reportMs = cfg.interactionResponsivenessReportMs,
+                tracker = tracker,
             )
             responsivenessCapture = responsiveness
             responsiveness.subscribe()
@@ -168,6 +170,8 @@ internal class VitalsDataSource(
         val smoothness = SmoothnessCapture(
             eventBus = args.eventBus,
             emit = ::emitSmoothnessResult,
+            collector = collector,
+            reportDroppedFramesPerSecond = cfg.smoothnessReportDroppedFramesPerSecond,
             tracker = tracker,
             jankHeuristicMultiplier = cfg.jankHeuristicMultiplier,
         )
@@ -267,6 +271,8 @@ internal class VitalsDataSource(
                     idleThresholdMs = result.idleThresholdMs,
                     heldIdleThresholdMs = result.heldIdleThresholdMs,
                     jankHeuristicMultiplier = result.jankHeuristicMultiplier,
+                    worstGroupDroppedFrames = result.worstGroupDroppedFrames,
+                    longestStuckMs = result.longestStuckMs,
                 ).attributes(),
             )
         }

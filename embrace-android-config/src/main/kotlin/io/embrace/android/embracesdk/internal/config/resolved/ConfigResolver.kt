@@ -78,6 +78,7 @@ fun resolveVitals(remote: RemoteConfig?): VitalsConfig {
         interactionResponsivenessBlockThresholdMs = { cfg?.interactionResponsivenessBlockThresholdMs },
         smoothnessReportDroppedFramesPerSecond = { cfg?.smoothnessReportDroppedFramesPerSecond },
         interactionResponsivenessReportMs = { cfg?.interactionResponsivenessReportMs },
+        smoothnessTimeoutMs = { cfg?.smoothnessTimeoutMs },
     )
 }
 

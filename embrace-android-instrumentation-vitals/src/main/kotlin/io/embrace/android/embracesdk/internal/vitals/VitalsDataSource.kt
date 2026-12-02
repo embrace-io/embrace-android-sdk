@@ -145,6 +145,7 @@ internal class VitalsDataSource(
             eventBus = args.eventBus,
             idleThresholdMs = cfg.smoothnessIdleThresholdMs,
             heldIdleThresholdMs = cfg.smoothnessHeldIdleThresholdMs,
+            timeoutMs = cfg.smoothnessTimeoutMs,
             probeFactory = if (responsivenessEnabled) createProbeFactory(blockThresholdMs) else null,
         )
         focalTracker = tracker

@@ -5,7 +5,7 @@ import io.embrace.android.embracesdk.internal.serialization.BinaryVersion
 import kotlinx.serialization.Serializable
 
 @Serializable
-@BinaryVersion(4637685859923492873)
+@BinaryVersion(-3986644621162181491)
 data class CachedConfiguration(
     val deviceId: String,
     val etag: String?,

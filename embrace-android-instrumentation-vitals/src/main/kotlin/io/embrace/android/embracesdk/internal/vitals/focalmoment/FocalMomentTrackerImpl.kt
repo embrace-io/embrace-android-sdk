@@ -26,8 +26,9 @@ import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
 /**
  * Tracks focal moments: the windows while the user is actively engaged. A focal moment opens on a touch-down (or a touch move),
  * stays open while there is activity (a redraw, a touch, or a busy main thread), and ends once it has been quiet for the idle
- * threshold, or when a screen change interrupts it. Its start and end are emitted as [FocalMomentStart] / [FocalMomentEnd] events,
- * which the vitals captures observe to capture their own data over each moment.
+ * threshold, when a screen change interrupts it, or once it has run [timeoutMs] past its latest input. Its start and end are
+ * emitted as [FocalMomentStart] / [FocalMomentEnd] events, which the vitals captures observe to capture their own data over each
+ * moment.
  *
  * Focal moments are time-adjusted to cover any poor user experiences. The start will get back-dated if there was a frame busy rendering
  * when the focal moment opened, and a capture can back-date it further with [backdateTo] to cover what it counts. While a quiet
@@ -49,6 +50,8 @@ internal class FocalMomentTrackerImpl(
     private val eventBus: EventBus,
     override val idleThresholdMs: Long = FocalMomentTracker.DEFAULT_IDLE_THRESHOLD_MS,
     override val heldIdleThresholdMs: Long = FocalMomentTracker.DEFAULT_HELD_IDLE_THRESHOLD_MS,
+    // How long a moment may run past its latest input: continuous redraw or a busy main thread can otherwise keep it open forever.
+    private val timeoutMs: Long = FocalMomentTracker.DEFAULT_TIMEOUT_MS,
     // Only non-null when interaction responsiveness is captured; builds the probe whose blocks are emitted as MainThreadBlock events.
     probeFactory: ((MainThreadProbe.BlockCallback) -> MainThreadProbe)? = null,
 ) : FocalMomentTracker, FrameListener, Handler.Callback, AutoCloseable {
@@ -99,6 +102,10 @@ internal class FocalMomentTrackerImpl(
     private var windowStartEpochMs = 0L
     private var touchHeld = false
     private var reportMarked = false
+
+    // When the moment times out: its latest input plus [timeoutMs], on the `uptimeMillis` timebase. Checked on any activity that keeps
+    // a moment open (a frame, or a late main-thread check), so there's nothing scheduled for the timeout.
+    private var cutoffMs = 0L
     private var settledEndNanos = 0L
     private var mainThreadCheckPending = false
     private var mainThreadCheckPostedMs = 0L
@@ -126,13 +133,19 @@ internal class FocalMomentTrackerImpl(
         expectedFrames: Int,
     ) {
         when (state) {
-            State.Open, State.Settling -> continueWithFrame(vsyncNanos, frameDispatchNanos)
-            State.Settled -> if (vsyncNanos - settledEndNanos < idleThresholdMs.millisToNanos()) {
+            State.Open, State.Settling -> if (!endIfTimedOut(vsyncNanos)) {
+                continueWithFrame(vsyncNanos, frameDispatchNanos)
+            }
+
+            State.Settled -> if (vsyncNanos - settledEndNanos < idleThresholdMs.millisToNanos() &&
+                vsyncNanos < cutoffMs.millisToNanos()
+            ) {
                 // Frame is contiguous with the settle, so it continues the moment.
                 startProbe()
                 continueWithFrame(vsyncNanos, frameDispatchNanos)
             } else {
-                // Idle gap before this frame: end the moment at its settle, before any capture sees this orphan frame.
+                // Idle gap before this frame, or it's past the cut-off: the moment went quiet first, so it ends at its settle, before
+                // any capture sees this orphan frame.
                 endSettled()
             }
 
@@ -160,9 +173,11 @@ internal class FocalMomentTrackerImpl(
             }
 
             State.Open, State.Settling -> {
+                val nowMs = nowMs()
                 state = State.Open
                 touchHeld = true
-                settle.notifyActivity(nowMs())
+                cutoffMs = nowMs + timeoutMs
+                settle.notifyActivity(nowMs)
             }
 
             State.None -> startFocalMoment(openedByDown)
@@ -172,6 +187,7 @@ internal class FocalMomentTrackerImpl(
     @WorkerThread
     private fun handleTouchEnd() {
         touchHeld = false
+        cutoffMs = nowMs() + timeoutMs
         // The threshold just dropped from held to idle, moving the deadline earlier; re-post so the settle
         // runs on the shorter idle window rather than waiting out the original held one.
         if (state == State.Open) {
@@ -193,6 +209,7 @@ internal class FocalMomentTrackerImpl(
     @WorkerThread
     private fun startFocalMoment(openedByDown: Boolean) {
         val nowMs = nowMs()
+        cutoffMs = nowMs + timeoutMs
         windowStartNanos = nowMs.millisToNanos()
         windowStartEpochMs = clock.now()
         state = State.Open
@@ -280,9 +297,12 @@ internal class FocalMomentTrackerImpl(
         }
         val ranMs = mainThreadCheckRanMs
         if (ranMs - mainThreadCheckPostedMs >= idleThresholdMs) {
-            // The main thread was busy for at least the idle threshold: that's activity, so the moment continues.
-            state = State.Open
-            settle.notifyActivity(ranMs)
+            // The main thread was busy for at least the idle threshold: that's activity, so the moment continues, unless it ran
+            // past the cut-off.
+            if (!endIfTimedOut(ranMs.millisToNanos())) {
+                state = State.Open
+                settle.notifyActivity(ranMs)
+            }
         } else {
             settleAt(endNanos = settle.lastActivityMs.millisToNanos())
         }
@@ -300,6 +320,19 @@ internal class FocalMomentTrackerImpl(
         state = State.Settled
         settle.cancel()
         probe?.stop()
+    }
+
+    /**
+     * Ends the moment as timed out at its cut-off if activity at [activityNanos] is at or past it, returning whether it did.
+     */
+    @WorkerThread
+    private fun endIfTimedOut(activityNanos: Long): Boolean {
+        val cutoffNanos = cutoffMs.millisToNanos()
+        if (activityNanos < cutoffNanos) {
+            return false
+        }
+        end(FocalOutcome.Timeout, cutoffNanos)
+        return true
     }
 
     /**

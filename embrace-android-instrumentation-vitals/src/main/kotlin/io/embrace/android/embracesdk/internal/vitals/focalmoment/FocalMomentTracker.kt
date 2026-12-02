@@ -45,5 +45,10 @@ internal interface FocalMomentTracker {
          * should, the focal moment settles.
          */
         const val DEFAULT_HELD_IDLE_THRESHOLD_MS = 500L
+
+        /**
+         * How long a focal moment may run past its latest input before it ends as timed out.
+         */
+        const val DEFAULT_TIMEOUT_MS = 5_000L
     }
 }

@@ -38,7 +38,7 @@ attributes:
     type: string
     brief: "How the focal moment ended."
     stability: development
-    examples: ["settled", "interrupted"]
+    examples: ["settled", "interrupted", "timeout"]
   - key: smoothness.frame_count
     type: int
     brief: "Number of frames rendered during the focal moment."

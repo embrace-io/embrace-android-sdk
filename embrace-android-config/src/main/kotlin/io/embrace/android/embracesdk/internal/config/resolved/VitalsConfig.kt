@@ -59,6 +59,11 @@ interface VitalsConfig {
      */
     val interactionResponsivenessReportMs: Long
 
+    /**
+     * How long a focal moment may run past its latest input before it ends as timed out.
+     */
+    val smoothnessTimeoutMs: Long
+
     companion object {
         const val DEFAULT_SMOOTHNESS_IDLE_THRESHOLD_MS: Long = 100L
         const val DEFAULT_SMOOTHNESS_HELD_IDLE_THRESHOLD_MS: Long = 500L
@@ -70,6 +75,7 @@ interface VitalsConfig {
         const val DEFAULT_INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS: Long = 50L
         const val DEFAULT_SMOOTHNESS_REPORT_DROPPED_FRAMES_PER_SECOND: Int = 10
         const val DEFAULT_INTERACTION_RESPONSIVENESS_REPORT_MS: Long = 200L
+        const val DEFAULT_SMOOTHNESS_TIMEOUT_MS: Long = 5_000L
     }
 }
 
@@ -87,6 +93,7 @@ inline fun VitalsConfig(
     crossinline interactionResponsivenessBlockThresholdMs: () -> Long? = { null },
     crossinline smoothnessReportDroppedFramesPerSecond: () -> Int? = { null },
     crossinline interactionResponsivenessReportMs: () -> Long? = { null },
+    crossinline smoothnessTimeoutMs: () -> Long? = { null },
 ): VitalsConfig = object : VitalsConfig {
     override val smoothnessIdleThresholdMs: Long =
         smoothnessIdleThresholdMs() ?: VitalsConfig.DEFAULT_SMOOTHNESS_IDLE_THRESHOLD_MS
@@ -106,4 +113,5 @@ inline fun VitalsConfig(
         smoothnessReportDroppedFramesPerSecond() ?: VitalsConfig.DEFAULT_SMOOTHNESS_REPORT_DROPPED_FRAMES_PER_SECOND
     override val interactionResponsivenessReportMs: Long =
         interactionResponsivenessReportMs() ?: VitalsConfig.DEFAULT_INTERACTION_RESPONSIVENESS_REPORT_MS
+    override val smoothnessTimeoutMs: Long = smoothnessTimeoutMs() ?: VitalsConfig.DEFAULT_SMOOTHNESS_TIMEOUT_MS
 }

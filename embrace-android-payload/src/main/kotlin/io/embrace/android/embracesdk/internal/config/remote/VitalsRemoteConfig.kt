@@ -38,4 +38,7 @@ data class VitalsRemoteConfig(
 
     @SerialName("interaction_responsiveness_report_ms")
     val interactionResponsivenessReportMs: Long? = null,
+
+    @SerialName("smoothness_timeout_ms")
+    val smoothnessTimeoutMs: Long? = null,
 )

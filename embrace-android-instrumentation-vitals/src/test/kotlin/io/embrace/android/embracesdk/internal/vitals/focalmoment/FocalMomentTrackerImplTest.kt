@@ -198,20 +198,6 @@ internal class FocalMomentTrackerImplTest {
     }
 
     @Test
-    fun `a continuously redrawing interaction never caps`() {
-        tracker.touchDown(nowMs())
-
-        var t = start + 16.ms
-        repeat(400) { // ~6.4s of unbroken frames, well past any settling cap
-            redraw(vsyncNanos = t)
-            t += 16.ms
-        }
-
-        assertTrue("an active interaction has no cap", ends.isEmpty())
-        assertTrue(scheduler.scheduled)
-    }
-
-    @Test
     fun `pause interrupts an open interaction immediately`() {
         tracker.touchDown(nowMs())
         redraw(vsyncNanos = start + 16.ms)
@@ -388,6 +374,69 @@ internal class FocalMomentTrackerImplTest {
 
         assertEquals(1, starts.size)
         assertEquals("settles 100ms after the second touch-down", 50L, ends.single().durationMs)
+    }
+
+    @Test
+    fun `continuous frames past the latest input end the moment as timed out at the cut-off, reported if marked`() {
+        tracker.touchDown(nowMs())
+        tracker.touchEnd()
+        tracker.markForReport()
+        redraw(vsyncNanos = start + 4_999.ms)
+        assertTrue("before the cut-off", ends.isEmpty())
+
+        redraw(vsyncNanos = start + 5_001.ms)
+        val end = ends.single()
+        assertEquals(FocalOutcome.Timeout, end.outcome)
+        assertEquals("at the latest input plus the timeout", start + 5_000.ms, end.endUptimeNanos)
+        assertTrue(end.reported)
+
+        redraw(vsyncNanos = start + 5_017.ms)
+        assertEquals("later frames open nothing", 1, starts.size)
+        assertEquals(1, ends.size)
+    }
+
+    @Test
+    fun `gestures that keep coming for longer than the timeout never time out`() {
+        repeat(10) {
+            tracker.touchDown(nowMs())
+            tracker.touchMove()
+            tracker.touchEnd()
+            redraw(vsyncNanos = nowMs() * 1_000_000L)
+            advance(1_000)
+        }
+
+        assertTrue(ends.isEmpty())
+        assertEquals(1, starts.size)
+    }
+
+    @Test
+    fun `a moment that settled before the cut-off ends settled, even at a contiguous frame past it`() {
+        tracker.touchDown(nowMs())
+        tracker.touchEnd()
+        redraw(vsyncNanos = start + 4_950.ms)
+        settleAfter(5_100) // settled at its last frame, before the cut-off
+
+        redraw(vsyncNanos = start + 5_010.ms) // within the idle threshold of the settle, but past the cut-off
+        val end = ends.single()
+        assertEquals(FocalOutcome.Settled, end.outcome)
+        assertEquals(start + 4_950.ms, end.endUptimeNanos)
+    }
+
+    @Test
+    fun `a main thread busy past the cut-off ends the moment as timed out`() {
+        tracker.touchDown(nowMs())
+        tracker.touchEnd()
+        redraw(vsyncNanos = start + 16.ms)
+        blockMainThread(150)
+        scheduler.runPending() // settling: the check is posted 150ms in
+
+        blockMainThread(5_000)
+        mainLooper.idle() // the check runs 5150ms in, past the cut-off
+
+        val end = ends.single()
+        assertEquals(FocalOutcome.Timeout, end.outcome)
+        assertEquals(start + 5_000.ms, end.endUptimeNanos)
+        assertFalse("nothing is left scheduled", scheduler.scheduled)
     }
 
     @Test

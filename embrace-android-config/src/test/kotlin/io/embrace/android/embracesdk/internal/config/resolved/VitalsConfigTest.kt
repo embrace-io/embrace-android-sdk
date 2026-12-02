@@ -23,6 +23,7 @@ internal class VitalsConfigTest {
             assertEquals(50L, interactionResponsivenessBlockThresholdMs)
             assertEquals(10, smoothnessReportDroppedFramesPerSecond)
             assertEquals(200L, interactionResponsivenessReportMs)
+            assertEquals(5_000L, smoothnessTimeoutMs)
         }
         assertEquals(defaults.snapshot(), resolved.snapshot())
     }
@@ -42,7 +43,8 @@ internal class VitalsConfigTest {
                 "span_limit": 25,
                 "interaction_responsiveness_block_threshold_ms": 75,
                 "smoothness_report_dropped_frames_per_second": 15,
-                "interaction_responsiveness_report_ms": 300
+                "interaction_responsiveness_report_ms": 300,
+                "smoothness_timeout_ms": 8000
               }
             }
         """.trimIndent()
@@ -58,6 +60,7 @@ internal class VitalsConfigTest {
             assertEquals(75L, interactionResponsivenessBlockThresholdMs)
             assertEquals(15, smoothnessReportDroppedFramesPerSecond)
             assertEquals(300L, interactionResponsivenessReportMs)
+            assertEquals(8_000L, smoothnessTimeoutMs)
         }
     }
 
@@ -88,5 +91,6 @@ internal class VitalsConfigTest {
         interactionResponsivenessBlockThresholdMs,
         smoothnessReportDroppedFramesPerSecond,
         interactionResponsivenessReportMs,
+        smoothnessTimeoutMs,
     )
 }

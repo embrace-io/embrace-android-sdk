@@ -19,7 +19,7 @@ attributes:
     type: string
     brief: "How the focal moment ended."
     stability: development
-    examples: ["settled", "interrupted"]
+    examples: ["settled", "interrupted", "timeout"]
   - key: interaction_responsiveness.dispatch_delay_ms
     type: int
     brief: "Delay between the opening touch-down's event time and the app processing it, in milliseconds. Absent when a move opened the focal moment."

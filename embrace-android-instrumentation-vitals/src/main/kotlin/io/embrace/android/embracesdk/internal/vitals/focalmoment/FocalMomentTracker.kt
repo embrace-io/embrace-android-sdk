@@ -1,0 +1,359 @@
+package io.embrace.android.embracesdk.internal.vitals.focalmoment
+
+import android.os.SystemClock
+import android.view.MotionEvent
+import androidx.annotation.MainThread
+import androidx.annotation.WorkerThread
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentType
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
+import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.clock.millisToNanos
+import io.embrace.android.embracesdk.internal.clock.nanosToMillis
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import io.embrace.android.embracesdk.internal.utils.event.EventHandler
+import io.embrace.android.embracesdk.internal.vitals.FrameListener
+import io.embrace.android.embracesdk.internal.vitals.MainThreadProbe
+import io.embrace.android.embracesdk.internal.vitals.SettleTracker
+import io.embrace.android.embracesdk.internal.vitals.TOUCH_EVENTS
+import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
+
+/**
+ * Tracks focal moments: the windows while the user is actively engaged. A focal moment opens on a touch-down (or a touch move),
+ * stays open while there is activity (a redraw, a touch, or a busy main thread), and ends once it has been quiet for the idle
+ * threshold, or when a screen change interrupts it. Its start and end are emitted as [FocalMomentStart] / [FocalMomentEnd] events,
+ * which the vitals captures observe to capture their own data over each moment.
+ *
+ * A quiet moment only settles once a round trip through the main thread shows that the main thread isn't busy, so a moment never
+ * ends while the main thread is blocked. When interaction responsiveness is captured, a [MainThreadProbe] also runs while a moment
+ * is open, and each block it reports is emitted as a [MainThreadBlock] event; blocks don't affect the moment itself.
+ *
+ * The whole state machine runs on the Vitals handler thread: [onFrame] is delivered there, the settle timeout elapses there, and
+ * the main-thread touch and screen events hop onto it via `scheduler.post`, so the state needs no synchronization.
+ */
+internal class FocalMomentTracker(
+    private val scheduler: VitalsScheduler,
+    private val clock: Clock,
+    // Touch and screen events are handled from it once subscribed; focal moment start, end and block events are emitted on it, on
+    // the Vitals thread.
+    private val eventBus: EventBus,
+    private val idleThresholdMs: Long = DEFAULT_IDLE_THRESHOLD_MS,
+    private val heldIdleThresholdMs: Long = DEFAULT_HELD_IDLE_THRESHOLD_MS,
+    // Only non-null when interaction responsiveness is captured; builds the probe whose blocks are emitted as MainThreadBlock events.
+    probeFactory: ((MainThreadProbe.BlockCallback) -> MainThreadProbe)? = null,
+) : FrameListener, AutoCloseable {
+
+    // Reused hop Runnable instances; allocate them here to make certain they're off the hot path
+    private val touchDownRunnable = Runnable { startOrContinue(openedByDown = true) }
+    private val touchMoveRunnable = Runnable { startOrContinue(openedByDown = false) }
+    private val touchEndRunnable = Runnable { handleTouchEnd() }
+    private val screenChangeRunnable = Runnable { handleScreenChange() }
+    private val closeRunnable = Runnable { handleClose() }
+    private val mainThreadCheckRunnable = Runnable { runMainThreadCheck() }
+    private val mainThreadCheckedRunnable = Runnable { handleMainThreadChecked() }
+
+    // Every handler is called on the emitting (main) thread, so each only hops onto the Vitals thread. The touch handler runs while
+    // the event is dispatched, so it reads what it needs from it straight away.
+    private val touchHandler = EventHandler<MotionEvent> { event ->
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pendingDownEventMs = event.eventTime
+                pendingDownProcessedMs = SystemClock.uptimeMillis()
+                scheduler.post(touchDownRunnable)
+            }
+
+            MotionEvent.ACTION_MOVE -> scheduler.post(touchMoveRunnable)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scheduler.post(touchEndRunnable)
+        }
+    }
+
+    // A screen from any source starting or stopping interrupts the open focal moment.
+    private val screenStartHandler = EventHandler<ScreenStart> { scheduler.post(screenChangeRunnable) }
+    private val screenStopHandler = EventHandler<ScreenStop> { scheduler.post(screenChangeRunnable) }
+
+    // The settle baseline (the latest redraw vsync, touch or busy main thread) lives inside [settle]; we feed every activity
+    // event to it via notifyActivity rather than holding the per-source timestamps here.
+    private val settle = SettleTracker(scheduler, ::currentThresholdMs) { onSettled() }
+
+    // Runs only while a focal moment is open; each block is reported on the main thread and hops onto the Vitals thread.
+    private val probe: MainThreadProbe? = probeFactory?.invoke(
+        MainThreadProbe.BlockCallback { _, durationMs -> scheduler.post { handleBlock(durationMs) } },
+    )
+
+    private var state = State.NONE
+
+    // The start of the moment's window, back-dated to cover any frame in flight when it opened.
+    private var windowStartNanos = 0L
+    private var windowStartEpochMs = 0L
+    private var touchHeld = false
+    private var settledEndNanos = 0L
+    private var mainThreadCheckPending = false
+    private var mainThreadCheckPostedMs = 0L
+
+    // Written on the main thread, then read on the Vitals thread after the check hops back.
+    @Volatile
+    private var mainThreadCheckRanMs = 0L
+    private var closed = false
+
+    // The latest touch-down's event and processed times, written on the main thread before its hop is posted. A second touch-down
+    // before the Vitals thread runs the first's hop overwrites them, so that moment takes the later touch-down's timing; accepted,
+    // as it needs a whole tap to fit inside one hop.
+    @Volatile
+    private var pendingDownEventMs = 0L
+
+    @Volatile
+    private var pendingDownProcessedMs = 0L
+
+    @WorkerThread
+    override fun onFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, expectedFrames: Int) {
+        when (state) {
+            State.OPEN, State.SETTLING -> continueWithFrame(vsyncNanos, frameDispatchNanos)
+            State.SETTLED -> if (vsyncNanos - settledEndNanos < idleThresholdMs.millisToNanos()) {
+                // Frame is contiguous with the settle, so it continues the moment.
+                startProbe()
+                continueWithFrame(vsyncNanos, frameDispatchNanos)
+            } else {
+                // Idle gap before this frame: end the moment at its settle, before any capture sees this orphan frame.
+                endSettled()
+            }
+
+            State.NONE -> {}
+        }
+    }
+
+    @WorkerThread
+    private fun continueWithFrame(vsyncNanos: Long, frameDispatchNanos: Long) {
+        state = State.OPEN
+        backdateStart(frameDispatchNanos)
+        settle.notifyActivity(vsyncNanos.nanosToMillis())
+    }
+
+    @WorkerThread
+    private fun startOrContinue(openedByDown: Boolean) {
+        when (state) {
+            State.SETTLED -> {
+                // A touch after the settle is a fresh interaction.
+                endSettled()
+                startFocalMoment(openedByDown)
+            }
+
+            State.OPEN, State.SETTLING -> {
+                state = State.OPEN
+                touchHeld = true
+                settle.notifyActivity(nowMs())
+            }
+
+            State.NONE -> startFocalMoment(openedByDown)
+        }
+    }
+
+    @WorkerThread
+    private fun handleTouchEnd() {
+        touchHeld = false
+        // The threshold just dropped from held to idle, moving the deadline earlier; re-post so the settle
+        // runs on the shorter idle window rather than waiting out the original held one.
+        if (state == State.OPEN) {
+            settle.reschedule()
+        }
+    }
+
+    @WorkerThread
+    private fun handleScreenChange() {
+        // End a settled moment, or interrupt an open one. Startup opens nothing.
+        when (state) {
+            State.SETTLED -> endSettled()
+            // end at the last activity, not now, so the idle gap before the interruption isn't counted
+            State.OPEN, State.SETTLING -> end(FocalOutcome.INTERRUPTED, endNanos = settle.lastActivityMs.millisToNanos())
+            State.NONE -> {}
+        }
+    }
+
+    @WorkerThread
+    private fun startFocalMoment(openedByDown: Boolean) {
+        val nowMs = nowMs()
+        windowStartNanos = nowMs.millisToNanos()
+        windowStartEpochMs = clock.now()
+        state = State.OPEN
+        touchHeld = true
+        eventBus.emit(
+            FocalMomentStart.KEY,
+            FocalMomentStart(
+                openedUptimeNanos = windowStartNanos,
+                openedEpochMs = windowStartEpochMs,
+                inputEventUptimeMs = if (openedByDown) pendingDownEventMs else FocalMomentStart.NO_INPUT,
+                inputProcessedUptimeMs = if (openedByDown) pendingDownProcessedMs else FocalMomentStart.NO_INPUT,
+            ),
+        )
+        // Started on the Vitals thread, not at the touch-down's processing time, so hop latency is never reported as a block.
+        startProbe()
+        settle.notifyActivity(nowMs)
+    }
+
+    @WorkerThread
+    private fun startProbe() {
+        if (!closed) {
+            probe?.start()
+        }
+    }
+
+    // The only check on whether a block belongs to a moment: the probe stops when a moment settles, but a report already on its
+    // way to the Vitals thread can still arrive after.
+    @WorkerThread
+    private fun handleBlock(durationMs: Long) {
+        if (state == State.OPEN || state == State.SETTLING) {
+            eventBus.emit(MainThreadBlock.KEY, MainThreadBlock(durationMs))
+        }
+    }
+
+    @WorkerThread
+    private fun backdateStart(frameDispatchNanos: Long) {
+        // A frame that becomes visible during the moment is part of it in full, so the moment's window must also cover the render
+        // that produced it. We back-date the window's start to when the engine dispatched the frame's work, if that predates it,
+        // shifting the start epoch by the same amount so the end stays put.
+        if (frameDispatchNanos < windowStartNanos) {
+            windowStartEpochMs -= (windowStartNanos - frameDispatchNanos).nanosToMillis()
+            windowStartNanos = frameDispatchNanos
+        }
+    }
+
+    /**
+     * Invoked by [settle] when the moment has been quiet for the current threshold. It only settles once the main thread has run a
+     * check posted behind whatever it's doing now. A late callback after the moment already ended is ignored.
+     */
+    @WorkerThread
+    private fun onSettled() {
+        if (state != State.OPEN) {
+            return
+        }
+        state = State.SETTLING
+        // A check still on its way to or from the main thread answers for this settle too.
+        if (!mainThreadCheckPending) {
+            mainThreadCheckPending = true
+            mainThreadCheckPostedMs = nowMs()
+            scheduler.postToMain(mainThreadCheckRunnable)
+        }
+    }
+
+    @MainThread
+    private fun runMainThreadCheck() {
+        mainThreadCheckRanMs = SystemClock.uptimeMillis()
+        scheduler.post(mainThreadCheckedRunnable)
+    }
+
+    @WorkerThread
+    private fun handleMainThreadChecked() {
+        mainThreadCheckPending = false
+        // Activity since the settle continued the moment, or it already ended.
+        if (state != State.SETTLING) {
+            return
+        }
+        val ranMs = mainThreadCheckRanMs
+        if (ranMs - mainThreadCheckPostedMs >= idleThresholdMs) {
+            // The main thread was busy for at least the idle threshold: that's activity, so the moment continues.
+            state = State.OPEN
+            settle.notifyActivity(ranMs)
+        } else {
+            settleAt(endNanos = settle.lastActivityMs.millisToNanos())
+        }
+    }
+
+    @WorkerThread
+    private fun currentThresholdMs(): Long = if (touchHeld) heldIdleThresholdMs else idleThresholdMs
+
+    /**
+     * Settles the moment at [endNanos], holding back its end until the next signal shows whether a late frame continues it.
+     */
+    @WorkerThread
+    private fun settleAt(endNanos: Long) {
+        settledEndNanos = endNanos
+        state = State.SETTLED
+        settle.cancel()
+        probe?.stop()
+    }
+
+    /**
+     * Ends a settled moment at its settle.
+     */
+    @WorkerThread
+    private fun endSettled() = end(FocalOutcome.SETTLED, settledEndNanos)
+
+    @WorkerThread
+    private fun end(outcome: FocalOutcome, endNanos: Long) {
+        state = State.NONE
+        settle.cancel()
+        probe?.stop()
+        eventBus.emit(
+            FocalMomentEnd.KEY,
+            FocalMomentEnd(FocalMomentType.INTERACTION, outcome, windowStartNanos, windowStartEpochMs, endNanos),
+        )
+    }
+
+    /**
+     * Starts handling touch and screen events.
+     */
+    fun subscribe() {
+        eventBus.addHandler(TOUCH_EVENTS, touchHandler)
+        eventBus.addHandler(ScreenStart.KEY, screenStartHandler)
+        eventBus.addHandler(ScreenStop.KEY, screenStopHandler)
+    }
+
+    /**
+     * Stops handling touch and screen events, then stops the main-thread probe on the Vitals thread and keeps it stopped, so no
+     * probe message outlives the tracker.
+     */
+    override fun close() {
+        eventBus.removeHandler(TOUCH_EVENTS, touchHandler)
+        eventBus.removeHandler(ScreenStart.KEY, screenStartHandler)
+        eventBus.removeHandler(ScreenStop.KEY, screenStopHandler)
+        scheduler.post(closeRunnable)
+    }
+
+    @WorkerThread
+    private fun handleClose() {
+        closed = true
+        probe?.stop()
+    }
+
+    private fun nowMs(): Long = SystemClock.uptimeMillis()
+
+    companion object {
+        const val DEFAULT_IDLE_THRESHOLD_MS = 100L
+
+        /**
+         * The idle threshold while a touch is held down (press and hold): if no move arrives within this time, which it really
+         * should, the focal moment settles.
+         */
+        const val DEFAULT_HELD_IDLE_THRESHOLD_MS = 500L
+    }
+
+    /**
+     * Where the focal moment is in its life.
+     */
+    private enum class State {
+
+        /**
+         * No focal moment is open.
+         */
+        NONE,
+
+        /**
+         * A focal moment is open, and will settle once it's quiet for the current threshold.
+         */
+        OPEN,
+
+        /**
+         * The open moment has been quiet for the current threshold, and a round trip through the main thread is checking that the
+         * main thread isn't busy before it settles.
+         */
+        SETTLING,
+
+        /**
+         * The moment has settled at [settledEndNanos], but its end is held back until the next signal, because a late frame
+         * contiguous with the settle continues it.
+         */
+        SETTLED,
+    }
+}

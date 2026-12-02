@@ -12,12 +12,12 @@ import kotlin.math.max
 private const val NO_STALL_NANOS: Long = Long.MIN_VALUE
 
 /**
- * Forwards each frame's `(vsyncNanos, jankNanos)` to the [FocalInteractionCallbacks], on the Vitals handler thread.
- * Version-specific extraction is delegated to [frameMetricsStrategy].
+ * Forwards each frame to every [FrameListener], in array order, on the Vitals handler thread. Version-specific extraction is
+ * delegated to [frameMetricsStrategy].
  */
 @RequiresApi(Build.VERSION_CODES.N)
 internal class VitalsFrameMetricsListener(
-    private val focalCallbacks: FocalInteractionCallbacks,
+    private val frameListeners: Array<FrameListener>,
     private val frameMetricsStrategy: FrameMetricsStrategy,
     private val errors: OnceUiCallbackErrorTracker,
 ) : Window.OnFrameMetricsAvailableListener {
@@ -52,7 +52,9 @@ internal class VitalsFrameMetricsListener(
                     stalledThroughNanos = countedFromNanos + expectedFrames * intervalNanos
                 }
             }
-            focalCallbacks.onFrame(vsyncNanos, frameDispatchNanos, jankNanos, expectedFrames)
+            for (listener in frameListeners) {
+                listener.onFrame(vsyncNanos, frameDispatchNanos, jankNanos, expectedFrames)
+            }
         } catch (exc: Throwable) {
             errors.track(exc)
         }

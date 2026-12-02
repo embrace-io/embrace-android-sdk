@@ -62,15 +62,21 @@ class SessionPartWriteTarget(
      * The directory holding [directory]'s telemetry, or null if it is not on disk.
      */
     fun partDir(directory: SessionPartDirectory, onMissing: (Throwable) -> Unit): File? {
-        val partDir = File(sessionsDir.value, directory.dirName)
-        if (!partDir.isDirectory) {
+        val partDir = partDirIfPresent(directory)
+        if (partDir == null) {
             giveUp {
                 onMissing(IOException(MISSING_PART_DIR_MSG))
             }
-            return null
         }
         return partDir
     }
+
+    /**
+     * The directory holding [directory]'s telemetry, or null if it is not on disk. Unlike [partDir] this neither reports
+     * a missing directory nor gives the part up, so whichever writer calls [partDir] next still reports it.
+     */
+    fun partDirIfPresent(directory: SessionPartDirectory): File? =
+        File(sessionsDir.value, directory.dirName).takeIf(File::isDirectory)
 
     /**
      * The current time by [clock], in milliseconds since the epoch, for writers to stamp a write with.

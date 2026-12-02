@@ -1741,7 +1741,8 @@ internal class SessionPartWriterImplTest {
     @Test
     fun `a sessions dir that is a file gives one state_journal_stopped count`() {
         val stateRecorder = recorderWithTestState()
-        val writer = createWriter(sessionsDir = tempFolder.newFile("not_a_dir"), stateRecorder = stateRecorder)
+        val sessionsDir = tempFolder.newFile("not_a_dir")
+        val writer = createWriter(sessionsDir = sessionsDir, stateRecorder = stateRecorder)
         writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
         drain()
         stateRecorder.set("a")
@@ -1753,6 +1754,12 @@ internal class SessionPartWriterImplTest {
         val stops = telemetryService.appliedLimits.count { it == StateCounts.JOURNAL_STOPPED to AppliedLimitType.DROP }
         assertEquals(1, stops)
         assertEquals(1L, stateRecorder.current().sequence)
+
+        // the missing directory is reported as it is without a journal, and the journal adds no error of its own
+        assertSdkErrors("SessionPartDirectoryStoreFail", "SessionMetadataWriteFail")
+
+        // the sessions directory was never created, so a reader has no part to find
+        assertTrue(sessionsDir.isFile)
     }
 
     @Test

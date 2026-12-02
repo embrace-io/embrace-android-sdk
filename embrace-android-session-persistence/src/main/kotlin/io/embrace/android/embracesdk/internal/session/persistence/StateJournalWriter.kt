@@ -63,11 +63,12 @@ class FileStateJournalStorage(private val file: File) : StateJournalStorage {
 
 /**
  * Opens the writer for the state journal of the session part [target] writes to, or returns null if that part has no
- * directory on disk. A write that fails is reported to [onFailure].
+ * directory on disk. A write that fails is reported to [onFailure]. A missing directory is not: the part's other writers
+ * report it, under the error they report it with when there is no journal.
  */
 fun openStateJournalWriter(target: SessionPartWriteTarget, onFailure: (Throwable) -> Unit): StateJournalWriter? {
     val directory = target.directory ?: return null
-    val partDir = target.partDir(directory, onFailure) ?: return null
+    val partDir = target.partDirIfPresent(directory) ?: return null
     return StateJournalWriter(
         storage = FileStateJournalStorage(File(partDir, STATE_JOURNAL_FILE_NAME)),
         onWrite = target.counters::recordWrite,

@@ -117,12 +117,12 @@ internal fun readStateJournal(
     source: BufferedSource,
     maxBytes: Long = MAX_PART_FILE_BYTES,
     maxRecordBytes: Long = MAX_RECORD_BYTES,
-): ReadStateJournal = StateJournalDecoder(SpanCollectionReader(source, maxBytes, maxRecordBytes)).read()
+): ReadStateJournal = StateJournalDecoder(FrameReader(source, maxBytes, maxRecordBytes)).read()
 
 /**
  * Reads a journal one frame at a time, keeping every record up to the first that is cut short, out of place or undecodable.
  */
-private class StateJournalDecoder(private val frames: SpanCollectionReader) {
+private class StateJournalDecoder(private val frames: FrameReader) {
 
     private val changes = ArrayList<StateJournalChange>()
     private val limits = ArrayList<StateJournalLimit>()
@@ -229,13 +229,13 @@ private const val STATE_JOURNAL_ENTRY_TAG = 2
 /**
  * Why the frame just asked for was not returned, when that was not simply the file ending.
  */
-private fun SpanCollectionReader.failure(): Throwable? = when {
+private fun FrameReader.failure(): Throwable? = when {
     corruption != null -> corruption
     stoppedAtLimit -> IOException(UNDECODABLE_STATE_RECORD_MSG)
     else -> null
 }
 
-private fun SpanCollectionReader.absentOrUnusable(): ReadStateJournal =
+private fun FrameReader.absentOrUnusable(): ReadStateJournal =
     failure()?.let { ReadStateJournal.Unusable(it) } ?: ReadStateJournal.Absent
 
 /**
@@ -243,7 +243,7 @@ private fun SpanCollectionReader.absentOrUnusable(): ReadStateJournal =
  * [ReadStateJournal.Unusable] with the parse failure attached if its bytes are malformed, and [ReadStateJournal.Unusable]
  * alone if the source failed while it was read.
  */
-private fun SpanCollectionReader.absentOrUndecoded(): ReadStateJournal {
+private fun FrameReader.absentOrUndecoded(): ReadStateJournal {
     val failure = failure() ?: return ReadStateJournal.Absent
 
     // the frame reader reports malformed bytes as a ProtocolException. Anything else it caught is the source failing to read

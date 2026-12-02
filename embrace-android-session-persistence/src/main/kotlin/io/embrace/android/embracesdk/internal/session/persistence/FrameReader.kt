@@ -8,12 +8,12 @@ import java.io.EOFException
 import java.io.IOException
 
 /**
- * Reads the records of an append-only collection of spans. Frames are pulled one at a time, so
- * each caller can apply its own limits before the next is consumed.
+ * Reads length-prefixed frames from an append-only file of a session part. Frames are pulled one at a
+ * time, so each caller can apply its own limits before the next is consumed.
  *
- * Reading stops at the end of the collection, at a limit, or at a frame that cannot be followed.
+ * Reading stops at the end of the file, at a limit, or at a frame that cannot be followed.
  */
-internal class SpanCollectionReader(
+internal class FrameReader(
     private val source: BufferedSource,
     private val maxBytes: Long,
     private val maxRecordBytes: Long,

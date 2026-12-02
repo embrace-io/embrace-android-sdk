@@ -57,9 +57,17 @@ internal class SpanChangeNotificationTest(
         "discard" to { discard() },
         "recordException" to { recordException(RuntimeException("boom")) },
         "addSystemEvent" to { addSystemEvent("a-system-event", null, null) },
-        "addAttribute" to { addAttribute("custom-key", 1L) },
+        "setAttribute" to { setAttribute("custom-key", 1L) },
         "addEvent" to { addEvent("an-event", null, mapOf("key" to true)) },
-        "updateName" to { updateName("renamed") },
+        "addAttribute" to {
+            @Suppress("DEPRECATION")
+            addAttribute("custom-key", 1L)
+        },
+        "setName" to { setName("renamed") },
+        "updateName" to {
+            @Suppress("DEPRECATION")
+            updateName("renamed")
+        },
         "addLink" to { addLink(linkTarget, mapOf("key" to 2.0)) },
         "addSystemLink" to { addSystemLink(linkTarget, LinkType.PreviousSessionPart) },
         "setSystemAttribute" to { setSystemAttribute("system-key-a", "value") },

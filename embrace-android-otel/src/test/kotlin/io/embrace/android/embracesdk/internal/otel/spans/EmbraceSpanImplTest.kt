@@ -155,7 +155,7 @@ internal class EmbraceSpanImplTest(
             assertEquals("0".repeat(16), spanId)
             assertFalse(isRecording)
             assertFalse(addEvent("eventName"))
-            assertFalse(addAttribute("first", "value"))
+            assertFalse(setAttribute("first", "value"))
             assertEquals(0, spanRepository.getActiveEmbraceSpans().size)
             assertEquals(0, spanRepository.getCompletedEmbraceSpans().size)
             assertEquals(SpanKind.INTERNAL, spanKind)
@@ -188,7 +188,7 @@ internal class EmbraceSpanImplTest(
             assertEquals("emb.type", attributes().entries.single().key)
             assertSnapshot(expectedStartTimeMs = expectedStartTimeMs, expectedEndTimeMs = null)
             assertTrue(addEvent("eventName"))
-            assertTrue(addAttribute("first", "value"))
+            assertTrue(setAttribute("first", "value"))
             assertSnapshot(
                 expectedStartTimeMs = expectedStartTimeMs,
                 expectedEndTimeMs = null,
@@ -321,23 +321,37 @@ internal class EmbraceSpanImplTest(
     @Test
     fun `span name update`() {
         with(embraceSpan) {
-            assertTrue(embraceSpan.updateName(TOO_LONG_SPAN_NAME))
+            assertTrue(embraceSpan.setName(TOO_LONG_SPAN_NAME))
             assertEquals(TRUNCATED_TOO_LONG_SPAN_NAME, embraceSpan.name())
-            assertTrue(embraceSpan.updateName("new-name"))
-            assertFalse(embraceSpan.updateName(""))
-            assertFalse(embraceSpan.updateName(" "))
+            assertTrue(embraceSpan.setName("new-name"))
+            assertFalse(embraceSpan.setName(""))
+            assertFalse(embraceSpan.setName(" "))
             assertTrue(start())
             assertEquals("new-name", embraceSpan.name())
             assertEquals("new-name", embraceSpan.snapshot()?.name)
-            assertTrue(embraceSpan.updateName("new-new-name"))
+            assertTrue(embraceSpan.setName("new-new-name"))
             assertEquals("new-new-name", embraceSpan.name())
             assertEquals("new-new-name", embraceSpan.snapshot()?.name)
             assertTrue(end())
-            assertFalse(embraceSpan.updateName("failed-to-update"))
+            assertFalse(embraceSpan.setName("failed-to-update"))
             assertEquals("new-new-name", embraceSpan.name())
             assertEquals("new-new-name", embraceSpan.snapshot()?.name)
             assertTrue(updateNotified)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun `deprecated addAttribute and updateName still apply`() {
+        with(embraceSpan) {
+            assertTrue(start())
+            assertTrue(addAttribute("key", "first"))
+            assertTrue(addAttribute("key", "second"))
+            assertTrue(updateName("renamed"))
+            assertTrue(end())
+        }
+        assertEquals("renamed", embraceSpan.name())
+        assertEquals("second", exportedSpanAttributes.single()["key"])
     }
 
     @Test
@@ -508,7 +522,7 @@ internal class EmbraceSpanImplTest(
         with(embraceSpan) {
             assertTrue(start())
             setSystemAttribute("system-key", "system-value")
-            assertTrue(addAttribute("custom-key", "custom-value"))
+            assertTrue(setAttribute("custom-key", "custom-value"))
             assertTrue(addEvent("an-event"))
             assertTrue(
                 addSystemLink(
@@ -589,9 +603,9 @@ internal class EmbraceSpanImplTest(
             assertTrue(start())
             val maxCustomAttrCount = dataValidator.otelLimitsConfig.getMaxCustomAttributeCount()
             repeat(maxCustomAttrCount) {
-                assertTrue(addAttribute(key = "key$it", value = "value"))
+                assertTrue(setAttribute(key = "key$it", value = "value"))
             }
-            assertFalse(addAttribute(key = "failed", value = "value"))
+            assertFalse(setAttribute(key = "failed", value = "value"))
             addSystemAttribute("system-attribute", "value")
             assertEquals("value", embraceSpan.snapshot()?.attributes?.findAttributeValue("system-attribute"))
             assertEquals(maxCustomAttrCount + 2, attributes().size)
@@ -630,15 +644,15 @@ internal class EmbraceSpanImplTest(
     fun `check custom attribute limits`() {
         with(embraceSpan) {
             assertTrue(start())
-            assertTrue(addAttribute(key = TOO_LONG_ATTRIBUTE_KEY, value = "long-key-value"))
-            assertTrue(addAttribute(key = "long-value-key", value = TOO_LONG_ATTRIBUTE_VALUE))
-            assertTrue(addAttribute(key = MAX_LENGTH_ATTRIBUTE_KEY, value = "value"))
-            assertTrue(addAttribute(key = "key", value = MAX_LENGTH_ATTRIBUTE_VALUE))
-            assertTrue(addAttribute(key = "Key", value = MAX_LENGTH_ATTRIBUTE_VALUE))
+            assertTrue(setAttribute(key = TOO_LONG_ATTRIBUTE_KEY, value = "long-key-value"))
+            assertTrue(setAttribute(key = "long-value-key", value = TOO_LONG_ATTRIBUTE_VALUE))
+            assertTrue(setAttribute(key = MAX_LENGTH_ATTRIBUTE_KEY, value = "value"))
+            assertTrue(setAttribute(key = "key", value = MAX_LENGTH_ATTRIBUTE_VALUE))
+            assertTrue(setAttribute(key = "Key", value = MAX_LENGTH_ATTRIBUTE_VALUE))
             repeat(dataValidator.otelLimitsConfig.getMaxCustomAttributeCount() - 5) {
-                assertTrue(addAttribute(key = "key$it", value = "value"))
+                assertTrue(setAttribute(key = "key$it", value = "value"))
             }
-            assertFalse(addAttribute(key = "failedKey", value = "value"))
+            assertFalse(setAttribute(key = "failedKey", value = "value"))
             assertEquals(dataValidator.otelLimitsConfig.getMaxCustomAttributeCount() + 1, attributes().size)
             val combinedAttributes = attributes()
             with(combinedAttributes) {
@@ -655,11 +669,11 @@ internal class EmbraceSpanImplTest(
         embraceSpan = createInternalEmbraceSdkSpan()
         with(embraceSpan) {
             assertTrue(start())
-            assertTrue(addAttribute(key = TOO_LONG_ATTRIBUTE_KEY_FOR_INTERNAL_SPAN, value = "long-key-value"))
-            assertTrue(addAttribute(key = "long-value-key", value = TOO_LONG_ATTRIBUTE_VALUE_FOR_INTERNAL_SPAN))
-            assertTrue(addAttribute(key = MAX_LENGTH_ATTRIBUTE_KEY_FOR_INTERNAL_SPAN, value = "value"))
-            assertTrue(addAttribute(key = "key", value = MAX_LENGTH_ATTRIBUTE_VALUE_FOR_INTERNAL_SPAN))
-            assertTrue(addAttribute(key = "Key", value = MAX_LENGTH_ATTRIBUTE_VALUE_FOR_INTERNAL_SPAN))
+            assertTrue(setAttribute(key = TOO_LONG_ATTRIBUTE_KEY_FOR_INTERNAL_SPAN, value = "long-key-value"))
+            assertTrue(setAttribute(key = "long-value-key", value = TOO_LONG_ATTRIBUTE_VALUE_FOR_INTERNAL_SPAN))
+            assertTrue(setAttribute(key = MAX_LENGTH_ATTRIBUTE_KEY_FOR_INTERNAL_SPAN, value = "value"))
+            assertTrue(setAttribute(key = "key", value = MAX_LENGTH_ATTRIBUTE_VALUE_FOR_INTERNAL_SPAN))
+            assertTrue(setAttribute(key = "Key", value = MAX_LENGTH_ATTRIBUTE_VALUE_FOR_INTERNAL_SPAN))
             val combinedAttributes = attributes()
             with(combinedAttributes) {
                 assertEquals("long-key-value", combinedAttributes[TRUNCATED_TOO_LONG_ATTRIBUTE_KEY_FOR_INTERNAL_SPAN])
@@ -669,11 +683,11 @@ internal class EmbraceSpanImplTest(
     }
 
     @Test
-    fun `reserved experiment key attribute is not settable on internal and public spans via the addAttribute method`() {
+    fun `reserved experiment key attribute is not settable on internal and public spans via the setAttribute method`() {
         listOf(embraceSpan, createInternalEmbraceSdkSpan()).forEach { span ->
             with(span) {
                 assertTrue(start())
-                assertFalse(addAttribute(key = EmbCommonAttributes.EMB_EXPERIMENTS, value = "spoof"))
+                assertFalse(setAttribute(key = EmbCommonAttributes.EMB_EXPERIMENTS, value = "spoof"))
                 assertNull(attributes()[EmbCommonAttributes.EMB_EXPERIMENTS])
                 assertNull(snapshot()?.attributes?.findAttributeValue(EmbCommonAttributes.EMB_EXPERIMENTS))
             }
@@ -722,7 +736,7 @@ internal class EmbraceSpanImplTest(
                     attributes = mapOf(Pair(EXPECTED_ATTRIBUTE_NAME, EXPECTED_ATTRIBUTE_VALUE)),
                 ),
             )
-            assertTrue(addAttribute(key = EXPECTED_ATTRIBUTE_NAME, value = EXPECTED_ATTRIBUTE_VALUE))
+            assertTrue(setAttribute(key = EXPECTED_ATTRIBUTE_NAME, value = EXPECTED_ATTRIBUTE_VALUE))
 
             val linkedSpan = FakeEmbraceSdkSpan.stopped()
             val linkAttrs = mapOf("link-attr" to "value")
@@ -849,8 +863,8 @@ internal class EmbraceSpanImplTest(
         // given a span with a sensitive key
         embraceSpan = embraceSpanFactory.create(createWrapperForInternalSpan())
         embraceSpan.start()
-        embraceSpan.addAttribute("password", "123456")
-        embraceSpan.addAttribute("status", "ok")
+        embraceSpan.setAttribute("password", "123456")
+        embraceSpan.setAttribute("status", "ok")
 
         // when getting a span snapshot
         val snapshot = embraceSpan.snapshot()
@@ -872,8 +886,8 @@ internal class EmbraceSpanImplTest(
         embraceSpan = embraceSpanFactory.create(createWrapperForInternalSpan())
         embraceSpan.start()
         embraceSpan.addSystemAttribute("system-long", 5L)
-        embraceSpan.addAttribute("custom-list", listOf(true, false))
-        embraceSpan.addAttribute("password", 123456L)
+        embraceSpan.setAttribute("custom-list", listOf(true, false))
+        embraceSpan.setAttribute("password", 123456L)
         embraceSpan.addEvent("event", null, mapOf("event-double" to 1.0, "password" to 654321L))
         embraceSpan.addLink(checkNotNull(FakeEmbraceSdkSpan.started().spanContext).toOtelSpanContext(), mapOf("link-bool" to true))
         assertEquals(5L, embraceSpan.attributes()["system-long"])
@@ -1027,9 +1041,9 @@ internal class EmbraceSpanImplTest(
         assertEquals(afterStart + 2, notifications.get())
 
         // custom attributes behave the same way, but an unchanged write still reports success
-        assertTrue(embraceSpan.addAttribute("custom-key", "value"))
+        assertTrue(embraceSpan.setAttribute("custom-key", "value"))
         assertEquals(afterStart + 3, notifications.get())
-        assertTrue(embraceSpan.addAttribute("custom-key", "value"))
+        assertTrue(embraceSpan.setAttribute("custom-key", "value"))
         assertEquals(afterStart + 3, notifications.get())
         assertEquals("value", embraceSpan.attributes()["custom-key"])
     }
@@ -1108,7 +1122,7 @@ internal class EmbraceSpanImplTest(
     @Test
     fun `mutating a span before it starts does not notify`() {
         with(embraceSpan) {
-            assertTrue(updateName("new-name"))
+            assertTrue(setName("new-name"))
             status = StatusData.Ok
             setSystemAttribute("system-key", "value")
             assertEquals("new-name", name())
@@ -1121,7 +1135,7 @@ internal class EmbraceSpanImplTest(
             assertTrue(start())
             assertEquals(1, notifications.get())
 
-            assertTrue(updateName("newer-name"))
+            assertTrue(setName("newer-name"))
             assertEquals("newer-name", name())
             assertEquals(2, notifications.get())
 
@@ -1141,7 +1155,7 @@ internal class EmbraceSpanImplTest(
         val successes = AtomicInteger(0)
         runConcurrently(CONCURRENT_THREAD_COUNT) { threadIndex ->
             repeat(CONCURRENT_OPS_PER_THREAD) { attempt ->
-                if (embraceSpan.addAttribute("key-$threadIndex-$attempt", "value")) {
+                if (embraceSpan.setAttribute("key-$threadIndex-$attempt", "value")) {
                     successes.incrementAndGet()
                 }
             }
@@ -1314,7 +1328,7 @@ internal class EmbraceSpanImplTest(
         assertNotNull(spanId)
         assertFalse(isRecording)
         assertFalse(addEvent("eventName"))
-        assertFalse(addAttribute("first", "value"))
+        assertFalse(setAttribute("first", "value"))
         assertEquals(0, spanRepository.getActiveEmbraceSpans().size)
         assertEquals(1, spanRepository.getCompletedEmbraceSpans().size)
         assertTrue(updateNotified)

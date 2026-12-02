@@ -40,9 +40,9 @@ object NoopEmbraceSdkSpan : EmbraceSdkSpan {
         attributes: Map<String, Any>,
     ): Boolean = false
 
-    override fun addAttribute(key: String, value: Any): Boolean = false
+    override fun setAttribute(key: String, value: Any): Boolean = false
 
-    override fun updateName(newName: String): Boolean = false
+    override fun setName(name: String): Boolean = false
 
     override fun addLink(
         linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,

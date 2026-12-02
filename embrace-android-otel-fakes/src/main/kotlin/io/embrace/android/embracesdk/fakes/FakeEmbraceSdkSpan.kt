@@ -148,13 +148,13 @@ class FakeEmbraceSdkSpan(
 
     override fun getStartTimeMs(): Long? = spanStartTimeMs
 
-    override fun addAttribute(key: String, value: Any): Boolean {
+    override fun setAttribute(key: String, value: Any): Boolean {
         attributes[key] = value
         return true
     }
 
-    override fun updateName(newName: String): Boolean {
-        name = newName
+    override fun setName(name: String): Boolean {
+        this.name = name
         return true
     }
 

@@ -111,7 +111,7 @@ class TelemetryDestinationImpl(
             type = schemaType.telemetryType,
         ).apply {
             schemaType.attributes().forEach {
-                addAttribute(it.key, it.value)
+                setAttribute(it.key, it.value)
             }
             sessionUpdateAction?.invoke()
         }
@@ -231,7 +231,7 @@ class TelemetryDestinationImpl(
         override fun isValid() = span.spanContext.isValid
 
         override fun addAttribute(key: String, value: Any) {
-            span.addAttribute(key, value)
+            span.setAttribute(key, value)
         }
 
         override fun getStartTimeMs(): Long? = span.getStartTimeMs()

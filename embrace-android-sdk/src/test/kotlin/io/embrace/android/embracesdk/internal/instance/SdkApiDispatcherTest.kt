@@ -230,7 +230,7 @@ internal class SdkApiDispatcherTest {
             name: String,
             parent: io.embrace.android.embracesdk.context.SpanContext?,
             autoTerminationMode: AutoTerminationMode,
-            initAction: (SpanStartDsl.() -> Unit)?,
+            configure: (SpanStartDsl.() -> Unit)?,
             code: (EmbraceSpan) -> T,
         ): T = impl { code(NoopEmbraceSdkSpan) } as T
     }

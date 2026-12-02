@@ -4686,7 +4686,7 @@ Lio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->$r8$lambda$epn9JYgXvAI8E5P42yWxJXm5fVE(Lio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;Ljava/util/Map;Lio/opentelemetry/kotlin/attributes/AttributesMutator;)Lkotlin/Unit;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->$r8$lambda$pvMpWRhBSsjKniDjkktOPbCY1fc(Lio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;Ljava/util/Map;Lio/opentelemetry/kotlin/attributes/AttributesMutator;)Lkotlin/Unit;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;-><init>(Lio/embrace/android/embracesdk/internal/otel/spans/OtelSpanStartArgs;Lio/embrace/android/embracesdk/internal/otel/spans/SpanDependencies;)V
-HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->addAttribute(Ljava/lang/String;Ljava/lang/String;)Z
+HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->setAttribute(Ljava/lang/String;Ljava/lang/String;)Z
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->addCustomAttribute(Ljava/lang/String;Ljava/lang/Object;)Z
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->addCustomEvent(Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;)Z
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->addCustomLink(Lio/opentelemetry/kotlin/tracing/SpanContext;Ljava/util/Map;)Z
@@ -4742,7 +4742,7 @@ HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->stop(Lio
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->stopWithErrorCode(Lio/embrace/android/embracesdk/internal/arch/schema/ErrorCodeAttribute;Ljava/lang/Long;)Z
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->systemEvents()Ljava/util/List;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->systemLinks()Ljava/util/List;
-HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->updateName(Ljava/lang/String;)Z
+HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->setName(Ljava/lang/String;)Z
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->validateName(Ljava/lang/String;)Ljava/lang/String;
 Lio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanProcessor;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanProcessor;-><init>(Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lio/embrace/android/embracesdk/internal/otel/export/InlineExporter;)V

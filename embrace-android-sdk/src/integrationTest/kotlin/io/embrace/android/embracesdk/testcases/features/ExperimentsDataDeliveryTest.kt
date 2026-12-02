@@ -105,7 +105,7 @@ internal class ExperimentsDataDeliveryTest(
             testCaseAction = {
                 recordSession {
                     val span = checkNotNull(embrace.startSpan("customer-span"))
-                    span.addAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoof")
+                    span.setAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoof")
                     span.end()
                 }
             },

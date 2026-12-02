@@ -192,7 +192,7 @@ internal class NoopSdkInstance(
         name: String,
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         autoTerminationMode: AutoTerminationMode,
-        initAction: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
         code: (EmbraceSpan) -> T,
     ): T {
         logDropped("record_span")

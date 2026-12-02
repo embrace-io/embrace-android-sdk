@@ -153,7 +153,7 @@ public interface InstrumentationApi {
         null
     } else {
         {
-            attributes.forEach { addAttribute(it.key, it.value) }
+            attributes.forEach { setAttribute(it.key, it.value) }
             events.forEach { addEvent(it.name, TimeUnit.NANOSECONDS.toMillis(it.timestampNanos), it.attributes) }
         }
     }

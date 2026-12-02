@@ -108,9 +108,9 @@ class HeapAllocationBenchmark(private val otelSdkMode: OtelSdkMode) {
 
     private fun complexSpan(): EmbraceSpan = newSpan().apply {
         start()
-        updateName("complex.operation")
+        setName("complex.operation")
         repeat(COMPLEX_SPAN_ATTRIBUTES) { i ->
-            addAttribute("complex.attribute.key.$i", "complex-attribute-value-$i")
+            setAttribute("complex.attribute.key.$i", "complex-attribute-value-$i")
         }
         repeat(COMPLEX_SPAN_EVENTS) { i ->
             addEvent(name = "complex-span-event-$i", attributes = freshAttributes(EVENT_ATTRIBUTES))

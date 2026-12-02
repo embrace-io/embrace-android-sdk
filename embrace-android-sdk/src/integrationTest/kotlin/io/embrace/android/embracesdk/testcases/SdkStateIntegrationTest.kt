@@ -841,10 +841,10 @@ internal class SdkStateIntegrationTest(
             embrace.activityLoaded(activity)
             embrace.addLoadTraceAttribute(activity, "key", "value")
             embrace.addLoadTraceChildSpan(activity, "child", startMs, endMs)
-            embrace.addLoadTraceChildSpan(activity, "child", startMs, endMs, null) { addAttribute("key", "value") }
+            embrace.addLoadTraceChildSpan(activity, "child", startMs, endMs, null) { setAttribute("key", "value") }
             embrace.addStartupTraceAttribute("key", "value")
             embrace.addStartupTraceChildSpan("child", startMs, endMs)
-            embrace.addStartupTraceChildSpan("child", startMs, endMs, null) { addAttribute("key", "value") }
+            embrace.addStartupTraceChildSpan("child", startMs, endMs, null) { setAttribute("key", "value") }
             embrace.observeNavigation(activity, Any())
             assertFalse(embrace.startView("view"))
             assertFalse(embrace.endView("view"))

@@ -47,14 +47,14 @@ class TracingApiDelegate(
         name: String,
         parent: SpanContext?,
         autoTerminationMode: AutoTerminationMode,
-        initAction: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
         code: (EmbraceSpan) -> T,
     ): T = spanService.recordSpan(
         name = name,
         parent = parent,
         internal = false,
         autoTerminationMode = autoTerminationMode,
-        startAction = initAction,
+        startAction = configure,
         code = code,
     )
 

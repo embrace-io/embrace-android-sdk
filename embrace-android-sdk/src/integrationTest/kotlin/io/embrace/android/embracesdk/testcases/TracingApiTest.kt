@@ -102,7 +102,7 @@ internal class TracingApiTest(
                 val sessionTimeStamps = recordSession {
                     val parentSpan = checkNotNull(embrace.createSpan(name = "test-trace-root"))
                     assertTrue(parentSpan.start(startTimeMs = clock.now() + 1L))
-                    assertTrue(parentSpan.addAttribute("oMg", "OmG"))
+                    assertTrue(parentSpan.setAttribute("oMg", "OmG"))
                     assertSame(parentSpan, embrace.getSpan(checkNotNull(parentSpan.spanId)))
                     assertTrue(embrace.recordSpan(name = "record-span-span", parent = parentSpan) {
                         clock.tick(100L)
@@ -162,7 +162,7 @@ internal class TracingApiTest(
                     assertTrue(bonusSpan2.end())
                     val unendingSpan = checkNotNull(embrace.startSpan("unending-span"))
                     clock.tick(100L)
-                    unendingSpan.addAttribute("unending-key", 42L)
+                    unendingSpan.setAttribute("unending-key", 42L)
                     unendingSpan.addEvent("unending-event")
                     results.add(
                         "\nSpans exported before ending startup: ${
@@ -391,7 +391,7 @@ internal class TracingApiTest(
                         startTimeMs = startTimeMs,
                         endTimeMs = startTimeMs + 50L,
                     ) {
-                        addAttribute("key", "value")
+                        setAttribute("key", "value")
                     }
                 )
             },
@@ -492,7 +492,7 @@ internal class TracingApiTest(
                     val op = checkNotNull(embrace.startSpan("my-op"))
                     clock.tick(100L)
                     val op2 = embrace.startSpan("my-op-2") {
-                        addAttribute("key", "value")
+                        setAttribute("key", "value")
                         addLink(op, mapOf("test" to "value"))
                         addLink(remoteSpanContext.toEmbraceSpanContext())
                     }

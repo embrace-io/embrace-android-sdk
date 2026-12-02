@@ -121,7 +121,7 @@ class FakeSpanService : SpanService {
                 private = private,
             ).apply {
                 start(startTimeMs)
-                attributes.forEach { (key, value) -> addAttribute(key, value) }
+                attributes.forEach { (key, value) -> setAttribute(key, value) }
                 events.forEach {
                     addEvent(it.name, it.timestampNanos, it.attributes)
                 }

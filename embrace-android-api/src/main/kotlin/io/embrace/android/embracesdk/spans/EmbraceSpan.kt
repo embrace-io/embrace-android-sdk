@@ -87,7 +87,13 @@ public interface EmbraceSpan : SpanDsl, SpanContext {
     ): Boolean = end(errorCode, endTimeMs)
 
     /**
-     * Update the name of the span. Returns false if the update was not successful, like when it has already been stopped
+     * Set the name of the span. Returns false if the update was not successful, like when it has already been stopped
      */
-    public fun updateName(newName: String): Boolean
+    public fun setName(name: String): Boolean
+
+    /**
+     * Equivalent to [setName].
+     */
+    @Deprecated("Use setName() instead.", ReplaceWith("setName(newName)"))
+    public fun updateName(newName: String): Boolean = setName(newName)
 }

@@ -52,7 +52,7 @@ class BenchmarkActivity : Activity() {
     }
 
     private fun EmbraceSpan.populate(): EmbraceSpan = apply {
-        repeat(10) { addAttribute("attribute-$it", "value-$it") }
+        repeat(10) { setAttribute("attribute-$it", "value-$it") }
         repeat(5) { addEvent("event-$it") }
     }
 

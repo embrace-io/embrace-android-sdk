@@ -330,7 +330,7 @@ internal class BufferingSdkInstanceTest {
         var invocations = 0
         instance.recordCompletedSpan("span", 1, 2) {
             invocations++
-            addAttribute("key", "value")
+            setAttribute("key", "value")
             addEvent("event", attributes = eventAttributes)
             addLink(link)
         }
@@ -470,7 +470,7 @@ internal class BufferingSdkInstanceTest {
         val events = mutableListOf<Triple<String, Long, Map<String, Any>>>()
         val links = mutableListOf<io.embrace.android.embracesdk.context.SpanContext>()
 
-        override fun addAttribute(key: String, value: Any): Boolean {
+        override fun setAttribute(key: String, value: Any): Boolean {
             attributes[key] = value
             return true
         }

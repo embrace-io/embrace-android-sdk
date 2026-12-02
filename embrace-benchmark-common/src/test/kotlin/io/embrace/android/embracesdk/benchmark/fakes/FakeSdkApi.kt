@@ -60,11 +60,11 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
         name: String,
         parent: SpanContext?,
         autoTerminationMode: AutoTerminationMode,
-        initAction: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
         code: (EmbraceSpan) -> T,
     ): T {
         val span = newSpan(name, parent as? EmbraceSpan, autoTerminationMode, startTimeMs = null)
-        initAction?.invoke(span)
+        configure?.invoke(span)
         try {
             return code(span).also { span.end() }
         } catch (exc: Throwable) {

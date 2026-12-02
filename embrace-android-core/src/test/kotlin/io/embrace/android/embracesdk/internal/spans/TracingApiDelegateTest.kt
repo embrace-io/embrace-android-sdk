@@ -161,7 +161,7 @@ internal class TracingApiDelegateTest(
     fun `start a span with a start action`() {
         val linked = checkNotNull(tracer.startSpan(name = "linked-span"))
         val span = tracer.startSpan(name = "test-span") {
-            addAttribute("key", "value")
+            setAttribute("key", "value")
             addLink(linked)
         }
         assertTrue(span.end())
@@ -178,7 +178,7 @@ internal class TracingApiDelegateTest(
     fun `start action on a span that cannot start returns noop`() {
         val notStartedParent = checkNotNull(tracer.createSpan(name = "test-span"))
         val span = tracer.startSpan(name = "child-span", parent = notStartedParent) {
-            addAttribute("key", "value")
+            setAttribute("key", "value")
         }
         assertEquals(NoopEmbraceSdkSpan, span)
     }
@@ -216,7 +216,7 @@ internal class TracingApiDelegateTest(
         val lambdaReturn = tracer.recordSpan(
             name = "lambda-test-span",
             parent = parentSpan,
-            initAction = { expectedAttributes.forEach { addAttribute(it.key, it.value) } },
+            configure = { expectedAttributes.forEach { setAttribute(it.key, it.value) } },
         ) { span ->
             expectedEvents.forEach { span.addEvent(it.name, it.timestampNanos.nanosToMillis(), it.attributes) }
             clock.tick(10)
@@ -331,8 +331,8 @@ internal class TracingApiDelegateTest(
         val linked = checkNotNull(tracer.startSpan(name = "linked-span"))
         val result = tracer.recordSpan(
             name = "test-span",
-            initAction = {
-                addAttribute("key", "value")
+            configure = {
+                setAttribute("key", "value")
                 addLink(linked)
             },
         ) { span ->
@@ -355,7 +355,7 @@ internal class TracingApiDelegateTest(
         val startTimeMs = clock.now()
         assertTrue(
             tracer.recordCompletedSpan(name = "test-span", startTimeMs = startTimeMs, endTimeMs = startTimeMs + 100L) {
-                addAttribute("key", "value")
+                setAttribute("key", "value")
                 addEvent("event", startTimeMs + 10L, mapOf("a" to "b"))
                 addLink(linked)
             },

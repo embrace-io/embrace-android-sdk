@@ -76,6 +76,28 @@ internal class StateJournalReaderTest {
     }
 
     @Test
+    fun `a read that fails part way through a later record keeps what came before and reads as a stop`() {
+        val laterChange = frame(change(2))
+        val written = Buffer()
+            .write(StateJournalFormat.VERSION_FRAME)
+            .write(frame(opening()))
+            .write(frame(change(1)))
+            .write(laterChange.copyOf(laterChange.size / 2))
+        // the bytes run out part way through the record, and the next read fails rather than ending the file
+        val failing = object : ForwardingSource(written) {
+            override fun read(sink: Buffer, byteCount: Long): Long =
+                if (written.exhausted()) throw IOException("read failed") else super.read(sink, byteCount)
+        }
+
+        val contents = (reader.read(failing.buffer()) as StateJournalRead.Read).contents
+
+        assertEquals(listOf(1L), contents.changes.map { it.seq })
+        assertTrue(contents.showsStop)
+        assertTrue(contents.readFailed)
+        assertTrue(undecodable.isEmpty())
+    }
+
+    @Test
     fun `reading stops at the close record`() {
         val contents = readContents(
             StateJournalFormat.VERSION_FRAME,

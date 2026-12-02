@@ -86,7 +86,7 @@ internal class StateJournalContentsTest {
         limits: List<StateJournalRecord.Limit> = emptyList(),
         close: StateJournalRecord.Close? = null,
         showsStop: Boolean = false,
-    ) = StateJournalContents(opening, changes, limits, close, showsStop)
+    ) = StateJournalContents(opening, changes, limits, close, showsStop, readFailed = false)
 
     private companion object {
         const val START_MS = 1_700_000_000_000L

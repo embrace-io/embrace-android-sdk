@@ -9,8 +9,9 @@ import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
  * The usable prefix of a session part's journal: its [opening], the [changes] and [limits] that follow, and its [close]
  * where one was reached.
  *
- * [showsStop] separates a journal that ended early while its process kept running (stop marker, corruption or a
- * sequence that did not increase) from one that simply ends, as a kill leaves it.
+ * [showsStop] separates a journal that ended early while its process kept running (stop marker, corruption, a sequence
+ * that did not increase, or a read that failed part way through a later record) from one that simply ends, as a kill
+ * leaves it. [readFailed] says the last of those, which is counted as a journal left unread though its prefix is used.
  */
 class StateJournalContents(
     val opening: StateJournalRecord.Opening,
@@ -18,6 +19,7 @@ class StateJournalContents(
     val limits: List<StateJournalRecord.Limit>,
     val close: StateJournalRecord.Close?,
     val showsStop: Boolean,
+    val readFailed: Boolean,
 ) {
 
     /** True when the journal has no closing record. */

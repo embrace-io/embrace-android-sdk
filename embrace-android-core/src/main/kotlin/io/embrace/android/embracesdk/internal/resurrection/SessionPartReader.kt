@@ -90,6 +90,11 @@ class SessionPartReader(
      */
     private val unreadJournals: MutableSet<SessionPartDirectory> = Collections.newSetFromMap(ConcurrentHashMap())
 
+    /**
+     * Parts whose journal read but whose change log could not be built, already reported once in this launch.
+     */
+    private val unbuiltChangeLogs: MutableSet<SessionPartDirectory> = Collections.newSetFromMap(ConcurrentHashMap())
+
     private val changeLogBuilder = StateChangeLogBuilder()
 
     /**
@@ -101,7 +106,8 @@ class SessionPartReader(
      * a background thread, and for not calling it from a thread that intake itself runs on.
      *
      * [performingResurrection] is set by the pass at launch, before this process has persisted any
-     * part of its own. Only then is a part that does not record its process treated as dead.
+     * part of its own. A part that names its process, on its session span or in its journal's opening, is dead in any
+     * pass where that process is not this one; one that names none is treated as dead only by the pass at launch.
      */
     fun readPersistedSessionParts(performingResurrection: Boolean = false) {
         if (!configService.config.persistence.multiFileEnabled) {
@@ -118,6 +124,7 @@ class SessionPartReader(
                 failed.retainAll(storedSet)
                 incomplete.keys.retainAll(storedSet)
                 unreadJournals.retainAll(storedSet)
+                unbuiltChangeLogs.retainAll(storedSet)
 
                 val directories = stored
                     .filterNot(writeTracker::isWriting)
@@ -272,7 +279,7 @@ class SessionPartReader(
             stateJournal = stateJournal,
         ) ?: return null
         val task = intakeService.take(
-            intake = stateJournal?.let { withChangeLog(deliverable.envelope, it) } ?: deliverable.envelope,
+            intake = stateJournal?.let { withChangeLog(deliverable.envelope, it, directory) } ?: deliverable.envelope,
             metadata = directory.createMetadata(deliverable.processIdentifier),
             onStored = { directoryStore.delete(directory) },
         )
@@ -289,34 +296,50 @@ class SessionPartReader(
     }
 
     /**
-     * Skipped where the session span lacks a part id, as no change log could be built for it anyway.
+     * Counts a journal that could not be used, and one whose read failed part way through a later record, which is used up
+     * to the failure. Skipped where the session span lacks a part id, as no change log could be built for it anyway, and
+     * for the second kind where there is no session span either.
      */
     private fun countUnreadJournal(part: DecodedSessionPart, directory: SessionPartDirectory) {
-        if (part.stateJournal !is StateJournalRead.Unread) {
-            return
-        }
         val sessionPartSpan = part.envelope.getSessionPartSpan()
-        if (sessionPartSpan != null && sessionPartSpan.findSessionPartId() == null) {
-            return
+        val counted = when (val journal = part.stateJournal) {
+            is StateJournalRead.Unread -> sessionPartSpan == null || sessionPartSpan.findSessionPartId() != null
+            is StateJournalRead.Read -> journal.contents.readFailed && sessionPartSpan?.findSessionPartId() != null
+            else -> false
         }
+        if (counted) {
+            countUnreadOnce(directory)
+        }
+    }
+
+    private fun countUnreadOnce(directory: SessionPartDirectory) {
         if (unreadJournals.add(directory)) {
             telemetryService?.trackAppliedLimit(StateDropCount.JOURNAL_UNREAD.telemetryName, AppliedLimitType.DROP)
         }
     }
 
     /**
-     * [envelope] with its change log as the last span, or as it is where it has no session part span with a part id.
+     * [envelope] with its change log as the last span, or as it is where it has no session part span with a part id. Where
+     * the journal read and the change log cannot be built, the part goes as it is, counted with the journals left unread and
+     * reported, each once in a launch.
      */
     private fun withChangeLog(
         envelope: Envelope<SessionPartPayload>,
         stateJournal: StateJournalContents,
-    ): Envelope<SessionPartPayload> = errorHandler.guardSdkCode(SdkErrorType.StateJournalReadFail, envelope) {
+        directory: SessionPartDirectory,
+    ): Envelope<SessionPartPayload> = try {
         val changeLog = envelope.getSessionPartSpan()?.let { changeLogBuilder.build(stateJournal, it) }
         if (changeLog == null) {
             envelope
         } else {
             envelope.copy(data = envelope.data.copy(spans = envelope.data.spans.orEmpty() + changeLog))
         }
+    } catch (exc: Exception) {
+        countUnreadOnce(directory)
+        if (unbuiltChangeLogs.add(directory)) {
+            errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, exc)
+        }
+        envelope
     }
 
     private fun deleteSessionPartData(directory: SessionPartDirectory, reason: String) {
@@ -342,7 +365,9 @@ class SessionPartReader(
         lastWrittenMs: Long?,
         stateJournal: StateJournalContents?,
     ): Deliverable? {
+        // a part with no session span names its process in its journal's opening, where it has one
         val recordedProcessIdentifier = envelope.findProcessIdentifier()
+            ?: stateJournal?.opening?.processIdentifier?.takeIf(String::isNotEmpty)
         val processIdentifier = recordedProcessIdentifier ?: processIdProvider()
         val isDead = if (recordedProcessIdentifier == null) {
             performingResurrection

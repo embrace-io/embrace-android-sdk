@@ -220,12 +220,73 @@ internal class SessionPartReaderStateJournalTest {
         persist(sessionSpan(DEAD_PROCESS_ID).copy(name = "work", attributes = listOf(Attribute("emb.type", "perf"))))
         writeJournal(opening, change(1))
 
+        // the journal names a process other than this one, so the part is dead in any pass, not only the one at launch
+        createReader().readPersistedSessionParts(performingResurrection = false)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        val (crash, sentValues) = nativeCrashService.nativeCrashesSent.single()
+        assertEquals(nativeCrash(), crash)
+        // the dead process from the journal, the background, and the ids the folder's name holds, with nothing from a span
+        assertEquals(setOf(opening.processIdentifier, "background", PART_ID, partDirectory.userSessionId), sentValues.keys)
+        assertEquals(1L, nativeCrashService.stateStampsSent.single()?.snapshot?.seq)
+        assertTrue(nativeCrashService.getNativeCrashes().isEmpty())
+        assertTrue(directoryStore.storedDirectories().isEmpty())
+    }
+
+    @Test
+    fun `a part without a session span whose journal names this process is delivered as it is`() {
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        persist(sessionSpan(PROCESS_ID).copy(name = "work", attributes = listOf(Attribute("emb.type", "perf"))))
+        writeJournal(StateJournalRecord.Opening(PROCESS_ID, 0, START_MS, opening.entries, emptyMap()), change(1))
+
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(deliveredSpans().none { it.name == "emb-states" })
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertTrue(telemetryService.appliedLimits.isEmpty())
+    }
+
+    @Test
+    fun `a part without a session span or a usable journal leaves its crash to the pass for crashes with no session`() {
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        persist(sessionSpan(DEAD_PROCESS_ID).copy(name = "work", attributes = listOf(Attribute("emb.type", "perf"))))
+        journalFile().writeBytes(byteArrayOf(0x08, 0x02))
+
         createReader().readPersistedSessionParts(performingResurrection = true)
 
         assertTrue(intakeService.intakeList.isEmpty())
-        assertEquals(listOf(nativeCrash()), nativeCrashService.nativeCrashesSent.map { it.first })
+        assertTrue(directoryStore.storedDirectories().isEmpty())
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(listOf(nativeCrash()), nativeCrashService.getNativeCrashes())
+        assertEquals(listOf(UNREAD to AppliedLimitType.DROP), telemetryService.appliedLimits)
+    }
+
+    @Test
+    fun `a part without a session span or a usable journal is taken for the running process's after the pass at launch`() {
+        persist(sessionSpan(DEAD_PROCESS_ID).copy(name = "work", attributes = listOf(Attribute("emb.type", "perf"))))
+        journalFile().writeBytes(byteArrayOf(0x08, 0x02))
+
+        createReader().readPersistedSessionParts(performingResurrection = false)
+
+        assertEquals(1, intakeService.intakeList.size)
+        assertTrue(deliveredSpans().none { it.name == "emb-states" })
+    }
+
+    @Test
+    fun `a dead part with a completed session span beside one in progress sends its crash with the completed one`() {
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        val inProgress = sessionSpan(DEAD_PROCESS_ID, ended = false).copy(spanId = "aaaaaaaaaaaaaaa2")
+        persist(sessionSpan(DEAD_PROCESS_ID))
+        persistSnapshots(inProgress)
+        writeJournal(opening, change(1))
+
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        val (crash, sentValues) = nativeCrashService.nativeCrashesSent.single()
+        assertEquals(nativeCrash(), crash)
+        assertTrue(DEAD_PROCESS_ID in sentValues.keys)
         assertEquals(1L, nativeCrashService.stateStampsSent.single()?.snapshot?.seq)
-        assertTrue(nativeCrashService.getNativeCrashes().isEmpty())
         assertTrue(directoryStore.storedDirectories().isEmpty())
     }
 
@@ -279,6 +340,10 @@ internal class SessionPartReaderStateJournalTest {
         } else {
             CompletedSpansWriter(target, errorHandler).write(listOf(span))
         }
+    }
+
+    private fun persistSnapshots(vararg spans: Span) {
+        SpanSnapshotsWriter(target(), errorHandler).write(spans.toList())
     }
 
     private fun writeJournal(vararg records: StateJournalRecord) {

@@ -11,7 +11,8 @@ import java.io.IOException
  * Turns a journal file into [StateJournalRead], keeping the prefix of usable records.
  *
  * A torn tail is expected after a kill and is silent. Complete but corrupt bytes go to [onUndecodable] each time they
- * are read. Corruption and a sequence that fails to increase both end the prefix and set [StateJournalContents.showsStop].
+ * are read. Corruption, a sequence that fails to increase and a read that fails after the opening all end the prefix and
+ * set [StateJournalContents.showsStop].
  */
 internal class StateJournalReader(
     private val onUndecodable: (Throwable) -> Unit,
@@ -46,11 +47,18 @@ internal class StateJournalReader(
         val limits = mutableListOf<StateJournalRecord.Limit>()
         var close: StateJournalRecord.Close? = null
         var showsStop = false
+        var readFailed = false
         var lastSeq = opening.seq
         var reading = true
         while (reading) {
             when (val frame = nextRecord(frames)) {
-                Frame.End, Frame.FileLimit, Frame.ReadFailed -> reading = false
+                Frame.End, Frame.FileLimit -> reading = false
+                Frame.ReadFailed -> {
+                    // what follows is unknown, so the journal is taken to have stopped, and nothing is tracked for it
+                    readFailed = true
+                    showsStop = true
+                    reading = false
+                }
                 is Frame.Undecodable -> {
                     onUndecodable(frame.cause)
                     showsStop = true
@@ -87,7 +95,7 @@ internal class StateJournalReader(
                 }
             }
         }
-        return StateJournalContents(opening, changes, limits, close, showsStop)
+        return StateJournalContents(opening, changes, limits, close, showsStop, readFailed)
     }
 
     private fun firstRecordNotOpening(record: StateJournalRecordProto): StateJournalRead {

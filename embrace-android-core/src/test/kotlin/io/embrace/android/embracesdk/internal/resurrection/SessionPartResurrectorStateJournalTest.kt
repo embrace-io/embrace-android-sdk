@@ -243,6 +243,7 @@ internal class SessionPartResurrectorStateJournalTest {
             limits = emptyList(),
             close = null,
             showsStop = false,
+            readFailed = false,
         )
     }
 }

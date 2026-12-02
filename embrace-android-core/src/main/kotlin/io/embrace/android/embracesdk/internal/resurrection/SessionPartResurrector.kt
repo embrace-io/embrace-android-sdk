@@ -3,6 +3,7 @@
 package io.embrace.android.embracesdk.internal.resurrection
 
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStore
 import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStore.Companion.createNativeCrashEnvelopeMetadata
@@ -21,6 +22,7 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.getUserSessionProperties
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalContents
 import io.embrace.android.embracesdk.internal.state.StateAttributeKeys
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
@@ -129,6 +131,41 @@ class SessionPartResurrector(
                 )?.let(::putAll)
             },
             stateStamp = stateJournal?.crashStamp(),
+        )
+    }
+
+    /**
+     * Sends [nativeCrash], the crash of the dead part in [directory], which holds no session part span. The process and the
+     * stamp come from [stateJournal], and the session ids from the folder's name. With no span to read them from, the log
+     * carries no experiments and no user session properties, and is in the background, as a crash with no session part is.
+     */
+    fun sendNativeCrashWithoutSpan(
+        nativeCrashService: NativeCrashService,
+        nativeCrash: NativeCrashData,
+        directory: SessionPartDirectory,
+        deadPart: Envelope<SessionPartPayload>,
+        stateJournal: StateJournalContents,
+    ) {
+        val processIdentifier = stateJournal.opening.processIdentifier
+        cachedLogEnvelopeStore.create(
+            storedTelemetryMetadata = createNativeCrashEnvelopeMetadata(
+                sessionPartId = directory.sessionPartId,
+                processIdentifier = processIdentifier,
+                userSessionId = directory.userSessionId,
+            ),
+            resource = deadPart.resource ?: EnvelopeResource(),
+            metadata = deadPart.metadata ?: EnvelopeMetadata(),
+        )
+        nativeCrashService.sendNativeCrash(
+            nativeCrash = nativeCrash,
+            userSessionProperties = emptyMap(),
+            metadata = mapOf(
+                EmbSessionAttributes.EMB_PROCESS_IDENTIFIER to processIdentifier,
+                EmbSessionAttributes.EMB_STATE to ProcessState.BACKGROUND.description,
+                EmbSessionAttributes.EMB_SESSION_PART_ID to directory.sessionPartId,
+                EmbSessionAttributes.EMB_USER_SESSION_ID to directory.userSessionId,
+            ),
+            stateStamp = stateJournal.crashStamp(),
         )
     }
 

@@ -31,6 +31,7 @@ import io.embrace.android.embracesdk.internal.state.StateAttributeKeys
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.internal.worker.Worker
+import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testcases.features.createNativeSymbolsForCurrentArch
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
@@ -43,6 +44,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -164,8 +166,10 @@ internal class StateJournalAfterDeathTest {
     @Test
     fun `the crash of a dead part with no session span is stamped from its journal and the part is deleted`() {
         lateinit var deadPart: SessionIdsSnapshot
+        lateinit var deadProcess: String
         killActiveSessionPart(instrumentedConfig = nativeCrashConfig) {
             deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+            deadProcess = testRule.services.otelSdkConfig.processIdentifier
             reportTestState("last-before-kill")
             persistAfterOneInterval()
         }
@@ -183,8 +187,14 @@ internal class StateJournalAfterDeathTest {
         ) {
             val crashLog = getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash)
             assertEquals(deadPart.sessionPartId, crashLog.attr(EmbSessionAttributes.EMB_SESSION_PART_ID))
+            assertEquals(deadPart.userSessionId, crashLog.attr(EmbSessionAttributes.EMB_USER_SESSION_ID))
             assertTrue(checkNotNull(crashLog.attr(StateAttributeKeys.PACKED)).contains("$TEST_STATE=last-before-kill"))
             assertNotNull(crashLog.attr(StateAttributeKeys.SEQ))
+            // the journal names the process that died, which is not this one; with no span, nothing of the span's is carried
+            assertEquals(deadProcess, crashLog.attr(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER))
+            assertNotEquals(testRule.services.otelSdkConfig.processIdentifier, deadProcess)
+            assertEquals("background", crashLog.attr(EmbSessionAttributes.EMB_STATE))
+            assertNull(crashLog.attr(EmbCommonAttributes.EMB_EXPERIMENTS))
             assertEquals(0, getSessionEnvelopes(0).size)
             assertFalse(partDirectory.exists())
         }

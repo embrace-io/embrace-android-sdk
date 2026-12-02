@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.resurrection
 
 import io.embrace.android.embracesdk.internal.instrumentation.crash.ndk.NativeCrashService
+import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
@@ -8,6 +9,7 @@ import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalContents
 import io.embrace.android.embracesdk.internal.utils.Provider
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 
 /**
  * Resurrects a dead session part's data persisted in multi-file mode by turning it into a complete
@@ -21,8 +23,9 @@ import io.embrace.android.embracesdk.internal.utils.Provider
  * part at a time, as [PayloadResurrectionServiceImpl] does across every cached payload at launch.
  * Only single-file mode caches session payloads, so once that mode is removed, these can be merged.
  *
- * With [readsStateJournals] set, a part that cannot be resurrected for want of a session span still sends its native
- * crash here, with the journal's stamp, because the caller deletes the part and the journal along with it.
+ * With [readsStateJournals] set, a part that cannot be resurrected for want of one session span still sends its native
+ * crash here, stamped from its usable journal, because the caller deletes the part and the journal along with it. With no
+ * usable journal, its crash is left for the pass that sends crashes with no session part.
  */
 class MultiFileDeadPartResurrector(
     private val resurrector: SessionPartResurrector,
@@ -69,30 +72,38 @@ class MultiFileDeadPartResurrector(
             stateJournal = stateJournal,
         )
         if (envelope == null) {
-            if (readsStateJournals && nativeCrashService != null && deadPart.getSessionPartSpan() == null) {
-                sendCrashOfPartWithoutSpan(nativeCrashService, deadPart, directory, processIdentifier, stateJournal)
+            if (readsStateJournals && nativeCrashService != null && stateJournal != null) {
+                sendCrashOfUnresurrectablePart(nativeCrashService, deadPart, directory, processIdentifier, stateJournal)
             }
             return null
         }
         return ResurrectedPart(envelope) { sendNativeCrash?.invoke() }
     }
 
-    private fun sendCrashOfPartWithoutSpan(
+    /**
+     * A part with no session span is named by its folder. One whose session span is found, though it could not be
+     * resurrected, holds a completed session span beside one still in progress: the completed one names it, and gives the
+     * crash its attributes.
+     */
+    private fun sendCrashOfUnresurrectablePart(
         nativeCrashService: NativeCrashService,
         deadPart: Envelope<SessionPartPayload>,
         directory: SessionPartDirectory,
         processIdentifier: String,
-        stateJournal: StateJournalContents?,
+        stateJournal: StateJournalContents,
     ) {
-        val crash = nativeCrashService.getNativeCrashes().firstOrNull { it.sessionPartId == directory.sessionPartId } ?: return
-        resurrector.sendNativeCrash(
-            nativeCrashService = nativeCrashService,
-            nativeCrash = crash,
-            sessionPartId = directory.sessionPartId,
-            deadPart = deadPart,
-            processIdentifier = processIdentifier,
-            stateJournal = stateJournal,
-        )
+        val sessionPartSpan = deadPart.getSessionPartSpan()
+        val sessionPartId = if (sessionPartSpan == null) {
+            directory.sessionPartId
+        } else {
+            sessionPartSpan.attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID) ?: return
+        }
+        val crash = nativeCrashService.getNativeCrashes().firstOrNull { it.sessionPartId == sessionPartId } ?: return
+        if (sessionPartSpan == null) {
+            resurrector.sendNativeCrashWithoutSpan(nativeCrashService, crash, directory, deadPart, stateJournal)
+        } else {
+            resurrector.sendNativeCrash(nativeCrashService, crash, sessionPartId, deadPart, processIdentifier, stateJournal)
+        }
         nativeCrashService.deleteNativeCrash(crash)
     }
 

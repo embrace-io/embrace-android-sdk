@@ -130,7 +130,7 @@ internal class StateChangeLogBuilderTest {
         changes: List<StateJournalRecord.Change> = emptyList(),
         limits: List<StateJournalRecord.Limit> = emptyList(),
         close: StateJournalRecord.Close?,
-    ) = StateJournalContents(OPENING, changes, limits, close, showsStop = false)
+    ) = StateJournalContents(OPENING, changes, limits, close, showsStop = false, readFailed = false)
 
     private companion object {
         const val PART_ID = "0123456789ABCDEF0123456789ABCDEF"

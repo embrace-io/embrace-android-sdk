@@ -44,6 +44,8 @@ message StateJournalOpeningProto {
   int64 start_time_ms = 2;
   repeated StateValueProto values = 3;
   repeated StateCountProto not_in_session_counts = 4;
+  // the process that wrote the journal, as its spans carry it, which is how a later launch tells a dead process's part
+  string process_identifier = 5;
 }
 
 message StateJournalChangeProto {

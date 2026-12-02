@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.state.capture.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.capture.StateUpdate
 import io.embrace.android.embracesdk.internal.state.journal.HandOverResult
 import io.embrace.android.embracesdk.internal.state.journal.StateJournal
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalEntry
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.state.replay.StateReplaySink
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
@@ -17,19 +18,17 @@ import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The one place a change of a state is numbered. Under its lock it only counts, copies values and queues records: the journal's
- * writer and the replay do their work on their own workers, so a reporter never waits on a file or on an app's code. The replay
- * is built on first use, under the lock, which costs one object and no thread.
- *
- * The replay takes its own short lock while this one is held, to queue an event. Its worker holds that lock while it walks the
- * waiting events, so a reporter can wait on that walk; the walk is bounded by the replay's cap on waiting events. The counts this
- * class makes in the SDK's own telemetry are made after its lock is let go; the replay counts an event it leaves out while
- * this lock is still held.
+ * The one place a change of a state is numbered. Under its lock it only counts, copies values and adds to queues: the journal's
+ * writer and the replay do their work on their own workers, so a reporter never waits on a file, on an app's code or on another
+ * lock. The replay is made before the recorder and given to it, and its queue needs no lock. The counts this class makes in the
+ * SDK's own telemetry are made after its lock is let go; the replay counts an event it leaves out while this lock is still held,
+ * from a call that takes no lock of the SDK's.
  */
 class StateRecorderImpl(
     private val clock: Clock,
     private val telemetryService: InternalTelemetryService,
-    private val replaySinkProvider: () -> StateReplaySink?,
+    private val replay: StateReplaySink?,
+    private val processIdentifierProvider: () -> String,
     private val globalLimit: Int = GLOBAL_CHANGE_LIMIT,
 ) : StateRecorder {
 
@@ -96,6 +95,8 @@ class StateRecorderImpl(
     }
 
     override fun switchJournal(next: StateJournal?, partStartTimeMs: Long) {
+        // read before the lock: the identifier can be built on first use
+        val processIdentifier = next?.let { processIdentifierProvider() }
         var stopped = 0
         synchronized(lock) {
             journal?.let { closing ->
@@ -106,9 +107,10 @@ class StateRecorderImpl(
             }
             journal = next
             journalStopped = false
-            if (next != null) {
+            if (next != null && processIdentifier != null) {
                 val snapshot = current
                 val opening = StateJournalRecord.Opening(
+                    processIdentifier = processIdentifier,
                     seq = snapshot.seq,
                     startTimeMs = partStartTimeMs,
                     entries = snapshot.entries,
@@ -120,10 +122,9 @@ class StateRecorderImpl(
                 globalLimitRefused = false
                 globalLimitRecorded = false
                 refusedTotal = 0
-                when (handOver(next, opening)) {
-                    HandOverResult.HANDED_OVER -> notifyReplay { it.onJournalOpened(next, opening, snapshot) }
-                    HandOverResult.STOPPED_NOW -> stopped++
-                    HandOverResult.REFUSED -> Unit
+                val entry = queueReplay { it.queueSnapshot(opening, snapshot) } ?: opening
+                if (handOver(next, entry) == HandOverResult.STOPPED_NOW) {
+                    stopped++
                 }
             }
         }
@@ -150,6 +151,11 @@ class StateRecorderImpl(
 
         val open = journal ?: run {
             notInSession[name] = (notInSession[name] ?: 0).saturatingAdd(1)
+            return NO_OUTCOME
+        }
+        // a stopped journal's part is still running, so the change counts against no limit and not as made outside a part
+        if (journalStopped || open.stopped) {
+            journalStopped = true
             return NO_OUTCOME
         }
         return recordInPart(open, update, snapshot, previous)
@@ -195,17 +201,8 @@ class StateRecorderImpl(
         snapshot: StateSnapshot,
         previous: StateEntry?,
     ): Outcome {
-        if (journalStopped) {
-            return NO_OUTCOME
-        }
-        return when (handOver(open, change)) {
-            HandOverResult.HANDED_OVER -> {
-                notifyReplay { it.onChange(open, change, snapshot, previous) }
-                NO_OUTCOME
-            }
-            HandOverResult.STOPPED_NOW -> Outcome(journalStopped = true)
-            HandOverResult.REFUSED -> NO_OUTCOME
-        }
+        val entry = queueReplay { it.queueChange(change, snapshot, previous) } ?: change
+        return if (handOver(open, entry) == HandOverResult.STOPPED_NOW) Outcome(journalStopped = true) else NO_OUTCOME
     }
 
     private inline fun refuse(
@@ -278,12 +275,14 @@ class StateRecorderImpl(
     }
 
     /**
-     * Hands [record] to [target], treating anything thrown as a hand-over that failed, so nothing a writer does reaches a reporter.
+     * Hands [entry] to [target], treating anything thrown as a hand-over that failed, so nothing a writer does reaches a reporter.
      */
-    private fun handOver(target: StateJournal, record: StateJournalRecord): HandOverResult {
+    private fun handOver(target: StateJournal, entry: StateJournalEntry): HandOverResult {
         val result = try {
-            target.handOver(record)
+            target.handOver(entry)
         } catch (ignored: Throwable) {
+            // the writer may not have queued it, so release whatever waits on it; a second settle is ignored
+            settleQuietly(entry)
             HandOverResult.STOPPED_NOW
         }
         if (result != HandOverResult.HANDED_OVER) {
@@ -292,11 +291,18 @@ class StateRecorderImpl(
         return result
     }
 
-    private inline fun notifyReplay(action: (StateReplaySink) -> Unit) {
+    private inline fun queueReplay(action: (StateReplaySink) -> StateJournalEntry?): StateJournalEntry? = try {
+        replay?.let(action)
+    } catch (ignored: Throwable) {
+        // the replay only queues; a failure there must not reach a reporter
+        null
+    }
+
+    private fun settleQuietly(entry: StateJournalEntry) {
         try {
-            replaySinkProvider()?.let(action)
+            entry.settle(false)
         } catch (ignored: Throwable) {
-            // the replay only queues; a failure there must not reach a reporter
+            // nothing a waiting event does may reach a reporter
         }
     }
 

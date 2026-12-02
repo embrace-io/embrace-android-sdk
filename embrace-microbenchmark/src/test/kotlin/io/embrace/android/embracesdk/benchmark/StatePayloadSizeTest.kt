@@ -107,7 +107,7 @@ internal class StatePayloadSizeTest(private val stateCount: Int) {
         val folder = newFolder()
         StateBenchmarkHarness(stateCount, StateVersion.V2, clock).use { harness ->
             val writer = harness.newJournalWriter(folder, inlineWorker())
-            writer.handOver(StateJournalRecord.Opening(0, clock.now(), emptyList(), emptyMap()))
+            writer.handOver(StateJournalRecord.Opening("test-process", 0, clock.now(), emptyList(), emptyMap()))
             var seq = 0L
             FULLEST_PART_LIMITS.forEach { (name, limit) ->
                 repeat(limit) {
@@ -421,10 +421,10 @@ internal class StatePayloadSizeTest(private val stateCount: Int) {
         private const val RANDOM_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
 
         private val EXPECTED = mapOf(
-            "3 states journal opening" to 81L,
+            "3 states journal opening" to 100L,
             "3 states journal per change, part of 50" to 32L,
             "3 states journal close, part of 50" to 6L,
-            "3 states journal file, part of 50" to 1732L,
+            "3 states journal file, part of 50" to 1751L,
             "3 states change log json, part of 50" to 9499L,
             "3 states change log json gzipped alone, part of 50" to 921L,
             "3 states change log gzipped in payload, part of 50" to 754L,
@@ -449,10 +449,10 @@ internal class StatePayloadSizeTest(private val stateCount: Int) {
             "3 states replay snapshot event json" to 509L,
             "3 states replay change event json" to 492L,
 
-            "10 states journal opening" to 224L,
+            "10 states journal opening" to 243L,
             "10 states journal per change, part of 50" to 31L,
             "10 states journal close, part of 50" to 6L,
-            "10 states journal file, part of 50" to 1818L,
+            "10 states journal file, part of 50" to 1837L,
             "10 states change log json, part of 50" to 9898L,
             "10 states change log json gzipped alone, part of 50" to 954L,
             "10 states change log gzipped in payload, part of 50" to 795L,

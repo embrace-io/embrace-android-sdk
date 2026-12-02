@@ -50,9 +50,22 @@ internal class StateBenchmarkHarness(
     private val eventBus = EventBus(errorHandler)
     private val registry = InstrumentationRegistryImpl(errorHandler)
 
+    private val replay: StateReplay? = if (replayEvents && version == StateVersion.V2 && appLogExporter != null) {
+        StateReplay(
+            loggerProvider = { telemetry.sdkLogger },
+            worker = BackgroundWorker(InlineScheduledExecutorService()),
+            processIdentifierProvider = { PROCESS_IDENTIFIER },
+            verbose = false,
+            telemetryService = NoopTelemetryService,
+            errorHandler = errorHandler,
+        )
+    } else {
+        null
+    }
+
     private val recorder: StateRecorderImpl? = when (version) {
         StateVersion.V1 -> null
-        StateVersion.V2 -> StateRecorderImpl(clock, NoopTelemetryService, { replay })
+        StateVersion.V2 -> StateRecorderImpl(clock, NoopTelemetryService, replay, { PROCESS_IDENTIFIER })
     }
 
     private val externalOtelConfig = ExternalOtelConfig().apply {
@@ -67,19 +80,6 @@ internal class StateBenchmarkHarness(
         eventMetadataProvider = ::stateMetadata,
         externalOtelConfig = externalOtelConfig,
     )
-
-    private val replay: StateReplay? = if (replayEvents && recorder != null && appLogExporter != null) {
-        StateReplay(
-            loggerProvider = { telemetry.sdkLogger },
-            worker = BackgroundWorker(InlineScheduledExecutorService()),
-            processIdentifierProvider = { PROCESS_IDENTIFIER },
-            verbose = false,
-            telemetryService = NoopTelemetryService,
-            errorHandler = errorHandler,
-        )
-    } else {
-        null
-    }
 
     private val args = BenchmarkInstrumentationArgs(
         configService = BenchmarkConfigService(
@@ -205,7 +205,7 @@ internal class StateBenchmarkHarness(
      * A journal writer for a part's folder, writing on [worker].
      */
     fun newJournalWriter(folder: BenchmarkPartFolder, worker: BackgroundWorker): StateJournalWriter =
-        StateJournalWriter(folder.target, worker, errorHandler, NoopTelemetryService, replay)
+        StateJournalWriter(folder.target, worker, errorHandler, NoopTelemetryService)
 
     /**
      * v1's span for the state at [index] in the part that is open.

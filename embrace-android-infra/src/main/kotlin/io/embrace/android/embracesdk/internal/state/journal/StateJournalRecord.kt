@@ -4,14 +4,23 @@ import io.embrace.android.embracesdk.internal.state.StateEntry
 
 /**
  * What the recorder hands a session part's journal. The writer adds a record of its own when it stops.
+ *
+ * A record that nothing waits on is its own [StateJournalEntry], so handing one over allocates nothing more.
  */
-sealed class StateJournalRecord {
+sealed class StateJournalRecord : StateJournalEntry {
+
+    override val record: StateJournalRecord
+        get() = this
+
+    override fun settle(written: Boolean) = Unit
 
     /**
-     * First record of a part's journal: the values and sequence number in force when the part began, its start time, and per state
-     * how many changes happened outside any part since the last journal ended or the process started.
+     * First record of a part's journal: the identifier of the process writing it, the values and sequence number in force when the
+     * part began, its start time, and per state how many changes happened outside any part since the last journal ended or the
+     * process started.
      */
     class Opening(
+        val processIdentifier: String,
         val seq: Long,
         val startTimeMs: Long,
         val entries: List<StateEntry>,

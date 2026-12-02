@@ -95,7 +95,7 @@ internal class StateJournalContentsTest {
             seq: Long = 0,
             entries: List<StateEntry> =
                 listOf(StateEntry("network", "wifi", false), StateEntry("power", "normal", true)),
-        ) = StateJournalRecord.Opening(seq, START_MS, entries, emptyMap())
+        ) = StateJournalRecord.Opening("test-process", seq, START_MS, entries, emptyMap())
 
         fun change(seq: Long, name: String, value: String = "cell") =
             StateJournalRecord.Change(seq, START_MS + seq, name, value, false, emptyMap())

@@ -19,7 +19,6 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalContents
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalRead
-import io.embrace.android.embracesdk.internal.state.journal.StateAppendListener
 import io.embrace.android.embracesdk.internal.state.journal.StateJournal
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
@@ -62,7 +61,6 @@ internal class SessionPartWriterStateJournalTest {
     private lateinit var errorHandler: FakeErrorHandler
     private lateinit var recorder: FakeStateRecorder
     private lateinit var writeTracker: SessionPartWriteTracker
-    private lateinit var appendListener: RecordingListener
     private lateinit var writesComplete: AtomicInteger
     private lateinit var writer: SessionPartWriterImpl
     private lateinit var sessionSpan: FakeEmbraceSdkSpan
@@ -82,7 +80,6 @@ internal class SessionPartWriterStateJournalTest {
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
         recorder = FakeStateRecorder()
         writeTracker = SessionPartWriteTracker()
-        appendListener = RecordingListener()
         writesComplete = AtomicInteger()
         sessionSpan = FakeEmbraceSdkSpan(type = EmbType.Ux.Session).apply { start(clock.now()) }
         currentSessionPartSpan = FakeCurrentSessionPartSpan(clock).apply { sessionPartSpan = sessionSpan }
@@ -103,7 +100,9 @@ internal class SessionPartWriterStateJournalTest {
         assertNotNull(switch.next)
         assertEquals(clock.now(), switch.partStartTimeMs)
         assertEquals(0L, journalOf(FIRST_PART_ID).opening.seq)
-        assertSame(switch.next, appendListener.appended.single().first)
+        val opening = recorder.openings.single()
+        assertSame(switch.next, opening.journal)
+        assertEquals(true, opening.written)
     }
 
     @Test
@@ -229,7 +228,6 @@ internal class SessionPartWriterStateJournalTest {
         writeTracker = writeTracker,
         onWritesComplete = { writesComplete.incrementAndGet() },
         stateRecorder = recorder,
-        stateAppendListener = { appendListener },
     )
 
     private fun awaitWorker() {
@@ -249,14 +247,4 @@ internal class SessionPartWriterStateJournalTest {
 
     private fun journalOf(sessionPartId: String): StateJournalContents =
         (readJournal(sessionPartId) as StateJournalRead.Read).contents
-
-    private class RecordingListener : StateAppendListener {
-        val appended = CopyOnWriteArrayList<Pair<StateJournal, StateJournalRecord>>()
-
-        override fun onAppended(journal: StateJournal, record: StateJournalRecord) {
-            appended.add(journal to record)
-        }
-
-        override fun onStopped(journal: StateJournal) = Unit
-    }
 }

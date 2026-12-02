@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 internal fun StateJournalRecord.toProto(): StateJournalRecordProto = when (this) {
     is StateJournalRecord.Opening -> StateJournalRecordProto(
         opening = StateJournalOpeningProto(
+            process_identifier = processIdentifier,
             seq = seq,
             start_time_ms = startTimeMs,
             values = entries.map { it.toProto() },
@@ -45,6 +46,7 @@ internal fun StateJournalRecord.toProto(): StateJournalRecordProto = when (this)
 }
 
 internal fun StateJournalOpeningProto.toRecord(): StateJournalRecord.Opening = StateJournalRecord.Opening(
+    processIdentifier = process_identifier,
     seq = seq,
     startTimeMs = start_time_ms,
     entries = values.map { it.toEntry() },

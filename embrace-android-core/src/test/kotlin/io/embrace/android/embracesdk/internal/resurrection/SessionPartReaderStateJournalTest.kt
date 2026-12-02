@@ -81,7 +81,7 @@ internal class SessionPartReaderStateJournalTest {
             links = emptyList(),
         )
 
-        private val opening = StateJournalRecord.Opening(0, START_MS, listOf(StateEntry("network", "wifi", false)), emptyMap())
+        private val opening = StateJournalRecord.Opening("test-process", 0, START_MS, listOf(StateEntry("network", "wifi", false)), emptyMap())
 
         private fun change(seq: Long) = StateJournalRecord.Change(seq, START_MS + seq, "network", "cell$seq", false, emptyMap())
     }
@@ -283,7 +283,7 @@ internal class SessionPartReaderStateJournalTest {
 
     private fun writeJournal(vararg records: StateJournalRecord) {
         val writer =
-            StateJournalWriter(target(), BackgroundWorker(journalExecutor), errorHandler, telemetryService, null)
+            StateJournalWriter(target(), BackgroundWorker(journalExecutor), errorHandler, telemetryService)
         records.forEach { writer.handOver(it) }
         journalExecutor.submit { writer.close() }.get(WAIT_SECONDS, TimeUnit.SECONDS)
     }

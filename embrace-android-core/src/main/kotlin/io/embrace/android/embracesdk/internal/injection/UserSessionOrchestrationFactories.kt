@@ -39,7 +39,6 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.state.StateRecorder
-import io.embrace.android.embracesdk.internal.state.journal.StateAppendListener
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.internal.storage.lazyFile
@@ -130,7 +129,6 @@ fun createSessionOrchestrator(
     sessionReadWorker: BackgroundWorker,
     sessionPartReader: SessionPartReader?,
     stateRecorder: StateRecorder? = null,
-    stateAppendListener: () -> StateAppendListener? = { null },
 ): SessionOrchestrator {
     val payloadMessageCollator = PayloadMessageCollatorImpl(
         sessionPartEnvelopeSource,
@@ -176,7 +174,6 @@ fun createSessionOrchestrator(
                 sessionReadWorker.submit { reader.readPersistedSessionParts() }
             },
             stateRecorder = stateRecorder,
-            stateAppendListener = stateAppendListener,
         ).also { writer ->
             userService.addUserInfoListener(writer::onMetadataChanged)
             spanRepository.addCompletedOtelSpansListener(writer::onSpanCompleted)

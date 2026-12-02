@@ -59,6 +59,13 @@ class SessionPartWriteTarget(
     }
 
     /**
+     * The directory holding [directory]'s telemetry, or null if it is not on disk, with nothing reported and the part not given up.
+     * For a writer that leaves a missing folder to the part's other writers to report.
+     */
+    fun partDirIfPresent(directory: SessionPartDirectory): File? =
+        File(sessionsDir.value, directory.dirName).takeIf(File::isDirectory)
+
+    /**
      * The directory holding [directory]'s telemetry, or null if it is not on disk.
      */
     fun partDir(directory: SessionPartDirectory, onMissing: (Throwable) -> Unit): File? {

@@ -77,7 +77,7 @@ internal class SessionReconstructionServiceStateJournalTest {
     @Test
     fun `a journal the writer left is read with the part`() {
         writeJournal(
-            StateJournalRecord.Opening(0, TIMESTAMP, listOf(StateEntry("network", "wifi", false)), emptyMap()),
+            StateJournalRecord.Opening("test-process", 0, TIMESTAMP, listOf(StateEntry("network", "wifi", false)), emptyMap()),
             StateJournalRecord.Change(1, TIMESTAMP + 1, "network", "cell", false, emptyMap()),
         )
 
@@ -91,7 +91,7 @@ internal class SessionReconstructionServiceStateJournalTest {
 
     @Test
     fun `a journal is not read where journals are not read`() {
-        writeJournal(StateJournalRecord.Opening(0, TIMESTAMP, emptyList(), emptyMap()))
+        writeJournal(StateJournalRecord.Opening("test-process", 0, TIMESTAMP, emptyList(), emptyMap()))
         assertSame(StateJournalRead.Absent, checkNotNull(service(readStateJournals = false).reconstruct(partDirectory)).stateJournal)
     }
 
@@ -128,7 +128,7 @@ internal class SessionReconstructionServiceStateJournalTest {
 
     private fun writeJournal(vararg records: StateJournalRecord) {
         val writer =
-            StateJournalWriter(target, BackgroundWorker(executor), errorHandler, FakeInternalTelemetryService(), null)
+            StateJournalWriter(target, BackgroundWorker(executor), errorHandler, FakeInternalTelemetryService())
         records.forEach { writer.handOver(it) }
         executor.submit { writer.close() }.get(WAIT_SECONDS, TimeUnit.SECONDS)
     }

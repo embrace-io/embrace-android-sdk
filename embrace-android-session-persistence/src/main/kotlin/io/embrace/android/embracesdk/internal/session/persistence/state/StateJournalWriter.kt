@@ -9,8 +9,8 @@ import io.embrace.android.embracesdk.internal.session.persistence.STATE_JOURNAL_
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
 import io.embrace.android.embracesdk.internal.state.StateDropCount
 import io.embrace.android.embracesdk.internal.state.journal.HandOverResult
-import io.embrace.android.embracesdk.internal.state.journal.StateAppendListener
 import io.embrace.android.embracesdk.internal.state.journal.StateJournal
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalEntry
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -26,13 +26,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Any failure, whether on the worker or in scheduling it, is final for this part: later records are dropped. A failure
  * found on the worker trims a torn tail and writes a stop marker, whose bytes are kept free under [maxBytes]; one at
  * scheduling leaves the file as it is.
+ *
+ * Every entry handed over is settled once, as written after its append or as dropped, so an event waiting on it is never
+ * left waiting by a journal that will not write it.
  */
 class StateJournalWriter internal constructor(
     private val target: SessionPartWriteTarget,
     private val worker: BackgroundWorker,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
-    private val appendListener: StateAppendListener?,
     private val maxBytes: Long,
     private val maxRecordBytes: Long,
     private val openFile: (File) -> AppendOnlyFile,
@@ -43,19 +45,17 @@ class StateJournalWriter internal constructor(
         worker: BackgroundWorker,
         errorHandler: ErrorHandler,
         telemetryService: InternalTelemetryService,
-        appendListener: StateAppendListener?,
     ) : this(
         target = target,
         worker = worker,
         errorHandler = errorHandler,
         telemetryService = telemetryService,
-        appendListener = appendListener,
         maxBytes = MAX_PART_FILE_BYTES,
         maxRecordBytes = MAX_RECORD_BYTES,
         openFile = ::StreamAppendOnlyFile,
     )
 
-    private val queue = ConcurrentLinkedQueue<StateJournalRecord>()
+    private val queue = ConcurrentLinkedQueue<StateJournalEntry>()
     private val drainScheduled = AtomicBoolean(false)
     private val drainTask = Runnable { drain() }
 
@@ -68,14 +68,19 @@ class StateJournalWriter internal constructor(
     private var writing = true
     private var started = false
 
-    override fun handOver(record: StateJournalRecord): HandOverResult {
+    override val stopped: Boolean
+        get() = refusing
+
+    override fun handOver(entry: StateJournalEntry): HandOverResult {
         if (refusing) {
+            settle(entry, false)
             return HandOverResult.REFUSED
         }
-        queue.add(record)
+        queue.add(entry)
         if (drainScheduled.compareAndSet(false, true) && !submitDrain()) {
             refusing = true
-            notifyStopped()
+            // this thread holds the drain flag, so no drain will take what is queued: what a drain already took it settles
+            dropQueued()
             return HandOverResult.STOPPED_NOW
         }
         return HandOverResult.HANDED_OVER
@@ -105,12 +110,10 @@ class StateJournalWriter internal constructor(
 
     private fun drain() {
         while (true) {
-            var record = queue.poll()
-            while (record != null) {
-                if (writing) {
-                    appendOrStop(record)
-                }
-                record = queue.poll()
+            var entry = queue.poll()
+            while (entry != null) {
+                settle(entry, writing && appendOrStop(entry.record))
+                entry = queue.poll()
             }
             drainScheduled.set(false)
             // a record queued after the last poll and before the flag was cleared would otherwise wait for the next
@@ -121,59 +124,71 @@ class StateJournalWriter internal constructor(
         }
     }
 
-    /**
-     * A throw nothing below expects still ends the journal, so the file never skips a record it was handed.
-     */
-    private fun appendOrStop(record: StateJournalRecord) {
-        try {
-            append(record)
-        } catch (exc: Exception) {
-            val open = file
-            if (open != null) {
-                failWrite(open, exc)
-            } else {
-                trackFailure(exc)
-                stopWriting()
-            }
+    private fun dropQueued() {
+        var entry = queue.poll()
+        while (entry != null) {
+            settle(entry, false)
+            entry = queue.poll()
         }
     }
 
-    private fun append(record: StateJournalRecord) {
-        val journalFile = file ?: openJournalFile() ?: return
+    private fun settle(entry: StateJournalEntry, written: Boolean) {
+        errorHandler.guardSdkCode(SdkErrorType.StateJournalWriteFail) { entry.settle(written) }
+    }
+
+    /**
+     * Returns whether [record] was appended. A throw nothing below expects still ends the journal, so the file never skips a
+     * record it was handed.
+     */
+    private fun appendOrStop(record: StateJournalRecord): Boolean = try {
+        append(record)
+    } catch (exc: Exception) {
+        val open = file
+        if (open != null) {
+            failWrite(open, exc)
+        } else {
+            trackFailure(exc)
+            stopWriting()
+        }
+        false
+    }
+
+    private fun append(record: StateJournalRecord): Boolean {
+        val journalFile = file ?: openJournalFile() ?: return false
         val proto = try {
             record.toProto()
         } catch (exc: Exception) {
-            return failWrite(journalFile, exc)
+            failWrite(journalFile, exc)
+            return false
         }
         val recordBytes = StateJournalRecordProto.ADAPTER.encodedSize(proto).toLong()
         val frame = StateJournalFormat.frame(proto)
         val bytes = if (started) frame else StateJournalFormat.VERSION_FRAME + frame
         val stopRoom = StateJournalFormat.STOP_FRAME.size
-        when {
+        return when {
             recordBytes > maxRecordBytes -> stopForLimit(journalFile)
             journalFile.size + bytes.size + stopRoom > maxBytes -> stopForLimit(journalFile)
-            else -> write(journalFile, record, bytes)
+            else -> write(journalFile, bytes)
         }
     }
 
-    private fun write(journalFile: AppendOnlyFile, record: StateJournalRecord, bytes: ByteArray) {
+    private fun write(journalFile: AppendOnlyFile, bytes: ByteArray): Boolean {
         val lastWhole = journalFile.size
         try {
             journalFile.append(bytes)
         } catch (exc: Exception) {
-            return failWrite(journalFile, exc, lastWhole)
+            failWrite(journalFile, exc, lastWhole)
+            return false
         }
         started = true
         target.counters.recordWrite(bytes.size.toLong())
-        appendListener?.let { listener ->
-            errorHandler.guardSdkCode(SdkErrorType.StateJournalWriteFail) { listener.onAppended(this, record) }
-        }
+        return true
     }
 
     private fun openJournalFile(): AppendOnlyFile? {
-        val partDir = target.directory?.let { target.partDir(it, ::trackFailure) }
+        val partDir = target.directory?.let(target::partDirIfPresent)
         if (partDir == null) {
-            // the folder's own error is tracked once by the write target
+            // the folder's own error, and the first of the part's other writers to find it gone, report it; this writer does not
             stopWriting()
             return null
         }
@@ -189,11 +204,12 @@ class StateJournalWriter internal constructor(
     /**
      * Size caps are final too; there is nothing to mark where not even the opening went in.
      */
-    private fun stopForLimit(journalFile: AppendOnlyFile) {
+    private fun stopForLimit(journalFile: AppendOnlyFile): Boolean {
         stopWriting()
         if (started) {
             appendStopRecord(journalFile)
         }
+        return false
     }
 
     /**
@@ -229,16 +245,13 @@ class StateJournalWriter internal constructor(
         writing = false
         refusing = true
         telemetryService.trackAppliedLimit(StateDropCount.JOURNAL_STOPPED.telemetryName, AppliedLimitType.DROP)
-        notifyStopped()
-    }
-
-    private fun notifyStopped() {
-        appendListener?.let { listener ->
-            errorHandler.guardSdkCode(SdkErrorType.StateJournalWriteFail) { listener.onStopped(this) }
-        }
     }
 
     private fun trackFailure(exc: Throwable) {
+        // a write that failed because the folder went is reported by the part's other writers, and not again here
+        if (target.directory?.let(target::partDirIfPresent) == null) {
+            return
+        }
         errorHandler.trackSdkError(SdkErrorType.StateJournalWriteFail, exc)
     }
 }

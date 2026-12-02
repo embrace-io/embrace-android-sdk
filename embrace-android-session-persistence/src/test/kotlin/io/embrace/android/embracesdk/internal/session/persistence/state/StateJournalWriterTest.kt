@@ -10,8 +10,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.state.StateDropCount
 import io.embrace.android.embracesdk.internal.state.StateEntry
 import io.embrace.android.embracesdk.internal.state.journal.HandOverResult
-import io.embrace.android.embracesdk.internal.state.journal.StateAppendListener
-import io.embrace.android.embracesdk.internal.state.journal.StateJournal
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalEntry
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
@@ -33,7 +32,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 internal class StateJournalWriterTest {
 
@@ -44,7 +42,6 @@ internal class StateJournalWriterTest {
     private lateinit var executor: ScheduledThreadPoolExecutor
     private lateinit var errorHandler: FakeErrorHandler
     private lateinit var telemetryService: FakeInternalTelemetryService
-    private lateinit var listener: RecordingListener
     private lateinit var target: SessionPartWriteTarget
 
     @Before
@@ -53,7 +50,6 @@ internal class StateJournalWriterTest {
         executor = ScheduledThreadPoolExecutor(1) { runnable -> Thread(runnable, WORKER_THREAD_NAME) }
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
         telemetryService = FakeInternalTelemetryService()
-        listener = RecordingListener()
         target = SessionPartWriteTarget(lazy { sessionsDir }, FakeClock()) { PART }
     }
 
@@ -67,8 +63,9 @@ internal class StateJournalWriterTest {
         createPartDir()
         val writer = writer()
         val records = listOf(opening(), change(1), limit(2), change(3), close(3))
+        val entries = records.map(::TrackedEntry)
 
-        records.forEach { assertEquals(HandOverResult.HANDED_OVER, writer.handOver(it)) }
+        entries.forEach { assertEquals(HandOverResult.HANDED_OVER, writer.handOver(it)) }
         awaitWorker()
 
         val contents = readContents()
@@ -77,9 +74,8 @@ internal class StateJournalWriterTest {
         assertEquals(3L, contents.close?.lastSeq)
         assertFalse(contents.cutShort)
         assertFalse(contents.showsStop)
-        assertEquals(records, listener.appended.map { it.record })
-        assertTrue(listener.appended.all { it.thread == WORKER_THREAD_NAME && it.journal === writer })
-        assertEquals(0, listener.stopped.get())
+        assertTrue(entries.all { it.settlements == listOf(true to WORKER_THREAD_NAME) })
+        assertFalse(writer.stopped)
         assertTrue(telemetryService.appliedLimits.isEmpty())
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
@@ -168,7 +164,7 @@ internal class StateJournalWriterTest {
         assertTrue(contents.showsStop)
         assertTrue(contents.cutShort)
         assertEquals(HandOverResult.REFUSED, writer.handOver(change(5)))
-        assertStoppedOnce()
+        assertStoppedOnce(writer)
     }
 
     @Test
@@ -185,7 +181,7 @@ internal class StateJournalWriterTest {
         val contents = readContents()
         assertEquals(listOf(1L), contents.changes.map { it.seq })
         assertTrue(contents.showsStop)
-        assertStoppedOnce()
+        assertStoppedOnce(writer)
     }
 
     @Test
@@ -194,14 +190,14 @@ internal class StateJournalWriterTest {
         val writer = writer(maxRecordBytes = SMALL_RECORD_LIMIT)
         val values = (1..10).map { StateEntry("state$it", "value$it", false) }
 
-        writer.handOver(opening(values))
-        writer.handOver(change(1))
+        val entries = listOf(opening(values), change(1)).map(::TrackedEntry)
+        entries.forEach(writer::handOver)
         awaitWorker()
 
         assertEquals(0L, journalFile().length())
         assertSame(StateJournalRead.Absent, read())
-        assertTrue(listener.appended.isEmpty())
-        assertStoppedOnce()
+        assertEquals(listOf(false, false), entries.map { it.written() })
+        assertStoppedOnce(writer)
     }
 
     @Test
@@ -209,15 +205,16 @@ internal class StateJournalWriterTest {
         createPartDir()
         val writer = writer(openFile = { PartlyFailingFile(it, failingAppend = 3) })
 
-        listOf(opening(), change(1), change(2), change(3)).forEach(writer::handOver)
+        val entries = listOf(opening(), change(1), change(2), change(3)).map(::TrackedEntry)
+        entries.forEach(writer::handOver)
         awaitWorker()
 
         val contents = readContents()
         assertEquals(listOf(1L), contents.changes.map { it.seq })
         assertTrue(contents.showsStop)
-        assertEquals(2, listener.appended.size)
+        assertEquals(listOf(true, true, false, false), entries.map { it.written() })
         assertEquals(listOf(SdkErrorType.StateJournalWriteFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
-        assertStoppedOnce()
+        assertStoppedOnce(writer)
     }
 
     @Test
@@ -231,7 +228,7 @@ internal class StateJournalWriterTest {
 
         assertEquals(0L, journalFile().length())
         assertSame(StateJournalRead.Absent, read())
-        assertStoppedOnce()
+        assertStoppedOnce(writer)
     }
 
     @Test
@@ -247,21 +244,41 @@ internal class StateJournalWriterTest {
         assertFalse(contents.showsStop)
         assertTrue(contents.cutShort)
         assertEquals(2, errorHandler.sdkErrorMessages.size)
-        assertStoppedOnce()
+        assertStoppedOnce(writer)
     }
 
     @Test
-    fun `a missing part folder stops the journal with one error`() {
+    fun `a missing part folder stops the journal and leaves the error to the part's other writers`() {
         val writer = writer()
+        val opening = TrackedEntry(opening())
 
-        writer.handOver(opening())
+        writer.handOver(opening)
         awaitWorker()
 
         assertFalse(journalFile().exists())
-        assertTrue(target.failed)
-        assertEquals(1, errorHandler.sdkErrorMessages.size)
+        // the part is not given up here, so the first of the part's other writers to find the folder gone reports it
+        assertFalse(target.failed)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+        assertEquals(listOf(false), listOf(opening.written()))
         assertEquals(HandOverResult.REFUSED, writer.handOver(change(1)))
-        assertStoppedOnce()
+        assertStoppedOnce(writer)
+    }
+
+    @Test
+    fun `a write that fails once another writer gave the folder up is not reported again`() {
+        createPartDir()
+        val writer = writer(openFile = { PartlyFailingFile(it, failingAppend = 2) })
+        writer.handOver(opening())
+        awaitWorker()
+        assertTrue(File(sessionsDir, PART.dirName).deleteRecursively())
+        assertEquals(null, target.partDir(PART) {})
+
+        writer.handOver(change(1))
+        awaitWorker()
+
+        assertTrue(target.failed)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+        assertStoppedOnce(writer)
     }
 
     @Test
@@ -270,10 +287,13 @@ internal class StateJournalWriterTest {
         executor.shutdown()
         val writer = writer()
 
-        assertEquals(HandOverResult.STOPPED_NOW, writer.handOver(opening()))
-        assertEquals(HandOverResult.REFUSED, writer.handOver(change(1)))
+        val entries = listOf(opening(), change(1)).map(::TrackedEntry)
+        assertEquals(HandOverResult.STOPPED_NOW, writer.handOver(entries[0]))
+        assertEquals(HandOverResult.REFUSED, writer.handOver(entries[1]))
 
-        assertEquals(1, listener.stopped.get())
+        // nothing will write either, so what waits on them is told at once, on the thread that handed them over
+        assertTrue(entries.all { it.settlements == listOf(false to Thread.currentThread().name) })
+        assertTrue(writer.stopped)
         // the recorder counts a stop it learns of from the hand-over
         assertTrue(telemetryService.appliedLimits.isEmpty())
         assertFalse(journalFile().exists())
@@ -287,9 +307,32 @@ internal class StateJournalWriterTest {
         executor.shutdown()
         val writer = writer()
 
-        assertEquals(HandOverResult.STOPPED_NOW, writer.handOver(opening()))
-        assertEquals(HandOverResult.REFUSED, writer.handOver(change(1)))
-        assertEquals(1, listener.stopped.get())
+        val entries = listOf(opening(), change(1)).map(::TrackedEntry)
+        assertEquals(HandOverResult.STOPPED_NOW, writer.handOver(entries[0]))
+        assertEquals(HandOverResult.REFUSED, writer.handOver(entries[1]))
+        assertEquals(listOf(false, false), entries.map { it.written() })
+        assertTrue(writer.stopped)
+    }
+
+    @Test
+    fun `what a drain under way takes is written though a later hand-over fails, and the rest is dropped`() {
+        createPartDir()
+        val firstAppend = CountDownLatch(1)
+        val releaseFirstAppend = CountDownLatch(1)
+        val writer = writer(openFile = { GatedFile(it, firstAppend, releaseFirstAppend) })
+        val entries = listOf(opening(), change(1), change(2)).map(::TrackedEntry)
+
+        assertEquals(HandOverResult.HANDED_OVER, writer.handOver(entries[0]))
+        assertTrue(firstAppend.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        // the drain is under way, so this is queued for it without a second drain being asked for
+        assertEquals(HandOverResult.HANDED_OVER, writer.handOver(entries[1]))
+        executor.shutdown()
+        releaseFirstAppend.countDown()
+        assertTrue(executor.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS))
+
+        assertEquals(HandOverResult.STOPPED_NOW, writer.handOver(entries[2]))
+        assertEquals(listOf(true, true, false), entries.map { it.written() })
+        assertEquals(listOf(1L), readContents().changes.map { it.seq })
     }
 
     @Test
@@ -308,15 +351,16 @@ internal class StateJournalWriterTest {
     }
 
     @Test
-    fun `a listener that throws does not stop the journal`() {
+    fun `an entry whose settle throws does not stop the journal`() {
         createPartDir()
-        val throwing = object : StateAppendListener {
-            override fun onAppended(journal: StateJournal, record: StateJournalRecord) = error("listener failed")
-            override fun onStopped(journal: StateJournal) = Unit
-        }
-        val writer = writer(appendListener = throwing)
+        val writer = writer()
 
-        listOf(opening(), change(1), close(1)).forEach(writer::handOver)
+        listOf(opening(), change(1), close(1)).forEach { record ->
+            writer.handOver(object : StateJournalEntry {
+                override val record: StateJournalRecord = record
+                override fun settle(written: Boolean) = error("settle failed")
+            })
+        }
         awaitWorker()
 
         assertFalse(readContents().cutShort)
@@ -326,22 +370,20 @@ internal class StateJournalWriterTest {
     private fun writer(
         maxBytes: Long = MAX_BYTES,
         maxRecordBytes: Long = MAX_RECORD_BYTES,
-        appendListener: StateAppendListener? = listener,
         openFile: (File) -> AppendOnlyFile = ::StreamAppendOnlyFile,
     ) = StateJournalWriter(
         target = target,
         worker = BackgroundWorker(executor),
         errorHandler = errorHandler,
         telemetryService = telemetryService,
-        appendListener = appendListener,
         maxBytes = maxBytes,
         maxRecordBytes = maxRecordBytes,
         openFile = openFile,
     )
 
-    private fun assertStoppedOnce() {
+    private fun assertStoppedOnce(writer: StateJournalWriter) {
         assertEquals(listOf(StateDropCount.JOURNAL_STOPPED.telemetryName to AppliedLimitType.DROP), telemetryService.appliedLimits)
-        assertEquals(1, listener.stopped.get())
+        assertTrue(writer.stopped)
     }
 
     private fun createPartDir() = assertTrue(File(sessionsDir, PART.dirName).mkdirs())
@@ -360,19 +402,44 @@ internal class StateJournalWriterTest {
 
     private fun frameSize(record: StateJournalRecord) = StateJournalFormat.frame(record.toProto()).size
 
-    private class Appended(val journal: StateJournal, val record: StateJournalRecord, val thread: String)
+    /**
+     * Keeps what its journal settled it as, and on which thread.
+     */
+    private class TrackedEntry(override val record: StateJournalRecord) : StateJournalEntry {
+        val settlements = CopyOnWriteArrayList<Pair<Boolean, String>>()
 
-    private class RecordingListener : StateAppendListener {
-        val appended = CopyOnWriteArrayList<Appended>()
-        val stopped = AtomicInteger()
-
-        override fun onAppended(journal: StateJournal, record: StateJournalRecord) {
-            appended.add(Appended(journal, record, Thread.currentThread().name))
+        override fun settle(written: Boolean) {
+            settlements.add(written to Thread.currentThread().name)
         }
 
-        override fun onStopped(journal: StateJournal) {
-            stopped.incrementAndGet()
+        fun written(): Boolean? = settlements.singleOrNull()?.first
+    }
+
+    /**
+     * Holds its first append until [release], once [entered] has said it began.
+     */
+    private class GatedFile(
+        file: File,
+        private val entered: CountDownLatch,
+        private val release: CountDownLatch,
+    ) : AppendOnlyFile {
+        private val delegate = StreamAppendOnlyFile(file)
+        private var appends = 0
+
+        override val size: Long
+            get() = delegate.size
+
+        override fun append(bytes: ByteArray) {
+            if (appends++ == 0) {
+                entered.countDown()
+                assertTrue(release.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            }
+            delegate.append(bytes)
         }
+
+        override fun truncate(size: Long) = delegate.truncate(size)
+
+        override fun close() = delegate.close()
     }
 
     /**
@@ -412,7 +479,8 @@ internal class StateJournalWriterTest {
         const val WORKER_THREAD_NAME = "journal-worker"
         const val MAX_BYTES = 12L * 1024 * 1024
         const val MAX_RECORD_BYTES = 1024L * 1024
-        const val SMALL_RECORD_LIMIT = 64L
+        // above an opening of a few states and its process identifier, below one of ten states
+        const val SMALL_RECORD_LIMIT = 96L
         const val PARTIAL_BYTES = 3
         const val THREADS = 4
         const val CHANGES_PER_THREAD = 250
@@ -430,7 +498,7 @@ internal class StateJournalWriterTest {
         private val OPENING_VALUES = listOf(StateEntry("network", "wifi", false), StateEntry("power", "normal", true))
 
         fun opening(values: List<StateEntry> = OPENING_VALUES) =
-            StateJournalRecord.Opening(0, START_MS, values, mapOf("power" to 2))
+            StateJournalRecord.Opening("test-process", 0, START_MS, values, mapOf("power" to 2))
 
         fun change(seq: Long, value: String = "cell") =
             StateJournalRecord.Change(seq, START_MS + seq, "network", value, false, mapOf("emb.app.state.frame" to "main"))

@@ -8,14 +8,18 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalWriter
 import io.embrace.android.embracesdk.internal.state.StateDropCount
+import io.embrace.android.embracesdk.internal.state.StateEntry
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.state.capture.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.capture.StateUpdate
-import io.embrace.android.embracesdk.internal.state.journal.StateAppendListener
-import io.embrace.android.embracesdk.internal.state.journal.StateJournal
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalEntry
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.state.recorder.StateRecorderImpl
+import io.embrace.android.embracesdk.internal.state.replay.StateReplaySink
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.worker.Worker
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,9 +28,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The SDK's worker pool cancels a task it can no longer run rather than throwing, so these check that the journal still
@@ -41,7 +42,7 @@ internal class StateJournalClosedWorkerTest {
     private lateinit var pool: WorkerThreadPoolImpl
     private lateinit var errorHandler: FakeErrorHandler
     private lateinit var telemetryService: FakeInternalTelemetryService
-    private lateinit var listener: RecordingListener
+    private lateinit var replay: SettlingReplaySink
     private lateinit var clock: FakeClock
     private lateinit var recorder: StateRecorderImpl
     private lateinit var network: StateDeclaration
@@ -53,9 +54,9 @@ internal class StateJournalClosedWorkerTest {
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
         pool = WorkerThreadPoolImpl(errorHandler)
         telemetryService = FakeInternalTelemetryService()
-        listener = RecordingListener()
+        replay = SettlingReplaySink()
         clock = FakeClock(START_MS)
-        recorder = StateRecorderImpl(clock, telemetryService, { null })
+        recorder = StateRecorderImpl(clock, telemetryService, replay, { "test-process" })
         network = StateDeclaration("network", 100, emptyList())
         recorder.onDeclaration(network)
     }
@@ -74,7 +75,9 @@ internal class StateJournalClosedWorkerTest {
 
         assertEquals(2L, recorder.currentSnapshot().seq)
         assertStoppedOnce()
-        assertEquals(emptyList<StateJournalRecord>(), listener.appended)
+        assertEquals(emptyList<StateJournalRecord>(), replay.written)
+        // the opening's event is let go, and the changes after the stop never queue one
+        assertEquals(listOf(0L), replay.dropped.map(::seqOf))
         assertFalse(journalFile().exists())
     }
 
@@ -91,7 +94,8 @@ internal class StateJournalClosedWorkerTest {
 
         assertEquals(3L, recorder.currentSnapshot().seq)
         assertStoppedOnce()
-        assertEquals(listOf(0L, 1L), listener.appended.map(::seqOf))
+        assertEquals(listOf(0L, 1L), replay.written.map(::seqOf))
+        assertEquals(listOf(2L), replay.dropped.map(::seqOf))
         assertEquals(writtenBytes, journalFile().length())
         assertTrue(writtenBytes > 0)
     }
@@ -101,7 +105,6 @@ internal class StateJournalClosedWorkerTest {
         pool.backgroundWorker(Worker.Background.SessionPersistenceWorker),
         errorHandler,
         telemetryService,
-        listener,
     )
 
     private fun report(value: String) {
@@ -110,7 +113,6 @@ internal class StateJournalClosedWorkerTest {
 
     private fun assertStoppedOnce() {
         assertEquals(listOf(StateDropCount.JOURNAL_STOPPED.telemetryName to AppliedLimitType.DROP), telemetryService.appliedLimits)
-        assertEquals(1, listener.stopped.get())
         assertEquals(emptyList<Any>(), errorHandler.sdkErrorMessages)
     }
 
@@ -123,16 +125,22 @@ internal class StateJournalClosedWorkerTest {
 
     private fun journalFile() = File(File(sessionsDir, PART.dirName), JOURNAL_FILE_NAME)
 
-    private class RecordingListener : StateAppendListener {
-        val appended = CopyOnWriteArrayList<StateJournalRecord>()
-        val stopped = AtomicInteger()
+    /**
+     * Queues nothing to emit, and keeps what the journal settled each opening and change as.
+     */
+    private class SettlingReplaySink : StateReplaySink {
+        val written = CopyOnWriteArrayList<StateJournalRecord>()
+        val dropped = CopyOnWriteArrayList<StateJournalRecord>()
 
-        override fun onAppended(journal: StateJournal, record: StateJournalRecord) {
-            appended.add(record)
-        }
+        override fun queueSnapshot(opening: StateJournalRecord.Opening, snapshot: StateSnapshot): StateJournalEntry = Entry(opening)
 
-        override fun onStopped(journal: StateJournal) {
-            stopped.incrementAndGet()
+        override fun queueChange(change: StateJournalRecord.Change, snapshot: StateSnapshot, previous: StateEntry?): StateJournalEntry =
+            Entry(change)
+
+        private inner class Entry(override val record: StateJournalRecord) : StateJournalEntry {
+            override fun settle(written: Boolean) {
+                (if (written) this@SettlingReplaySink.written else dropped).add(record)
+            }
         }
     }
 

@@ -119,7 +119,7 @@ internal class HostedSdkInternalInterfaceImplTest {
 
     @Test
     fun `a state report reaches the receiver its declaration carries and every call is counted`() {
-        val recorder = StateRecorderImpl(FakeClock(), telemetryService, { null })
+        val recorder = StateRecorderImpl(FakeClock(), telemetryService, null, { "test-process" })
         val received = mutableListOf<Pair<String, Long>>()
         recorder.onDeclaration(
             StateDeclaration("hosted", limit = 10, keys = emptyList(), hostedReceiver = { text, time -> received.add(text to time) }),

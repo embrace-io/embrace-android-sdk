@@ -8,7 +8,9 @@ import io.embrace.android.embracesdk.internal.state.capture.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.capture.StateUpdate
 import io.embrace.android.embracesdk.internal.state.fakes.FakeStateJournal
 import io.embrace.android.embracesdk.internal.state.fakes.FakeStateReplaySink
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalEntry
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.replay.StateReplaySink
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -16,6 +18,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 internal class StateRecorderImplTest {
 
@@ -31,7 +35,7 @@ internal class StateRecorderImplTest {
         clock = FakeClock(1_000)
         telemetry = FakeInternalTelemetryService()
         replay = FakeStateReplaySink()
-        recorder = StateRecorderImpl(clock, telemetry, { replay })
+        recorder = StateRecorderImpl(clock, telemetry, replay, { PROCESS_IDENTIFIER })
         network = StateDeclaration("network", 100, emptyList())
         screen = StateDeclaration("screen-automatic", 1000, listOf("smoothness.dropped_frames", "smoothness.expected_frames"))
         recorder.onDeclaration(network)
@@ -370,7 +374,9 @@ internal class StateRecorderImplTest {
             assertEquals(2, journal.records.size)
             assertEquals(3, journal.attempts)
             assertEquals(listOf("state_journal_stopped" to AppliedLimitType.DROP), telemetry.appliedLimits)
-            assertEquals(1, replay.changes.size)
+            // the change whose hand-over failed had its event queued, and the journal released it as dropped
+            assertEquals(listOf(1L, 2L), replay.changes.map { it.record.seq })
+            assertEquals(listOf(true, true, false), replay.settled.map { it.second })
         }
     }
 
@@ -383,12 +389,12 @@ internal class StateRecorderImplTest {
 
         assertEquals(1, journal.attempts)
         assertEquals(listOf("state_journal_stopped" to AppliedLimitType.DROP), telemetry.appliedLimits)
-        assertEquals(emptyList<Any>(), replay.openings)
+        assertEquals(listOf(false), replay.settled.map { it.second })
     }
 
     @Test
     fun `a replay that throws never reaches the reporter`() {
-        recorder = StateRecorderImpl(clock, telemetry, { error("replay failed") })
+        recorder = StateRecorderImpl(clock, telemetry, ThrowingReplaySink(), { PROCESS_IDENTIFIER })
         recorder.onDeclaration(network)
         recorder.switchJournal(FakeStateJournal(), 1_000)
         report(network, "unknown")
@@ -424,6 +430,58 @@ internal class StateRecorderImplTest {
         assertTrue(telemetry.appliedLimits.isEmpty())
     }
 
+    @Test
+    fun `a change after the part's journal stopped on its worker counts against nothing and makes no event`() {
+        val journal = FakeStateJournal()
+        recorder.switchJournal(journal, 1_000)
+        report(network, "unknown")
+        journal.stopOnWorker()
+        repeat(150) { report(network, "value-$it") }
+        recorder.switchJournal(FakeStateJournal(), 2_000)
+
+        assertEquals(151L, recorder.currentSnapshot().seq)
+        assertEquals("value-149", recorder.currentSnapshot().entry("network")?.value)
+        assertEquals(listOf(1L), journal.recordsOf<StateJournalRecord.Change>().map { it.seq })
+        assertEquals(listOf(1L), replay.changes.map { it.record.seq })
+        assertTrue(telemetry.appliedLimits.isEmpty())
+        // the part was still running, so none of those changes was made outside a part
+        assertEquals(emptyMap<String, Int>(), replay.openings.last().first.notInSessionCounts)
+    }
+
+    @Test
+    fun `an opening names the process that writes the journal`() {
+        val journal = FakeStateJournal()
+        recorder.switchJournal(journal, 1_000)
+
+        assertEquals(PROCESS_IDENTIFIER, journal.recordsOf<StateJournalRecord.Opening>().single().processIdentifier)
+    }
+
+    @Test
+    fun `a reporter does not wait while the process identifier is first worked out`() {
+        val inProvider = CountDownLatch(1)
+        val releaseProvider = CountDownLatch(1)
+        recorder = StateRecorderImpl(clock, telemetry, replay, {
+            inProvider.countDown()
+            assertTrue(releaseProvider.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            PROCESS_IDENTIFIER
+        })
+        recorder.onDeclaration(network)
+        val opener = Thread { recorder.switchJournal(FakeStateJournal(), 1_000) }
+        opener.start()
+        assertTrue(inProvider.await(WAIT_SECONDS, TimeUnit.SECONDS))
+
+        val reported = CountDownLatch(1)
+        Thread {
+            report(network, "unknown")
+            reported.countDown()
+        }.start()
+        val reportedWhileHeld = reported.await(WAIT_SECONDS, TimeUnit.SECONDS)
+        releaseProvider.countDown()
+        opener.join(WAIT_SECONDS * 1_000)
+
+        assertTrue(reportedWhileHeld)
+    }
+
     private fun report(
         declaration: StateDeclaration,
         value: String,
@@ -433,5 +491,18 @@ internal class StateRecorderImplTest {
         drops: Int = 0,
     ) {
         recorder.onUpdate(StateUpdate(declaration, value, generated, timeMs, attributes, drops))
+    }
+
+    private class ThrowingReplaySink : StateReplaySink {
+        override fun queueSnapshot(opening: StateJournalRecord.Opening, snapshot: StateSnapshot): StateJournalEntry =
+            error("replay failed")
+
+        override fun queueChange(change: StateJournalRecord.Change, snapshot: StateSnapshot, previous: StateEntry?): StateJournalEntry =
+            error("replay failed")
+    }
+
+    private companion object {
+        const val PROCESS_IDENTIFIER = "a1b2c3d4e5f60718"
+        const val WAIT_SECONDS = 10L
     }
 }

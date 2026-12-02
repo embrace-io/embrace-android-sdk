@@ -25,7 +25,6 @@ import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsW
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalWriter
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.state.StateRecorder
-import io.embrace.android.embracesdk.internal.state.journal.StateAppendListener
 import io.embrace.android.embracesdk.internal.state.journal.StateJournal
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -60,7 +59,6 @@ class SessionPartWriterImpl(
     private val writeTracker: SessionPartWriteTracker = SessionPartWriteTracker(),
     private val onWritesComplete: () -> Unit = {},
     private val stateRecorder: StateRecorder? = null,
-    private val stateAppendListener: () -> StateAppendListener? = { null },
 ) : SessionPartWriter {
 
     internal companion object {
@@ -450,7 +448,7 @@ class SessionPartWriterImpl(
         val completedSpans = CompletedSpansWriter(target, errorHandler)
         val spanSnapshots = SpanSnapshotsWriter(target, errorHandler)
         val stateJournal: StateJournalWriter? = stateRecorder?.let {
-            StateJournalWriter(target, worker, errorHandler, telemetryService, stateAppendListener())
+            StateJournalWriter(target, worker, errorHandler, telemetryService)
         }
 
         val metadataWrites = TelemetryWriteScheduler(

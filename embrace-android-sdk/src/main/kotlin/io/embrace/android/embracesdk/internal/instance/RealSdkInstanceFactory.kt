@@ -82,6 +82,7 @@ import io.embrace.android.embracesdk.internal.logs.LogLimitingServiceImpl
 import io.embrace.android.embracesdk.internal.logs.LogServiceImpl
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentService
 import io.embrace.android.embracesdk.internal.network.parent.NetworkSpanParents
+import io.embrace.android.embracesdk.internal.otel.config.OtelSdkConfig
 import io.embrace.android.embracesdk.internal.otel.impl.EmbClock
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
@@ -93,6 +94,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
 import io.embrace.android.embracesdk.internal.otel.state.StateOtelConfig
+import io.embrace.android.embracesdk.internal.otel.state.StateRenderingDecision
 import io.embrace.android.embracesdk.internal.otel.state.StateReplay
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
@@ -164,7 +166,8 @@ internal fun createRealSdkInstance(
     lateinit var spanService: Lazy<SpanService>
     lateinit var embraceSpanFactory: EmbraceSpanFactory
     lateinit var sessionOrchestrator: SessionOrchestrator
-    lateinit var stateReplay: Lazy<StateReplay?>
+    lateinit var otelSdkConfig: Lazy<OtelSdkConfig>
+    lateinit var otelSdkWrapper: Lazy<OtelSdkWrapper>
 
     val startupClassifier = init(name = "startup-classifier", recordDuration = true) {
         StartupClassifierImpl()
@@ -173,10 +176,36 @@ internal fun createRealSdkInstance(
     val workerThreadPool = init("worker-thread-pool") { configLoadServices.workerThreadPool }
     val configService = init("config-service") { configLoadServices.configService }
 
-    // The replay is built further down, and only on first use, so the recorder asks for it each time it needs it.
+    // with v2 on, the app's receivers are read once here, and the pipeline and what state gives the app are both built from that
+    // read. With it off the pipeline reads them as it always has.
+    val appOtelConfig = if (configService.stateCaptureV2Enabled) {
+        preStartServices.externalOtelConfig.copy()
+    } else {
+        preStartServices.externalOtelConfig
+    }
+    val stateRenderingDecision = if (configService.stateCaptureV2Enabled) {
+        StateRenderingDecision(configService.stateRenderingSetting, appOtelConfig)
+    } else {
+        null
+    }
+
+    // made as the SDK starts and handed to the recorder, so nothing builds it under the recorder's lock
+    val stateReplay: StateReplay? = init("state-replay") {
+        stateRenderingDecision?.takeIf { it.hasAppLogReceivers }?.let { decision ->
+            StateReplay(
+                loggerProvider = { otelSdkWrapper.value.sdkLogger },
+                worker = workerThreadPool.backgroundWorker(Worker.Background.StateReplayWorker),
+                processIdentifierProvider = { otelSdkConfig.value.processIdentifier },
+                verbose = decision.verbose,
+                telemetryService = telemetryService,
+                errorHandler = errorHandler,
+            )
+        }
+    }
+
     val stateRecorder: StateRecorderImpl? = init("state-recorder") {
         if (configService.stateCaptureV2Enabled) {
-            StateRecorderImpl(clock, telemetryService, { stateReplay.value })
+            StateRecorderImpl(clock, telemetryService, stateReplay, { otelSdkConfig.value.processIdentifier })
         } else {
             null
         }
@@ -206,11 +235,11 @@ internal fun createRealSdkInstance(
 
     val logSink = init("log-sink") { LogSinkImpl(errorHandler) }
 
-    val stateOtelConfig = stateRecorder?.let {
-        StateOtelConfig(it, configService.stateRenderingSetting, preStartServices.externalOtelConfig)
+    val stateOtelConfig = stateRecorder?.let { recorder ->
+        stateRenderingDecision?.let { StateOtelConfig(recorder, it) }
     }
 
-    val otelSdkConfig = lazy {
+    otelSdkConfig = lazy {
         EmbTrace.trace("otel-sdk-config-init") {
             overrides?.otelSdkConfig.resolve {
                 createOtelSdkConfig(
@@ -220,7 +249,7 @@ internal fun createRealSdkInstance(
                     systemInfo = systemInfo,
                     uuidSource = uuidSource,
                     errorHandler = errorHandler,
-                    externalOtelConfig = preStartServices.externalOtelConfig,
+                    externalOtelConfig = appOtelConfig,
                     sessionIdsProvider = otelSignalContext::getSessionIdsProvider,
                     userIdProvider = otelSignalContext::getUserId,
                     eventMetadataProvider = otelSignalContext::getEventMetadata,
@@ -231,7 +260,7 @@ internal fun createRealSdkInstance(
         }
     }
 
-    val otelSdkWrapper = lazy {
+    otelSdkWrapper = lazy {
         EmbTrace.trace("otel-sdk-wrapper-init") {
             overrides?.otelSdkWrapper.resolve {
                 OtelSdkWrapper(
@@ -296,19 +325,6 @@ internal fun createRealSdkInstance(
             errorHandler = errorHandler,
             stateConfig = stateOtelConfig,
         )
-    }
-
-    stateReplay = lazy {
-        stateOtelConfig?.takeIf { it.hasAppLogReceivers }?.let {
-            StateReplay(
-                loggerProvider = { otelSdkWrapper.value.sdkLogger },
-                worker = workerThreadPool.backgroundWorker(Worker.Background.StateReplayWorker),
-                processIdentifierProvider = { otelSdkConfig.value.processIdentifier },
-                verbose = it.verbose,
-                telemetryService = telemetryService,
-                errorHandler = errorHandler,
-            )
-        }
     }
 
     spanService = lazy {
@@ -853,7 +869,6 @@ internal fun createRealSdkInstance(
                 sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 sessionPartReader = sessionPartReader,
                 stateRecorder = stateRecorder,
-                stateAppendListener = { stateReplay.value },
             )
         }
     }

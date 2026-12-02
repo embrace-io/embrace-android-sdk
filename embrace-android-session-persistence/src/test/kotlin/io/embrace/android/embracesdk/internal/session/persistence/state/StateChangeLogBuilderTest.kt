@@ -142,6 +142,7 @@ internal class StateChangeLogBuilderTest {
         const val PART_END_NANOS = (START_MS + 60_000) * NANOS_PER_MILLI
 
         val OPENING = StateJournalRecord.Opening(
+            processIdentifier = "test-process",
             seq = 0,
             startTimeMs = START_MS,
             entries = listOf(StateEntry("network", "wifi", false), StateEntry("power", "normal", true)),

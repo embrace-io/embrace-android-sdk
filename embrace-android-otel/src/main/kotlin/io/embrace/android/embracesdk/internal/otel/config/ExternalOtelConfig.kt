@@ -51,6 +51,18 @@ class ExternalOtelConfig {
 
     fun getResourceAttributes(): Map<String, String> = resourceAttributes
 
+    /**
+     * A copy of what the app has added so far, which nothing added later changes: the one read the SDK builds from when every
+     * part of it has to agree on the same receivers.
+     */
+    fun copy(): ExternalOtelConfig = ExternalOtelConfig().also { copy ->
+        copy.spanExporters.addAll(spanExporters)
+        copy.spanProcessors.addAll(spanProcessors)
+        copy.logExporters.addAll(logExporters)
+        copy.logRecordProcessors.addAll(logRecordProcessors)
+        copy.resourceAttributes.putAll(resourceAttributes)
+    }
+
     fun hasConfiguredOtlpExport(): Boolean = logExporters.isNotEmpty() || logRecordProcessors.isNotEmpty() ||
         spanExporters.isNotEmpty() || spanProcessors.isNotEmpty()
 }

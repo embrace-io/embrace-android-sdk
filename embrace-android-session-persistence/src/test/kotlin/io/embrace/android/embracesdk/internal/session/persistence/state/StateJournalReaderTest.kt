@@ -252,14 +252,15 @@ internal class StateJournalReaderTest {
 
     private companion object {
         const val START_MS = 1_700_000_000_000L
-        const val SMALL_RECORD_LIMIT = 64L
+        // above an opening of a few states and its process identifier, below one of ten states
+        const val SMALL_RECORD_LIMIT = 96L
 
         /** A record frame whose bytes declare a field longer than the record holds. */
         val BROKEN_RECORD = byteArrayOf(0x12, 0x03, 0x0A, 0x05, 0x01)
 
         val OPENING_VALUES = listOf(StateEntry("network", "wifi", false), StateEntry("power", "normal", true))
 
-        fun opening(seq: Long = 0) = StateJournalRecord.Opening(seq, START_MS, OPENING_VALUES, mapOf("power" to 2))
+        fun opening(seq: Long = 0) = StateJournalRecord.Opening("test-process", seq, START_MS, OPENING_VALUES, mapOf("power" to 2))
 
         fun change(seq: Long, value: String = "cell") =
             StateJournalRecord.Change(seq, START_MS + seq, "network", value, false, emptyMap())

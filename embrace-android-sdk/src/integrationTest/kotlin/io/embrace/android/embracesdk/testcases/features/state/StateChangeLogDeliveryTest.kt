@@ -187,6 +187,28 @@ internal class StateChangeLogDeliveryTest {
         )
     }
 
+    /**
+     * Pins a known shortfall: the first part's span is made as the SDK starts, while its journal opens at the first foreground,
+     * once the data sources have given values. Fixing either end makes this fail.
+     */
+    @Test
+    fun `a cold start's first foreground part has no number on its span though its log begins above zero`() {
+        testRule.runTest(
+            persistedRemoteConfig = v2Config(),
+            testCaseAction = {
+                recordSession()
+            },
+            assertAction = {
+                val envelope = getSingleSessionEnvelope()
+                val changeLog = envelope.changeLog()
+
+                assertNull(envelope.findSessionPartSpan().attr(StateAttributeKeys.SEQ))
+                assertTrue(checkNotNull(changeLog.attr(StateAttributeKeys.INITIAL_SEQ)).toLong() > 0)
+                assertTrue(changeLog.keysStartingWith(StateAttributeKeys.INITIAL_VALUE_PREFIX).isNotEmpty())
+            },
+        )
+    }
+
     @Test
     fun `a state past its own limit is counted with its drops and its final value on a whole log`() {
         val changes = 105

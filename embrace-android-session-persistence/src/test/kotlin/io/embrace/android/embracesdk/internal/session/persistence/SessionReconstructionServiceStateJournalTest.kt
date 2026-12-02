@@ -9,6 +9,11 @@ import io.embrace.android.embracesdk.internal.session.persistence.state.StateJou
 import io.embrace.android.embracesdk.internal.state.StateEntry
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
+import okio.Buffer
+import okio.BufferedSource
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -107,6 +112,17 @@ internal class SessionReconstructionServiceStateJournalTest {
         assertEquals(listOf(fullyPopulatedSpan), part.envelope.data.spans)
     }
 
+    @Test
+    fun `a journal whose read throws something other than an I-O error is unread and not tracked`() {
+        val source = JournalThrowingSource(FileSessionPartSource(File(sessionsDir, partDirectory.dirName)))
+
+        val part = checkNotNull(SessionPartDecoder(errorHandler, readStateJournal = true).decode(source))
+
+        assertSame(StateJournalRead.Unread, part.stateJournal)
+        assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+        assertEquals(listOf(fullyPopulatedSpan), part.envelope.data.spans)
+    }
+
     private fun service(readStateJournals: Boolean) =
         SessionReconstructionService(lazy { sessionsDir }, errorHandler, readStateJournals)
 
@@ -118,4 +134,23 @@ internal class SessionReconstructionServiceStateJournalTest {
     }
 
     private fun journalFile(): File = File(File(sessionsDir, partDirectory.dirName), STATE_JOURNAL_FILE_NAME)
+
+    /**
+     * Serves a part's files from [files], and a journal whose first read throws an unchecked exception.
+     */
+    private class JournalThrowingSource(private val files: SessionPartSource) : SessionPartSource {
+        override fun exists(file: SessionPartFile): Boolean = file == SessionPartFile.STATE_JOURNAL || files.exists(file)
+
+        override fun open(file: SessionPartFile): BufferedSource? = if (file == SessionPartFile.STATE_JOURNAL) {
+            object : Source {
+                override fun read(sink: Buffer, byteCount: Long): Long = throw IllegalStateException("unreadable")
+                override fun timeout(): Timeout = Timeout.NONE
+                override fun close() = Unit
+            }.buffer()
+        } else {
+            files.open(file)
+        }
+
+        override fun sizeBytes(file: SessionPartFile): Long = files.sizeBytes(file)
+    }
 }

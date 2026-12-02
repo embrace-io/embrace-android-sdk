@@ -20,6 +20,7 @@ import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.semconv.LogAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -288,6 +289,17 @@ internal class EmbraceLogRecordProcessorStateTest {
         assertNull(log.attributes[SESSION_KEY])
         assertFalse(log.attributes.containsKey(StateAttributeKeys.PACKED))
         assertEquals(0, source.currentReads)
+    }
+
+    @Test
+    fun `a record id already on an app only record is replaced by the SDK's own`() {
+        val log = sdkLog().apply {
+            setStringAttribute(LogAttributes.LOG_RECORD_UID, "declared-by-a-state")
+        }
+        createProcessor().onEmit(log, rootContext().set(StateContextKeys.APP_ONLY_RECORD, true))
+
+        val recordId = checkNotNull(log.attributes[LogAttributes.LOG_RECORD_UID])
+        assertNotEquals("declared-by-a-state", recordId)
     }
 
     @Test

@@ -78,11 +78,8 @@ class SessionPartDecoder(
         return SystemTrace.trace(SessionPartFile.STATE_JOURNAL.traceSection) {
             try {
                 source.open(SessionPartFile.STATE_JOURNAL)?.use(journalReader::read) ?: StateJournalRead.Absent
-            } catch (exc: IOException) {
-                StateJournalRead.Unread
             } catch (exc: Exception) {
-                // a journal that cannot be read must not cost the rest of its part
-                errorHandler.trackSdkError(SdkErrorType.StateJournalReadFail, exc)
+                // a journal that cannot be read must not cost the rest of its part. It is counted where it is left unread, not tracked
                 StateJournalRead.Unread
             }
         }

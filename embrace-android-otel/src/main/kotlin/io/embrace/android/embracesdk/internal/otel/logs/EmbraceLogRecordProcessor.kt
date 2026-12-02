@@ -117,9 +117,8 @@ internal class EmbraceLogRecordProcessor(
     }
 
     private fun exportToAppOnly(log: ReadWriteLogRecord) {
-        if (!log.attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
-            log.setStringAttribute(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
-        }
+        // set over any value already there, so a state that declares the same key cannot replace the record's id
+        log.setStringAttribute(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
         logRecordExporter.exportToAppExporters(listOf(log))
     }
 

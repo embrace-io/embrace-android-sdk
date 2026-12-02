@@ -19,8 +19,12 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The one place a change of a state is numbered. Under its lock it only counts, copies values and queues records: the journal's
  * writer and the replay do their work on their own workers, so a reporter never waits on a file or on an app's code. The replay
- * is built on first use, under the lock, which costs one object and no thread. Everything a change is counted for in the SDK's
- * own telemetry is counted after the lock is let go.
+ * is built on first use, under the lock, which costs one object and no thread.
+ *
+ * The replay takes its own short lock while this one is held, to queue an event. Its worker holds that lock while it walks the
+ * waiting events, so a reporter can wait on that walk; the walk is bounded by the replay's cap on waiting events. The counts this
+ * class makes in the SDK's own telemetry are made after its lock is let go; the replay counts an event it leaves out while
+ * this lock is still held.
  */
 class StateRecorderImpl(
     private val clock: Clock,

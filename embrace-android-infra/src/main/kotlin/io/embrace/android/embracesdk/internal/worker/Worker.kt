@@ -44,6 +44,11 @@ sealed class Worker(val threadName: String) {
         object SessionPersistenceWorker : Background("session-persistence")
 
         /**
+         * Runs [io.embrace.android.embracesdk.internal.state.replay.StateReplayQueue] and nothing else.
+         */
+        object StateEventWorker : Background("state-event")
+
+        /**
          * Monitor thread that checks the main thread for thread blockages
          */
         object ThreadBlockageWatchdogWorker : Background("thread-blockage-watchdog")

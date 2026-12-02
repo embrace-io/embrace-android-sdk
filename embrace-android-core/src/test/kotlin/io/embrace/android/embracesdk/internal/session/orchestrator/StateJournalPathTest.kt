@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorServic
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
+import io.embrace.android.embracesdk.fakes.FakeStateEventEmitter
 import io.embrace.android.embracesdk.fakes.fakeBackgroundWorker
 import io.embrace.android.embracesdk.internal.injection.WorkerThreadPoolImpl
 import io.embrace.android.embracesdk.internal.payload.Attribute
@@ -22,6 +23,8 @@ import io.embrace.android.embracesdk.internal.state.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.StateRecorder
 import io.embrace.android.embracesdk.internal.state.StateUpdate
 import io.embrace.android.embracesdk.internal.state.StateValue
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.replay.StateReplayQueue
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
@@ -34,7 +37,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
 import kotlin.random.Random
 
@@ -119,6 +126,70 @@ internal class StateJournalPathTest {
     }
 
     @Test
+    fun `a Change polled by an ending drain before its own submit is rejected still reaches the emitter`() {
+        val emitter = FakeStateEventEmitter()
+        recorder = StateRecorder(clock, telemetry)
+        recorder.replay = StateReplayQueue(fakeBackgroundWorker(), emitter, telemetry, FakeErrorHandler(), false)
+        recorder.onDeclaration(network)
+
+        // the drain waits before its second poll until the change is queued; the reporter then waits, with nothing scheduled
+        // for the change, until that pass has finished and the executor is shut down. Reflection is needed because no public
+        // hook can pause an offer between queueing a record and claiming the schedule flag
+        val writerThread = ScheduledThreadPoolExecutor(1)
+        val changeQueued = CountDownLatch(1)
+        val passFinishing = CountDownLatch(1)
+        val queue = object : ConcurrentLinkedQueue<StateJournalRecord>() {
+            private val adds = AtomicInteger()
+            private val polls = AtomicInteger()
+
+            override fun add(element: StateJournalRecord): Boolean {
+                val added = super.add(element)
+                if (adds.incrementAndGet() == 2) {
+                    changeQueued.countDown()
+                    assertTrue(passFinishing.await(10, TimeUnit.SECONDS))
+                    writerThread.shutdown()
+                }
+                return added
+            }
+
+            override fun poll(): StateJournalRecord? {
+                if (polls.incrementAndGet() == 2) {
+                    assertTrue(changeQueued.await(10, TimeUnit.SECONDS))
+                }
+                return super.poll()
+            }
+
+            override fun isEmpty(): Boolean {
+                passFinishing.countDown()
+                return super.isEmpty()
+            }
+        }
+        val journal = journal(BackgroundWorker(writerThread))
+        QueuedStateJournal::class.java.getDeclaredField("queue").apply { isAccessible = true }.set(journal, queue)
+
+        recorder.beginJournal(journal, clock.now())
+        report(network, "wifi")
+        assertTrue(writerThread.awaitTermination(10, TimeUnit.SECONDS))
+
+        // the change is in the file and has its event, and the failed hand-over is the stop
+        val afterFailure = StateJournalReader().read(partDir) as StateJournalContents
+        assertEquals("wifi", afterFailure.lastListedValues().valueOf("network")?.text)
+        assertEquals(listOf(1L), emitter.emittedChangeSequences)
+        assertEquals(1, stops())
+        assertEquals(0, eventsLeftOut())
+
+        // a later change and the part's end add nothing to the file, make no event and are not counted
+        report(network, "none")
+        recorder.endJournal()
+        val atEnd = StateJournalReader().read(partDir) as StateJournalContents
+        assertEquals("wifi", atEnd.lastListedValues().valueOf("network")?.text)
+        assertFalse(atEnd.closed)
+        assertEquals(listOf(1L), emitter.emittedChangeSequences)
+        assertEquals(1, stops())
+        assertEquals(0, eventsLeftOut())
+    }
+
+    @Test
     fun `1200 changes of 100 random characters compress to well under the upload limit`() {
         val random = Random(1)
         fun value() = String(CharArray(100) { VALUE_CHARS[random.nextInt(VALUE_CHARS.length)] })
@@ -162,6 +233,10 @@ internal class StateJournalPathTest {
     }
 
     private fun stops() = telemetry.appliedLimits.count { it == StateCounts.JOURNAL_STOPPED to AppliedLimitType.DROP }
+
+    private fun eventsLeftOut() = telemetry.appliedLimits.count {
+        it == StateCounts.EVENT_LEFT_OUT to AppliedLimitType.DROP
+    }
 
     private companion object {
         const val MAX_UPLOAD_BYTES = 3 * 1024 * 1024

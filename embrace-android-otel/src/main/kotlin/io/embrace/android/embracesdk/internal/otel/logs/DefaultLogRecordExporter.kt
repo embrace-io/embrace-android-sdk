@@ -45,6 +45,12 @@ internal class DefaultLogRecordExporter(
         return result?.toResultCode() ?: OperationResultCode.Success
     }
 
+    override fun exportToAppOnly(record: LogRecordData) {
+        if (exportCheck()) {
+            exportExternally(listOf(record))
+        }
+    }
+
     private fun exportExternally(telemetry: List<LogRecordData>) {
         if (externalExporters.isNotEmpty()) {
             val snapshot = telemetry.map { (it as? ReadableLogRecord)?.toLogRecordData() ?: it }

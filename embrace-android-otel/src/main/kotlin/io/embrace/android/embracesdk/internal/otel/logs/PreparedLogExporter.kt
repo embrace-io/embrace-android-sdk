@@ -15,4 +15,9 @@ internal interface PreparedLogExporter {
      * exporters if the copy was stored. [beforeExternal] runs exactly once, also when nothing was stored or storing threw.
      */
     fun exportPrepared(record: LogRecordData, sdkCopy: Log, beforeExternal: () -> Unit): OperationResultCode
+
+    /**
+     * Hands [record] to the app's exporters and stores nothing in the SDK's sink.
+     */
+    fun exportToAppOnly(record: LogRecordData)
 }

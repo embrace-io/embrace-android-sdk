@@ -12,6 +12,7 @@ import io.opentelemetry.kotlin.context.createContextKey
  * that were given no time holds 0 here
  * @param timeGiven whether the caller supplied the log's timestamp
  * @param deadProcessState for a log about a process that has died, the state that process had, if known
+ * @param appReceiversOnly whether the record is meant for the app's own log receivers alone
  * @param aboutEarlierProcess set by the SDK's log call for a log that reports on a process other than the one emitting it.
  * When true the processor takes state from [deadProcessState] only and never from the recorder. No attribute of the record
  * is read to decide this
@@ -20,6 +21,7 @@ class LogMark(
     val observedTimeNanos: Long,
     val timeGiven: Boolean,
     val deadProcessState: DeadProcessState? = null,
+    val appReceiversOnly: Boolean = false,
     val aboutEarlierProcess: Boolean = deadProcessState != null,
 ) {
 

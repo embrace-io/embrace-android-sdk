@@ -50,8 +50,16 @@ internal class EmbraceLogRecordProcessor(
         val attributes = log.attributes
         val mark = context.logMark()
 
-        if (!attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
+        // a record the SDK builds for the app's receivers alone can carry attributes it did not choose the keys of, and the id
+        // is the SDK's to give there
+        val appReceiversOnly = mark?.appReceiversOnly == true
+        if (appReceiversOnly || !attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
             log.setStringAttribute(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
+        }
+
+        if (appReceiversOnly) {
+            preparedExporter?.exportToAppOnly(log)
+            return
         }
 
         if (!attributes.ignoreCurrentProcessMetadata()) {

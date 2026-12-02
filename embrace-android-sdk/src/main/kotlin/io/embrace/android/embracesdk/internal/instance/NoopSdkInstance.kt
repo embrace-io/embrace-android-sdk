@@ -159,6 +159,11 @@ internal class NoopSdkInstance(
         logDropped("end_session")
     }
 
+    @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+    override fun addUserSessionListener(listener: UserSessionListener) {
+        logDropped("add_user_session_listener")
+    }
+
     override fun removeUserSessionListener(listener: UserSessionListener) {
         logDropped("remove_user_session_listener")
     }

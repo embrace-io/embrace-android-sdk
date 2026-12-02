@@ -131,6 +131,50 @@ internal class UserSessionApiTest(
         )
     }
 
+    @Suppress("DEPRECATION")
+    @Test
+    fun `deprecated addUserSessionListener works before and after start until removed`() {
+        val preStartEvents = CopyOnWriteArrayList<SessionStateEvent>()
+        val postStartEvents = CopyOnWriteArrayList<SessionStateEvent>()
+        val removedEvents = CopyOnWriteArrayList<SessionStateEvent>()
+        val preStartListener = UserSessionListener { preStartEvents.add(it) }
+        val postStartListener = UserSessionListener { postStartEvents.add(it) }
+        val removedPreStartListener = UserSessionListener { removedEvents.add(it) }
+        lateinit var userSessionId: String
+        lateinit var nextUserSessionId: String
+
+        testRule.runTest(
+            preSdkStartAction = {
+                embrace.addUserSessionListener(preStartListener)
+                embrace.addUserSessionListener(preStartListener)
+                embrace.addUserSessionListener(removedPreStartListener)
+                embrace.removeUserSessionListener(removedPreStartListener)
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.addUserSessionListener(postStartListener)
+                    embrace.addUserSessionListener(postStartListener)
+                    userSessionId = checkNotNull(embrace.currentUserSessionId)
+                    embrace.endUserSession()
+                    nextUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                    embrace.removeUserSessionListener(preStartListener)
+                    embrace.removeUserSessionListener(postStartListener)
+                    embrace.endUserSession()
+                }
+            },
+            assertAction = {
+                listOf(preStartEvents, postStartEvents).forEach { events ->
+                    val sessionEvents = events.filter { it.userSessionId == userSessionId }
+                    assertTrue(sessionEvents.first() is SessionStateEvent.UserSessionActive)
+                    assertEquals(1, sessionEvents.count { it is SessionStateEvent.UserSessionActive })
+                    assertEquals(1, sessionEvents.count { it is SessionStateEvent.UserSessionEnded })
+                    assertTrue(events.none { it is SessionStateEvent.UserSessionEnded && it.userSessionId == nextUserSessionId })
+                }
+                assertTrue(removedEvents.isEmpty())
+            }
+        )
+    }
+
     internal companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")

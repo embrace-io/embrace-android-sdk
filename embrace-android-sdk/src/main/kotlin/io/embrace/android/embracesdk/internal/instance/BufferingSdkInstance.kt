@@ -3,11 +3,13 @@
 package io.embrace.android.embracesdk.internal.instance
 
 import android.content.Context
+import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.experiments.TrackedEntry
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.internal.api.ExperimentApi
 import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.internal.api.UserSessionApi
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.SdkError
@@ -49,6 +51,7 @@ internal class BufferingSdkInstance(
 
     private val completedSpanCalls = CallBuffer<TracingApi, CompletedSpanCall>()
     private val experimentCalls = CallBuffer<ExperimentApi, ExperimentApiCall>()
+    private val userSessionListeners = CallBuffer<UserSessionApi, UserSessionListener>()
 
     private var bufferedSpanCount = 0
     private var bufferedExperimentEntryCount = 0
@@ -77,6 +80,12 @@ internal class BufferingSdkInstance(
 
     fun drainExperimentCalls(target: ExperimentApi, replay: (List<ExperimentApiCall>) -> Unit) {
         experimentCalls.drain(target) { calls -> errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { replay(calls) } }
+    }
+
+    fun drainUserSessionListeners(target: UserSessionApi) {
+        userSessionListeners.drain(target) { listeners ->
+            errorHandler.guardSdkCodeEach(SdkErrorType.PublicApiFail, listeners) { target.addUserSessionListener(it) }
+        }
     }
 
     /**
@@ -114,6 +123,26 @@ internal class BufferingSdkInstance(
         closed = true
         completedSpanCalls.close()
         experimentCalls.close()
+        userSessionListeners.close()
+    }
+
+    @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+    override fun addUserSessionListener(listener: UserSessionListener) {
+        userSessionListeners.submit(
+            buffer = { listeners ->
+                if (listener !in listeners) {
+                    listeners.add(listener)
+                }
+            },
+            forward = { it.addUserSessionListener(listener) },
+        )
+    }
+
+    override fun removeUserSessionListener(listener: UserSessionListener) {
+        userSessionListeners.submit(
+            buffer = { listeners -> listeners.remove(listener) },
+            forward = { it.removeUserSessionListener(listener) },
+        )
     }
 
     @Deprecated("Use recordCompletedSpan() with action instead.")

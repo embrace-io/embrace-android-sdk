@@ -172,6 +172,7 @@ internal class RealSdkInstance(
     override fun onTransition(buffer: BufferingSdkInstance) {
         buffer.drainCompletedSpans(tracingApi)
         buffer.drainExperimentCalls(experimentApiDelegate, experimentApiDelegate::replay)
+        buffer.drainUserSessionListeners(this)
         // the buffered value was recorded first, so takes precedence
         buffer.applicationInitStartMs?.let { applicationInitStartMs = it }
 

@@ -139,11 +139,13 @@ internal class SessionReconstructionServiceStateJournalTest {
      * Serves a part's files from [files], and a journal whose first read throws an unchecked exception.
      */
     private class JournalThrowingSource(private val files: SessionPartSource) : SessionPartSource {
-        override fun exists(file: SessionPartFile): Boolean = file == SessionPartFile.STATE_JOURNAL || files.exists(file)
+        override fun exists(file: SessionPartFile): Boolean {
+            return file == SessionPartFile.STATE_JOURNAL || files.exists(file)
+        }
 
         override fun open(file: SessionPartFile): BufferedSource? = if (file == SessionPartFile.STATE_JOURNAL) {
             object : Source {
-                override fun read(sink: Buffer, byteCount: Long): Long = throw IllegalStateException("unreadable")
+                override fun read(sink: Buffer, byteCount: Long): Long = error("unreadable")
                 override fun timeout(): Timeout = Timeout.NONE
                 override fun close() = Unit
             }.buffer()

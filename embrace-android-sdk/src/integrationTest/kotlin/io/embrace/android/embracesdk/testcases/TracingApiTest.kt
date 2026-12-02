@@ -44,6 +44,7 @@ import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbracePayloadAssertionInterface
 import io.embrace.android.embracesdk.testframework.assertions.assertSessionIds
 import io.opentelemetry.kotlin.aliases.OtelJavaContext
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -402,6 +403,38 @@ internal class TracingApiTest(
                 assertEquals(startTimeMs.millisToNanos(), span.startTimeNanos)
                 assertEquals((startTimeMs + 50L).millisToNanos(), span.endTimeNanos)
                 assertEquals("value", span.attributes?.findAttributeValue("key"))
+            }
+        )
+    }
+
+    @Test
+    fun `exception recorded in a completed span action is exported as an exception event`() {
+        var eventTimeMs = 0L
+        testRule.runTest(
+            testCaseAction = {
+                recordSession {
+                    eventTimeMs = clock.now()
+                    assertTrue(
+                        embrace.recordCompletedSpan(
+                            name = "completed-with-exception",
+                            startTimeMs = eventTimeMs - 50L,
+                            endTimeMs = eventTimeMs,
+                        ) {
+                            recordException(IllegalStateException("boom"), mapOf("key" to "value"))
+                        }
+                    )
+                }
+            },
+            assertAction = {
+                val span = getSingleSessionEnvelope().findSpanByName(name = "completed-with-exception")
+                val event = checkNotNull(span.events).single()
+                assertEquals("exception", event.name)
+                assertEquals(eventTimeMs.millisToNanos(), event.timestampNanos)
+                with(checkNotNull(event.attributes)) {
+                    assertEquals("value", findAttributeValue("key"))
+                    assertEquals("java.lang.IllegalStateException", findAttributeValue(ExceptionAttributes.EXCEPTION_TYPE))
+                    assertEquals("boom", findAttributeValue(ExceptionAttributes.EXCEPTION_MESSAGE))
+                }
             }
         )
     }

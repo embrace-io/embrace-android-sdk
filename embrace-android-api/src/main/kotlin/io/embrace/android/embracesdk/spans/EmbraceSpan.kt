@@ -87,16 +87,6 @@ public interface EmbraceSpan : SpanDsl, SpanContext {
     ): Boolean = end(errorCode, endTimeMs)
 
     /**
-     * Record the given [Throwable] as a Span Event at the current with the given set of attributes. Returns false if event was
-     * definitely not recorded. Returns true if the validation at the Embrace level has passed and the call to add the Event at the
-     * OpenTelemetry level was successful.
-     */
-    public fun recordException(
-        exception: Throwable,
-        attributes: Map<String, Any> = emptyMap(),
-    ): Boolean
-
-    /**
      * Update the name of the span. Returns false if the update was not successful, like when it has already been stopped
      */
     public fun updateName(newName: String): Boolean

@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.api.InstrumentationApi
 import io.embrace.android.embracesdk.internal.arch.navigation.NavigationTrackingService
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
 import io.embrace.android.embracesdk.internal.instrumentation.startup.AppStartupDataCollector
 import io.embrace.android.embracesdk.internal.instrumentation.startup.activity.UiLoadDataListener
 import io.embrace.android.embracesdk.internal.instrumentation.startup.activity.traceInstanceId
@@ -13,6 +14,7 @@ import io.embrace.android.embracesdk.spans.SpanDsl
 
 internal class InstrumentationApiDelegate(
     private val clock: Clock,
+    private val otelLimitsConfig: OtelLimitsConfig,
     private val uiLoadTraceEmitter: UiLoadDataListener?,
     private val appStartupDataCollector: AppStartupDataCollector,
     private val navigationTrackingService: NavigationTrackingService,
@@ -79,7 +81,7 @@ internal class InstrumentationApiDelegate(
     }
 
     private fun collect(action: (SpanDsl.() -> Unit)?): ChildSpanDataCollector =
-        ChildSpanDataCollector(clock).apply { action?.invoke(this) }
+        ChildSpanDataCollector(clock, otelLimitsConfig.getExceptionEventName()).apply { action?.invoke(this) }
 
     private fun ErrorCode?.toErrorCodeAttribute(): ErrorCodeAttribute? {
         return when (this) {

@@ -35,6 +35,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterfac
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface.Companion.POST_ACTIVITY_ACTION_DWELL
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.opentelemetry.kotlin.aliases.OtelJavaSpanData
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -126,6 +127,43 @@ internal class AppStartupTraceTest(
                     }
                     assertNotNull(activityInitSpan())
                     assertNotNull(activityResumeSpan())
+                }
+            }
+        )
+    }
+
+    @Test
+    fun `exception recorded in a startup child span action is exported as an exception event`() {
+        var eventTimeMs = 0L
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(
+                    bgActivityCapture = true
+                )
+            ),
+            testCaseAction = {
+                val startTimeMs = clock.tick()
+                eventTimeMs = clock.tick(95L)
+                embrace.addStartupTraceChildSpan("custom-span-with-exception", startTimeMs, eventTimeMs) {
+                    recordException(IllegalStateException("boom"), mapOf("key" to "value"))
+                }
+                clock.tick(55)
+                simulateOpeningActivities(
+                    addStartupActivity = false,
+                    startInBackground = true,
+                    endInBackground = false,
+                )
+            },
+            otelExportAssertion = {
+                with(awaitSpansWithType(6, EmbType.Performance.Default).associateBy { it.name }) {
+                    val event = getSpan("custom-span-with-exception").events.single()
+                    assertEquals("exception", event.name)
+                    assertEquals(eventTimeMs, event.epochNanos.nanosToMillis())
+                    with(event.attributes.toEmbracePayload()) {
+                        assertEquals("value", findAttributeValue("key"))
+                        assertEquals("java.lang.IllegalStateException", findAttributeValue(ExceptionAttributes.EXCEPTION_TYPE))
+                        assertEquals("boom", findAttributeValue(ExceptionAttributes.EXCEPTION_MESSAGE))
+                    }
                 }
             }
         )

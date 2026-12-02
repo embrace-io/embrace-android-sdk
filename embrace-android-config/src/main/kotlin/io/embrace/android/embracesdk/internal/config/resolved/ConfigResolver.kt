@@ -76,6 +76,8 @@ fun resolveVitals(remote: RemoteConfig?): VitalsConfig {
         screenLoadNavTimeoutMs = { cfg?.screenLoadNavTimeoutMs },
         spanLimit = { cfg?.spanLimit },
         interactionResponsivenessBlockThresholdMs = { cfg?.interactionResponsivenessBlockThresholdMs },
+        smoothnessReportDroppedFramesPerSecond = { cfg?.smoothnessReportDroppedFramesPerSecond },
+        interactionResponsivenessReportMs = { cfg?.interactionResponsivenessReportMs },
     )
 }
 

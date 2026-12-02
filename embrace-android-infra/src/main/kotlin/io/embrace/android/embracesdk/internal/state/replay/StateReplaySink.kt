@@ -7,7 +7,7 @@ import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 
 /**
  * Turns what the recorder records into events for an app's own log receivers. The recorder calls it under its lock, so each call
- * only adds to a queue that needs no lock, and never throws. An event waits on the entry it returns, which the recorder hands to
+ * only appends to a lock-free queue, and never throws. An event waits on the entry it returns, which the recorder hands to
  * the journal in place of the bare record, and is emitted only once the journal settles that entry as written.
  */
 interface StateReplaySink {

@@ -153,7 +153,7 @@ class StateRecorderImpl(
             notInSession[name] = (notInSession[name] ?: 0).saturatingAdd(1)
             return NO_OUTCOME
         }
-        // a stopped journal's part is still running, so the change counts against no limit and not as made outside a part
+        // the part is still live, so the change neither uses up a limit nor counts as made outside a part
         if (journalStopped || open.stopped) {
             journalStopped = true
             return NO_OUTCOME

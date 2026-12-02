@@ -256,7 +256,7 @@ internal class EmbraceLogRecordProcessorStateTest {
     }
 
     @Test
-    fun `a timed record with no mark is the app's even under the SDK's own scope name`() {
+    fun `an unmarked timed record counts as the app's even when its logger uses the SDK scope name`() {
         val log = sdkLog().apply { timestamp = 1 }
         createProcessor(stateCapture = false).onEmit(log, rootContext())
 

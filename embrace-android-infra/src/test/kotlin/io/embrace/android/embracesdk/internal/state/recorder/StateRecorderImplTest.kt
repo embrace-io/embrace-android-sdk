@@ -449,7 +449,7 @@ internal class StateRecorderImplTest {
     }
 
     @Test
-    fun `an opening names the process that writes the journal`() {
+    fun `an opening record carries the identifier of the process that is writing`() {
         val journal = FakeStateJournal()
         recorder.switchJournal(journal, 1_000)
 

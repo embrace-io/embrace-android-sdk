@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * A process the SDK finds already in the foreground as it starts, as where an activity started before the SDK did.
+ * Startup with an activity already running, so the lifecycle reports the app as visible from the SDK's first moment.
  */
 @RunWith(RobolectricTestRunner::class)
 internal class StateForegroundStartTest {
@@ -32,7 +32,7 @@ internal class StateForegroundStartTest {
     }
 
     @Test
-    fun `its first part opens before any state has a value, so every first value is a listed change`() {
+    fun `the first journal starts empty at zero and lists every state's first value`() {
         testRule.runTest(
             persistedRemoteConfig = stateCaptureV2RemoteConfig(),
             testCaseAction = {

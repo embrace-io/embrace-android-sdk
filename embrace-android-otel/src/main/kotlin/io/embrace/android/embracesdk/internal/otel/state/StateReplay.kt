@@ -56,7 +56,7 @@ class StateReplay(
         if (opening.entries.isEmpty()) {
             return null
         }
-        // a snapshot event is never left out for the bound
+        // the bound applies to change events only
         return enqueue(PendingEvent(opening, snapshot, null))
     }
 

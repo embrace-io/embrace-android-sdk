@@ -319,9 +319,9 @@ class SessionPartReader(
     }
 
     /**
-     * [envelope] with its change log as the last span, or as it is where it has no session part span with a part id. Where
-     * the journal read and the change log cannot be built, the part goes as it is, counted with the journals left unread and
-     * reported, each once in a launch.
+     * [envelope] with its change log as the last span, or as it is where it has no session part span with a part id. If the
+     * builder throws on a journal that read fine, the envelope goes out unchanged; that failure adds to the unread journal count
+     * and is reported as an SDK error, at most once per part per launch.
      */
     private fun withChangeLog(
         envelope: Envelope<SessionPartPayload>,

@@ -188,7 +188,7 @@ class StateJournalWriter internal constructor(
     private fun openJournalFile(): AppendOnlyFile? {
         val partDir = target.directory?.let(target::partDirIfPresent)
         if (partDir == null) {
-            // the folder's own error, and the first of the part's other writers to find it gone, report it; this writer does not
+            // reporting a vanished folder is left to the folder code and the span and metadata writers
             stopWriting()
             return null
         }

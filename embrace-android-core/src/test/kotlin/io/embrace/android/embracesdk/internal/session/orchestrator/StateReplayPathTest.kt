@@ -139,8 +139,8 @@ internal class StateReplayPathTest {
     }
 
     /**
-     * Runs every task it is handed on the calling thread. From the [refuseFromSubmit]th it then hands back a task it has already
-     * canceled, as the SDK's pool does once shut down.
+     * Runs every task it is handed on the calling thread. From the [refuseFromSubmit]th on it then returns a future that is
+     * already cancelled, which is how the SDK's pool rejects work after shutdown.
      */
     private class RunThenRefuseExecutor(private val refuseFromSubmit: Int) : ScheduledThreadPoolExecutor(1) {
         private var submits = 0

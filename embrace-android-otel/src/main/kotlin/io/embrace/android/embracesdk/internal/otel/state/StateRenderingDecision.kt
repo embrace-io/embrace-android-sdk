@@ -4,13 +4,13 @@ import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.state.StateRendering
 
 /**
- * What an app's own processors and exporters are given of state, worked out once as the SDK starts from the receivers it builds
- * its pipeline from, so that no receiver is counted for the rendering and not served, or served and not counted.
+ * Decides, once at startup, how much state reaches the receivers an app registered. It reads the same frozen receiver list the
+ * pipeline is built from, so the receivers the decision assumes are exactly the ones that end up wired in.
  */
 class StateRenderingDecision(renderingSetting: String?, receivers: ExternalOtelConfig) {
 
     /**
-     * Whether the app has a log processor or a log exporter of its own, which is what the plain stamp and the replay are for.
+     * True when the app registered any log receiver, processor or exporter: the plain stamp and the replay exist only for those.
      */
     val hasAppLogReceivers: Boolean = receivers.getLogRecordProcessors().isNotEmpty() || receivers.getLogExporters().isNotEmpty()
 

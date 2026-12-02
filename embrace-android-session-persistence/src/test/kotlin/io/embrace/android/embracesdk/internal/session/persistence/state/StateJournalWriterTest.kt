@@ -256,7 +256,7 @@ internal class StateJournalWriterTest {
         awaitWorker()
 
         assertFalse(journalFile().exists())
-        // the part is not given up here, so the first of the part's other writers to find the folder gone reports it
+        // the target is not marked failed, which leaves the report to whichever span or metadata writer trips over it next
         assertFalse(target.failed)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
         assertEquals(listOf(false), listOf(opening.written()))

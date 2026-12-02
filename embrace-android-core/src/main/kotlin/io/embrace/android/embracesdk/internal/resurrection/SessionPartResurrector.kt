@@ -136,8 +136,8 @@ class SessionPartResurrector(
 
     /**
      * Sends [nativeCrash], the crash of the dead part in [directory], which holds no session part span. The process and the
-     * stamp come from [stateJournal], and the session ids from the folder's name. With no span to read them from, the log
-     * carries no experiments and no user session properties, and is in the background, as a crash with no session part is.
+     * stamp come from [stateJournal], and the session ids from the folder's name. Experiments and session properties normally
+     * come from the span, so this log has neither, and it is marked background like any crash outside a session part.
      */
     fun sendNativeCrashWithoutSpan(
         nativeCrashService: NativeCrashService,

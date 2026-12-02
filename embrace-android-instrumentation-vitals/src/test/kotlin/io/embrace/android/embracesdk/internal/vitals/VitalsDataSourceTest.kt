@@ -228,7 +228,7 @@ internal class VitalsDataSourceTest {
         activity.get().renderFrame(durationMs = 30)
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 0, expected = 1), args.collectScreenAttributes())
-        val afterOnTimeFrame = checkNotNull(dataSource.vitalsCollector).snapshot()
+        val afterOnTimeFrame = checkNotNull(dataSource.vitalsCollector).snapshotTotalsOnly()
         assertEquals(1L, afterOnTimeFrame.frameCount)
         assertEquals(1L, afterOnTimeFrame.expectedFrames)
         assertEquals(0L, afterOnTimeFrame.droppedFrames)

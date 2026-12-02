@@ -84,27 +84,18 @@ class TelemetryDestinationImpl(
     }
 
     /**
-     * Builds the emit context with the given-time flag and a replacement stamp where needed. Null lets the logger use the
-     * current context.
+     * Builds the emit context: the current one, marked as the SDK's own log with whether a time was given, and with a replacement
+     * stamp where needed.
      */
-    private fun logContext(schemaType: SchemaType, givenTime: Boolean, stateStamp: StateLogStamp?): Context? {
+    private fun logContext(schemaType: SchemaType, givenTime: Boolean, stateStamp: StateLogStamp?): Context {
         val stamp = when {
             !stateCaptureEnabled -> null
             schemaType is SchemaType.NativeCrash -> stateStamp ?: StateContextKeys.NO_STAMP
             schemaType is SchemaType.AeiLog -> StateContextKeys.NO_STAMP
             else -> null
         }
-        if (!givenTime && stamp == null) {
-            return null
-        }
-        var context = currentContext()
-        if (givenTime) {
-            context = context.set(StateContextKeys.GIVEN_TIME, true)
-        }
-        if (stamp != null) {
-            context = context.set(StateContextKeys.LOG_STAMP, stamp)
-        }
-        return context
+        val context = currentContext().set(StateContextKeys.SDK_LOG, givenTime)
+        return stamp?.let { context.set(StateContextKeys.LOG_STAMP, it) } ?: context
     }
 
     override fun startSpanCapture(

@@ -17,9 +17,10 @@ object StateContextKeys {
     val APP_ONLY_RECORD: ContextKey<Boolean> = createContextKey("embrace-app-only-record")
 
     /**
-     * Marks a log the SDK's own log call was given a time for.
+     * Set on every log the SDK's own log call emits, with whether that call was given a time. A record without it is one an app
+     * made, whatever its logger's scope.
      */
-    val GIVEN_TIME: ContextKey<Boolean> = createContextKey("embrace-log-given-time")
+    val SDK_LOG: ContextKey<Boolean> = createContextKey("embrace-sdk-log-given-time")
 
     /**
      * The state stamp of a log that describes another process, in place of the one that holds now.

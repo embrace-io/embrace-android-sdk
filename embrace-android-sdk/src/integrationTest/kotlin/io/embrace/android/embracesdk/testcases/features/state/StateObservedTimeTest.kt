@@ -62,6 +62,10 @@ internal class StateObservedTimeTest {
                         setStringAttribute(StateAttributeKeys.OBSERVED_TIME, APP_VALUE)
                     }
                     logger.emit(body = "time-zero", timestamp = 0)
+                    // an app logger that borrows the SDK's own scope name is still the app's
+                    embrace.getOpenTelemetryKotlin().loggerProvider
+                        .getLogger(name = testRule.services.otelSdkConfig.sdkName)
+                        .emit(body = "timed-under-sdk-scope", timestamp = eventNanos)
                     embrace.logInfo("sdk-untimed")
                 }
             },
@@ -75,6 +79,7 @@ internal class StateObservedTimeTest {
                 assertNull(stored.getValue("untimed-with-own-value").observedTime())
                 assertNull(stored.getValue("time-zero").observedTime())
                 assertNull(stored.getValue("sdk-untimed").observedTime())
+                assertEquals(seenNanos.toString(), stored.getValue("timed-under-sdk-scope").observedTime())
 
                 val exported = appLogs.await(1) { it.body == "timed" }.single()
                 assertEquals(eventNanos, exported.timestamp)

@@ -24,10 +24,10 @@ internal class TelemetryDestinationImplStateTest {
     private val logger = FakeOpenTelemetryLogger()
 
     @Test
-    fun `log given no time keeps the logger's context and one time`() {
+    fun `log given no time is marked as the SDK's with one time`() {
         val log = addLog(SchemaType.Log(TelemetryAttributes()))
 
-        assertNull(log.context)
+        assertEquals(false, log.context?.get(StateContextKeys.SDK_LOG))
         assertEquals(clock.now().millisToNanos(), log.timestamp)
         assertEquals(clock.now().millisToNanos(), log.observedTimestamp)
     }
@@ -36,7 +36,7 @@ internal class TelemetryDestinationImplStateTest {
     fun `log given a time is marked and observed now`() {
         val log = addLog(SchemaType.Log(TelemetryAttributes()), timestampMs = 1_000)
 
-        assertEquals(true, log.context?.get(StateContextKeys.GIVEN_TIME))
+        assertEquals(true, log.context?.get(StateContextKeys.SDK_LOG))
         assertEquals(1_000L.millisToNanos(), log.timestamp)
         assertEquals(clock.now().millisToNanos(), log.observedTimestamp)
     }
@@ -45,7 +45,7 @@ internal class TelemetryDestinationImplStateTest {
     fun `zero timestamp sets the given time flag`() {
         val log = addLog(SchemaType.Log(TelemetryAttributes()), timestampMs = 0, stateCapture = false)
 
-        assertEquals(true, log.context?.get(StateContextKeys.GIVEN_TIME))
+        assertEquals(true, log.context?.get(StateContextKeys.SDK_LOG))
         assertEquals(clock.now().millisToNanos(), log.observedTimestamp)
     }
 
@@ -55,7 +55,7 @@ internal class TelemetryDestinationImplStateTest {
         val log = addLog(SchemaType.NativeCrash(TelemetryAttributes()), timestampMs = 1_000, stateStamp = stamp)
 
         assertSame(stamp, log.context?.get(StateContextKeys.LOG_STAMP))
-        assertEquals(true, log.context?.get(StateContextKeys.GIVEN_TIME))
+        assertEquals(true, log.context?.get(StateContextKeys.SDK_LOG))
     }
 
     @Test
@@ -80,8 +80,9 @@ internal class TelemetryDestinationImplStateTest {
         val exit = addLog(aeiLog(), stateCapture = false)
 
         assertNull(crash.context?.get(StateContextKeys.LOG_STAMP))
-        assertEquals(true, crash.context?.get(StateContextKeys.GIVEN_TIME))
-        assertNull(exit.context)
+        assertEquals(true, crash.context?.get(StateContextKeys.SDK_LOG))
+        assertNull(exit.context?.get(StateContextKeys.LOG_STAMP))
+        assertEquals(false, exit.context?.get(StateContextKeys.SDK_LOG))
     }
 
     @Test

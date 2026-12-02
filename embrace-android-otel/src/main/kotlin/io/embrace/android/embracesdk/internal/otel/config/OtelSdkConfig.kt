@@ -134,7 +134,6 @@ class OtelSdkConfig(
             uuidSource = uuidSource,
             metadataProvider = eventMetadataProvider,
             logRecordExporter = logRecordExporter,
-            sdkScopeName = sdkName,
             clock = clock,
             stateConfig = stateConfig,
         )

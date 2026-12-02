@@ -207,7 +207,7 @@ internal class EmbraceLogRecordProcessorStateTest {
             timestamp = 1
             observedTimestamp = 5_000_000_000
         }
-        createProcessor().onEmit(log, rootContext().set(StateContextKeys.GIVEN_TIME, true))
+        createProcessor().onEmit(log, rootContext().set(StateContextKeys.SDK_LOG, true))
 
         assertEquals("5000000000", exporter.storedCopies.single().attributeMap()[StateAttributeKeys.OBSERVED_TIME])
         assertNull(log.attributes[StateAttributeKeys.OBSERVED_TIME])
@@ -219,7 +219,7 @@ internal class EmbraceLogRecordProcessorStateTest {
             timestamp = 0
             observedTimestamp = 5_000_000_000
         }
-        createProcessor(stateCapture = false).onEmit(log, rootContext().set(StateContextKeys.GIVEN_TIME, true))
+        createProcessor(stateCapture = false).onEmit(log, rootContext().set(StateContextKeys.SDK_LOG, true))
 
         assertEquals(listOf("store", "app"), exporter.calls)
         val stored = exporter.storedCopies.single().attributeMap()
@@ -250,9 +250,20 @@ internal class EmbraceLogRecordProcessorStateTest {
     @Test
     fun `SDK log with a timestamp but not given a time gets no observed time`() {
         val log = sdkLog().apply { timestamp = 1 }
-        createProcessor().onEmit(log, rootContext())
+        createProcessor().onEmit(log, rootContext().set(StateContextKeys.SDK_LOG, false))
 
         assertNull(exporter.storedCopies.single().attributeMap()[StateAttributeKeys.OBSERVED_TIME])
+    }
+
+    @Test
+    fun `a timed record with no mark is the app's even under the SDK's own scope name`() {
+        val log = sdkLog().apply { timestamp = 1 }
+        createProcessor(stateCapture = false).onEmit(log, rootContext())
+
+        assertEquals(
+            clock.now().millisToNanos().toString(),
+            exporter.storedCopies.single().attributeMap()[StateAttributeKeys.OBSERVED_TIME],
+        )
     }
 
     @Test
@@ -325,7 +336,6 @@ internal class EmbraceLogRecordProcessorStateTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { mapOf(SESSION_KEY to "session") },
             logRecordExporter = exporter,
-            sdkScopeName = SDK_SCOPE,
             clock = clock,
             stateConfig = if (stateCapture) StateOtelConfig(source, null, external) else null,
         )

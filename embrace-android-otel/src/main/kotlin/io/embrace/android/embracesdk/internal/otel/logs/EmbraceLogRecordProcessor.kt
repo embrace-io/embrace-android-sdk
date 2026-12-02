@@ -33,7 +33,6 @@ internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
     private val logRecordExporter: StagedLogRecordExporter,
-    private val sdkScopeName: String,
     private val clock: Clock,
     private val stateConfig: StateOtelConfig? = null,
 ) : LogRecordProcessor {
@@ -73,7 +72,7 @@ internal class EmbraceLogRecordProcessor(
             }
         }
 
-        val givenTime = context.get(StateContextKeys.GIVEN_TIME) == true || isAppRecordGivenTime(log)
+        val givenTime = isGivenTime(log, context)
         if (stateConfig == null && !givenTime && !attributes.containsKey(StateAttributeKeys.OBSERVED_TIME)) {
             // exported on the calling thread: a crash log has to reach the sink before crash teardown
             // persists the payload and the process dies. See [InlineExporter].
@@ -123,14 +122,14 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * App records count as timed when their timestamp is positive. SDK logs always carry a timestamp, so they use the context
-     * flag instead.
+     * The SDK's own log says in its mark whether it was given a time; it always carries a timestamp, so that cannot tell. A record
+     * with no mark is an app's, and counts as given a time when its timestamp is set.
      */
-    private fun isAppRecordGivenTime(log: ReadWriteLogRecord): Boolean =
-        (log.timestamp ?: 0) > 0 && log.instrumentationScopeInfo.name != sdkScopeName
+    private fun isGivenTime(log: ReadWriteLogRecord, context: Context): Boolean =
+        context.get(StateContextKeys.SDK_LOG) ?: ((log.timestamp ?: 0) > 0)
 
     private fun observedTimeNanos(log: ReadWriteLogRecord, context: Context): Long =
-        if (context.get(StateContextKeys.GIVEN_TIME) == true) {
+        if (context.get(StateContextKeys.SDK_LOG) == true) {
             // TelemetryDestinationImpl wrote its clock reading into the observed time field
             log.observedTimestamp ?: 0
         } else {

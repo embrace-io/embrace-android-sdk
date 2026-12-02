@@ -127,7 +127,9 @@ class SessionPartWriterImpl(
                 // Change what `current` is and queue the metadata write for the new session part, then the spans to be carried over
                 current = writers
                 // closes whichever journal is still open (ended part or orphan) and opens this one in a single call
-                switchJournal(writers.stateJournal, timestamp)
+                // the part's span can start before the part does (the first part's span starts with the SDK), and the
+                // journal opens at the span's start so the change log and the snapshot event agree with it
+                switchJournal(writers.stateJournal, currentSessionPartSpan.current()?.getStartTimeMs() ?: timestamp)
                 orphan?.let { finish(it, crashing = false) }
                 takeEndedPart()?.let { finish(it.writers, it.crashing) }
                 queueMetadataWrite(writers, WriteStrategy.IMMEDIATE)

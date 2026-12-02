@@ -37,6 +37,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.Callable
+import java.util.concurrent.Future
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -550,6 +553,26 @@ internal class SessionPartWriterImplTest {
             "Session part started before the previous one ended",
             errorHandler.sdkErrorMessages.single().throwable?.message,
         )
+    }
+
+    @Test
+    fun `a part that starts while another is open becomes current only once the open one is finished`() {
+        val refusing = RefusingExecutor(executor)
+        val writer = createWriter(worker = BackgroundWorker(refusing))
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        clock.tick(10000)
+        // the new part's folder is queued, and then the worker refuses the task that would finish the open part
+        refusing.refuseAfter(submits = 1)
+        val thrown = runCatching { writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, OTHER_SESSION_PART_ID) }.exceptionOrNull()
+        refusing.stopRefusing()
+        writer.onSessionPartEnded(OTHER_SESSION_PART_ID)
+        drain()
+
+        assertTrue(thrown is RejectedExecutionException)
+        // so its end finds no current part
+        assertSdkErrors("SessionPartEndMissed", "SessionPartEndUnexpected")
     }
 
     @Test
@@ -1857,6 +1880,37 @@ internal class SessionPartWriterImplTest {
     private fun partFile(sessionPartId: String, fileName: String): File? {
         val directory = partDirs().single { it.sessionPartId == sessionPartId }
         return File(File(sessionsDir, directory.dirName), fileName).takeIf(File::isFile)
+    }
+
+    /**
+     * Passes tasks to [delegate] until told to refuse them, as a pool that has been shut down refuses them.
+     */
+    private class RefusingExecutor(private val delegate: ScheduledExecutorService) : ScheduledExecutorService by delegate {
+        @Volatile
+        private var allowed = Int.MAX_VALUE
+
+        fun refuseAfter(submits: Int) {
+            allowed = submits
+        }
+
+        fun stopRefusing() {
+            allowed = Int.MAX_VALUE
+        }
+
+        override fun submit(task: Runnable): Future<*> = takeOne { delegate.submit(task) }
+
+        override fun <T> submit(task: Callable<T>): Future<T> = takeOne { delegate.submit(task) }
+
+        override fun schedule(command: Runnable, delay: Long, unit: TimeUnit): ScheduledFuture<*> =
+            takeOne { delegate.schedule(command, delay, unit) }
+
+        private inline fun <R> takeOne(action: () -> R): R {
+            if (allowed <= 0) {
+                throw RejectedExecutionException("refused")
+            }
+            allowed--
+            return action()
+        }
     }
 
     private fun assertSdkErrors(vararg expected: String) {

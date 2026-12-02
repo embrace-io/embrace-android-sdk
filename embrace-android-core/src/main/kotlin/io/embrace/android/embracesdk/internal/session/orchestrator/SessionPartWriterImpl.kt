@@ -122,14 +122,16 @@ class SessionPartWriterImpl(
                     current = null
                     reportMissedEnd("Session part started before the previous one ended")
                 }
-                // Change what `current` is and queue the metadata write for the new session part, then the spans to be carried over
-                current = writers
-                // closes whichever journal is still open (ended part or orphan) and opens this one in a single call
-                // the part's span can start before the part does (the first part's span starts with the SDK), and the
-                // journal opens at the span's start so the change log and the snapshot event agree with it
-                switchJournal(writers.stateJournal, currentSessionPartSpan.current()?.getStartTimeMs() ?: timestamp)
+                // closes whichever journal is still open (ended part or orphan) and opens this one in a single call, before
+                // either part is finished, so neither is read for delivery without its close. A part starts when its span does,
+                // which for the first part is as the SDK starts
+                writers.stateJournal?.let { journal ->
+                    switchJournal(journal, currentSessionPartSpan.current()?.getStartTimeMs() ?: timestamp)
+                }
                 orphan?.let { finish(it, crashing = false) }
                 takeEndedPart()?.let { finish(it.writers, it.crashing) }
+                // Change what `current` is and queue the metadata write for the new session part, then the spans to be carried over
+                current = writers
                 queueMetadataWrite(writers, WriteStrategy.IMMEDIATE)
                 if (carriedOverSpans.isNotEmpty()) {
                     writers.completedSpanWrites.write(WriteStrategy.IMMEDIATE, carriedOverSpans.toList())

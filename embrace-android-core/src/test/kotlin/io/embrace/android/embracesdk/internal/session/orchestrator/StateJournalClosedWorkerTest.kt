@@ -18,8 +18,6 @@ import io.embrace.android.embracesdk.internal.state.recorder.StateRecorderImpl
 import io.embrace.android.embracesdk.internal.state.replay.StateReplaySink
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.worker.Worker
-import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +26,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The SDK's worker pool cancels a task it can no longer run rather than throwing, so these check that the journal still

@@ -89,10 +89,9 @@ internal class OTelExportTest(
                 recordSession {
                     embrace.recordNetworkRequest("https://embrace.io", HttpMethod.Get, 1692201601000L, 1692201603000L) {
                         w3cTraceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-                        completed {
+                        completed(200) {
                             bytesSent = 100
                             bytesReceived = 1000
-                            statusCode = 200
                         }
                     }
                 }

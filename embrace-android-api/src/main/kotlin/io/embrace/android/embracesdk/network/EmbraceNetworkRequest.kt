@@ -9,7 +9,7 @@ import io.embrace.android.embracesdk.network.http.HttpMethod
  * This class is used to create manually-recorded network requests.
  */
 @Deprecated(
-    "Use recordNetworkRequest(url, httpMethod, startTime, endTime) { completed { ... } } or " +
+    "Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) { completed(statusCode) { ... } } or " +
         "{ incomplete { ... } } instead.",
 )
 public class EmbraceNetworkRequest private constructor(

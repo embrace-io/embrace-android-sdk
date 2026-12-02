@@ -24,6 +24,7 @@ import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanPare
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.logs.LogDsl
+import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
@@ -93,10 +94,14 @@ internal class SdkApiDispatcher(
     override fun recordNetworkRequest(
         url: String,
         httpMethod: HttpMethod,
-        startTime: Long,
-        endTime: Long,
+        startTimeMs: Long,
+        endTimeMs: Long,
         action: NetworkRequestDsl.() -> Unit,
-    ) = record("record_network_request") { target.recordNetworkRequest(url, httpMethod, startTime, endTime, action) }
+    ) = record("record_network_request") { target.recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs, action) }
+
+    @Deprecated("Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) instead.")
+    override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) =
+        record("record_network_request") { target.recordNetworkRequest(networkRequest) }
 
     override fun addHttpRequestInfoModifier(modifier: HttpRequestInfoModifier) =
         record("add_http_request_info_modifier") { target.addHttpRequestInfoModifier(modifier) }

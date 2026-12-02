@@ -48,10 +48,9 @@ internal class NetworkRequestApiTest(
     @Test
     fun `record basic completed GET request`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get) {
-            completed {
+            completed(200) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
-                statusCode = 200
             }
         }
     }
@@ -59,64 +58,55 @@ internal class NetworkRequestApiTest(
     @Test
     fun `record completed GET request with long URL`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get, url = LONG_URL) {
-            completed {
+            completed(200) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
-                statusCode = 200
             }
         }
     }
 
     @Test
     fun `record completed POST request with traceId`() {
-        assertSingleNetworkRequestInSession(HttpMethod.Post) {
-            completed {
+        assertSingleNetworkRequestInSession(HttpMethod.Post, deprecatedApi = true, traceId = TRACE_ID) {
+            completed(200) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
-                statusCode = 200
             }
-            traceId = TRACE_ID
         }
     }
 
     @Test
     fun `record completed request that failed with captured response`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get) {
-            completed {
+            completed(500) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
-                statusCode = 500
             }
-            traceId = TRACE_ID
-            networkCaptureData = NETWORK_CAPTURE_DATA
+            networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
     }
 
     @Test
     fun `record completed request with traceparent`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get) {
-            completed {
+            completed(200) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
-                statusCode = 200
             }
-            traceId = TRACE_ID
             w3cTraceparent = TRACEPARENT
-            networkCaptureData = NETWORK_CAPTURE_DATA
+            networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
     }
 
     @Test
     fun `record completed request through the deprecated API`() {
-        assertSingleNetworkRequestInSession(HttpMethod.Post, deprecatedApi = true) {
-            completed {
+        assertSingleNetworkRequestInSession(HttpMethod.Post, deprecatedApi = true, traceId = TRACE_ID) {
+            completed(200) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
-                statusCode = 200
             }
-            traceId = TRACE_ID
             w3cTraceparent = TRACEPARENT
-            networkCaptureData = NETWORK_CAPTURE_DATA
+            networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
     }
 
@@ -132,12 +122,11 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `record incomplete POST request with trace ID`() {
-        assertSingleNetworkRequestInSession(HttpMethod.Post, completed = false) {
+        assertSingleNetworkRequestInSession(HttpMethod.Post, completed = false, deprecatedApi = true, traceId = TRACE_ID) {
             incomplete {
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
             }
-            traceId = TRACE_ID
         }
     }
 
@@ -148,8 +137,7 @@ internal class NetworkRequestApiTest(
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
             }
-            traceId = TRACE_ID
-            networkCaptureData = NETWORK_CAPTURE_DATA
+            networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
     }
 
@@ -160,22 +148,20 @@ internal class NetworkRequestApiTest(
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
             }
-            traceId = TRACE_ID
             w3cTraceparent = TRACEPARENT
-            networkCaptureData = NETWORK_CAPTURE_DATA
+            networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
     }
 
     @Test
     fun `record incomplete request through the deprecated API`() {
-        assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false, deprecatedApi = true) {
+        assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false, deprecatedApi = true, traceId = TRACE_ID) {
             incomplete {
                 errorType = NullPointerException::class.toString()
                 errorMessage = "Dang nothing there"
             }
-            traceId = TRACE_ID
             w3cTraceparent = TRACEPARENT
-            networkCaptureData = NETWORK_CAPTURE_DATA
+            networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
     }
 
@@ -198,10 +184,9 @@ internal class NetworkRequestApiTest(
                 recordSession {
                     clock.tick(5)
                     embrace.recordNetworkRequest(DISABLED_URL, HttpMethod.Get, START_TIME, END_TIME) {
-                        completed {
+                        completed(200) {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
-                            statusCode = 200
                         }
                     }
                     clock.tick(5)
@@ -213,10 +198,9 @@ internal class NetworkRequestApiTest(
                     }
                     clock.tick(5)
                     embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME + 2, END_TIME) {
-                        completed {
+                        completed(200) {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
-                            statusCode = 200
                         }
                     }
                 }
@@ -241,10 +225,9 @@ internal class NetworkRequestApiTest(
 
                     repeat(2) {
                         embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
-                            completed {
+                            completed(200) {
                                 bytesSent = BYTES_SENT
                                 bytesReceived = BYTES_RECEIVED
-                                statusCode = 200
                             }
                         }
                     }
@@ -286,12 +269,11 @@ internal class NetworkRequestApiTest(
                 recordSession {
                     repeat(2) {
                         embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME + it, END_TIME) {
-                            completed {
+                            completed(200) {
                                 bytesSent = BYTES_SENT
                                 bytesReceived = BYTES_RECEIVED
-                                statusCode = 200
                             }
-                            networkCaptureData = NETWORK_CAPTURE_DATA
+                            networkCaptureInfo = NETWORK_CAPTURE_DATA
                         }
                     }
                 }
@@ -321,12 +303,11 @@ internal class NetworkRequestApiTest(
             testCaseAction = {
                 recordSession {
                     embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
-                        completed {
+                        completed(200) {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
-                            statusCode = 200
                         }
-                        networkCaptureData = NETWORK_CAPTURE_DATA
+                        networkCaptureInfo = NETWORK_CAPTURE_DATA
                     }
                 }
             },
@@ -378,10 +359,9 @@ internal class NetworkRequestApiTest(
                     }
                     clock.tick(5)
                     embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
-                        completed {
+                        completed(200) {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
-                            statusCode = 200
                         }
                     }
                 }
@@ -409,10 +389,9 @@ internal class NetworkRequestApiTest(
                     embrace.removeHttpRequestInfoModifier(modifier)
                     clock.tick(5)
                     embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
-                        completed {
+                        completed(200) {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
-                            statusCode = 200
                         }
                     }
                 }
@@ -447,12 +426,11 @@ internal class NetworkRequestApiTest(
                         info.httpMethod = "POST"
                     }
                     embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
-                        completed {
+                        completed(200) {
                             bytesSent = BYTES_SENT
                             bytesReceived = BYTES_RECEIVED
-                            statusCode = 200
                         }
-                        networkCaptureData = NETWORK_CAPTURE_DATA
+                        networkCaptureInfo = NETWORK_CAPTURE_DATA
                     }
                 }
             },
@@ -481,9 +459,13 @@ internal class NetworkRequestApiTest(
         url: String = URL,
         completed: Boolean = true,
         deprecatedApi: Boolean = false,
+        traceId: String? = null,
         action: NetworkRequestDsl.() -> Unit,
     ) {
-        val expectedRequest = EmbraceNetworkRequestDsl(url, httpMethod, START_TIME, END_TIME).apply(action).build()
+        val expectedRequest = EmbraceNetworkRequestDsl(url, httpMethod, START_TIME, END_TIME).apply {
+            this.traceId = traceId
+            action()
+        }.build()
 
         testRule.runTest(
             testCaseAction = {

@@ -22,16 +22,17 @@ public interface NetworkRequestApi {
      *
      * @param url the request's URL. Must start with http:// or https://
      * @param httpMethod the request's HTTP method.
-     * @param startTime the time the request started.
-     * @param endTime the time the request ended. Must be greater than [startTime].
-     * @param action sets the request's optional properties, such as its status code or error.
+     * @param startTimeMs the time the request started, in milliseconds since the epoch.
+     * @param endTimeMs the time the request ended, in milliseconds since the epoch. Must be greater than [startTimeMs].
+     * @param action sets the request's outcome by calling [NetworkRequestDsl.completed] or
+     * [NetworkRequestDsl.incomplete], plus any optional properties.
      */
     public fun recordNetworkRequest(
         url: String,
         httpMethod: HttpMethod,
-        startTime: Long,
-        endTime: Long,
-        action: NetworkRequestDsl.() -> Unit = {},
+        startTimeMs: Long,
+        endTimeMs: Long,
+        action: NetworkRequestDsl.() -> Unit,
     )
 
     /**
@@ -40,7 +41,7 @@ public interface NetworkRequestApi {
      */
     @Suppress("DEPRECATION")
     @Deprecated(
-        "Use recordNetworkRequest(url, httpMethod, startTime, endTime) { completed { ... } } or " +
+        "Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) { completed(statusCode) { ... } } or " +
             "{ incomplete { ... } } instead.",
     )
     public fun recordNetworkRequest(networkRequest: io.embrace.android.embracesdk.network.EmbraceNetworkRequest) {
@@ -50,13 +51,11 @@ public interface NetworkRequestApi {
             networkRequest.startTime,
             networkRequest.endTime,
         ) {
-            traceId = networkRequest.traceId
             w3cTraceparent = networkRequest.w3cTraceparent
-            networkCaptureData = networkRequest.networkCaptureData
+            networkCaptureInfo = networkRequest.networkCaptureData
             val responseCode = networkRequest.responseCode
             if (responseCode != null) {
-                completed {
-                    statusCode = responseCode
+                completed(responseCode) {
                     bytesSent = networkRequest.bytesSent
                     bytesReceived = networkRequest.bytesReceived
                 }

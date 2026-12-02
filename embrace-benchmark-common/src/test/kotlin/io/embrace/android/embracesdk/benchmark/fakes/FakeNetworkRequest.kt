@@ -12,16 +12,18 @@ internal class FakeNetworkRequest(
     val startTime: Long,
     val endTime: Long,
 ) : NetworkRequestDsl, CompletedNetworkRequestDsl, IncompleteNetworkRequestDsl {
-    override var traceId: String? = null
     override var w3cTraceparent: String? = null
-    override var networkCaptureData: NetworkCaptureInfo? = null
-    override var statusCode: Int? = null
+    override var networkCaptureInfo: NetworkCaptureInfo? = null
+    var statusCode: Int? = null
     override var bytesSent: Long? = null
     override var bytesReceived: Long? = null
     override var errorType: String? = null
     override var errorMessage: String? = null
 
-    override fun completed(action: CompletedNetworkRequestDsl.() -> Unit) = action()
+    override fun completed(statusCode: Int, action: (CompletedNetworkRequestDsl.() -> Unit)?) {
+        this.statusCode = statusCode
+        action?.invoke(this)
+    }
 
     override fun incomplete(action: IncompleteNetworkRequestDsl.() -> Unit) = action()
 }

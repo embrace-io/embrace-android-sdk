@@ -239,7 +239,6 @@ public abstract interface class io/embrace/android/embracesdk/internal/api/Netwo
 	public abstract fun clearNetworkSpanParent (Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;)Z
 	public fun recordNetworkRequest (Lio/embrace/android/embracesdk/network/EmbraceNetworkRequest;)V
 	public abstract fun recordNetworkRequest (Ljava/lang/String;Lio/embrace/android/embracesdk/network/http/HttpMethod;JJLkotlin/jvm/functions/Function1;)V
-	public static synthetic fun recordNetworkRequest$default (Lio/embrace/android/embracesdk/internal/api/NetworkRequestApi;Ljava/lang/String;Lio/embrace/android/embracesdk/network/http/HttpMethod;JJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public abstract fun removeHttpRequestInfoModifier (Lio/embrace/android/embracesdk/network/http/HttpRequestInfoModifier;)V
 	public abstract fun setNetworkSpanParent (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
 	public abstract fun setNetworkSpanParent (Lio/opentelemetry/kotlin/tracing/SpanContext;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
@@ -248,7 +247,6 @@ public abstract interface class io/embrace/android/embracesdk/internal/api/Netwo
 
 public final class io/embrace/android/embracesdk/internal/api/NetworkRequestApi$DefaultImpls {
 	public static fun recordNetworkRequest (Lio/embrace/android/embracesdk/internal/api/NetworkRequestApi;Lio/embrace/android/embracesdk/network/EmbraceNetworkRequest;)V
-	public static synthetic fun recordNetworkRequest$default (Lio/embrace/android/embracesdk/internal/api/NetworkRequestApi;Ljava/lang/String;Lio/embrace/android/embracesdk/network/http/HttpMethod;JJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
 public abstract interface class io/embrace/android/embracesdk/internal/api/OTelApi {
@@ -350,10 +348,8 @@ public abstract interface class io/embrace/android/embracesdk/logs/LogDsl {
 public abstract interface class io/embrace/android/embracesdk/network/CompletedNetworkRequestDsl {
 	public abstract fun getBytesReceived ()Ljava/lang/Long;
 	public abstract fun getBytesSent ()Ljava/lang/Long;
-	public abstract fun getStatusCode ()Ljava/lang/Integer;
 	public abstract fun setBytesReceived (Ljava/lang/Long;)V
 	public abstract fun setBytesSent (Ljava/lang/Long;)V
-	public abstract fun setStatusCode (Ljava/lang/Integer;)V
 }
 
 public final class io/embrace/android/embracesdk/network/EmbraceNetworkRequest {
@@ -404,14 +400,17 @@ public abstract interface class io/embrace/android/embracesdk/network/Incomplete
 }
 
 public abstract interface class io/embrace/android/embracesdk/network/NetworkRequestDsl {
-	public abstract fun completed (Lkotlin/jvm/functions/Function1;)V
-	public abstract fun getNetworkCaptureData ()Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;
-	public abstract fun getTraceId ()Ljava/lang/String;
+	public abstract fun completed (ILkotlin/jvm/functions/Function1;)V
+	public static synthetic fun completed$default (Lio/embrace/android/embracesdk/network/NetworkRequestDsl;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public abstract fun getNetworkCaptureInfo ()Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;
 	public abstract fun getW3cTraceparent ()Ljava/lang/String;
 	public abstract fun incomplete (Lkotlin/jvm/functions/Function1;)V
-	public abstract fun setNetworkCaptureData (Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;)V
-	public abstract fun setTraceId (Ljava/lang/String;)V
+	public abstract fun setNetworkCaptureInfo (Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;)V
 	public abstract fun setW3cTraceparent (Ljava/lang/String;)V
+}
+
+public final class io/embrace/android/embracesdk/network/NetworkRequestDsl$DefaultImpls {
+	public static synthetic fun completed$default (Lio/embrace/android/embracesdk/network/NetworkRequestDsl;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
 public abstract interface annotation class io/embrace/android/embracesdk/network/NetworkRequestDslMarker : java/lang/annotation/Annotation {

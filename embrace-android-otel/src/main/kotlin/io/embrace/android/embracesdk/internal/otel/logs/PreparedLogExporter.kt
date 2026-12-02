@@ -11,8 +11,9 @@ import io.opentelemetry.kotlin.logging.data.LogRecordData
 internal interface PreparedLogExporter {
 
     /**
-     * Stores [sdkCopy] in the SDK's sink unless export is off, then runs [beforeExternal], then hands [record] to the app's
-     * exporters if the copy was stored. [beforeExternal] runs exactly once, also when nothing was stored or storing threw.
+     * Stores [sdkCopy] in the SDK's sink, then runs [beforeExternal], then hands [record] to the app's exporters if the copy
+     * was stored. [beforeExternal] runs exactly once whatever the sink returns, and if the sink throws. With export off none
+     * of this happens.
      */
     fun exportPrepared(record: LogRecordData, sdkCopy: Log, beforeExternal: () -> Unit): OperationResultCode
 

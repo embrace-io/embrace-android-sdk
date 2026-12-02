@@ -456,7 +456,7 @@ internal class EmbraceLogRecordProcessorTest {
     }
 
     @Test
-    fun `stampForAppReceivers runs when storeLogs fails and when exportCheck is false`() {
+    fun `onEmit sets the per-state attributes when storeLogs returns FAILURE, and nothing once export is disabled`() {
         val recorder = StateRecorder(FakeClock(), FakeInternalTelemetryService())
         val network = StateDeclaration("network", 100)
         recorder.onDeclaration(network)
@@ -471,16 +471,15 @@ internal class EmbraceLogRecordProcessorTest {
         val notStored = FakeReadWriteLogRecord(body = "not-stored").apply(forge)
         stampingProcessor(failing, recorder).onEmit(notStored)
 
-        // export has been switched off, so nothing is offered to the sink at all
+        assertEquals("wifi", notStored.attributes["emb.app.state.value.network"])
+        assertEquals(1L, notStored.attributes["emb.app.state.seq"])
+        assertFalse("emb.app.state.mine" in notStored.attributes)
+        assertFalse("emb.app.state.packed" in notStored.attributes)
+
+        // export has been switched off: nothing is offered to the sink, and no receiver of the app's is handed the record
         val skipped = FakeReadWriteLogRecord(body = "skipped").apply(forge)
         stampingProcessor(delegate, recorder, exportCheck = { false }).onEmit(skipped)
-
-        listOf(notStored, skipped).forEach { record ->
-            assertEquals("wifi", record.attributes["emb.app.state.value.network"])
-            assertEquals(1L, record.attributes["emb.app.state.seq"])
-            assertFalse("emb.app.state.mine" in record.attributes)
-            assertFalse("emb.app.state.packed" in record.attributes)
-        }
+        assertEquals(setOf("emb.app.state.mine", LogAttributes.LOG_RECORD_UID), skipped.attributes.keys)
         assertEquals(0, delegate.storedLogCount())
     }
 

@@ -265,6 +265,12 @@ internal class StateRecorderExportTest {
                     clock.tick(1)
                     test.onStateChange("c", clock.now())
                     assertTrue(second.stop(endTimeMs = beforeEitherStart))
+
+                    // startTimeMs is ahead of the clock, and stop() takes its end time from the clock
+                    clock.tick(10)
+                    val third = checkNotNull(embrace.startSpan("starts-in-the-future", startTimeMs = clock.now() + 1_000))
+                    test.onStateChange("d", clock.now())
+                    assertTrue(third.stop())
                 }
             },
             assertAction = {
@@ -283,6 +289,12 @@ internal class StateRecorderExportTest {
                 assertTrue(second.attributes.keys.none { it.startsWith("emb.app.state.end_") })
                 val embraceSpan = getSingleSessionEnvelope().findSpansByName("changed-a-millisecond-later").single()
                 assertNull(embraceSpan.attr("emb.app.state.end_seq"))
+
+                // the end is clamped to the start here too. Either time reads the newest values, so this cannot tell them apart
+                val third = spanExporter.exportedSpans.single { it.name == "starts-in-the-future" }
+                assertEquals(third.startTimestamp, third.endTimestamp)
+                assertEquals("c", third.attributes["emb.app.state.value.test"])
+                assertEquals("d", third.attributes["emb.app.state.end_value.test"])
             },
         )
     }

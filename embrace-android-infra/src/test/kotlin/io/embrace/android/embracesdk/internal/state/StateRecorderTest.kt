@@ -1,6 +1,8 @@
 package io.embrace.android.embracesdk.internal.state
 
 import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -241,6 +243,28 @@ internal class StateRecorderTest {
         assertNull(entries.getValue("b").limit)
         assertEquals(StateValue.of("4"), entries.getValue("b").finalValue)
         assertEquals(7L, entries.getValue("b").finalSequence)
+    }
+
+    @Test
+    fun `trackAppliedLimit is called while an onUpdate from another thread can still complete`() {
+        var updatedWhileCounting = false
+        lateinit var counted: StateRecorder
+        val countingTelemetry = object : InternalTelemetryService by CountingTelemetryService() {
+            override fun trackAppliedLimit(telemetryType: String, limitType: AppliedLimitType) {
+                // an update from another thread would wait for the recorder's lock if this were called with it held
+                val other = thread { counted.onUpdate(StateUpdate(power, StateValue.of("low"), clock.now())) }
+                other.join(TimeUnit.SECONDS.toMillis(5))
+                updatedWhileCounting = !other.isAlive
+            }
+        }
+        counted = StateRecorder(clock, countingTelemetry)
+        listOf(network, power).forEach(counted::onDeclaration)
+        counted.onUpdate(StateUpdate(network, StateValue.of("wifi"), clock.now()))
+
+        // a repeated value is counted, and nothing else here is
+        counted.onUpdate(StateUpdate(network, StateValue.of("wifi"), clock.now()))
+        assertTrue(updatedWhileCounting)
+        assertEquals(StateValue.of("low"), counted.current().toMap()["power"])
     }
 
     @Test

@@ -584,6 +584,23 @@ internal class SessionPartReaderTest {
     }
 
     @Test
+    fun `no emb-states span is added to a live part whose payload lacks a session part span with a part id`() {
+        // one part has no session part span, and the other's carries no part id
+        persist(partDirectory, span = sessionSpan().copy(name = "not-a-session-span", attributes = emptyList()))
+        persist(laterPartDirectory, span = sessionSpan(processIdentifier = PROCESS_ID))
+        listOf(partDirectory, laterPartDirectory).forEach(::writeJournalWithOneChange)
+        val telemetry = FakeInternalTelemetryService()
+
+        createReader(stateRecorderEnabled = true, telemetryService = telemetry).readPersistedSessionParts()
+
+        assertEquals(ids(partDirectory, laterPartDirectory), intakesAttempted())
+        assertEquals(listOf<Span?>(null, null), changeLogsDelivered())
+        assertDeleted(partDirectory, laterPartDirectory)
+        assertEquals(emptyList<Pair<String, AppliedLimitType>>(), telemetry.appliedLimits)
+        assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+    }
+
+    @Test
     fun `reading persisted session parts is a no-op when there is nothing on disk`() {
         createReader().readPersistedSessionParts()
 

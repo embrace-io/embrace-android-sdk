@@ -141,6 +141,17 @@ internal class EmbraceSetupInterface(
      */
     var startFailure: Throwable? = null
 
+    /**
+     * When set, the SDK reads this as the local setting for how state reaches the app's exporters, in place of the app's config.
+     */
+    var stateRenderingSetting: String? = null
+
+    /**
+     * Whether the test rule adds its own log exporter to the app's exporters. A test of an app that exports only spans turns it
+     * off.
+     */
+    var addAppLogExporter: Boolean = true
+
     private val fakeInitServices: TestInitServices = TestInitServices(
         clock = fakeClock,
         errorHandler = FakeErrorHandler(ignoredErrors = ignoredSdkErrors, delegate = ErrorHandlerImpl(fakeClock::now, ::androidLogcat)),
@@ -206,7 +217,8 @@ internal class EmbraceSetupInterface(
                 workerThreadPoolSupplier = { workerThreadPool },
                 configServiceSupplier = { preStartServices, instrumentedConfig, serializer, okHttpClient, workerThreadPool, persistedConfig ->
                     DecoratedConfigService(
-                        createConfigService(preStartServices, instrumentedConfig, serializer, okHttpClient, workerThreadPool, persistedConfig)
+                        createConfigService(preStartServices, instrumentedConfig, serializer, okHttpClient, workerThreadPool, persistedConfig),
+                        stateRenderingSetting,
                     ).also { services.configService = it }
                 },
                 superiorStorageSystemEnabled = superiorStorageSystemEnabled,
@@ -560,7 +572,13 @@ internal class EmbraceSetupInterface(
         override fun start() = throw failure
     }
 
-    private class DecoratedConfigService(private val impl: ConfigService) : ConfigService by impl {
+    private class DecoratedConfigService(
+        private val impl: ConfigService,
+        private val stateRenderingOverride: String?,
+    ) : ConfigService by impl {
+        override val stateRenderingSetting: String?
+            get() = stateRenderingOverride ?: impl.stateRenderingSetting
+
         override val buildInfo: BuildInfo = BuildInfo(
             "fakeBuildId",
             "fakeBuildType",

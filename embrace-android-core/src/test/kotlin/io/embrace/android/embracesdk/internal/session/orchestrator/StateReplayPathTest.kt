@@ -108,7 +108,9 @@ internal class StateReplayPathTest {
         assertEquals(listOf(1L), logger.changeSequenceNumbers())
     }
 
-    private fun recorder(replay: StateReplay) = StateRecorderImpl(clock, telemetryService, replay, { PROCESS_IDENTIFIER }).apply {
+    private fun recorder(replay: StateReplay) = StateRecorderImpl(clock, telemetryService, replay, {
+        PROCESS_IDENTIFIER
+    }).apply {
         onDeclaration(network)
     }
 

@@ -19,8 +19,6 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalContents
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalRead
-import io.embrace.android.embracesdk.internal.state.journal.StateJournal
-import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,7 +32,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit

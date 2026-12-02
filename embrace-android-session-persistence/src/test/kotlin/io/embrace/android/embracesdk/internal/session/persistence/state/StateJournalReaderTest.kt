@@ -274,6 +274,7 @@ internal class StateJournalReaderTest {
 
     private companion object {
         const val START_MS = 1_700_000_000_000L
+
         // above an opening of a few states and its process identifier, below one of ten states
         const val SMALL_RECORD_LIMIT = 96L
 

@@ -22,5 +22,9 @@ interface StateReplaySink {
      * Queues the event for [change], which produced [snapshot]. [previous] is the state's value before it, absent for its first.
      * Returns null where the event is left out.
      */
-    fun queueChange(change: StateJournalRecord.Change, snapshot: StateSnapshot, previous: StateEntry?): StateJournalEntry?
+    fun queueChange(
+        change: StateJournalRecord.Change,
+        snapshot: StateSnapshot,
+        previous: StateEntry?,
+    ): StateJournalEntry?
 }

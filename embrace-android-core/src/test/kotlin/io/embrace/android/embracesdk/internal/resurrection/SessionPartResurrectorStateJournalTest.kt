@@ -234,7 +234,13 @@ internal class SessionPartResurrectorStateJournalTest {
         )
 
         fun journal(highestSeq: Long) = StateJournalContents(
-            opening = StateJournalRecord.Opening("test-process", 0, 1_700_000_000_000L, listOf(StateEntry("network", "wifi", false)), emptyMap()),
+            opening = StateJournalRecord.Opening(
+                "test-process",
+                0,
+                1_700_000_000_000L,
+                listOf(StateEntry("network", "wifi", false)),
+                emptyMap(),
+            ),
             changes = if (highestSeq > 0) {
                 listOf(StateJournalRecord.Change(highestSeq, 1_700_000_000_001L, "network", "cell", false, emptyMap()))
             } else {

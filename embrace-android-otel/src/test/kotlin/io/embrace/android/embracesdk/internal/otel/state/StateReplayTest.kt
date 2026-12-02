@@ -57,7 +57,8 @@ internal class StateReplayTest {
     @Test
     fun `an event waits until its record is settled as written`() {
         val replay = createReplay()
-        val snapshotEvent = checkNotNull(replay.queueSnapshot(opening(2, network("wifi")), snapshot(2, network("wifi"))))
+        val snapshotEvent =
+            checkNotNull(replay.queueSnapshot(opening(2, network("wifi")), snapshot(2, network("wifi"))))
         val changeEvent = queueChange(replay, change(3, "network", "none"), previous = network("wifi"))
         awaitWorker()
         assertTrue(logger.events.isEmpty())
@@ -219,7 +220,10 @@ internal class StateReplayTest {
 
         event.settle(true)
         awaitWorker()
-        assertEquals(listOf(StateAttributeKeys.CHANGE_EVENT_NAME, StateAttributeKeys.SNAPSHOT_EVENT_NAME), logger.events.map { it.eventName })
+        assertEquals(
+            listOf(StateAttributeKeys.CHANGE_EVENT_NAME, StateAttributeKeys.SNAPSHOT_EVENT_NAME),
+            logger.events.map { it.eventName },
+        )
     }
 
     @Test
@@ -304,7 +308,8 @@ internal class StateReplayTest {
     fun `an event that fails to emit is counted and reported and the next goes`() {
         logger.failOnSequence = 3
         val replay = createReplay()
-        val snapshotEvent = checkNotNull(replay.queueSnapshot(opening(3, network("wifi")), snapshot(3, network("wifi"))))
+        val snapshotEvent =
+            checkNotNull(replay.queueSnapshot(opening(3, network("wifi")), snapshot(3, network("wifi"))))
         val change = queueChange(replay, change(4, "network", "none"))
         snapshotEvent.settle(true)
         change.settle(true)

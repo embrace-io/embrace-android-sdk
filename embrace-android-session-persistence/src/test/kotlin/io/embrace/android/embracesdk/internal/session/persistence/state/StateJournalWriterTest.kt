@@ -479,6 +479,7 @@ internal class StateJournalWriterTest {
         const val WORKER_THREAD_NAME = "journal-worker"
         const val MAX_BYTES = 12L * 1024 * 1024
         const val MAX_RECORD_BYTES = 1024L * 1024
+
         // above an opening of a few states and its process identifier, below one of ten states
         const val SMALL_RECORD_LIMIT = 96L
         const val PARTIAL_BYTES = 3

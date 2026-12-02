@@ -14,7 +14,8 @@ internal class StateSnapshotTest {
     fun `a log that reads the text while another log is building it does not wait`() {
         val building = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val snapshot = StateSnapshot(1, HoldingFirstWalk(listOf(StateEntry("network", "wifi", false)), building, release), 0)
+        val snapshot =
+            StateSnapshot(1, HoldingFirstWalk(listOf(StateEntry("network", "wifi", false)), building, release), 0)
         val builder = Thread { snapshot.packed }
         builder.start()
         assertTrue(building.await(WAIT_SECONDS, TimeUnit.SECONDS))
@@ -35,7 +36,8 @@ internal class StateSnapshotTest {
 
     @Test
     fun `once built the text is shared by every later read`() {
-        val snapshot = StateSnapshot(2, listOf(StateEntry("network", "wifi", false), StateEntry("screen", "Main", true)), 0)
+        val snapshot =
+            StateSnapshot(2, listOf(StateEntry("network", "wifi", false), StateEntry("screen", "Main", true)), 0)
 
         assertSame(snapshot.packed, snapshot.packed)
         assertSame(snapshot.plain, snapshot.plain)

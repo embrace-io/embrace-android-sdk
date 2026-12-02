@@ -565,7 +565,9 @@ internal class SessionPartWriterImplTest {
         clock.tick(10000)
         // the new part's folder is queued, and then the worker refuses the task that would finish the open part
         refusing.refuseAfter(submits = 1)
-        val thrown = runCatching { writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, OTHER_SESSION_PART_ID) }.exceptionOrNull()
+        val thrown = runCatching {
+            writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, OTHER_SESSION_PART_ID)
+        }.exceptionOrNull()
         refusing.stopRefusing()
         writer.onSessionPartEnded(OTHER_SESSION_PART_ID)
         drain()
@@ -1885,7 +1887,9 @@ internal class SessionPartWriterImplTest {
     /**
      * Passes tasks to [delegate] until told to refuse them, as a pool that has been shut down refuses them.
      */
-    private class RefusingExecutor(private val delegate: ScheduledExecutorService) : ScheduledExecutorService by delegate {
+    private class RefusingExecutor(
+        private val delegate: ScheduledExecutorService,
+    ) : ScheduledExecutorService by delegate {
         @Volatile
         private var allowed = Int.MAX_VALUE
 

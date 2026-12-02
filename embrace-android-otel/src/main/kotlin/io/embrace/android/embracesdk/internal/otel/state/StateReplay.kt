@@ -73,8 +73,9 @@ class StateReplay(
 
     /**
      * Schedules a drain when the head of the queue is settled. An event settled behind an unsettled head waits for the head.
+     * Not private, as the events call it and a private call from them needs an accessor.
      */
-    private fun release() {
+    internal fun release() {
         if (queue.peek()?.isSettled == true && drainScheduled.compareAndSet(false, true)) {
             scheduleDrain()
         }

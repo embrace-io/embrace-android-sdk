@@ -81,7 +81,13 @@ internal class SessionPartReaderStateJournalTest {
             links = emptyList(),
         )
 
-        private val opening = StateJournalRecord.Opening("test-process", 0, START_MS, listOf(StateEntry("network", "wifi", false)), emptyMap())
+        private val opening = StateJournalRecord.Opening(
+            "test-process",
+            0,
+            START_MS,
+            listOf(StateEntry("network", "wifi", false)),
+            emptyMap(),
+        )
 
         private fun change(seq: Long) = StateJournalRecord.Change(seq, START_MS + seq, "network", "cell$seq", false, emptyMap())
     }

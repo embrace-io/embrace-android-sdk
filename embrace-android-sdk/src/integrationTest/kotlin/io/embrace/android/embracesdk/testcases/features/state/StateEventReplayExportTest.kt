@@ -242,6 +242,8 @@ internal class StateEventReplayExportTest {
                 val event = appLogs.await(1) { it.eventName == StateAttributeKeys.SNAPSHOT_EVENT_NAME }.single()
                 assertEquals(processId, event.resource.attributes[PROCESS_ID])
                 assertEquals(processId, event.text(StateAttributeKeys.ENTITY_ID))
+                // emitted through the SDK's own logger, so the scope is the SDK's, as on every log it makes
+                assertEquals(testRule.services.otelSdkConfig.sdkName, event.instrumentationScopeInfo.name)
                 assertEquals(processId, appSpans.awaitSpan("work").resource.attributes[PROCESS_ID])
             },
         )

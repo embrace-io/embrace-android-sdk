@@ -87,6 +87,7 @@ internal class StateReplayTest {
         assertEquals("INFO", event.severityText)
         assertNull(event.body)
         assertEquals(true, event.context?.get(StateContextKeys.APP_ONLY_RECORD))
+        assertEquals(true, event.context?.get(StateContextKeys.SDK_LOG))
         assertEquals(
             mapOf(
                 "emb.type" to "state",

@@ -47,7 +47,10 @@ class StateReplay(
     private val drainScheduled = AtomicBoolean(false)
     private val drainTask = Runnable { drain() }
 
-    private val emitContext: Context = rootContext().set(StateContextKeys.APP_ONLY_RECORD, true)
+    // marked as the SDK's own, as every log it makes is, and as given its time, which is the change's
+    private val emitContext: Context = rootContext()
+        .set(StateContextKeys.APP_ONLY_RECORD, true)
+        .set(StateContextKeys.SDK_LOG, true)
 
     override fun queueSnapshot(opening: StateJournalRecord.Opening, snapshot: StateSnapshot): StateJournalEntry? {
         if (opening.entries.isEmpty()) {

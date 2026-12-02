@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.ProtoFrameRead
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import okio.BufferedSource
 import java.io.IOException
+import java.net.ProtocolException
 
 /**
  * Turns a journal file into [StateJournalRead], keeping the prefix of usable records.
@@ -132,10 +133,15 @@ internal class StateJournalReader(
         }
     }
 
-    private fun ProtoFrameReader.endFrame(): Frame = when {
-        corruption != null -> Frame.ReadFailed
-        stoppedAtLimit -> Frame.FileLimit
-        else -> Frame.End
+    private fun ProtoFrameReader.endFrame(): Frame {
+        val fault = corruption
+        return when {
+            // the protobuf reader's own fault is framing it cannot follow, which is a record that does not decode, not a read
+            fault is ProtocolException -> Frame.Undecodable(fault)
+            fault != null -> Frame.ReadFailed
+            stoppedAtLimit -> Frame.FileLimit
+            else -> Frame.End
+        }
     }
 
     private sealed class Frame {

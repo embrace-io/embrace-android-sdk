@@ -62,6 +62,23 @@ internal class StateJournalReaderTest {
     }
 
     @Test
+    fun `a first frame whose framing cannot be followed is unread and tracked`() {
+        assertSame(StateJournalRead.Unread, read(StateJournalFormat.VERSION_FRAME, UNFOLLOWABLE_FRAME_HEADER))
+        assertEquals(1, undecodable.size)
+    }
+
+    @Test
+    fun `a later frame whose framing cannot be followed is tracked and marks a stop, and is no failed read`() {
+        val read = read(StateJournalFormat.VERSION_FRAME, frame(opening()), frame(change(1)), UNFOLLOWABLE_FRAME_HEADER)
+
+        val contents = (read as StateJournalRead.Read).contents
+        assertEquals(listOf(1L), contents.changes.map { it.seq })
+        assertTrue(contents.showsStop)
+        assertFalse(contents.readFailed)
+        assertEquals(1, undecodable.size)
+    }
+
+    @Test
     fun `an empty first record is unread and tracked`() {
         assertSame(StateJournalRead.Unread, read(StateJournalFormat.VERSION_FRAME, frameOf(StateJournalRecordProto())))
         assertEquals(1, undecodable.size)
@@ -274,6 +291,9 @@ internal class StateJournalReaderTest {
 
     private companion object {
         const val START_MS = 1_700_000_000_000L
+
+        // field 2 with wire type 7, which protobuf does not have
+        val UNFOLLOWABLE_FRAME_HEADER = byteArrayOf(0x17)
 
         // above an opening of a few states and its process identifier, below one of ten states
         const val SMALL_RECORD_LIMIT = 96L

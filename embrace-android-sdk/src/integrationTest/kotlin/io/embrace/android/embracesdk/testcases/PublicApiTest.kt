@@ -1,10 +1,12 @@
 package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.LastRunEndState
+import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRemoteConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import org.junit.Assert.assertEquals
@@ -93,14 +95,20 @@ internal class PublicApiTest(
     }
 
     @Test
-    fun `getLastRunEndState() behave as expected`() {
+    fun `getLastRunEndState() behaves as expected and its calls are counted`() {
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
             preSdkStartAction = {
                 assertEquals(LastRunEndState.INVALID, embrace.lastRunEndState)
             },
             testCaseAction = {
-                assertEquals(LastRunEndState.CLEAN_EXIT, embrace.lastRunEndState)
+                recordSession {
+                    assertEquals(LastRunEndState.CLEAN_EXIT, embrace.lastRunEndState)
+                }
+            },
+            assertAction = {
+                val attrs = checkNotNull(getSingleSessionEnvelope().findSessionPartSpan().attributes)
+                assertEquals("2", attrs.findAttributeValue("emb.usage.get_last_run_end_state"))
             }
         )
     }

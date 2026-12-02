@@ -69,15 +69,16 @@ internal class HostedSdkInternalInterfaceImpl(
         updateHostedPlatformVersion(version)
     }
 
-    override fun reportState(name: String, value: String, timestampMs: Long) {
+    override fun reportState(name: String?, value: String?, timestampMs: Long) {
         // Returns before usage is recorded: the call only counts where a recorder exists.
         val recorder = stateRecorder ?: return
         record("report_state") {
-            val receiver = recorder.declaration(name)?.hostedReceiver
+            // no data source declares an empty name, and the data source counts an empty text as one it cannot take
+            val receiver = recorder.declaration(name.orEmpty())?.hostedReceiver
             if (receiver == null) {
                 telemetryService.trackAppliedLimit(StateDropCount.UNDECLARED_UPDATE.telemetryName, AppliedLimitType.DROP)
             } else {
-                receiver.report(value, timestampMs)
+                receiver.report(value.orEmpty(), timestampMs)
             }
         }
     }

@@ -111,6 +111,32 @@ internal class StateHostedReportTest {
     }
 
     @Test
+    fun `a null name or value from a bridge throws nothing and is counted as an empty one is`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateCaptureV2RemoteConfig(),
+            testCaseAction = {
+                recordSession {
+                    val hosted = EmbraceInternalApi.internalInterface
+                    hosted.reportState(null, "anything", clock.now())
+                    hosted.reportState("test", null, clock.now())
+                    embrace.logInfo("after the null reports")
+                }
+            },
+            assertAction = {
+                val envelope = getSingleSessionEnvelope()
+                assertTrue(envelope.stateChangeLog().stateChanges("test").isEmpty())
+                val stamped = getSingleLogEnvelope().getLogs { it.body == "after the null reports" }.single().stampedValues()
+                assertEquals("UNKNOWN", stamped["test"])
+
+                val partSpan = envelope.findSessionPartSpan()
+                assertEquals(1, partSpan.droppedCount(StateDropCount.UNDECLARED_UPDATE.telemetryName))
+                assertEquals(1, partSpan.droppedCount(StateDropCount.HOSTED_VALUE.telemetryName))
+                assertEquals("2", partSpan.attribute(REPORT_STATE_USAGE))
+            },
+        )
+    }
+
+    @Test
     fun `a hosted report adds no usage count when the second version is disabled`() {
         testRule.runTest(
             persistedRemoteConfig = RemoteConfig(pctMultiFilePersistenceEnabled = 100.0f),

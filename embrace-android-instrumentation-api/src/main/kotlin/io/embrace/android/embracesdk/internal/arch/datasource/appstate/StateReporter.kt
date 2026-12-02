@@ -116,7 +116,8 @@ internal class StateReporter<T : Any>(
         // gathering resets what the data source accrued for the value being left, so it happens only for a change
         val gathered = held?.let(outgoingAttributes) ?: emptyMap()
         val carried = when {
-            allDrops > 0 -> emptyMap()
+            // a first value leaves no value behind, so it carries nothing, however late the state was declared
+            held == null || allDrops > 0 -> emptyMap()
             gathered.isEmpty() -> attributes
             else -> gathered + attributes
         }

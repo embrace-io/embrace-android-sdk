@@ -44,7 +44,7 @@ internal class StateDataSourceRecorderTest {
             telemetryService = telemetry,
             sessionPartIdSupplier = { "part-id" },
         )
-        recorder = StateRecorderImpl(clock, telemetry, { null })
+        recorder = StateRecorderImpl(clock, telemetry, null, { "test-process" })
         declarations = Collections.synchronizedList(mutableListOf())
         updates = Collections.synchronizedList(mutableListOf())
         args.eventBus.addHandler(StateDeclaration.KEY) {
@@ -233,6 +233,18 @@ internal class StateDataSourceRecorderTest {
     }
 
     @Test
+    fun `a state's first value carries no attributes, also when the state is declared late`() {
+        val declaredLate = LeavingAttributesDataSource(args, defaultValue = "")
+        declaredLate.onDataCaptureEnabled()
+        clock.tick(5)
+        declaredLate.onStateChange("first", NOW + 1, transitionAttributes = mapOf("extra" to "1"))
+        declaredLate.onStateChange("second", NOW + 2, transitionAttributes = mapOf("extra" to "2"))
+
+        assertEquals(listOf(emptyMap(), mapOf("left" to "first", "extra" to "2")), updates.map { it.attributes })
+        assertEquals(listOf("first"), declaredLate.gathered)
+    }
+
+    @Test
     fun `reports from two threads leave the last value emitted as the one the data source holds`() {
         val dataSource = TestStateDataSource(args, limit = 100_000)
         dataSource.onDataCaptureEnabled()
@@ -251,10 +263,13 @@ internal class StateDataSourceRecorderTest {
         assertEquals(emptyList<Any>(), telemetry.appliedLimits)
     }
 
-    private class LeavingAttributesDataSource(args: InstrumentationArgs) : StateDataSource<Any>(
+    private class LeavingAttributesDataSource(
+        args: InstrumentationArgs,
+        defaultValue: String = "start",
+    ) : StateDataSource<Any>(
         args = args,
         stateTypeFactory = ::TestState,
-        defaultValue = "start",
+        defaultValue = defaultValue,
         stateKeys = listOf("left", "extra"),
     ) {
         val gathered = mutableListOf<String>()

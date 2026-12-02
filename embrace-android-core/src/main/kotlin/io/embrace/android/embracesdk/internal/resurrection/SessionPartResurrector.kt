@@ -3,6 +3,7 @@
 package io.embrace.android.embracesdk.internal.resurrection
 
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStore
 import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStore.Companion.createNativeCrashEnvelopeMetadata
@@ -46,6 +47,10 @@ class SessionPartResurrector(
      * The native crash recorded for [deadPart], if any, is attached to the envelope, then sent and reported to
      * [onNativeCrashProcessed] by the work handed to [sendNativeCrash]. That work runs at once unless the caller
      * holds it back, such as until the envelope has been stored.
+     *
+     * A part with no single session part span has no span to name it, so its crash is looked up by
+     * [directorySessionPartId] where the caller has one. The work is still handed to [sendNativeCrash], though null
+     * is returned, and it is the caller's to run or to drop.
      */
     fun resurrect(
         deadPart: Envelope<SessionPartPayload>,
@@ -57,17 +62,24 @@ class SessionPartResurrector(
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long? = null,
         deadProcessState: DeadProcessState? = null,
+        directorySessionPartId: String? = null,
         sendNativeCrash: (send: () -> Unit) -> Unit = { send -> send() },
     ): Envelope<SessionPartPayload>? {
         val deadSessionPartSpan = deadPart.getSessionPartSpan()
-        val sessionPartId = deadSessionPartSpan?.resolveSessionPartIdForCrashMatch()
+        val sessionPartId = if (deadSessionPartSpan != null) {
+            deadSessionPartSpan.resolveSessionPartIdForCrashMatch()
+        } else {
+            directorySessionPartId
+        }
 
         val nativeCrash = if (nativeCrashService != null && sessionPartId != null) {
             nativeCrashProvider(sessionPartId)?.also { crash ->
                 sendNativeCrash {
+                    // only the session part span says which process wrote the part, and the caller's fallback is this process
+                    val crashedProcessIdentifier = processIdentifier.takeIf { deadSessionPartSpan != null }
                     val nativeCrashEnvelopeMetadata = createNativeCrashEnvelopeMetadata(
                         sessionPartId = sessionPartId,
-                        processIdentifier = processIdentifier,
+                        processIdentifier = crashedProcessIdentifier,
                         userSessionId = crash.userSessionId,
                     )
 
@@ -81,13 +93,18 @@ class SessionPartResurrector(
                         nativeCrash = crash,
                         userSessionProperties = deadPart.getUserSessionProperties(),
                         metadata = buildMap {
-                            put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
-                            deadSessionPartSpan.attributes?.findAttributeValues(
-                                setOf(
-                                    EmbSessionAttributes.EMB_STATE,
-                                    EmbCommonAttributes.EMB_EXPERIMENTS,
-                                ),
-                            )?.let(::putAll)
+                            crashedProcessIdentifier?.let { put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, it) }
+                            if (deadSessionPartSpan == null) {
+                                // nothing else records it, so this is what a crash whose part is not on disk is given
+                                put(EmbSessionAttributes.EMB_STATE, ProcessState.BACKGROUND.description)
+                            } else {
+                                deadSessionPartSpan.attributes?.findAttributeValues(
+                                    setOf(
+                                        EmbSessionAttributes.EMB_STATE,
+                                        EmbCommonAttributes.EMB_EXPERIMENTS,
+                                    ),
+                                )?.let(::putAll)
+                            }
                         },
                         deadProcessState = deadProcessState,
                     )

@@ -149,23 +149,7 @@ internal class StateRecorderDeadPartTest {
             persistDueWrites()
             crashTimeMs = clock.now()
         }
-        val crash = NativeCrashData(
-            nativeCrashId = "dead-process-crash",
-            sessionPartId = deadPart.sessionPartId,
-            userSessionId = deadPart.userSessionId,
-            timestamp = crashTimeMs,
-            crash = "crash",
-            symbols = null,
-        )
-        relaunch(
-            instrumentedConfig = nativeCrashConfig,
-            setupAction = { setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now())) },
-            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
-            testCaseAction = {
-                embrace.logInfo("from-the-new-process")
-                clock.tick(LOG_BATCH_WAIT_MS)
-            },
-        ) {
+        relaunchWithNativeCrash(deadPart, crashTimeMs, logExporter) {
             val changeLog = getSessionEnvelopes(1).single().changeLog()
             val logs = getLogEnvelopes(2, logsOrderedByTimestamp = false)
             val crashLog = logs.flatMap { it.data.logs.orEmpty() }.single { it.attr("emb.type") == EmbType.System.NativeCrash.value }
@@ -229,23 +213,7 @@ internal class StateRecorderDeadPartTest {
             close()
         }
 
-        val crash = NativeCrashData(
-            nativeCrashId = "dead-process-crash",
-            sessionPartId = deadPart.sessionPartId,
-            userSessionId = deadPart.userSessionId,
-            timestamp = crashTimeMs,
-            crash = "crash",
-            symbols = null,
-        )
-        relaunch(
-            instrumentedConfig = nativeCrashConfig,
-            setupAction = { setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now())) },
-            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
-            testCaseAction = {
-                embrace.logInfo("from-the-new-process")
-                clock.tick(LOG_BATCH_WAIT_MS)
-            },
-        ) {
+        relaunchWithNativeCrash(deadPart, crashTimeMs, logExporter) {
             // the part is delivered with a change log that lists nothing
             val part = getSessionEnvelopes(1).single()
             assertTrue(part.changeLog().events.isNullOrEmpty())
@@ -264,6 +232,43 @@ internal class StateRecorderDeadPartTest {
             assertTrue(crashLog.attributes.orEmpty().none { checkNotNull(it.key).startsWith(STATE_STEM) })
             val exported = logExporter.exportedLogs.single { it.attributes["emb.type"] == EmbType.System.NativeCrash.value }
             assertTrue(exported.attributes.keys.none { it.startsWith(STATE_STEM) })
+            assertEquals("UNKNOWN", logs.single { it.body == "from-the-new-process" }.stateValues()["test"])
+        }
+    }
+
+    @Test
+    fun `relaunch after a kill with the span snapshots file gone sends the native crash log with the journal's values and no session`() {
+        lateinit var deadPart: SessionIdsSnapshot
+        var crashTimeMs = 0L
+        val logExporter = FakeLogRecordExporter()
+        firstLaunch(instrumentedConfig = nativeCrashConfig) {
+            deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+            setTestState("dead-value")
+            persistDueWrites()
+            crashTimeMs = clock.now()
+        }
+
+        // the session part span was still running, so it is in the snapshots file. Without that file only the directory names the part
+        val partDir = partDirsOnDisk().single()
+        assertTrue(File(partDir, "span_snapshots.pb").delete())
+
+        relaunchWithNativeCrash(deadPart, crashTimeMs, logExporter) {
+            val logs = getLogEnvelopes(2, logsOrderedByTimestamp = false).flatMap { it.data.logs.orEmpty() }
+            val crashLog = logs.single { it.attr("emb.type") == EmbType.System.NativeCrash.value }
+            assertEquals("dead-value", crashLog.stateValues()["test"])
+
+            // only the session part span names the crashed process. emb.state is what a crash with no part on disk is given
+            assertNull(crashLog.attr("emb.process_identifier"))
+            assertEquals("background", crashLog.attr("emb.state"))
+
+            // the crash is sent before the part's directory is removed, so by now the part has been dealt with
+            assertEquals(0, getSessionEnvelopes(0).size)
+            assertTrue(partDirsOnDisk().none { it.name == partDir.name })
+            val exported = logExporter.exportedLogs.single { it.attributes["emb.type"] == EmbType.System.NativeCrash.value }
+            assertEquals("dead-value", exported.attributes["emb.app.state.value.test"])
+            assertEquals(crashLog.stateSequence(), exported.attributes["emb.app.state.seq"])
+
+            // a log of the relaunched process has its own values
             assertEquals("UNKNOWN", logs.single { it.body == "from-the-new-process" }.stateValues()["test"])
         }
     }
@@ -461,6 +466,36 @@ internal class StateRecorderDeadPartTest {
             setupAction = setupAction,
             preSdkStartAction = preSdkStartAction,
             testCaseAction = testCaseAction,
+            assertAction = assertAction,
+        )
+    }
+
+    /**
+     * Starts the next process with the native crash of [deadPart] waiting to be sent, has it make one log of its own, and
+     * runs [assertAction] against what it delivers.
+     */
+    private fun relaunchWithNativeCrash(
+        deadPart: SessionIdsSnapshot,
+        crashTimeMs: Long,
+        logExporter: FakeLogRecordExporter,
+        assertAction: EmbracePayloadAssertionInterface.() -> Unit,
+    ) {
+        val crash = NativeCrashData(
+            nativeCrashId = "dead-process-crash",
+            sessionPartId = deadPart.sessionPartId,
+            userSessionId = deadPart.userSessionId,
+            timestamp = crashTimeMs,
+            crash = "crash",
+            symbols = null,
+        )
+        relaunch(
+            instrumentedConfig = nativeCrashConfig,
+            setupAction = { setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now())) },
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                embrace.logInfo("from-the-new-process")
+                clock.tick(LOG_BATCH_WAIT_MS)
+            },
             assertAction = assertAction,
         )
     }

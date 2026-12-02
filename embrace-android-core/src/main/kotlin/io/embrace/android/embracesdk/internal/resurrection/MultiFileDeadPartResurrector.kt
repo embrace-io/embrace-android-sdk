@@ -16,6 +16,10 @@ import io.embrace.android.embracesdk.internal.utils.Provider
  * deleted once the part has been successfully stored by the intake service. A part that is not
  * stored can then be retried without any of the associated data being prematurely deleted.
  *
+ * A part that cannot be resurrected is deleted by the caller and never stored. If its process's state
+ * was read from its journal, its native crash is sent here first. Otherwise the crash stays in the native
+ * crash service, and [PayloadResurrectionServiceImpl] sends it as it does any crash whose part is not on disk.
+ *
  * The resurrection itself is done by [SessionPartResurrector]; this works out what it needs for one
  * part at a time, as [PayloadResurrectionServiceImpl] does across every cached payload at launch.
  * Only single-file mode caches session payloads, so once that mode is removed, these can be merged.
@@ -60,8 +64,16 @@ class MultiFileDeadPartResurrector(
             isBackgroundOnly = restoreDecision?.backgroundOnly == true,
             lastWrittenMs = lastWrittenMs,
             deadProcessState = deadProcessState,
+            // without state to send, the crash of a part with no session part span is not looked up at all
+            directorySessionPartId = directory.sessionPartId.takeIf { deadProcessState != null && it.isNotEmpty() },
             sendNativeCrash = { send -> sendNativeCrash = send },
-        ) ?: return null
+        )
+        if (envelope == null) {
+            if (deadProcessState != null) {
+                sendNativeCrash?.invoke()
+            }
+            return null
+        }
         return ResurrectedPart(envelope) { sendNativeCrash?.invoke() }
     }
 

@@ -1,7 +1,5 @@
 package io.embrace.android.embracesdk.internal
 
-import android.content.Context
-
 object NoopEmbraceInternalInterface : EmbraceInternalInterface {
 
     override fun isNetworkSpanForwardingEnabled(): Boolean = false
@@ -14,5 +12,5 @@ object NoopEmbraceInternalInterface : EmbraceInternalInterface {
 
     override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) {}
 
-    override fun setJavaScriptBundleUrl(context: Context, url: String) {}
+    override fun setJavaScriptBundleUrl(url: String) {}
 }

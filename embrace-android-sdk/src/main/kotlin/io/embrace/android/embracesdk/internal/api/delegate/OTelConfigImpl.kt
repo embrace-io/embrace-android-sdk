@@ -17,6 +17,7 @@ import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 internal class OTelConfigImpl(
     private val target: ExternalOtelConfig,
     private val errorHandler: ErrorHandler,
+    private val closedMessage: String = "SDK config is only applied during Embrace.start()",
 ) : OTelConfig, AutoCloseable {
 
     @Volatile
@@ -43,7 +44,7 @@ internal class OTelConfigImpl(
 
     private inline fun configure(action: String, block: () -> Unit) {
         if (closed) {
-            errorHandler.log("SDK config is only applied during Embrace.start(), cannot $action.")
+            errorHandler.log("$closedMessage, cannot $action.")
             return
         }
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, block)

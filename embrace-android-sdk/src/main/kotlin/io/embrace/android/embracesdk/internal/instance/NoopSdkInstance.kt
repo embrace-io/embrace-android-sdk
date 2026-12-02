@@ -34,7 +34,11 @@ import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
+import io.opentelemetry.kotlin.logging.export.LogRecordExporter
+import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.tracing.SpanContext
+import io.opentelemetry.kotlin.tracing.export.SpanExporter
+import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 
 /**
  * A no-op implementation of [SdkApi]. The first API call that gets dropped logs [message] along
@@ -255,6 +259,31 @@ internal class NoopSdkInstance(
     override fun getOpenTelemetry(): OpenTelemetry {
         logDropped("get_opentelemetry")
         return NoopOpenTelemetry
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addSpanExporter(...) } } instead.")
+    override fun addSpanExporter(spanExporter: SpanExporter) {
+        logDropped("add_span_exporter")
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addSpanProcessor(...) } } instead.")
+    override fun addSpanProcessor(spanProcessor: SpanProcessor) {
+        logDropped("add_span_processor")
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addLogRecordExporter(...) } } instead.")
+    override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) {
+        logDropped("add_log_record_exporter")
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addLogRecordProcessor(...) } } instead.")
+    override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) {
+        logDropped("add_log_record_processor")
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { setResourceAttribute(...) } } instead.")
+    override fun setResourceAttribute(key: String, value: String) {
+        logDropped("set_resource_attribute")
     }
 
     override fun addBreadcrumb(message: String) {

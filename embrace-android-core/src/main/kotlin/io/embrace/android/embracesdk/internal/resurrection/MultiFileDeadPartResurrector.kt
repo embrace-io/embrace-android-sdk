@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 import io.embrace.android.embracesdk.internal.utils.Provider
 
 /**
@@ -37,6 +38,7 @@ class MultiFileDeadPartResurrector(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        deadProcessState: DeadProcessState? = null,
     ): ResurrectedPart? {
         val restoreDecision = restoreDecisionProvider()?.takeIf { it.userSessionId == directory.userSessionId }
         val terminationReason = if (isLastPartOfUserSession) {
@@ -57,6 +59,7 @@ class MultiFileDeadPartResurrector(
             userSessionTerminationReason = terminationReason,
             isBackgroundOnly = restoreDecision?.backgroundOnly == true,
             lastWrittenMs = lastWrittenMs,
+            deadProcessState = deadProcessState,
             sendNativeCrash = { send -> sendNativeCrash = send },
         ) ?: return null
         return ResurrectedPart(envelope) { sendNativeCrash?.invoke() }

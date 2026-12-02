@@ -20,6 +20,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionReconst
 import io.embrace.android.embracesdk.internal.session.persistence.journal.ReadStateJournal
 import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalContents
 import io.embrace.android.embracesdk.internal.session.persistence.journal.toChangeLogSpan
+import io.embrace.android.embracesdk.internal.state.DeadProcessState
 import io.embrace.android.embracesdk.internal.state.StateCounts
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -298,7 +299,7 @@ class SessionPartReader(
             recordedProcessIdentifier != processIdProvider()
         }
         return if (isDead) {
-            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs)?.let {
+            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs, stateJournal)?.let {
                 Deliverable(it.envelope.withChangeLog(stateJournal), processIdentifier, it.afterStored)
             }
         } else {
@@ -349,6 +350,7 @@ class SessionPartReader(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: StateJournalContents?,
     ): MultiFileDeadPartResurrector.ResurrectedPart? {
         val resurrected = errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, null) {
             deadPartResurrector.resurrect(
@@ -357,6 +359,7 @@ class SessionPartReader(
                 processIdentifier = processIdentifier,
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 lastWrittenMs = lastWrittenMs,
+                deadProcessState = stateJournal?.let { DeadProcessState(it.lastListedValues(), it.possiblyStaleStates()) },
             )
         }
         if (resurrected == null) {

@@ -496,6 +496,58 @@ internal class SessionPartReaderTest {
     }
 
     @Test
+    fun `readPersistedSessionParts removes a part directory holding a journal when resurrection returns null`() {
+        nativeCrashService.addNativeCrashData(nativeCrash(partDirectory.sessionPartId))
+        persist(partDirectory, span = sessionSpan().copy(name = "not-a-session-span", attributes = emptyList()))
+        val journal = journalFile(partDirectory)
+        StateJournalWriter(FileStateJournalStorage(journal)).apply {
+            append(StateJournalRecord.Open(0L, StateSnapshot.of(0, emptyList(), emptyList()), emptyList()))
+            append(StateJournalRecord.Change(1L, 1L, "network", StateValue.of("a"), emptyList()))
+            close()
+        }
+        val telemetry = FakeInternalTelemetryService()
+
+        // nothing in the part names the process that wrote it, so only the launch pass takes it for a dead one
+        createReader(stateRecorderEnabled = true, telemetryService = telemetry)
+            .readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakesAttempted().isEmpty())
+        assertDeleted(partDirectory)
+        assertFalse(journal.exists())
+        assertEquals(emptyList<Pair<String, AppliedLimitType>>(), telemetry.appliedLimits)
+
+        // its native crash is not sent from here, so this path hands no log the journal's values
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertTrue(nativeCrashService.deadProcessStates.isEmpty())
+    }
+
+    @Test
+    fun `a native crash matched to a part that resurrection then gives up on is not sent by the part reader`() {
+        nativeCrashService.addNativeCrashData(nativeCrash(partDirectory.sessionPartId))
+
+        // a second session span left as a snapshot makes the part hold two session spans once resurrected
+        persist(
+            partDirectory,
+            span = sessionSpan(sessionPartId = partDirectory.sessionPartId),
+            snapshots = listOf(sessionSpan().copy(spanId = "aaaaaaaaaaaaaaa2", endTimeNanos = null)),
+        )
+        StateJournalWriter(FileStateJournalStorage(journalFile(partDirectory))).apply {
+            append(StateJournalRecord.Open(0L, StateSnapshot.of(0, emptyList(), emptyList()), emptyList()))
+            append(StateJournalRecord.Change(1L, 1L, "network", StateValue.of("a"), emptyList()))
+            close()
+        }
+        val telemetry = FakeInternalTelemetryService()
+
+        createReader(stateRecorderEnabled = true, telemetryService = telemetry).readPersistedSessionParts()
+
+        assertTrue(intakesAttempted().isEmpty())
+        assertDeleted(partDirectory)
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertTrue(nativeCrashService.deadProcessStates.isEmpty())
+        assertEquals(emptyList<Pair<String, AppliedLimitType>>(), telemetry.appliedLimits)
+    }
+
+    @Test
     fun `a journal is left unread when this launch does not run the recorder`() {
         persistWithJournal()
         createReader(stateRecorderEnabled = false).readPersistedSessionParts()

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.getLogOfType
+import io.embrace.android.embracesdk.assertions.getLogsOfType
 import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
@@ -380,7 +381,10 @@ internal class StateJournalAfterDeathTest {
             assertEquals(1, envelopes.sumOf { it.findSessionPartSpan().attr(UNREAD_COUNT)?.toInt() ?: 0 })
             assertTrue(envelopes.filter { it !== dead }.all { it.hasChangeLog() })
 
-            val crashLog = getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash)
+            // a tracked read error is also sent, as an internal error log in an envelope of its own
+            val crashLog = getLogEnvelopes(if (expectReadError) 2 else 1)
+                .flatMap { it.getLogsOfType(EmbType.System.NativeCrash) }
+                .single()
             assertEquals(emptyList<String>(), crashLog.keysStartingWith(StateAttributeKeys.STEM))
 
             val readErrors = testRule.setup.getFakeErrorHandler().sdkErrorMessages

@@ -44,7 +44,6 @@ class StateRecorderImpl(
     private val positions = HashMap<String, Int>()
     private val tallies = LinkedHashMap<String, Tally>()
     private val notInSession = LinkedHashMap<String, Int>()
-    private val listedInPart = HashMap<String, Int>()
     private val ownLimitRecorded = HashSet<String>()
     private var globalListed = 0
     private var globalLimitRefused = false
@@ -116,7 +115,6 @@ class StateRecorderImpl(
                     notInSessionCounts = LinkedHashMap(notInSession),
                 )
                 notInSession.clear()
-                listedInPart.clear()
                 ownLimitRecorded.clear()
                 globalListed = 0
                 globalLimitRefused = false
@@ -163,8 +161,7 @@ class StateRecorderImpl(
         val tally = tallies.getOrPut(name, ::Tally)
         tally.lastSeq = snapshot.seq
 
-        val listed = listedInPart[name] ?: 0
-        if (listed >= declaration.limit) {
+        if (tally.listed >= declaration.limit) {
             tally.ownLimitRefused = true
             return refuse(tally, StateDropCount.CHANGE_LIMIT, open, ownLimitRecorded.add(name)) {
                 StateJournalRecord.Limit(name, declaration.limit, snapshot.seq, update.timeMs)
@@ -178,7 +175,7 @@ class StateRecorderImpl(
                 StateJournalRecord.Limit(null, globalLimit, snapshot.seq, update.timeMs)
             }
         }
-        listedInPart[name] = listed + 1
+        tally.listed++
         globalListed++
 
         val change = StateJournalRecord.Change(
@@ -316,6 +313,8 @@ class StateRecorderImpl(
      * What one state did in the part that is open, or since the last journal closed for its drops.
      */
     private class Tally {
+        // a primitive field rather than a map of counts, which would box every count above the small-integer cache
+        var listed: Int = 0
         var refused: Int = 0
         var drops: Int = 0
         var lastSeq: Long = 0

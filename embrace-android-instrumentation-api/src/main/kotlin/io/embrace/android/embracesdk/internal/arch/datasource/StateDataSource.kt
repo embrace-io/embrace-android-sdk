@@ -4,6 +4,7 @@ import androidx.annotation.CallSuper
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.SessionPartChangeListener
 import io.embrace.android.embracesdk.internal.arch.SessionPartEndListener
+import io.embrace.android.embracesdk.internal.arch.datasource.state.RecordedStateReporter
 import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
@@ -18,18 +19,23 @@ import java.util.concurrent.atomic.AtomicReference
  * When state capture begins, a span will be cut for each session part that it overlaps with. By default, state capture begins when the
  * data source is created, but it can be deferred to when [onStateChange] is first called if [captureStateOnCreation] is overridden and
  * set to false.
+ *
+ * When [recorded] is true no span token is created: the state goes to the ordered recorder through a [RecordedStateReporter].
  */
 abstract class StateDataSource<T : Any>(
     private val args: InstrumentationArgs,
     private val stateTypeFactory: (initialValue: T) -> SchemaType.State<T>,
     defaultValue: T,
     maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+    changeAttributeKeys: List<String> = emptyList(),
 ) : SessionPartEndListener, SessionPartChangeListener, DataSourceImpl(
     args = args,
     limitStrategy = UpToLimitStrategy { maxTransitions },
     instrumentationName = "${stateTypeFactory(defaultValue).stateName}_state_data_source",
 ) {
-    val stateAttributeKey: String = "emb.state.${stateTypeFactory(defaultValue).stateName}"
+    private val stateName: String = stateTypeFactory(defaultValue).stateName
+
+    val stateAttributeKey: String = "emb.state.$stateName"
 
     /**
      * Attribute key under which the type of the current state value is stored when the state value is a system value.
@@ -43,9 +49,42 @@ abstract class StateDataSource<T : Any>(
     protected open val captureStateOnCreation: Boolean = true
 
     private val currentState: AtomicReference<T> = AtomicReference(defaultValue)
+    private val stateCaptureActive = AtomicBoolean(false)
+
+    /**
+     * Whether state goes to the SDK's ordered recorder rather than into a span of this data source's own.
+     */
+    protected val recorded: Boolean = args.configService.stateRecorderEnabled
+
+    // only built when recorded, so a data source with the recorder off allocates nothing for it
+    private val recordedReporter: RecordedStateReporter<T>? = if (!recorded) {
+        null
+    } else {
+        RecordedStateReporter(
+            args = args,
+            stateName = stateName,
+            maxTransitions = maxTransitions,
+            changeAttributeKeys = changeAttributeKeys,
+            currentState = currentState,
+            active = stateCaptureActive,
+            acceptsHostedReports = { acceptsHostedReports },
+            hostedValue = { hostedValue(it) },
+            outgoingAttributes = { outgoingValueAttributes(it) },
+        )
+    }
+
+    /**
+     * Whether a layer hosted on top of the SDK may report values of this state.
+     */
+    protected open val acceptsHostedReports: Boolean = false
+
+    /**
+     * The value a hosted layer's [text] stands for, or null if this state cannot take it. Never called with an empty string.
+     */
+    protected open fun hostedValue(text: String): T? = null
+
     private val partStateToken: AtomicReference<SessionPartStateToken<T>?> = AtomicReference()
     private val unrecordedTransitions = AtomicReference(noUnrecordedTransitions)
-    private val stateCaptureActive = AtomicBoolean(false)
 
     /**
      * Held while state capture begins and while a part change takes or starts the part's state span. The first capture can
@@ -72,6 +111,11 @@ abstract class StateDataSource<T : Any>(
         transitionAttributes: Map<String, String> = emptyMap(),
         droppedTransitions: Int = 0,
     ) {
+        val reporter = recordedReporter
+        if (reporter != null) {
+            reporter.emit(newState, transitionTimeMs, transitionAttributes, droppedTransitions)
+            return
+        }
         if (!stateCaptureActive.get()) {
             startStateCapture()
         }
@@ -130,6 +174,9 @@ abstract class StateDataSource<T : Any>(
      * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable.
      */
     fun currentStateAttributes(): Map<String, Any> {
+        if (recorded) {
+            return emptyMap()
+        }
         val value = currentState.get()
         return buildMap {
             put(stateAttributeKey, value)
@@ -151,13 +198,19 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onDataCaptureEnabled() {
-        if (captureStateOnCreation) {
+        val reporter = recordedReporter
+        if (reporter != null) {
+            reporter.declare()
+        } else if (captureStateOnCreation) {
             startStateCapture()
         }
     }
 
     @CallSuper
     override fun onPreSessionEnd() {
+        if (recorded) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = true
             partStateToken.getAndSet(null)
@@ -168,6 +221,9 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPostSessionChange() {
+        if (recorded) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = false
             createSessionStateSpan(currentState.get())

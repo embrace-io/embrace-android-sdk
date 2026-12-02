@@ -14,7 +14,26 @@ class TestStateDataSource(
     args = args,
     stateTypeFactory = ::TestState,
     defaultValue = "UNKNOWN",
-)
+    changeAttributeKeys = CHANGE_ATTRIBUTE_KEYS,
+) {
+    override val acceptsHostedReports: Boolean = true
+
+    override fun hostedValue(text: String): Any? = text.takeUnless { it == UNPARSEABLE_HOSTED_TEXT }
+
+    companion object {
+        /**
+         * A hosted report with this text is one the test state cannot turn into a value.
+         */
+        const val UNPARSEABLE_HOSTED_TEXT: String = "unparseable"
+
+        /**
+         * The attribute keys the test state declares for its changes. One uses the prefix reserved for state, which makes it
+         * invalid, and one is a key the SDK itself puts on every log record.
+         */
+        private val CHANGE_ATTRIBUTE_KEYS: List<String> =
+            listOf("test.kept", "emb.app.state.seq", "test.also-kept", "log.record.uid")
+    }
+}
 
 class TestState(initialValue: Any) : State<Any>(initialValue, "test")
 

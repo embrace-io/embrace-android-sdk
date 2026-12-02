@@ -408,6 +408,7 @@ internal fun createRealSdkInstance(
             uuidSource = uuidSource,
             ordinalStore = ordinalStore,
             processIdentifier = otelSdkConfig.value.processIdentifier,
+            processStartTimeMs = ProcessStartTime(clock, versionChecker).cappedAt(sdkStartTimeMs),
             processStateTracker = processStateTracker,
             navigationTrackingService = navigationTrackingService,
             telemetryService = telemetryService,

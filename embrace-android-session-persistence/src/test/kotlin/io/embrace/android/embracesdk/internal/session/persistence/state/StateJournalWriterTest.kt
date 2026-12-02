@@ -85,6 +85,30 @@ internal class StateJournalWriterTest {
     }
 
     @Test
+    fun `a later change costs what the first did but for the width of its number and leaves earlier bytes alone`() {
+        createPartDir()
+        val writer = writer()
+        writer.handOver(opening())
+        awaitWorker()
+
+        val beforeFirst = journalFile().length()
+        writer.handOver(change(1))
+        awaitWorker()
+        val firstGrowth = journalFile().length() - beforeFirst
+
+        (2L until LATER_CHANGE_SEQ).forEach { writer.handOver(change(it)) }
+        awaitWorker()
+        val beforeLater = journalFile().readBytes()
+        writer.handOver(change(LATER_CHANGE_SEQ))
+        awaitWorker()
+        val afterLater = journalFile().readBytes()
+
+        // seq 1 takes one byte as a varint and seq 1,000 two; the time and the frame length keep their widths
+        assertEquals(firstGrowth + 1, (afterLater.size - beforeLater.size).toLong())
+        assertTrue(afterLater.copyOf(beforeLater.size).contentEquals(beforeLater))
+    }
+
+    @Test
     fun `the file starts with the format version`() {
         createPartDir()
         val writer = writer()
@@ -393,6 +417,7 @@ internal class StateJournalWriterTest {
         const val THREADS = 4
         const val CHANGES_PER_THREAD = 250
         const val WAIT_SECONDS = 10L
+        const val LATER_CHANGE_SEQ = 1_000L
         const val START_MS = 1_700_000_000_000L
 
         val PART = SessionPartDirectory(

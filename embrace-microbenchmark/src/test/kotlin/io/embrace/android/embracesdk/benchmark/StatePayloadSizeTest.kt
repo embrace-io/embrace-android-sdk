@@ -22,13 +22,16 @@ import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsW
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateChangeLogBuilder
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalRead
 import io.embrace.android.embracesdk.internal.state.StateAttributeKeys
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
 import kotlinx.serialization.KSerializer
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -39,6 +42,7 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
+import kotlin.random.Random
 
 /**
  * Guards how many bytes state capture adds, at each number of states, in both versions: what v2 writes to the journal and
@@ -61,6 +65,7 @@ internal class StatePayloadSizeTest(private val stateCount: Int) {
     private val fixture by lazy { SimpleSessionFixture(useKotlinSdk = true) }
     private val sessionsDir by lazy { tempFolder.newFolder("embrace_sessions") }
     private var folderCount = 0
+    private val random = Random(RANDOM_SEED)
 
     @Test
     fun `state capture adds the expected number of bytes`() {
@@ -91,6 +96,44 @@ internal class StatePayloadSizeTest(private val stateCount: Int) {
             )
         }
     }
+
+    /**
+     * The largest change log the three states can produce in a part, each change carrying a value of random text that compresses
+     * poorly, still uploads within the payload ceiling once it sits in its part's payload.
+     */
+    @Test
+    fun `the fullest change log three states allow fits the upload ceiling`() {
+        assumeTrue(stateCount == FULLEST_PART_STATES)
+        val folder = newFolder()
+        StateBenchmarkHarness(stateCount, StateVersion.V2, clock).use { harness ->
+            val writer = harness.newJournalWriter(folder, inlineWorker())
+            writer.handOver(StateJournalRecord.Opening(0, clock.now(), emptyList(), emptyMap()))
+            var seq = 0L
+            FULLEST_PART_LIMITS.forEach { (name, limit) ->
+                repeat(limit) {
+                    seq++
+                    writer.handOver(StateJournalRecord.Change(seq, clock.now(), name, randomText(), false, emptyMap()))
+                }
+            }
+            writer.handOver(StateJournalRecord.Close(seq, 0, emptyList(), null))
+            writer.close()
+        }
+        writePartFiles(folder)
+
+        val reader = SessionReconstructionService(lazy { sessionsDir }, errorHandler, readStateJournals = true)
+        val part = checkNotNull(reader.reconstruct(folder.directory))
+        val contents = (part.stateJournal as StateJournalRead.Read).contents
+        val changeLog = checkNotNull(StateChangeLogBuilder().build(contents, fixture.sessionSpan))
+        assertEquals(FULLEST_PART_LIMITS.values.sum(), changeLog.events?.size)
+
+        val base = fixture.envelope
+        val payload = base.copy(data = base.data.copy(spans = base.data.spans.orEmpty() + changeLog))
+        val compressed = gzippedJson(payload, Envelope.sessionEnvelopeSerializer)
+        println("Fullest change log of $stateCount states: ${json(changeLog, Span.serializer())} bytes, payload gzipped $compressed")
+        assertTrue("payload of $compressed bytes is over the upload ceiling", compressed < UPLOAD_CEILING_BYTES)
+    }
+
+    private fun randomText(): String = String(CharArray(FULLEST_VALUE_LENGTH) { RANDOM_CHARACTERS[random.nextInt(RANDOM_CHARACTERS.length)] })
 
     /**
      * A part's journal as v2 writes it, from the opening that lists every state to the close, and the change log delivered from
@@ -370,6 +413,12 @@ internal class StatePayloadSizeTest(private val stateCount: Int) {
         private const val COMPLETED_SPANS_FILE_NAME = "completed_spans.pb"
         private const val SPAN_SNAPSHOTS_FILE_NAME = "span_snapshots.pb"
         private val PART_CHANGE_COUNTS = listOf(50, 500)
+        private const val FULLEST_PART_STATES = 3
+        private val FULLEST_PART_LIMITS = mapOf("network" to 100, "power" to 100, "screen-automatic" to 1_000)
+        private const val FULLEST_VALUE_LENGTH = 100
+        private const val UPLOAD_CEILING_BYTES = 3L * 1024 * 1024
+        private const val RANDOM_SEED = 7L
+        private const val RANDOM_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
 
         private val EXPECTED = mapOf(
             "3 states journal opening" to 81L,

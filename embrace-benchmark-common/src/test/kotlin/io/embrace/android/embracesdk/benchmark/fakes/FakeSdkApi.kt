@@ -53,7 +53,7 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
         parent: SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-        action: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan = newSpan(name, parent as? EmbraceSpan, autoTerminationMode, startTimeMs)
 
     override fun <T> recordSpan(

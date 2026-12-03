@@ -32,7 +32,7 @@ class TracingApiDelegate(
         parent: SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-        action: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan =
         spanService.startSpan(
             name = name,
@@ -40,7 +40,7 @@ class TracingApiDelegate(
             startTimeMs = startTimeMs,
             internal = false,
             autoTerminationMode = autoTerminationMode,
-            startAction = action,
+            startAction = configure,
         )
 
     override fun <T> recordSpan(

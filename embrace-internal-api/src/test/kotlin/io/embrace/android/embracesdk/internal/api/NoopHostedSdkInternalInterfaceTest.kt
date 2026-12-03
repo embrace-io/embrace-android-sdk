@@ -19,7 +19,6 @@ internal class NoopHostedSdkInternalInterfaceTest {
             setHostedSdkVersion("version")
             setHostedPlatformVersion("version")
             logUnhandledJsException("name", "message", "type", "stacktrace")
-            setJavaScriptPatchNumber("number")
             setJavaScriptBundleUrl(Application(), "url")
         }
     }

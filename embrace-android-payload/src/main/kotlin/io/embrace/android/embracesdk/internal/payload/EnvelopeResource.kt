@@ -49,7 +49,6 @@ import kotlinx.serialization.Serializable
  * @param sdkSimpleVersion The simple version number of the Embrace SDK. Previous name: a.sdc
  * @param reactNativeBundleId (React Native) the MD5 hash of the React Native bundle file. Previous name: a.rn
  * @param reactNativeVersion (React Native) the React Native version number. Previous name: a.rnv
- * @param javascriptPatchNumber (React Native) the JavaScript patch number. Previous name: a.jsp
  * @param hostedPlatformVersion The version of the hosted platform engine, i.e.
  * Unity/React Native/Flutter. Previous name: a.unv
  * @param hostedSdkVersion The version of the hosted SDK used. Previous name: a.usv
@@ -109,9 +108,6 @@ data class EnvelopeResource(
 
     /* (React Native) the React Native version number. Previous name: a.rnv */
     val reactNativeVersion: String? = null,
-
-    /* (React Native) the JavaScript patch number. Previous name: a.jsp */
-    val javascriptPatchNumber: String? = null,
 
     /* The version of the hosted platform engine, i.e. Unity/React Native/Flutter. Previous name: a.unv */
     val hostedPlatformVersion: String? = null,

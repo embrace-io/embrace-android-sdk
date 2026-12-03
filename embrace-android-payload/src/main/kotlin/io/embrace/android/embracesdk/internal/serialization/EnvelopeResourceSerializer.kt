@@ -24,11 +24,11 @@ import kotlinx.serialization.json.put
  * Serializer for [EnvelopeResource] that flattens [EnvelopeResource.extras] into the JSON object
  * alongside the known fields.
  *
- * On write, the 28 known fields are emitted in declaration order (nulls omitted), followed by the
+ * On write, the 27 known fields are emitted in declaration order (nulls omitted), followed by the
  * [EnvelopeResource.extras] entries as additional top-level keys (insertion order preserved).
  * [EnvelopeResource.appFramework] is encoded as its integer [AppFramework.value].
  *
- * On read, the 28 known keys are extracted and any remaining (non-null) key is folded back into
+ * On read, the 27 known keys are extracted and any remaining (non-null) key is folded back into
  * [EnvelopeResource.extras] as a stringified value. An unknown `app_framework` integer decodes to
  * null via [AppFramework.fromInt].
  */
@@ -53,7 +53,6 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
             putIfPresent(KEY_SDK_SIMPLE_VERSION, value.sdkSimpleVersion)
             putIfPresent(KEY_REACT_NATIVE_BUNDLE_ID, value.reactNativeBundleId)
             putIfPresent(KEY_REACT_NATIVE_VERSION, value.reactNativeVersion)
-            putIfPresent(KEY_JAVASCRIPT_PATCH_NUMBER, value.javascriptPatchNumber)
             putIfPresent(KEY_HOSTED_PLATFORM_VERSION, value.hostedPlatformVersion)
             putIfPresent(KEY_HOSTED_SDK_VERSION, value.hostedSdkVersion)
             putIfPresent(KEY_DEVICE_MANUFACTURER, value.deviceManufacturer)
@@ -100,7 +99,6 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
             sdkSimpleVersion = obj.int(KEY_SDK_SIMPLE_VERSION),
             reactNativeBundleId = obj.string(KEY_REACT_NATIVE_BUNDLE_ID),
             reactNativeVersion = obj.string(KEY_REACT_NATIVE_VERSION),
-            javascriptPatchNumber = obj.string(KEY_JAVASCRIPT_PATCH_NUMBER),
             hostedPlatformVersion = obj.string(KEY_HOSTED_PLATFORM_VERSION),
             hostedSdkVersion = obj.string(KEY_HOSTED_SDK_VERSION),
             deviceManufacturer = obj.string(KEY_DEVICE_MANUFACTURER),
@@ -156,7 +154,6 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
     private const val KEY_SDK_SIMPLE_VERSION = "sdk_simple_version"
     private const val KEY_REACT_NATIVE_BUNDLE_ID = "react_native_bundle_id"
     private const val KEY_REACT_NATIVE_VERSION = "react_native_version"
-    private const val KEY_JAVASCRIPT_PATCH_NUMBER = "javascript_patch_number"
     private const val KEY_HOSTED_PLATFORM_VERSION = "hosted_platform_version"
     private const val KEY_HOSTED_SDK_VERSION = "hosted_sdk_version"
     private const val KEY_DEVICE_MANUFACTURER = "device_manufacturer"
@@ -186,7 +183,6 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
         KEY_SDK_SIMPLE_VERSION,
         KEY_REACT_NATIVE_BUNDLE_ID,
         KEY_REACT_NATIVE_VERSION,
-        KEY_JAVASCRIPT_PATCH_NUMBER,
         KEY_HOSTED_PLATFORM_VERSION,
         KEY_HOSTED_SDK_VERSION,
         KEY_DEVICE_MANUFACTURER,

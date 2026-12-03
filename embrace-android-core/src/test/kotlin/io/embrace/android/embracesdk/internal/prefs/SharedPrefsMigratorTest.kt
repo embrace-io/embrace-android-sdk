@@ -121,7 +121,6 @@ internal class SharedPrefsMigratorTest {
         val state = persistedState()
         assertEquals("rn-sdk", state.hostedSdkVersion)
         assertEquals("rn", state.hostedPlatformVersion)
-        assertEquals("js-patch", state.javaScriptPatchNumber)
     }
 
     @Test

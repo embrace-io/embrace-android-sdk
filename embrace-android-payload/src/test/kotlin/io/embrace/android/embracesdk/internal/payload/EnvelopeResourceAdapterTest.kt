@@ -24,7 +24,6 @@ internal class EnvelopeResourceAdapterTest {
         sdkSimpleVersion = 600,
         reactNativeBundleId = "rn-bundle-123",
         reactNativeVersion = "0.72.0",
-        javascriptPatchNumber = "1",
         hostedPlatformVersion = "2023.1",
         hostedSdkVersion = "1.0.0",
         deviceManufacturer = "Google",
@@ -41,6 +40,7 @@ internal class EnvelopeResourceAdapterTest {
         usesEmmcStorage = true,
         deviceSocModel = "SM8450",
         extras = mapOf(
+            "javascript_patch_number" to "1",
             "unity_build_id" to "unity-123",
             "foo" to "bar",
         ),
@@ -109,7 +109,6 @@ internal class EnvelopeResourceAdapterTest {
         assertEquals(expected.sdkSimpleVersion, observed.sdkSimpleVersion)
         assertEquals(expected.reactNativeBundleId, observed.reactNativeBundleId)
         assertEquals(expected.reactNativeVersion, observed.reactNativeVersion)
-        assertEquals(expected.javascriptPatchNumber, observed.javascriptPatchNumber)
         assertEquals(expected.hostedPlatformVersion, observed.hostedPlatformVersion)
         assertEquals(expected.hostedSdkVersion, observed.hostedSdkVersion)
         assertEquals(expected.deviceManufacturer, observed.deviceManufacturer)

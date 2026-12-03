@@ -4,7 +4,6 @@ package io.embrace.android.embracesdk.internal.envelope.metadata
 interface HostedSdkVersionInfo {
     val hostedSdkVersion: String?
     val hostedPlatformVersion: String?
-    val javaScriptPatchNumber: String?
 
     /**
      * Applies every change [action] makes to the editor as a single write.

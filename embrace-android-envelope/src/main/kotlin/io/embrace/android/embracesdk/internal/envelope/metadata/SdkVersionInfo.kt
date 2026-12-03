@@ -27,9 +27,6 @@ class SdkVersionInfo(
     override val hostedPlatformVersion: String?
         get() = stateStore.snapshot().hostedPlatformVersion
 
-    override val javaScriptPatchNumber: String?
-        get() = stateStore.snapshot().javaScriptPatchNumber
-
     override fun update(action: HostedSdkVersionEditor.() -> Unit) {
         val current = stateStore.snapshot()
         if (current.edit { applyHosted(action) } != current) {
@@ -52,12 +49,8 @@ class SdkVersionInfo(
         val editor = HostedSdkVersionEditor(
             hostedSdkVersion,
             hostedPlatformVersion,
-            javaScriptPatchNumber,
         ).apply(action)
         hostedSdkVersion = editor.hostedSdkVersion
         hostedPlatformVersion = editor.hostedPlatformVersion
-        if (appFramework == AppFramework.ReactNative) {
-            javaScriptPatchNumber = editor.javaScriptPatchNumber
-        }
     }
 }

@@ -70,6 +70,7 @@ message ResourceProto {
   optional bool uses_emmc_storage = 23;
   optional string hosted_platform_version = 24;
   optional string hosted_sdk_version = 25;
+  // Only read: files written before the JavaScript patch number moved into extras hold it here.
   optional string javascript_patch_number = 26;
   // Only read: files written before the Unity build ID moved into extras hold it here.
   optional string unity_build_id = 27;

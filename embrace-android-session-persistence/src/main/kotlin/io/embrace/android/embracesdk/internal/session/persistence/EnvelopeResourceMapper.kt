@@ -32,7 +32,6 @@ internal fun EnvelopeResource.toProto(): ResourceProto = ResourceProto(
     uses_emmc_storage = usesEmmcStorage,
     hosted_platform_version = hostedPlatformVersion,
     hosted_sdk_version = hostedSdkVersion,
-    javascript_patch_number = javascriptPatchNumber,
     react_native_bundle_id = reactNativeBundleId,
     react_native_version = reactNativeVersion,
     extras = extras,
@@ -51,7 +50,6 @@ internal fun ResourceProto.toPayload(): EnvelopeResource = EnvelopeResource(
     sdkSimpleVersion = sdk_simple_version,
     reactNativeBundleId = react_native_bundle_id,
     reactNativeVersion = react_native_version,
-    javascriptPatchNumber = javascript_patch_number,
     hostedPlatformVersion = hosted_platform_version,
     hostedSdkVersion = hosted_sdk_version,
     deviceManufacturer = device_manufacturer,
@@ -67,13 +65,18 @@ internal fun ResourceProto.toPayload(): EnvelopeResource = EnvelopeResource(
     numCores = num_cores,
     usesEmmcStorage = uses_emmc_storage,
     deviceSocModel = device_soc_model,
-    extras = unity_build_id?.let { mapOf(LEGACY_UNITY_BUILD_ID_KEY to it) + extras } ?: extras,
+    extras = buildMap {
+        unity_build_id?.let { put(LEGACY_UNITY_BUILD_ID_KEY, it) }
+        javascript_patch_number?.let { put(LEGACY_JAVASCRIPT_PATCH_NUMBER_KEY, it) }
+        putAll(extras)
+    },
 )
 
 /**
- * Files written before the Unity build ID moved into [EnvelopeResource.extras] hold it in a dedicated field.
+ * Files written before these values moved into [EnvelopeResource.extras] hold them in dedicated fields.
  */
 private const val LEGACY_UNITY_BUILD_ID_KEY = "unity_build_id"
+private const val LEGACY_JAVASCRIPT_PATCH_NUMBER_KEY = "javascript_patch_number"
 
 internal fun AppFramework.toProto(): ResourceProto.AppFramework = when (this) {
     AppFramework.Native -> ResourceProto.AppFramework.NATIVE

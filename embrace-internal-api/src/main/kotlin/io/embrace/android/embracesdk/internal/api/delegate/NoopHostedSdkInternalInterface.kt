@@ -18,7 +18,5 @@ internal object NoopHostedSdkInternalInterface :
 
     override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) {}
 
-    override fun setJavaScriptPatchNumber(number: String?) {}
-
     override fun setJavaScriptBundleUrl(context: Context, url: String) {}
 }

@@ -21,7 +21,6 @@ internal class EnvelopeResourceSerializerTest {
         sdkSimpleVersion = 600,
         reactNativeBundleId = "rn-bundle-123",
         reactNativeVersion = "0.72.0",
-        javascriptPatchNumber = "1",
         hostedPlatformVersion = "2023.1",
         hostedSdkVersion = "1.0.0",
         deviceManufacturer = "Google",
@@ -37,7 +36,7 @@ internal class EnvelopeResourceSerializerTest {
         numCores = 8,
         usesEmmcStorage = true,
         deviceSocModel = "SM8450",
-        extras = mapOf("unity_build_id" to "unity-123", "foo" to "bar"),
+        extras = mapOf("javascript_patch_number" to "1", "unity_build_id" to "unity-123", "foo" to "bar"),
     )
 
     @Test
@@ -46,12 +45,12 @@ internal class EnvelopeResourceSerializerTest {
             """{"app_version":"1.0.0","app_framework":1,"build_id":"abc123","app_ecosystem_id":"io.embrace.test",""" +
                 """"build_type":"release","build_flavor":"prod","environment":"prod","bundle_version":"100",""" +
                 """"sdk_version":"6.0.0","sdk_simple_version":600,"react_native_bundle_id":"rn-bundle-123",""" +
-                """"react_native_version":"0.72.0","javascript_patch_number":"1","hosted_platform_version":"2023.1",""" +
+                """"react_native_version":"0.72.0","hosted_platform_version":"2023.1",""" +
                 """"hosted_sdk_version":"1.0.0","device_manufacturer":"Google",""" +
                 """"device_model":"Pixel 6","device_architecture":"arm64-v8a","jailbroken":false,""" +
                 """"disk_total_capacity":64000000000,"os_type":"android","os_name":"android","os_version":"13",""" +
                 """"os_code":"33","screen_resolution":"1080x2400","num_cores":8,"uses_emmc_storage":true,""" +
-                """"device_soc_model":"SM8450","unity_build_id":"unity-123","foo":"bar"}"""
+                """"device_soc_model":"SM8450","javascript_patch_number":"1","unity_build_id":"unity-123","foo":"bar"}"""
         assertEquals(expected, embraceJson.encodeToString(EnvelopeResourceSerializer, fullResource))
     }
 

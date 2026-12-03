@@ -321,6 +321,23 @@ internal class SessionPartReaderStateJournalTest {
     }
 
     @Test
+    fun `a dead part with a completed and an in-progress session span and an unusable journal keeps its crash for the sessionless pass`() {
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        val inProgress = sessionSpan(DEAD_PROCESS_ID, ended = false).copy(spanId = "aaaaaaaaaaaaaaa2")
+        persist(sessionSpan(DEAD_PROCESS_ID))
+        persistSnapshots(inProgress)
+        journalFile().writeBytes(byteArrayOf(0x08, 0x02))
+
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        assertTrue(directoryStore.storedDirectories().isEmpty())
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(listOf(nativeCrash()), nativeCrashService.getNativeCrashes())
+        assertEquals(listOf(UNREAD to AppliedLimitType.DROP), telemetryService.appliedLimits)
+    }
+
+    @Test
     fun `a part without a journal is delivered unchanged`() {
         persist(sessionSpan(PROCESS_ID))
 

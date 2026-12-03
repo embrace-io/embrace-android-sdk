@@ -558,8 +558,6 @@ public abstract interface class io/embrace/android/embracesdk/spans/EmbraceSpan 
 	public abstract fun isRecording ()Z
 	public fun isRemote ()Z
 	public fun isValid ()Z
-	public abstract fun recordException (Ljava/lang/Throwable;Ljava/util/Map;)Z
-	public static synthetic fun recordException$default (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Throwable;Ljava/util/Map;ILjava/lang/Object;)Z
 	public abstract fun start (Ljava/lang/Long;)Z
 	public static synthetic fun start$default (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Long;ILjava/lang/Object;)Z
 	public fun stop (Lio/embrace/android/embracesdk/spans/ErrorCode;Ljava/lang/Long;)Z
@@ -577,7 +575,6 @@ public final class io/embrace/android/embracesdk/spans/EmbraceSpan$DefaultImpls 
 	public static fun getTraceState (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/context/TraceState;
 	public static fun isRemote (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Z
 	public static fun isValid (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Z
-	public static synthetic fun recordException$default (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Throwable;Ljava/util/Map;ILjava/lang/Object;)Z
 	public static synthetic fun start$default (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Long;ILjava/lang/Object;)Z
 	public static fun stop (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Lio/embrace/android/embracesdk/spans/ErrorCode;Ljava/lang/Long;)Z
 	public static synthetic fun stop$default (Lio/embrace/android/embracesdk/spans/EmbraceSpan;Lio/embrace/android/embracesdk/spans/ErrorCode;Ljava/lang/Long;ILjava/lang/Object;)Z
@@ -615,10 +612,13 @@ public final class io/embrace/android/embracesdk/spans/ErrorCode$Companion {
 public abstract interface class io/embrace/android/embracesdk/spans/SpanDsl : io/embrace/android/embracesdk/spans/SpanStartDsl {
 	public abstract fun addEvent (Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;)Z
 	public static synthetic fun addEvent$default (Lio/embrace/android/embracesdk/spans/SpanDsl;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;ILjava/lang/Object;)Z
+	public abstract fun recordException (Ljava/lang/Throwable;Ljava/util/Map;)Z
+	public static synthetic fun recordException$default (Lio/embrace/android/embracesdk/spans/SpanDsl;Ljava/lang/Throwable;Ljava/util/Map;ILjava/lang/Object;)Z
 }
 
 public final class io/embrace/android/embracesdk/spans/SpanDsl$DefaultImpls {
 	public static synthetic fun addEvent$default (Lio/embrace/android/embracesdk/spans/SpanDsl;Ljava/lang/String;Ljava/lang/Long;Ljava/util/Map;ILjava/lang/Object;)Z
+	public static synthetic fun recordException$default (Lio/embrace/android/embracesdk/spans/SpanDsl;Ljava/lang/Throwable;Ljava/util/Map;ILjava/lang/Object;)Z
 }
 
 public abstract interface class io/embrace/android/embracesdk/spans/SpanStartDsl {

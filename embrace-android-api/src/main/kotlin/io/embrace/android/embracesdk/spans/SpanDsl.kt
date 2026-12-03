@@ -20,4 +20,13 @@ public interface SpanDsl : SpanStartDsl {
         timestampMs: Long? = null,
         attributes: Map<String, Any> = emptyMap(),
     ): Boolean
+
+    /**
+     * Record the given [exception] as an event at the current time, with the given [attributes]. Returns false if the event was
+     * definitely not recorded.
+     */
+    public fun recordException(
+        exception: Throwable,
+        attributes: Map<String, Any> = emptyMap(),
+    ): Boolean
 }

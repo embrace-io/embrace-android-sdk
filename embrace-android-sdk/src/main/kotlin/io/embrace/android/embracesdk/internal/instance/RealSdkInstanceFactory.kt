@@ -923,6 +923,7 @@ internal fun createRealSdkInstance(
             ),
             instrumentationApiDelegate = InstrumentationApiDelegate(
                 clock = clock,
+                otelLimitsConfig = instrumentedConfig.otelLimits,
                 uiLoadTraceEmitter = uiLoadDataListener,
                 appStartupDataCollector = appStartupDataCollector,
                 navigationTrackingService = navigationTrackingService,

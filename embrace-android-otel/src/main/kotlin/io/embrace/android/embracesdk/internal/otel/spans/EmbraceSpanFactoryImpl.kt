@@ -25,7 +25,6 @@ import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
-import io.embrace.android.embracesdk.internal.utils.truncatedStacktraceText
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
@@ -34,7 +33,6 @@ import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.context.Context
-import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.SpanCreationAction
@@ -366,27 +364,11 @@ private class EmbraceSpanImpl(
             system = false,
             max = deps.dataValidator.otelLimitsConfig.getMaxCustomEventCount(),
         ) {
-            // the canonical name where the class has one, else the binary name, as an anonymous class has no canonical name
-            val type = runCatching { exception.javaClass.canonicalName }.getOrNull() ?: exception.javaClass.name
-
-            // app-defined Throwables can override getMessage()/getStackTrace() with implementations that throw
-            val exceptionAttributes = try {
-                buildMap {
-                    put(ExceptionAttributes.EXCEPTION_TYPE, type)
-                    exception.message?.let { message ->
-                        put(ExceptionAttributes.EXCEPTION_MESSAGE, message)
-                    }
-                    put(ExceptionAttributes.EXCEPTION_STACKTRACE, exception.truncatedStacktraceText())
-                }
-            } catch (ignored: Throwable) {
-                mapOf(ExceptionAttributes.EXCEPTION_TYPE to type)
-            }
-
             deps.dataValidator.createTruncatedSpanEvent(
                 name = deps.dataValidator.otelLimitsConfig.getExceptionEventName(),
                 timestampMs = deps.openTelemetryClock.now().nanosToMillis(),
                 internal = internal,
-                attributes = attributes + exceptionAttributes,
+                attributes = attributes + exception.toExceptionEventAttributes(),
             )
         }
     }

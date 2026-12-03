@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -345,6 +346,23 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
+    fun `buffered exception replays as an exception event with its original time`() {
+        val exception = IllegalStateException("boom")
+        instance.recordCompletedSpan("span", 1, 2) {
+            recordException(exception, mapOf("key" to "value"))
+        }
+        clock.tick(100)
+        instance.drainCompletedSpans(target)
+
+        val (name, timestampMs, attributes) = target.spans.single().events.single()
+        assertEquals("exception", name)
+        assertEquals(1000L, timestampMs)
+        assertEquals("value", attributes["key"])
+        assertEquals("java.lang.IllegalStateException", attributes[ExceptionAttributes.EXCEPTION_TYPE])
+        assertEquals("boom", attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+    }
+
+    @Test
     fun `buffered experiment calls are not affected by later changes to the caller's data`() {
         val experiments = mutableListOf(instance.createExperiment("exp1", "v1", 1L))
         val ids = mutableListOf("exp1")
@@ -464,6 +482,9 @@ internal class BufferingSdkInstanceTest {
 
         override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean =
             events.add(Triple(name, checkNotNull(timestampMs), attributes.toMap()))
+
+        override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean =
+            error("recordException is replayed as addEvent")
     }
 
     private class RecordingSdkApi : SdkApi by NoopSdkInstance(FakeClock(), FakeErrorHandler(), "") {

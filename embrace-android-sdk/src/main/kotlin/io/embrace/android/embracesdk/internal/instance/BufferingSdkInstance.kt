@@ -15,6 +15,7 @@ import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentApiCa
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.config.instrumented.InstrumentedConfigImpl
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.ErrorHandlerImpl
@@ -23,6 +24,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
+import io.embrace.android.embracesdk.internal.otel.spans.toExceptionEventAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanDsl
@@ -41,6 +43,7 @@ import io.opentelemetry.kotlin.OpenTelemetry
 internal class BufferingSdkInstance(
     private val clock: Clock,
     private val errorHandler: ErrorHandler = ErrorHandlerImpl(clock::now, ::androidLogcat),
+    private val exceptionEventName: String = InstrumentedConfigImpl.otelLimits.getExceptionEventName(),
 ) : SdkInstance,
     InternalSdkApi by NoopSdkInstance(clock, errorHandler, NoopSdkInstance.SDK_NOT_INITIALIZED) {
 
@@ -132,7 +135,7 @@ internal class BufferingSdkInstance(
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         action: (SpanDsl.() -> Unit)?,
     ): Boolean {
-        val recorded = action?.let { SpanDslRecorder(clock).apply(it).replay() }
+        val recorded = action?.let { SpanDslRecorder(clock, exceptionEventName).apply(it).replay() }
         return completedSpanCalls.submit(
             buffer = { calls ->
                 if (bufferedSpanCount >= MAX_BUFFERED_SPAN_CALLS) {
@@ -256,8 +259,12 @@ internal class BufferingSdkInstance(
 
     /**
      * Captures what an action does so it can be replayed later, using the current time for events without a timestamp.
+     * Exceptions are replayed as exception events so they keep the time they were recorded at.
      */
-    private class SpanDslRecorder(private val clock: Clock) : SpanDsl {
+    private class SpanDslRecorder(
+        private val clock: Clock,
+        private val exceptionEventName: String,
+    ) : SpanDsl {
         private val ops = mutableListOf<SpanDsl.() -> Unit>()
 
         override fun addAttribute(key: String, value: Any): Boolean {
@@ -280,6 +287,9 @@ internal class BufferingSdkInstance(
             ops.add { addEvent(name, time, copy) }
             return true
         }
+
+        override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean =
+            addEvent(exceptionEventName, null, attributes + exception.toExceptionEventAttributes())
 
         fun replay(): SpanDsl.() -> Unit = { ops.forEach { it() } }
     }

@@ -104,6 +104,7 @@ internal class SessionPartReaderStateJournalTest {
     private lateinit var intakeService: FakeIntakeService
     private lateinit var nativeCrashService: FakeNativeCrashService
     private lateinit var telemetryService: FakeInternalTelemetryService
+    private lateinit var cachedLogEnvelopeStore: FakeCachedLogEnvelopeStore
 
     @Before
     fun setUp() {
@@ -116,6 +117,7 @@ internal class SessionPartReaderStateJournalTest {
         intakeService = FakeIntakeService()
         nativeCrashService = FakeNativeCrashService()
         telemetryService = FakeInternalTelemetryService()
+        cachedLogEnvelopeStore = FakeCachedLogEnvelopeStore()
     }
 
     @After
@@ -245,6 +247,20 @@ internal class SessionPartReaderStateJournalTest {
     }
 
     @Test
+    fun `a span-less part whose journal records no process is the running process's after the pass at launch`() {
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        persist(sessionSpan(DEAD_PROCESS_ID).copy(name = "work", attributes = listOf(Attribute("emb.type", "perf"))))
+        writeJournal(StateJournalRecord.Opening("", 0, START_MS, opening.entries, emptyMap()), change(1))
+
+        createReader().readPersistedSessionParts(performingResurrection = false)
+
+        assertEquals(1, intakeService.intakeList.size)
+        assertTrue(deliveredSpans().none { it.name == "emb-states" })
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertTrue(telemetryService.appliedLimits.isEmpty())
+    }
+
+    @Test
     fun `a dead part without a session span sends its stamped crash and is deleted`() {
         nativeCrashService.addNativeCrashData(nativeCrash())
         persist(sessionSpan(DEAD_PROCESS_ID).copy(name = "work", attributes = listOf(Attribute("emb.type", "perf"))))
@@ -259,6 +275,10 @@ internal class SessionPartReaderStateJournalTest {
         // the dead process from the journal, the background, and the ids the folder's name holds, with nothing from a span
         assertEquals(setOf(opening.processIdentifier, "background", PART_ID, partDirectory.userSessionId), sentValues.keys)
         assertEquals(1L, nativeCrashService.stateStampsSent.single()?.snapshot?.seq)
+        // the crash's envelope takes the resource and metadata the dead part's folder kept
+        val crashEnvelope = cachedLogEnvelopeStore.createdEnvelopes.single()
+        assertEquals("1.0.0", crashEnvelope.resource?.appVersion)
+        assertEquals("fake-user", crashEnvelope.metadata?.username)
         assertTrue(nativeCrashService.getNativeCrashes().isEmpty())
         assertTrue(directoryStore.storedDirectories().isEmpty())
     }
@@ -354,7 +374,7 @@ internal class SessionPartReaderStateJournalTest {
         intakeService = intakeService,
         writeTracker = SessionPartWriteTracker(),
         deadPartResurrector = MultiFileDeadPartResurrector(
-            resurrector = SessionPartResurrector(FakeCachedLogEnvelopeStore()),
+            resurrector = SessionPartResurrector(cachedLogEnvelopeStore),
             nativeCrashServiceProvider = { nativeCrashService },
             restoreDecisionProvider = { null },
             readsStateJournals = readStateJournals,

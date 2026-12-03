@@ -356,6 +356,8 @@ internal class StateJournalAfterDeathTest {
                 val crashLog = getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash)
                 assertEquals(crash.sessionPartId, crashLog.attr(EmbSessionAttributes.EMB_SESSION_PART_ID))
                 assertEquals(emptyList<String>(), crashLog.keysStartingWith(StateAttributeKeys.STEM))
+                // nothing tells which process died, so the log names none
+                assertNull(crashLog.attr(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER))
             },
         )
     }

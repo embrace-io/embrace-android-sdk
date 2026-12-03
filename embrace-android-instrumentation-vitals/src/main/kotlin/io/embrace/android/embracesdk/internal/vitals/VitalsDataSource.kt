@@ -97,6 +97,9 @@ internal class VitalsDataSource(
         private set
 
     @Volatile
+    private var screenVitalsWriter: ScreenVitalsWriter? = null
+
+    @Volatile
     private var smoothnessCapture: SmoothnessCapture? = null
 
     @Volatile
@@ -154,6 +157,10 @@ internal class VitalsDataSource(
         val collector = VitalsCollector(args.eventBus)
         vitalsCollector = collector
         collector.subscribe()
+
+        val screenVitals = ScreenVitalsWriter(args.eventBus, collector)
+        screenVitalsWriter = screenVitals
+        screenVitals.subscribe()
 
         if (responsivenessEnabled) {
             val responsiveness = InteractionResponsivenessCapture(
@@ -219,6 +226,7 @@ internal class VitalsDataSource(
         screenLoadRelay?.close()
         smoothnessCapture?.close()
         responsivenessCapture?.close()
+        screenVitalsWriter?.close()
         vitalsCollector?.close()
         // posted ahead of the scheduler stopping, so it runs after any touch already queued for the Vitals thread
         focalTracker?.close()
@@ -226,6 +234,7 @@ internal class VitalsDataSource(
         vitalsScheduler = null
         focalTracker = null
         vitalsCollector = null
+        screenVitalsWriter = null
         smoothnessCapture = null
         responsivenessCapture = null
         screenLoadRelay = null

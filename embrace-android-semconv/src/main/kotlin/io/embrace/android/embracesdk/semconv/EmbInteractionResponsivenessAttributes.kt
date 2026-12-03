@@ -11,7 +11,7 @@ package io.embrace.android.embracesdk.semconv
 object EmbInteractionResponsivenessAttributes {
 
     /**
-     * Number of main-thread blocks observed during the focal moment.
+     * Number of main-thread blocks observed during the interval, such as a focal moment or a screen's focal moments.
      */
     @ExperimentalSemconv
     const val INTERACTION_RESPONSIVENESS_BLOCK_COUNT: String = "interaction_responsiveness.block_count"
@@ -29,7 +29,7 @@ object EmbInteractionResponsivenessAttributes {
     const val INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS: String = "interaction_responsiveness.dispatch_delay_ms"
 
     /**
-     * Duration of the longest main-thread block observed during the focal moment, in milliseconds.
+     * Duration of the longest main-thread block observed during the interval, such as a focal moment or a screen's focal moments, in milliseconds.
      */
     @ExperimentalSemconv
     const val INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS: String = "interaction_responsiveness.longest_block_ms"
@@ -47,7 +47,7 @@ object EmbInteractionResponsivenessAttributes {
     const val INTERACTION_RESPONSIVENESS_PROBE_INTERVAL_MS: String = "interaction_responsiveness.probe_interval_ms"
 
     /**
-     * Sum of the durations of all main-thread blocks observed during the focal moment, in milliseconds.
+     * Sum of the durations of all main-thread blocks observed during the interval, such as a focal moment or a screen's focal moments, in milliseconds.
      */
     @ExperimentalSemconv
     const val INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS: String = "interaction_responsiveness.total_blocked_ms"

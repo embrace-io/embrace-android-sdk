@@ -33,6 +33,7 @@ import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
 import io.embrace.android.embracesdk.semconv.EmbInteractionResponsivenessAttributes
+import io.embrace.android.embracesdk.semconv.EmbScreenVitalsAttributes
 import io.embrace.android.embracesdk.semconv.EmbSmoothnessAttributes
 import io.mockk.Runs
 import io.mockk.every
@@ -335,6 +336,44 @@ internal class VitalsDataSourceTest {
     }
 
     @Test
+    fun `a screen's stop carries the totals of its clean and bad moments`() {
+        val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
+        val activity = dataSource.startScreen()
+        val screenId = activity.get().hashCode()
+        args.eventBus.emit(ScreenStart.KEY, ScreenStart("main", ScreenSource.Activity, screenId, 0L, screenTag = activity.get()))
+
+        // a clean tap, with an on-time frame, settles with a responsive main thread
+        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_UP)
+        dataSource.idleVitalsThread()
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos())
+        mainLooper.idleFor(Duration.ofMillis(200))
+        dataSource.answerSettleCheck()
+
+        // a tap dispatched slowly enough to report ends the settled moment and opens the next, which a block runs through
+        activity.get().touch(MotionEvent.ACTION_DOWN, eventTime = SystemClock.uptimeMillis() - REPORT_MS)
+        activity.get().touch(MotionEvent.ACTION_UP)
+        dataSource.idleVitalsThread()
+        Handler(Looper.getMainLooper()).post { ShadowSystemClock.advanceBy(Duration.ofMillis(250)) }
+        mainLooper.idle()
+        dataSource.answerSettleCheck() // the block is reported, and the moment settles once the main thread answers
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos()) // after the idle gap, ends it
+
+        val stop = ScreenStop(ScreenSource.Activity, screenId, 0L, ScreenStop.Reason.Hidden, screenTag = activity.get())
+        args.eventBus.emit(ScreenStop.KEY, stop)
+        val written = stop.writtenAttributes()
+        assertEquals("2", written[EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS])
+        assertEquals("the clean one", "1", written[EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS])
+        val durations = checkNotNull(written[EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS])
+        assertEquals("both moments in the histogram", 2L, durations.split(',').sumOf { it.toLong() })
+        assertEquals("1", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
+        // late by the block less the probe's pace
+        assertEquals("234", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
+        assertEquals("234", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
+        dataSource.onDataCaptureDisabled()
+    }
+
+    @Test
     fun `a clean moment emits neither span`() {
         val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
         val activity = dataSource.startScreen()
@@ -378,8 +417,9 @@ internal class VitalsDataSourceTest {
         assertEquals(1, args.responsivenessSpans().size)
 
         dataSource.onDataCaptureDisabled()
-        verify(exactly = 1) { eventBus.removeHandler(ScreenStart.KEY, any()) }
-        verify(exactly = 1) { eventBus.removeHandler(ScreenStop.KEY, any()) }
+        // the focal moment tracker's and the screen vitals writer's
+        verify(exactly = 2) { eventBus.removeHandler(ScreenStart.KEY, any()) }
+        verify(exactly = 2) { eventBus.removeHandler(ScreenStop.KEY, any()) }
     }
 
     @Test
@@ -451,6 +491,16 @@ internal class VitalsDataSourceTest {
     }
 
     private fun VitalsDataSource.idleVitalsThread() = shadowOf(checkNotNull(vitalsScheduler).handler.looper).idle()
+
+    /**
+     * Runs a settle that has come due on the Vitals thread, lets the main thread answer its check straight away, and handles the
+     * answer, so a quiet moment settles.
+     */
+    private fun VitalsDataSource.answerSettleCheck() {
+        idleVitalsThread()
+        mainLooper.idle()
+        idleVitalsThread()
+    }
 
     private fun Activity.touch(action: Int, eventTime: Long = SystemClock.uptimeMillis()) {
         val event = MotionEvent.obtain(eventTime, eventTime, action, 0f, 0f, 0)

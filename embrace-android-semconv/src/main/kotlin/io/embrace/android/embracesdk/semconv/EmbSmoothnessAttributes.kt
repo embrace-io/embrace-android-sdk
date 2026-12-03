@@ -41,7 +41,7 @@ object EmbSmoothnessAttributes {
     const val SMOOTHNESS_JANK_HEURISTIC_MULTIPLIER: String = "smoothness.jank_heuristic_multiplier"
 
     /**
-     * The longest run of consecutive janky frames over the focal moment, in milliseconds of wall time.
+     * The longest run of consecutive janky frames over the interval, such as a focal moment or a screen, in milliseconds of wall time.
      */
     @ExperimentalSemconv
     const val SMOOTHNESS_LONGEST_STUCK_MS: String = "smoothness.longest_stuck_ms"

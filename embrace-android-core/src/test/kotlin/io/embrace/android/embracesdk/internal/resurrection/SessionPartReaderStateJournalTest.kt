@@ -221,6 +221,30 @@ internal class SessionPartReaderStateJournalTest {
     }
 
     @Test
+    fun `an unusable journal is not counted when the session span has no start time`() {
+        persist(sessionSpan(PROCESS_ID).copy(startTimeNanos = null))
+        journalFile().writeBytes(byteArrayOf(0x08, 0x02))
+
+        createReader().readPersistedSessionParts()
+
+        assertTrue(telemetryService.appliedLimits.isEmpty())
+        assertTrue(deliveredSpans().none { it.name == "emb-states" })
+    }
+
+    @Test
+    fun `a span-less part whose journal records no process sends no crash of its own and is deleted`() {
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        persist(sessionSpan(DEAD_PROCESS_ID).copy(name = "work", attributes = listOf(Attribute("emb.type", "perf"))))
+        writeJournal(StateJournalRecord.Opening("", 0, START_MS, opening.entries, emptyMap()), change(1))
+
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(listOf(nativeCrash()), nativeCrashService.getNativeCrashes())
+        assertTrue(directoryStore.storedDirectories().isEmpty())
+    }
+
+    @Test
     fun `a dead part without a session span sends its stamped crash and is deleted`() {
         nativeCrashService.addNativeCrashData(nativeCrash())
         persist(sessionSpan(DEAD_PROCESS_ID).copy(name = "work", attributes = listOf(Attribute("emb.type", "perf"))))

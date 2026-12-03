@@ -24,11 +24,15 @@ import java.security.MessageDigest
 class StateChangeLogBuilder {
 
     /**
-     * The change log for the part whose own span is [sessionPartSpan], or null if that span carries no part id.
+     * The change log for the part whose own span is [sessionPartSpan], or null if that span carries no part id or no start
+     * time, either of which the change log takes from it.
      */
     fun build(contents: StateJournalContents, sessionPartSpan: Span): Span? {
         val spanAttributes = sessionPartSpan.attributes.orEmpty()
         val partId = spanAttributes.valueOf(EmbSessionAttributes.EMB_SESSION_PART_ID) ?: return null
+        if (sessionPartSpan.startTimeNanos == null) {
+            return null
+        }
         val digest = MessageDigest.getInstance("SHA-256").digest((ID_PREFIX + partId).toByteArray(Charsets.UTF_8))
         val attributes = ArrayList<Attribute>()
         COPIED_IDS.forEach { key ->

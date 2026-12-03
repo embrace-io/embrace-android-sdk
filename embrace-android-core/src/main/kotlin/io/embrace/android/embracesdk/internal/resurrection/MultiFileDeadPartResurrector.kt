@@ -93,6 +93,10 @@ class MultiFileDeadPartResurrector(
         stateJournal: StateJournalContents,
     ) {
         val sessionPartSpan = deadPart.getSessionPartSpan()
+        // a journal whose opening names no process tells nothing of whose part this is, so its crash goes as one with no session
+        if (sessionPartSpan == null && stateJournal.opening.processIdentifier.isEmpty()) {
+            return
+        }
         val sessionPartId = if (sessionPartSpan == null) {
             directory.sessionPartId
         } else {

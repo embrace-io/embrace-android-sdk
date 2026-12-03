@@ -297,14 +297,16 @@ class SessionPartReader(
 
     /**
      * Counts a journal that could not be used, and one whose read failed part way through a later record, which is used up
-     * to the failure. Skipped where the session span lacks a part id, as no change log could be built for it anyway, and
-     * for the second kind where there is no session span either.
+     * to the failure. Skipped where the session span lacks a part id or a start time, as no change log could be built for it
+     * anyway.
      */
     private fun countUnreadJournal(part: DecodedSessionPart, directory: SessionPartDirectory) {
         val sessionPartSpan = part.envelope.getSessionPartSpan()
+        val countable = sessionPartSpan == null ||
+            (sessionPartSpan.findSessionPartId() != null && sessionPartSpan.startTimeNanos != null)
         val counted = when (val journal = part.stateJournal) {
-            is StateJournalRead.Unread -> sessionPartSpan == null || sessionPartSpan.findSessionPartId() != null
-            is StateJournalRead.Read -> journal.contents.readFailed && sessionPartSpan?.findSessionPartId() != null
+            is StateJournalRead.Unread -> countable
+            is StateJournalRead.Read -> journal.contents.readFailed && countable
             else -> false
         }
         if (counted) {

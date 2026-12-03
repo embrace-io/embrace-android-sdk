@@ -38,6 +38,11 @@ internal class StateChangeLogBuilderTest {
     }
 
     @Test
+    fun `a part span lacking its start time yields no change log`() {
+        assertNull(builder.build(contents(close = close()), partSpan.copy(startTimeNanos = null)))
+    }
+
+    @Test
     fun `a whole change log carries what the part opened and closed with`() {
         val close = StateJournalRecord.Close(
             lastSeq = 9,

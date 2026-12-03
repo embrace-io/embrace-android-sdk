@@ -180,10 +180,15 @@ internal class StateJournalFileTest {
             "a record longer than one may be" to frame(OPENING),
         )
         undecodable.forEach { (case, first) ->
-            val maxRecordBytes = if (case.startsWith("a record longer")) 4L else MAX_RECORD_BYTES
             // what follows shows that the fault is not taken for the end of the file
             val bytes = header() + first + frame(change(41))
-            val outcome = StateJournalReader(Buffer().write(bytes), MAX_PART_FILE_BYTES, maxRecordBytes).read()
+            val outcome = if (case.startsWith("a record longer")) {
+                // only a reader with a lower limit than the real one finds this record too long
+                StateJournalReader(Buffer().write(bytes), MAX_PART_FILE_BYTES, 4L).read()
+            } else {
+                journalFile().writeBytes(bytes)
+                readOutcome()
+            }
             assertTrue(case, outcome is StateJournalRead.Unread)
             assertNotNull(case, (outcome as StateJournalRead.Unread).undecodable)
         }
@@ -419,6 +424,37 @@ internal class StateJournalFileTest {
         val bytes = START + frame(change(42))
         assertEquals(listOf(41L, 42L), decode(bytes, maxBytes = bytes.size.toLong()).changes.map { it.sequence })
         assertEquals(listOf(41L), decode(bytes, maxBytes = bytes.size - 1L).changes.map { it.sequence })
+    }
+
+    @Test
+    fun `thirteen megabyte journal yields the twelve changes that fit under the part file cap`() {
+        // each frame is just under a megabyte, so twelve fit in what a part's file may hold and the thirteenth does not
+        val frames = (42L..54L).map { frame(change(it, value = "v".repeat(NEAR_MEGABYTE))) }
+        val bytes = frames.fold(START) { file, frame -> file + frame } + frame(CLOSE)
+        assertTrue(bytes.size > MAX_PART_FILE_BYTES)
+
+        val journal = read(bytes)
+        assertEquals((41L..53L).toList(), journal.changes.map { it.sequence })
+        assertNull(journal.close)
+        assertTrue(journal.dropped.isEmpty())
+        assertFalse(journal.stopShown)
+        assertFalse(journal.readFailed)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `limit records and a close are kept whatever their place or number`() {
+        val limit = StateJournalRecord.LimitReached("network", 1, 44, 1_044)
+        val earlyClose = StateJournalRecord.Close(42, 0, null, emptyList())
+        val journal = read(START + frame(limit) + frame(change(45)) + frame(limit) + frame(earlyClose))
+
+        assertEquals(listOf(41L, 45L), journal.changes.map { it.sequence })
+        // the same limit twice, the second after a change that came later than the one it kept out
+        assertEquals(listOf(44L, 44L), journal.limits.map { it.sequence })
+        // a close whose number is behind the journal's last listed change
+        assertEquals(42L, checkNotNull(journal.close).sequence)
+        assertTrue(journal.dropped.isEmpty())
+        assertEquals(45L, journal.highestSequence)
     }
 
     @Test
@@ -694,6 +730,9 @@ internal class StateJournalFileTest {
 
         // several times the most one record may take
         const val LARGE_FRAME_BYTES = 5 * 1024 * 1024
+
+        // a value that leaves a change's frame a little under the megabyte one record may take
+        const val NEAR_MEGABYTE = 1_000_000
 
         fun change(
             sequence: Long,

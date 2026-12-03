@@ -30,7 +30,7 @@ public interface TracingApi {
 
     /**
      * Create, start, and return a new [EmbraceSpan] with the given name, parent, and start time (epoch time in milliseconds).
-     * Returns a noop instance if the span cannot be created or started, like if the parent has been started.
+     * Returns a noop instance if the span cannot be created or started, like if the parent has not been started.
      * [configure] optionally configures the span before it starts so that samplers can see its attributes and links.
      */
     public fun startSpan(

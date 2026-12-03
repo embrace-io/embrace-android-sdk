@@ -209,6 +209,27 @@ internal class StateEventReplayTest {
     }
 
     @Test
+    fun `record handed to the logger no longer takes a place in the queue`() {
+        lateinit var replay: StateReplay
+        val offeredDuringEmit = mutableListOf<StateRecordSettlement?>()
+        val offering = HookedLogger(logger) {
+            if (offeredDuringEmit.isEmpty()) {
+                offeredDuringEmit += replay.changeListed(change(2_001, "network", "during-emit"), AFTER, null, false)
+            }
+        }
+        replay = createReplay(loggerSupplier = { offering })
+        val waiting = (1..StateLimits.MAX_WAITING_EVENTS).map {
+            checkNotNull(replay.changeListed(change(it.toLong(), "network", "v$it"), AFTER, null, false))
+        }
+        // full until the worker takes the first of them
+        assertNull(replay.changeListed(change(2_000, "network", "left-out"), AFTER, null, false))
+
+        waiting.forEach { it.settle(true) }
+        executor.runCurrentlyBlocked()
+        assertNotNull(offeredDuringEmit.single())
+    }
+
+    @Test
     fun `emit failure is counted and does not stop later events`() {
         val failing = FailingOnceLogger(logger)
         val replay = createReplay(loggerSupplier = { failing })
@@ -280,6 +301,28 @@ internal class StateEventReplayTest {
                 failed = true
                 error("receiver failed")
             }
+            delegate.emit(body, eventName, timestamp, observedTimestamp, context, severityNumber, severityText, exception, attributes)
+        }
+    }
+
+    /**
+     * Runs [beforeEmit] inside every emit, as a log processor of the app's would run, and then hands the emit to
+     * [delegate].
+     */
+    private class HookedLogger(private val delegate: Logger, private val beforeEmit: () -> Unit) : Logger by delegate {
+
+        override fun emit(
+            body: Any?,
+            eventName: String?,
+            timestamp: Long,
+            observedTimestamp: Long,
+            context: io.opentelemetry.kotlin.context.Context?,
+            severityNumber: SeverityNumber?,
+            severityText: String?,
+            exception: Throwable?,
+            attributes: (io.opentelemetry.kotlin.attributes.AttributesMutator.() -> Unit)?,
+        ) {
+            beforeEmit()
             delegate.emit(body, eventName, timestamp, observedTimestamp, context, severityNumber, severityText, exception, attributes)
         }
     }

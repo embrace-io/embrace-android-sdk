@@ -90,10 +90,11 @@ internal class StateEventReplay(
             val head = events.peek() ?: return
             val written = head.written ?: return
             events.poll()
+            // off the queue before the emit, whose length is up to the app's log processors
+            waiting.decrementAndGet()
             if (written) {
                 emit(head)
             }
-            waiting.decrementAndGet()
         }
     }
 

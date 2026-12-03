@@ -94,7 +94,7 @@ internal class ExternalLoggerTest(
                 clock.tick()
                 recordSession {
                     trackStartMs = clock.now()
-                    embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAt = trackStartMs)
+                    embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAtMs = trackStartMs)
                     logTime = clock.now().millisToNanos()
                     embrace.addUserSessionProperty("session-attr", "blah", PropertyScope.Permanent)
                     embLogger.emit(

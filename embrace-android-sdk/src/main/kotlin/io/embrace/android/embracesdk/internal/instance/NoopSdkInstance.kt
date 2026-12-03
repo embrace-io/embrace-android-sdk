@@ -304,25 +304,25 @@ internal class NoopSdkInstance(
         logDropped("observe_navigation")
     }
 
-    override fun createExperiment(id: String, variant: String?, startedAt: Long?): TrackedExperiment =
-        TrackedExperimentImpl(id, variant, startedAt)
+    override fun createExperiment(id: String, variant: String?, startedAtMs: Long?): TrackedExperiment =
+        TrackedExperimentImpl(id, variant, startedAtMs)
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) {
         logDropped("track_experiment")
     }
 
-    override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
+    override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) {
         logDropped("untrack_experiment")
     }
 
-    override fun createFeatureFlag(id: String, variant: String?, startedAt: Long?): TrackedFeatureFlag =
-        TrackedFeatureFlagImpl(id, variant, startedAt)
+    override fun createFeatureFlag(id: String, variant: String?, startedAtMs: Long?): TrackedFeatureFlag =
+        TrackedFeatureFlagImpl(id, variant, startedAtMs)
 
     override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) {
         logDropped("track_feature_flag")
     }
 
-    override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
+    override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) {
         logDropped("untrack_feature_flag")
     }
 }

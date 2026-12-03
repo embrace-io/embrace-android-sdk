@@ -280,41 +280,41 @@ internal class SdkApiDispatcher(
     override fun observeNavigation(activity: Activity, navigationController: Any) =
         record("observe_navigation") { target.observeNavigation(activity, navigationController) }
 
-    override fun createExperiment(id: String, variant: String?, startedAt: Long?): TrackedExperiment =
+    override fun createExperiment(id: String, variant: String?, startedAtMs: Long?): TrackedExperiment =
         errorHandler.guardSdkCode(
             SdkErrorType.PublicApiFail,
-            TrackedExperimentImpl(id, variant, startedAt),
-        ) { target.createExperiment(id, variant, startedAt) }
+            TrackedExperimentImpl(id, variant, startedAtMs),
+        ) { target.createExperiment(id, variant, startedAtMs) }
 
-    override fun trackExperiment(id: String, variant: String?, startedAt: Long?) =
-        record("track_experiment") { target.trackExperiment(id, variant, startedAt) }
+    override fun trackExperiment(id: String, variant: String?, startedAtMs: Long?) =
+        record("track_experiment") { target.trackExperiment(id, variant, startedAtMs) }
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) =
         record("track_experiment") { target.trackExperiments(experiments) }
 
-    override fun untrackExperiment(id: String, endedAt: Long?) =
-        record("untrack_experiment") { target.untrackExperiment(id, endedAt) }
+    override fun untrackExperiment(id: String, endedAtMs: Long?) =
+        record("untrack_experiment") { target.untrackExperiment(id, endedAtMs) }
 
-    override fun untrackExperiments(ids: List<String>, endedAt: Long?) =
-        record("untrack_experiment") { target.untrackExperiments(ids, endedAt) }
+    override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) =
+        record("untrack_experiment") { target.untrackExperiments(ids, endedAtMs) }
 
-    override fun createFeatureFlag(id: String, variant: String?, startedAt: Long?): TrackedFeatureFlag =
+    override fun createFeatureFlag(id: String, variant: String?, startedAtMs: Long?): TrackedFeatureFlag =
         errorHandler.guardSdkCode(
             SdkErrorType.PublicApiFail,
-            TrackedFeatureFlagImpl(id, variant, startedAt),
-        ) { target.createFeatureFlag(id, variant, startedAt) }
+            TrackedFeatureFlagImpl(id, variant, startedAtMs),
+        ) { target.createFeatureFlag(id, variant, startedAtMs) }
 
-    override fun trackFeatureFlag(id: String, variant: String?, startedAt: Long?) =
-        record("track_feature_flag") { target.trackFeatureFlag(id, variant, startedAt) }
+    override fun trackFeatureFlag(id: String, variant: String?, startedAtMs: Long?) =
+        record("track_feature_flag") { target.trackFeatureFlag(id, variant, startedAtMs) }
 
     override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) =
         record("track_feature_flag") { target.trackFeatureFlags(flags) }
 
-    override fun untrackFeatureFlag(id: String, endedAt: Long?) =
-        record("untrack_feature_flag") { target.untrackFeatureFlag(id, endedAt) }
+    override fun untrackFeatureFlag(id: String, endedAtMs: Long?) =
+        record("untrack_feature_flag") { target.untrackFeatureFlag(id, endedAtMs) }
 
-    override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) =
-        record("untrack_feature_flag") { target.untrackFeatureFlags(ids, endedAt) }
+    override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) =
+        record("untrack_feature_flag") { target.untrackFeatureFlags(ids, endedAtMs) }
 
     /**
      * Records usage of the public API [name] then performs [call], returning [fallback] if the SDK throws.

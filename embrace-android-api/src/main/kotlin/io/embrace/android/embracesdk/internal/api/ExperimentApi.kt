@@ -14,17 +14,17 @@ import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 public interface ExperimentApi {
 
     /**
-     * Creates a [TrackedExperiment] with an optional [variant] and a timestamp [startedAt] in milliseconds from epoch observed from
+     * Creates a [TrackedExperiment] with an optional [variant] and a timestamp [startedAtMs] in milliseconds from epoch observed from
      * the client-side that denotes when the experiment variant was first applied.
      */
-    public fun createExperiment(id: String, variant: String? = null, startedAt: Long? = null): TrackedExperiment
+    public fun createExperiment(id: String, variant: String? = null, startedAtMs: Long? = null): TrackedExperiment
 
     /**
-     * Tracks a single experiment membership that this app instance has been bucketed into. A null [startedAt] means the time at which
+     * Tracks a single experiment membership that this app instance has been bucketed into. A null [startedAtMs] means the time at which
      * this call is made will be used.
      */
-    public fun trackExperiment(id: String, variant: String? = null, startedAt: Long? = null): Unit =
-        trackExperiments(listOf(createExperiment(id, variant, startedAt)))
+    public fun trackExperiment(id: String, variant: String? = null, startedAtMs: Long? = null): Unit =
+        trackExperiments(listOf(createExperiment(id, variant, startedAtMs)))
 
     /**
      * Tracks the given experiment memberships that this app instance has been bucketed into.
@@ -32,30 +32,30 @@ public interface ExperimentApi {
     public fun trackExperiments(experiments: List<TrackedExperiment>)
 
     /**
-     * Stops tracking a single experiment on this app instance. A null [endedAt] means the time at which this call is made will be used.
+     * Stops tracking a single experiment on this app instance. A null [endedAtMs] means the time at which this call is made will be used.
      */
-    public fun untrackExperiment(id: String, endedAt: Long? = null): Unit =
-        untrackExperiments(listOf(id), endedAt)
+    public fun untrackExperiment(id: String, endedAtMs: Long? = null): Unit =
+        untrackExperiments(listOf(id), endedAtMs)
 
     /**
      * Stops tracking the given experiments on this app instance at the given time. An experiment can only be untracked after it has
-     * first been tracked. Untracking an experiment that has not been tracked has no affect. A null [endedAt] means the time at which
+     * first been tracked. Untracking an experiment that has not been tracked has no affect. A null [endedAtMs] means the time at which
      * this call is made will be used.
      */
-    public fun untrackExperiments(ids: List<String>, endedAt: Long? = null)
+    public fun untrackExperiments(ids: List<String>, endedAtMs: Long? = null)
 
     /**
-     * Creates a [TrackedFeatureFlag] with an optional [variant] and a timestamp [startedAt] in milliseconds from epoch observed from
+     * Creates a [TrackedFeatureFlag] with an optional [variant] and a timestamp [startedAtMs] in milliseconds from epoch observed from
      * the client-side that denotes when the flag was first applied.
      */
-    public fun createFeatureFlag(id: String, variant: String? = null, startedAt: Long? = null): TrackedFeatureFlag
+    public fun createFeatureFlag(id: String, variant: String? = null, startedAtMs: Long? = null): TrackedFeatureFlag
 
     /**
      * Tracks a single enabled feature flag that applies to this app instance, optionally with the [variant] of the flag that was
-     * applied. A null [startedAt] means the time at which this call is made will be used.
+     * applied. A null [startedAtMs] means the time at which this call is made will be used.
      */
-    public fun trackFeatureFlag(id: String, variant: String? = null, startedAt: Long? = null): Unit =
-        trackFeatureFlags(listOf(createFeatureFlag(id, variant, startedAt)))
+    public fun trackFeatureFlag(id: String, variant: String? = null, startedAtMs: Long? = null): Unit =
+        trackFeatureFlags(listOf(createFeatureFlag(id, variant, startedAtMs)))
 
     /**
      * Tracks the given enabled feature flags that apply to this app instance.
@@ -63,16 +63,16 @@ public interface ExperimentApi {
     public fun trackFeatureFlags(flags: List<TrackedFeatureFlag>)
 
     /**
-     * Stops tracking a single feature flag enablement on this app instance. A null [endedAt] means the time at which this call is made
+     * Stops tracking a single feature flag enablement on this app instance. A null [endedAtMs] means the time at which this call is made
      * will be used.
      */
-    public fun untrackFeatureFlag(id: String, endedAt: Long? = null): Unit =
-        untrackFeatureFlags(listOf(id), endedAt)
+    public fun untrackFeatureFlag(id: String, endedAtMs: Long? = null): Unit =
+        untrackFeatureFlags(listOf(id), endedAtMs)
 
     /**
      * Stops tracking the given feature flag enablements on this app instance at the given time. A feature flag can only be untracked
-     * after it has first been tracked. Untracking a feature flag that has not been previously enabled has no affect. A null [endedAt]
+     * after it has first been tracked. Untracking a feature flag that has not been previously enabled has no affect. A null [endedAtMs]
      * means the time at which this call is made will be used.
      */
-    public fun untrackFeatureFlags(ids: List<String>, endedAt: Long? = null)
+    public fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long? = null)
 }

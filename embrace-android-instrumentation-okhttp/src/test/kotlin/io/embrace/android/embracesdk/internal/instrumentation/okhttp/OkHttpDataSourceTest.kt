@@ -542,7 +542,7 @@ internal class OkHttpDataSourceTest {
         val received = mutableListOf<Any?>()
         args.networkSpanParentDecision = {
             received.add(it.nativeRequest)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
         server.enqueue(createBaseMockResponse())
         val request = getRequestBuilder.build()

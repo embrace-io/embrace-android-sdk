@@ -70,7 +70,7 @@ internal class InstrumentationFactoriesTest {
             eventBus = EventBus(initServices.errorHandler),
             networkSpanParents = object : NetworkSpanParents {
                 override fun currentParent(): NetworkSpanParent? = null
-                override fun appDecision(request: HttpRequestInfo): NetworkSpanParent = NetworkSpanParent.USE_DEFAULT
+                override fun appDecision(request: HttpRequestInfo): NetworkSpanParent = NetworkSpanParent.UseDefault
             },
         )
         assertSame(configService, args.configService)

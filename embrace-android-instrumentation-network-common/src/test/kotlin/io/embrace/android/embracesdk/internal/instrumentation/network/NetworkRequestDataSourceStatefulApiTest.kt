@@ -489,7 +489,7 @@ internal class NetworkRequestDataSourceStatefulApiTest {
     @Test
     fun `no parent from the app provider makes the network span a root despite a traceparent header and the network span parent`() {
         harness.args.networkSpanParent = networkSpanParent()
-        harness.args.networkSpanParentDecision = { NetworkSpanParent.NO_PARENT }
+        harness.args.networkSpanParentDecision = { NetworkSpanParent.NoParent }
         startRequest(url = "https://www.example.com/api", traceparent = "00-$INBOUND_TRACE_ID-$INBOUND_SPAN_ID-01")
         assertNull(harness.getNetworkSpans().single().parent)
     }
@@ -497,7 +497,7 @@ internal class NetworkRequestDataSourceStatefulApiTest {
     @Test
     fun `a decision by the app provider sends the span's own traceparent whatever the header`() {
         harness.networkSpanForwardingBehavior.networkSpanForwardingEnabled = true
-        val decisions = listOf(chosenParent(), NetworkSpanParent.NO_PARENT, chosenParent())
+        val decisions = listOf(chosenParent(), NetworkSpanParent.NoParent, chosenParent())
         val headers =
             listOf("00-$INBOUND_TRACE_ID-$INBOUND_SPAN_ID-01", "00-$INBOUND_TRACE_ID-$INBOUND_SPAN_ID-01", "not-a-traceparent")
         decisions.zip(headers).forEachIndexed { index, (decision, header) ->
@@ -514,7 +514,7 @@ internal class NetworkRequestDataSourceStatefulApiTest {
         var asked = false
         harness.args.networkSpanParentDecision = {
             asked = true
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
         harness.args.configService.networkBehavior = FakeNetworkBehavior(urlEnabled = false)
         assertNull(start(url = "https://www.example.com/api"))
@@ -527,7 +527,7 @@ internal class NetworkRequestDataSourceStatefulApiTest {
         val received = mutableListOf<HttpRequestInfo>()
         harness.args.networkSpanParentDecision = {
             received.add(it)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
         harness.args.httpRequestInfoModifierChain.add { it.url = it.url.replace("example", "redacted") }
         start(url = "https://www.example.com/api", nativeRequest = nativeRequest)

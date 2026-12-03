@@ -420,7 +420,9 @@ public abstract interface annotation class io/embrace/android/embracesdk/network
 public abstract interface class io/embrace/android/embracesdk/network/NetworkSpanParent {
 	public static final field Companion Lio/embrace/android/embracesdk/network/NetworkSpanParent$Companion;
 	public static final field NO_PARENT Lio/embrace/android/embracesdk/network/NetworkSpanParent;
+	public static final field NoParent Lio/embrace/android/embracesdk/network/NetworkSpanParent;
 	public static final field USE_DEFAULT Lio/embrace/android/embracesdk/network/NetworkSpanParent;
+	public static final field UseDefault Lio/embrace/android/embracesdk/network/NetworkSpanParent;
 	public abstract fun getSpanId ()Ljava/lang/String;
 	public abstract fun getTraceId ()Ljava/lang/String;
 	public static fun parent (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/network/NetworkSpanParent;

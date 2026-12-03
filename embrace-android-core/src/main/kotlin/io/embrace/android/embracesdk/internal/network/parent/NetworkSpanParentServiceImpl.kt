@@ -134,13 +134,13 @@ internal class NetworkSpanParentServiceImpl(
     }
 
     /**
-     * Returns the app provider's decision, or [NetworkSpanParent.USE_DEFAULT] if there is none, it fails, returns null or invalid IDs,
+     * Returns the app provider's decision, or [NetworkSpanParent.UseDefault] if there is none, it fails, returns null or invalid IDs,
      * or it is already running on this thread. The provider is given the network span parent, never the traceparent header.
      */
     private fun decide(request: HttpRequestInfo, active: ActiveParent?): NetworkSpanParent {
-        val appProvider = appProvider ?: return NetworkSpanParent.USE_DEFAULT
+        val appProvider = appProvider ?: return NetworkSpanParent.UseDefault
         val info = NetworkSpanStartInfoImpl(request, active)
-        return providerGuard.runExclusive(onReentry = { NetworkSpanParent.USE_DEFAULT }) {
+        return providerGuard.runExclusive(onReentry = { NetworkSpanParent.UseDefault }) {
             val startNs = System.nanoTime()
             try {
                 checked(appProvider.getNetworkSpanParent(info))
@@ -149,7 +149,7 @@ internal class NetworkSpanParentServiceImpl(
                     errorHandler.log("Network span parent provider threw an exception", exc)
                     errorHandler.trackSdkError(SdkErrorType.NetworkSpanParentProviderFail, exc)
                 }
-                NetworkSpanParent.USE_DEFAULT
+                NetworkSpanParent.UseDefault
             }.also {
                 reportIfSlow(request, System.nanoTime() - startNs)
             }
@@ -157,14 +157,14 @@ internal class NetworkSpanParentServiceImpl(
     }
 
     /**
-     * Returns [decision] if the SDK built it, a copy if the app implemented it, or [NetworkSpanParent.USE_DEFAULT] if it's null or invalid.
+     * Returns [decision] if the SDK built it, a copy if the app implemented it, or [NetworkSpanParent.UseDefault] if it's null or invalid.
      */
     private fun checked(decision: NetworkSpanParent?): NetworkSpanParent {
         // a NetworkSpanParentProvider implemented in Java can return null
         if (decision == null) {
-            return NetworkSpanParent.USE_DEFAULT
+            return NetworkSpanParent.UseDefault
         }
-        if (decision === NetworkSpanParent.NO_PARENT || decision === NetworkSpanParent.USE_DEFAULT) {
+        if (decision === NetworkSpanParent.NoParent || decision === NetworkSpanParent.UseDefault) {
             return decision
         }
         // each ID is read once, inside the provider's guard, so an app's getter can't throw or change once this returns
@@ -174,9 +174,9 @@ internal class NetworkSpanParentServiceImpl(
             reportInvalidDecisionOnce {
                 errorHandler.log("Ignored an invalid span context from the network span parent provider")
             }
-            return NetworkSpanParent.USE_DEFAULT
+            return NetworkSpanParent.UseDefault
         }
-        return if (decision.javaClass === NetworkSpanParent.NO_PARENT.javaClass) decision else NetworkSpanParent.parent(traceId, spanId)
+        return if (decision.javaClass === NetworkSpanParent.NoParent.javaClass) decision else NetworkSpanParent.parent(traceId, spanId)
     }
 
     private fun String?.isValidId(length: Int): Boolean =

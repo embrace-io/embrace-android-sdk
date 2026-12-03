@@ -245,7 +245,7 @@ internal class NetworkSpanParentServiceImplTest {
         val received = mutableListOf<NetworkSpanStartInfo>()
         service.setAppProvider { info ->
             received.add(info)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
         service.appDecision(request)
         val tracked = trackedSpan()
@@ -271,7 +271,7 @@ internal class NetworkSpanParentServiceImplTest {
 
     @Test
     fun `the decision of the most recently registered app provider applies`() {
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
         val chosen = NetworkSpanParent.parent(untrackedContext())
         service.setAppProvider { chosen }
         assertSame(chosen, service.appDecision(request))
@@ -282,8 +282,19 @@ internal class NetworkSpanParentServiceImplTest {
         service.set(untrackedContext())
         service.setAppProvider { info -> checkNotNull(info.currentParent) }
         assertSame(service.currentParent(), service.appDecision(request))
+        service.setAppProvider { NetworkSpanParent.NoParent }
+        assertSame(NetworkSpanParent.NoParent, service.appDecision(request))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun `deprecated decision constants are the same instances`() {
+        assertSame(NetworkSpanParent.NoParent, NetworkSpanParent.NO_PARENT)
+        assertSame(NetworkSpanParent.UseDefault, NetworkSpanParent.USE_DEFAULT)
         service.setAppProvider { NetworkSpanParent.NO_PARENT }
-        assertSame(NetworkSpanParent.NO_PARENT, service.appDecision(request))
+        assertSame(NetworkSpanParent.NoParent, service.appDecision(request))
+        service.setAppProvider { NetworkSpanParent.USE_DEFAULT }
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
     }
 
     @Test
@@ -292,8 +303,8 @@ internal class NetworkSpanParentServiceImplTest {
         val failure = IllegalStateException("provider failed")
         service.setAppProvider { throw failure }
 
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
 
         val warning = errorHandler.warningMessages.single()
         assertEquals("Network span parent provider threw an exception", warning.msg)
@@ -306,7 +317,7 @@ internal class NetworkSpanParentServiceImplTest {
     @Test
     fun `an app provider that returns null is treated as the default`() {
         service.setAppProvider { javaNull() }
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
     }
 
     @Test
@@ -323,7 +334,7 @@ internal class NetworkSpanParentServiceImplTest {
         )
         invalid.forEach { decision ->
             service.setAppProvider { decision }
-            assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+            assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
         }
         assertEquals(1, errorHandler.warningMessages.size)
     }
@@ -348,7 +359,7 @@ internal class NetworkSpanParentServiceImplTest {
                 override val spanId: String? = null
             }
         }
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
     }
 
     @Test
@@ -358,11 +369,11 @@ internal class NetworkSpanParentServiceImplTest {
         service.setAppProvider {
             calls++
             nested = service.appDecision(request)
-            NetworkSpanParent.NO_PARENT
+            NetworkSpanParent.NoParent
         }
 
-        assertSame(NetworkSpanParent.NO_PARENT, service.appDecision(request))
-        assertSame(NetworkSpanParent.USE_DEFAULT, nested)
+        assertSame(NetworkSpanParent.NoParent, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, nested)
         assertEquals(1, calls)
     }
 
@@ -371,7 +382,7 @@ internal class NetworkSpanParentServiceImplTest {
         val context = untrackedContext()
         service.setAppProvider {
             thread { service.set(context) }.join(1000)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
 
         service.appDecision(request)
@@ -383,7 +394,7 @@ internal class NetworkSpanParentServiceImplTest {
         service = NetworkSpanParentServiceImpl(spanService, errorHandler, telemetryService, 0) { userSessionId }
         service.setAppProvider {
             Thread.sleep(1)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
         val request = MutableHttpRequestInfoImpl("GET", "https://example.com/cart?token=secret")
         repeat(2) { service.appDecision(request) }
@@ -397,7 +408,7 @@ internal class NetworkSpanParentServiceImplTest {
 
     @Test
     fun `app provider calls within the threshold are not reported`() {
-        service.setAppProvider { NetworkSpanParent.USE_DEFAULT }
+        service.setAppProvider { NetworkSpanParent.UseDefault }
         service.appDecision(request)
 
         assertTrue(errorHandler.warningMessages.isEmpty())

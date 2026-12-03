@@ -14,7 +14,7 @@ interface NetworkSpanParents {
     fun currentParent(): NetworkSpanParent?
 
     /**
-     * Returns the decision of the app's network span parent provider for [request], or [NetworkSpanParent.USE_DEFAULT] if it has none.
+     * Returns the decision of the app's network span parent provider for [request], or [NetworkSpanParent.UseDefault] if it has none.
      */
     fun appDecision(request: HttpRequestInfo): NetworkSpanParent
 }

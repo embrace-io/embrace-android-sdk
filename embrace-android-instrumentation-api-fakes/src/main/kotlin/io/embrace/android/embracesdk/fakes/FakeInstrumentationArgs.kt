@@ -89,7 +89,7 @@ class FakeInstrumentationArgs(
 
     var networkSpanParent: NetworkSpanParent? = null
 
-    var networkSpanParentDecision: (HttpRequestInfo) -> NetworkSpanParent = { NetworkSpanParent.USE_DEFAULT }
+    var networkSpanParentDecision: (HttpRequestInfo) -> NetworkSpanParent = { NetworkSpanParent.UseDefault }
 
     override val networkSpanParents: NetworkSpanParents = object : NetworkSpanParents {
         override fun currentParent(): NetworkSpanParent? = networkSpanParent

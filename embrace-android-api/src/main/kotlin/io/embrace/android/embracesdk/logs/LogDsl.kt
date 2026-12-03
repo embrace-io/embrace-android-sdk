@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.logs
 
+import io.embrace.android.embracesdk.annotation.InternalApi
+
 /**
  * Sets the optional properties of a log recorded with
  * [io.embrace.android.embracesdk.internal.api.LoggingApi.logMessage].
@@ -7,6 +9,8 @@ package io.embrace.android.embracesdk.logs
  * Call [setException] to attach a [Throwable], or [setCustomStacktrace] to attach a stacktrace without one.
  * Only the last of these calls is kept.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface LogDsl {
 
     /**

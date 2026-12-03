@@ -99,9 +99,9 @@ internal class NetworkSpanParentFeatureTest(
                     val checkout = checkNotNull(embrace.startSpan("checkout"))
                     embrace.setNetworkSpanParentProvider { info ->
                         when (info.request.url) {
-                            CHILD_URL -> NetworkSpanParent.NO_PARENT
+                            CHILD_URL -> NetworkSpanParent.NoParent
                             AFTER_END_URL -> NetworkSpanParent.parent(checkout)
-                            else -> NetworkSpanParent.USE_DEFAULT
+                            else -> NetworkSpanParent.UseDefault
                         }
                     }
                     runRequest(CHILD_URL)

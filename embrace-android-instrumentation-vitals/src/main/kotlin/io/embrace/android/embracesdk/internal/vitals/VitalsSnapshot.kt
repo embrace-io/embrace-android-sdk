@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.internal.vitals
 
+import io.embrace.android.embracesdk.internal.vitals.util.Histogram
+
 /**
  * The cumulative counts of [VitalsCollector] at one point in time, for the start of a period whose totals are read with
  * [VitalsCollector.totalsSince].
@@ -19,6 +21,13 @@ internal class VitalsSnapshot(
     override val jankNanos: Long,
     override val totalBlockedMs: Long,
     override val blockCount: Long,
+    override val settledMoments: Long,
+    override val interruptedMoments: Long,
+    override val timeoutMoments: Long,
+    override val successfulMoments: Long,
+    override val focalDurationMs: Long,
+    override val focalJankNanos: Long,
+    override val focalMomentDurations: Histogram,
     // Stamps on VitalsCollector.groupDroppedFramesMax, stuckRunMs and blockMs, or NO_STAMP.
     val worstGroupStamp: Long,
     val longestStuckStamp: Long,

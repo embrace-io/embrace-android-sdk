@@ -1,10 +1,14 @@
 package io.embrace.android.embracesdk.internal.vitals
 
 import androidx.annotation.WorkerThread
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.MainThreadBlock
+import io.embrace.android.embracesdk.internal.vitals.util.Histogram
 import io.embrace.android.embracesdk.internal.vitals.util.MaxBuffer
 
 /**
@@ -27,6 +31,16 @@ internal class VitalsCollector(
     private var jankNanos = 0L
     private var totalBlockedMs = 0L
     private var blockCount = 0L
+
+    // Focal moment totals; see AbstractVitalsCounts. focalOpen is whether a moment is open, so its frames' jank counts as focal.
+    private var focalOpen = false
+    private var settledMoments = 0L
+    private var interruptedMoments = 0L
+    private var timeoutMoments = 0L
+    private var successfulMoments = 0L
+    private var focalDurationMs = 0L
+    private var focalJankNanos = 0L
+    private val focalMomentDurations = Histogram.ofEdges(250L, 500L, 1_000L, 2_500L, 5_000L)
 
     // The current janky frame group: the second from its first janky frame's dispatch, and the jank in it so far (0 before any).
     private var currentGroupStartNanos = 0L
@@ -70,13 +84,19 @@ internal class VitalsCollector(
     val blockMs: MaxBuffer = MaxBuffer()
 
     private val blockHandler = EventHandler<MainThreadBlock> { block -> onBlock(block.durationMs) }
+    private val focalMomentStartHandler = EventHandler<FocalMomentStart> { synchronized(lock) { focalOpen = true } }
+    private val focalMomentEndHandler = EventHandler(::onFocalMomentEnd)
 
     fun subscribe() {
         eventBus.addHandler(MainThreadBlock.KEY, blockHandler)
+        eventBus.addHandler(FocalMomentStart.KEY, focalMomentStartHandler)
+        eventBus.addHandler(FocalMomentEnd.KEY, focalMomentEndHandler)
     }
 
     override fun close() {
         eventBus.removeHandler(MainThreadBlock.KEY, blockHandler)
+        eventBus.removeHandler(FocalMomentStart.KEY, focalMomentStartHandler)
+        eventBus.removeHandler(FocalMomentEnd.KEY, focalMomentEndHandler)
     }
 
     /**
@@ -109,6 +129,13 @@ internal class VitalsCollector(
             jankNanos = jankNanos,
             totalBlockedMs = totalBlockedMs,
             blockCount = blockCount,
+            settledMoments = settledMoments,
+            interruptedMoments = interruptedMoments,
+            timeoutMoments = timeoutMoments,
+            successfulMoments = successfulMoments,
+            focalDurationMs = focalDurationMs,
+            focalJankNanos = focalJankNanos,
+            focalMomentDurations = focalMomentDurations.copy(),
             worstGroupStamp = worstGroupStamp,
             longestStuckStamp = longestStuckStamp,
             longestBlockStamp = longestBlockStamp,
@@ -125,6 +152,13 @@ internal class VitalsCollector(
             jankNanos = jankNanos - start.jankNanos,
             totalBlockedMs = totalBlockedMs - start.totalBlockedMs,
             blockCount = blockCount - start.blockCount,
+            settledMoments = settledMoments - start.settledMoments,
+            interruptedMoments = interruptedMoments - start.interruptedMoments,
+            timeoutMoments = timeoutMoments - start.timeoutMoments,
+            successfulMoments = successfulMoments - start.successfulMoments,
+            focalDurationMs = focalDurationMs - start.focalDurationMs,
+            focalJankNanos = focalJankNanos - start.focalJankNanos,
+            focalMomentDurations = focalMomentDurations - start.focalMomentDurations,
         )
     }
 
@@ -147,6 +181,10 @@ internal class VitalsCollector(
                 // every vsync but the one it appeared on was dropped
                 droppedFrames += expected - 1L
                 this.jankNanos += jankNanos
+                if (focalOpen) {
+                    // the tracker is ahead of the collector, so a frame that ends a moment has already closed it
+                    focalJankNanos += jankNanos
+                }
                 if (currentGroupJankNanos == 0L || vsyncNanos - currentGroupStartNanos >= GROUP_NANOS) {
                     currentGroupStartNanos = frameDispatchNanos
                     currentGroupJankNanos = 0L
@@ -166,6 +204,24 @@ internal class VitalsCollector(
             groupDroppedFrames = groupDropped
             groupDroppedFramesMax.sample(groupDropped)
             stuckRunMs.sample(runLengthNanos.nanosToMillis().toIntMs())
+        }
+    }
+
+    @WorkerThread
+    private fun onFocalMomentEnd(end: FocalMomentEnd) {
+        val durationMs = (end.endUptimeNanos - end.startUptimeNanos).nanosToMillis()
+        synchronized(lock) {
+            focalOpen = false
+            when (end.outcome) {
+                FocalOutcome.Settled -> settledMoments++
+                FocalOutcome.Interrupted -> interruptedMoments++
+                FocalOutcome.Timeout -> timeoutMoments++
+            }
+            if (!end.reported) {
+                successfulMoments++
+            }
+            focalDurationMs += durationMs
+            focalMomentDurations.record(durationMs)
         }
     }
 

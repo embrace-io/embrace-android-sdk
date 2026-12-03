@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.internal.vitals
 
+import io.embrace.android.embracesdk.internal.vitals.util.Histogram
+
 /**
  * The vitals [VitalsCollector] counts: cumulative at one point in time in a [VitalsSnapshot], or over a period in [VitalsTotals].
  */
@@ -23,6 +25,27 @@ internal abstract class AbstractVitalsCounts {
     /** The main-thread blocks reported by MainThreadBlock events. */
     abstract val blockCount: Long
 
+    /** The focal moments that ended settled. */
+    abstract val settledMoments: Long
+
+    /** The focal moments that were interrupted before settling. */
+    abstract val interruptedMoments: Long
+
+    /** The focal moments that timed out without settling. */
+    abstract val timeoutMoments: Long
+
+    /** The focal moments, of every outcome, that no vital marked for report. */
+    abstract val successfulMoments: Long
+
+    /** The focal moments' total duration. */
+    abstract val focalDurationMs: Long
+
+    /** The jank of the frames rendered while a focal moment was open. */
+    abstract val focalJankNanos: Long
+
+    /** The focal moments that ended, by duration: up to 250, 500, 1000, 2500 and 5000 ms, and over 5000 ms. */
+    abstract val focalMomentDurations: Histogram
+
     override fun toString(): String = buildString {
         append(javaClass.simpleName).append('(')
         appendFields(this)
@@ -39,5 +62,12 @@ internal abstract class AbstractVitalsCounts {
             .append(", jankNanos=").append(jankNanos)
             .append(", totalBlockedMs=").append(totalBlockedMs)
             .append(", blockCount=").append(blockCount)
+            .append(", settledMoments=").append(settledMoments)
+            .append(", interruptedMoments=").append(interruptedMoments)
+            .append(", timeoutMoments=").append(timeoutMoments)
+            .append(", successfulMoments=").append(successfulMoments)
+            .append(", focalDurationMs=").append(focalDurationMs)
+            .append(", focalJankNanos=").append(focalJankNanos)
+            .append(", focalMomentDurations=").append(focalMomentDurations)
     }
 }

@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.internal.vitals.focalmoment
 
+import android.os.Handler
+import android.os.Message
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.annotation.MainThread
@@ -35,7 +37,8 @@ import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
  * is open, and each block it reports is emitted as a [MainThreadBlock] event; blocks don't affect the moment itself.
  *
  * The whole state machine runs on the Vitals handler thread: [onFrame] is delivered there, the settle timeout elapses there, and
- * the main-thread touch and screen events hop onto it via `scheduler.post`, so the state needs no synchronization.
+ * the main-thread touch, screen and block events hop onto it as messages to its Vitals handler, which [handleMessage] dispatches by
+ * their `what`, so the state needs no synchronization.
  */
 internal class FocalMomentTrackerImpl(
     private val scheduler: VitalsScheduler,
@@ -47,16 +50,15 @@ internal class FocalMomentTrackerImpl(
     override val heldIdleThresholdMs: Long = FocalMomentTracker.DEFAULT_HELD_IDLE_THRESHOLD_MS,
     // Only non-null when interaction responsiveness is captured; builds the probe whose blocks are emitted as MainThreadBlock events.
     probeFactory: ((MainThreadProbe.BlockCallback) -> MainThreadProbe)? = null,
-) : FocalMomentTracker, FrameListener, AutoCloseable {
+) : FocalMomentTracker, FrameListener, Handler.Callback, AutoCloseable {
 
-    // Reused hop Runnable instances; allocate them here to make certain they're off the hot path
-    private val touchDownRunnable = Runnable { startOrContinue(openedByDown = true) }
-    private val touchMoveRunnable = Runnable { startOrContinue(openedByDown = false) }
-    private val touchEndRunnable = Runnable { handleTouchEnd() }
-    private val screenChangeRunnable = Runnable { handleScreenChange() }
-    private val closeRunnable = Runnable { handleClose() }
+    // Every hop onto the Vitals thread is a message to this handler, dispatched to handleMessage by its `what`, so a hop allocates
+    // nothing beyond a pooled Message. Nothing is sent until the tracker is subscribed, so handing it `this` here is safe.
+    private val handler: Handler = scheduler.newVitalsHandler(this)
+
+    // The check posted to the main thread, answered on the Vitals thread with MSG_MAIN_THREAD_CHECKED. A Runnable, as it runs on the
+    // main thread rather than on the Vitals handler.
     private val mainThreadCheckRunnable = Runnable { runMainThreadCheck() }
-    private val mainThreadCheckedRunnable = Runnable { handleMainThreadChecked() }
 
     // Every handler is called on the emitting (main) thread, so each only hops onto the Vitals thread. The touch handler runs while
     // the event is dispatched, so it reads what it needs from it straight away.
@@ -65,25 +67,28 @@ internal class FocalMomentTrackerImpl(
             MotionEvent.ACTION_DOWN -> {
                 pendingDownEventMs = event.eventTime
                 pendingDownProcessedMs = SystemClock.uptimeMillis()
-                scheduler.post(touchDownRunnable)
+                handler.sendEmptyMessage(MSG_TOUCH_DOWN)
             }
 
-            MotionEvent.ACTION_MOVE -> scheduler.post(touchMoveRunnable)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scheduler.post(touchEndRunnable)
+            MotionEvent.ACTION_MOVE -> handler.sendEmptyMessage(MSG_TOUCH_MOVE)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> handler.sendEmptyMessage(MSG_TOUCH_END)
         }
     }
 
     // A screen from any source starting or stopping interrupts the open focal moment.
-    private val screenStartHandler = EventHandler<ScreenStart> { scheduler.post(screenChangeRunnable) }
-    private val screenStopHandler = EventHandler<ScreenStop> { scheduler.post(screenChangeRunnable) }
+    private val screenStartHandler = EventHandler<ScreenStart> { handler.sendEmptyMessage(MSG_SCREEN_CHANGE) }
+    private val screenStopHandler = EventHandler<ScreenStop> { handler.sendEmptyMessage(MSG_SCREEN_CHANGE) }
 
     // The settle baseline (the latest redraw vsync, touch or busy main thread) lives inside [settle]; we feed every activity
     // event to it via notifyActivity rather than holding the per-source timestamps here.
     private val settle = SettleTracker(scheduler, ::currentThresholdMs) { onSettled() }
 
-    // Runs only while a focal moment is open; each block is reported on the main thread and hops onto the Vitals thread.
+    // Runs only while a focal moment is open; each block is reported on the main thread and hops onto the Vitals thread, its duration
+    // carried in the message's arg1.
     private val probe: MainThreadProbe? = probeFactory?.invoke(
-        MainThreadProbe.BlockCallback { _, durationMs -> scheduler.post { handleBlock(durationMs) } },
+        MainThreadProbe.BlockCallback { _, durationMs ->
+            handler.sendMessage(handler.obtainMessage(MSG_BLOCK, durationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), 0))
+        },
     )
 
     private var state = State.None
@@ -258,7 +263,7 @@ internal class FocalMomentTrackerImpl(
     @MainThread
     private fun runMainThreadCheck() {
         mainThreadCheckRanMs = SystemClock.uptimeMillis()
-        scheduler.post(mainThreadCheckedRunnable)
+        handler.sendEmptyMessage(MSG_MAIN_THREAD_CHECKED)
     }
 
     @WorkerThread
@@ -310,6 +315,24 @@ internal class FocalMomentTrackerImpl(
     }
 
     /**
+     * Handles every hop onto the Vitals thread, by its `what`.
+     */
+    @WorkerThread
+    override fun handleMessage(msg: Message): Boolean {
+        when (msg.what) {
+            MSG_TOUCH_DOWN -> startOrContinue(openedByDown = true)
+            MSG_TOUCH_MOVE -> startOrContinue(openedByDown = false)
+            MSG_TOUCH_END -> handleTouchEnd()
+            MSG_SCREEN_CHANGE -> handleScreenChange()
+            MSG_BLOCK -> handleBlock(msg.arg1.toLong())
+            MSG_MAIN_THREAD_CHECKED -> handleMainThreadChecked()
+            MSG_CLOSE -> handleClose()
+            else -> return false
+        }
+        return true
+    }
+
+    /**
      * Starts handling touch and screen events.
      */
     fun subscribe() {
@@ -326,7 +349,7 @@ internal class FocalMomentTrackerImpl(
         eventBus.removeHandler(TOUCH_EVENTS, touchHandler)
         eventBus.removeHandler(ScreenStart.KEY, screenStartHandler)
         eventBus.removeHandler(ScreenStop.KEY, screenStopHandler)
-        scheduler.post(closeRunnable)
+        handler.sendEmptyMessage(MSG_CLOSE)
     }
 
     @WorkerThread
@@ -336,6 +359,17 @@ internal class FocalMomentTrackerImpl(
     }
 
     private fun nowMs(): Long = SystemClock.uptimeMillis()
+
+    private companion object {
+        // The `what` of each hop onto the Vitals thread.
+        const val MSG_TOUCH_DOWN = 1
+        const val MSG_TOUCH_MOVE = 2
+        const val MSG_TOUCH_END = 3
+        const val MSG_SCREEN_CHANGE = 4
+        const val MSG_BLOCK = 5
+        const val MSG_MAIN_THREAD_CHECKED = 6
+        const val MSG_CLOSE = 7
+    }
 
     /**
      * Where the focal moment is in its life.

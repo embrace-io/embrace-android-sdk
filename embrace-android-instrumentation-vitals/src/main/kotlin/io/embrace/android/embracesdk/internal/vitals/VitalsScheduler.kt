@@ -19,6 +19,13 @@ internal interface VitalsScheduler {
      */
     @WorkerThread
     fun postToMain(action: Runnable)
+
+    /**
+     * A [Handler] on the Vitals thread that dispatches its messages to [callback], for a component that hops onto the Vitals thread
+     * often enough that each hop should be a pooled [Message] rather than a [Runnable]. As with [post], a message sent once the
+     * scheduler has stopped is dropped, and anything [callback] throws is tracked without killing the thread.
+     */
+    fun newVitalsHandler(callback: Handler.Callback): Handler
 }
 
 internal class HandlerVitalsScheduler(private val errorHandler: ErrorHandler) : VitalsScheduler {
@@ -84,6 +91,23 @@ internal class HandlerVitalsScheduler(private val errorHandler: ErrorHandler) : 
         if (!stopped) {
             val main = mainHandler ?: Handler(Looper.getMainLooper()).also { mainHandler = it }
             main.post(action)
+        }
+    }
+
+    /**
+     * Valid only after [start].
+     */
+    override fun newVitalsHandler(callback: Handler.Callback): Handler = VitalsHandler(handler.looper, callback)
+
+    /**
+     * Drops what's sent once stopped, and guards what it dispatches, like [handler].
+     */
+    private inner class VitalsHandler(looper: Looper, callback: Callback) : Handler(looper, callback) {
+        override fun sendMessageAtTime(msg: Message, uptimeMillis: Long): Boolean =
+            !stopped && super.sendMessageAtTime(msg, uptimeMillis)
+
+        override fun dispatchMessage(msg: Message) {
+            errorHandler.guardSdkCode(SdkErrorType.UiCallbackFail) { super.dispatchMessage(msg) }
         }
     }
 

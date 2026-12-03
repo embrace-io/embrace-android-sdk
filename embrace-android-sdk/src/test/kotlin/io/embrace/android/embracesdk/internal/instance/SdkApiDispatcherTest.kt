@@ -6,10 +6,15 @@ import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeEmbraceInternalInterface
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
+import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
+import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
 import io.embrace.android.embracesdk.fakes.FakeSpanContext
+import io.embrace.android.embracesdk.fakes.FakeSpanExporter
+import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
@@ -30,6 +35,7 @@ internal class SdkApiDispatcherTest {
     private lateinit var telemetryService: FakeInternalTelemetryService
     private lateinit var errorHandler: FakeErrorHandler
     private lateinit var sdk: SdkApiDispatcher
+    private val otelConfig = ExternalOtelConfig()
 
     @Before
     fun setUp() {
@@ -39,6 +45,7 @@ internal class SdkApiDispatcherTest {
             recordingSdkApi(calls),
             telemetryService,
             errorHandler,
+            otelConfig,
             onStart = { _, config ->
                 calls += "onStart"
                 startConfigs += config
@@ -63,6 +70,7 @@ internal class SdkApiDispatcherTest {
             recordingSdkApi(calls),
             telemetryService,
             errorHandler,
+            otelConfig,
             onStart = { _, _ -> error("start failed") },
             onDisable = { error("disable failed") },
         )
@@ -125,6 +133,38 @@ internal class SdkApiDispatcherTest {
             ),
             calls,
         )
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `deprecated otel config is applied until start`() {
+        val spanExporter = FakeSpanExporter()
+        val spanProcessor = FakeSpanProcessor()
+        val logExporter = FakeLogRecordExporter()
+        val logProcessor = FakeLogRecordProcessor()
+        sdk.addSpanExporter(spanExporter)
+        sdk.addSpanProcessor(spanProcessor)
+        sdk.addLogRecordExporter(logExporter)
+        sdk.addLogRecordProcessor(logProcessor)
+        sdk.setResourceAttribute("key", "value")
+
+        sdk.start(Activity())
+        sdk.addSpanExporter(FakeSpanExporter())
+        sdk.setResourceAttribute("key", "late")
+
+        assertEquals(listOf(spanExporter), otelConfig.getSpanExporters())
+        assertEquals(listOf(spanProcessor), otelConfig.getSpanProcessors())
+        assertEquals(listOf(logExporter), otelConfig.getLogExporters())
+        assertEquals(listOf(logProcessor), otelConfig.getLogRecordProcessors())
+        assertEquals(mapOf("key" to "value"), otelConfig.getResourceAttributes())
+        assertEquals(
+            listOf(
+                "OTel must be configured before Embrace.start() is called, cannot add_span_exporter.",
+                "OTel must be configured before Embrace.start() is called, cannot set_resource_attribute.",
+            ),
+            errorHandler.warningMessages.map { it.msg },
+        )
+        assertEquals(listOf("onStart"), calls)
     }
 
     @Test

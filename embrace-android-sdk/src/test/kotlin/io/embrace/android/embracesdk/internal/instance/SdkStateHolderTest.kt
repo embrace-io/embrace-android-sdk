@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorSnapshot
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -627,6 +628,7 @@ internal class SdkStateHolderTest {
         persistedTelemetryDeletion = persistedTelemetryDeletion,
         telemetryService = FakeInternalTelemetryService(),
         errorHandler = errorHandler,
+        otelConfig = ExternalOtelConfig(),
     )
 
     private class FakeInstance(

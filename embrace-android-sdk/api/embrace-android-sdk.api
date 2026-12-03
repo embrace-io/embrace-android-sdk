@@ -7,6 +7,10 @@ public final class io/embrace/android/embracesdk/Embrace : io/embrace/android/em
 	public synthetic fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJ)V
 	public fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;)V
 	public fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public fun addLogRecordExporter (Lio/opentelemetry/kotlin/logging/export/LogRecordExporter;)V
+	public fun addLogRecordProcessor (Lio/opentelemetry/kotlin/logging/export/LogRecordProcessor;)V
+	public fun addSpanExporter (Lio/opentelemetry/kotlin/tracing/export/SpanExporter;)V
+	public fun addSpanProcessor (Lio/opentelemetry/kotlin/tracing/export/SpanProcessor;)V
 	public fun addStartupTraceAttribute (Ljava/lang/String;Ljava/lang/Object;)V
 	public synthetic fun addStartupTraceChildSpan (Ljava/lang/String;JJ)V
 	public fun addStartupTraceChildSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;)V
@@ -54,6 +58,7 @@ public final class io/embrace/android/embracesdk/Embrace : io/embrace/android/em
 	public fun setNetworkSpanParent (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
 	public fun setNetworkSpanParent (Lio/opentelemetry/kotlin/tracing/SpanContext;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
 	public fun setNetworkSpanParentProvider (Lio/embrace/android/embracesdk/network/NetworkSpanParentProvider;)V
+	public fun setResourceAttribute (Ljava/lang/String;Ljava/lang/String;)V
 	public fun setUserIdentifier (Ljava/lang/String;)V
 	public fun start (Landroid/content/Context;)V
 	public fun start (Landroid/content/Context;Lkotlin/jvm/functions/Function1;)V

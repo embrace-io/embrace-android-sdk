@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.Provider
@@ -51,6 +52,7 @@ internal class SdkStateHolder(
     private val persistedTelemetryDeletion: PersistedTelemetryDeletion,
     telemetryService: InternalTelemetryService,
     private val errorHandler: ErrorHandler,
+    otelConfig: ExternalOtelConfig,
 ) : AutoCloseable {
 
     private val lock = Any()
@@ -58,7 +60,7 @@ internal class SdkStateHolder(
     /**
      * The [SdkApi] that backs the public `Embrace` object.
      */
-    val api: SdkApiDispatcher = SdkApiDispatcher(preStart, telemetryService, errorHandler, ::start, ::close)
+    val api: SdkApiDispatcher = SdkApiDispatcher(preStart, telemetryService, errorHandler, otelConfig, ::start, ::close)
 
     @Volatile
     var state: SdkState = SdkState.NotStarted

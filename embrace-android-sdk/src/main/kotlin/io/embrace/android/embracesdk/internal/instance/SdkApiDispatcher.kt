@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.internal.api.delegate.LateBindingOpenTelemetry
+import io.embrace.android.embracesdk.internal.api.delegate.OTelConfigImpl
 import io.embrace.android.embracesdk.internal.api.delegate.TrackedExperimentImpl
 import io.embrace.android.embracesdk.internal.api.delegate.TrackedFeatureFlagImpl
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
@@ -21,6 +22,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardUserCode
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.logs.LogDsl
@@ -36,7 +38,11 @@ import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
+import io.opentelemetry.kotlin.logging.export.LogRecordExporter
+import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.tracing.SpanContext
+import io.opentelemetry.kotlin.tracing.export.SpanExporter
+import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 
 /**
  * An [SdkApi] implementation that forwards every call to [target], except [start] and [disable], which call [onStart]
@@ -48,6 +54,7 @@ internal class SdkApiDispatcher(
     initialTarget: SdkInstance,
     private val telemetryService: InternalTelemetryService,
     private val errorHandler: ErrorHandler,
+    otelConfig: ExternalOtelConfig,
     private val onStart: (Context, (SdkConfig.() -> Unit)?) -> Unit,
     private val onDisable: () -> Unit,
 ) : SdkApi {
@@ -63,12 +70,18 @@ internal class SdkApiDispatcher(
         EmbraceInternalApi.delegate = initialTarget.internalInterface
     }
 
+    private val preStartOtelConfig =
+        OTelConfigImpl(otelConfig, errorHandler, "OTel must be configured before Embrace.start() is called")
+
     private val openTelemetryKotlin = LateBindingOpenTelemetry {
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopOpenTelemetry) { target.getOpenTelemetry() }
     }
 
     override fun start(context: Context, config: (SdkConfig.() -> Unit)?) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { onStart(context, config) }
+        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) {
+            preStartOtelConfig.close()
+            onStart(context, config)
+        }
 
     override fun logMessage(
         message: String,
@@ -244,6 +257,26 @@ internal class SdkApiDispatcher(
     ) { target.lastRunEndState }
 
     override fun getOpenTelemetry(): OpenTelemetry = openTelemetryKotlin
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addSpanExporter(...) } } instead.")
+    override fun addSpanExporter(spanExporter: SpanExporter) =
+        record("add_span_exporter") { preStartOtelConfig.addSpanExporter(spanExporter) }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addSpanProcessor(...) } } instead.")
+    override fun addSpanProcessor(spanProcessor: SpanProcessor) =
+        record("add_span_processor") { preStartOtelConfig.addSpanProcessor(spanProcessor) }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addLogRecordExporter(...) } } instead.")
+    override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) =
+        record("add_log_record_exporter") { preStartOtelConfig.addLogRecordExporter(logRecordExporter) }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addLogRecordProcessor(...) } } instead.")
+    override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) =
+        record("add_log_record_processor") { preStartOtelConfig.addLogRecordProcessor(logRecordProcessor) }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { setResourceAttribute(...) } } instead.")
+    override fun setResourceAttribute(key: String, value: String) =
+        record("set_resource_attribute") { preStartOtelConfig.setResourceAttribute(key, value) }
 
     override fun addBreadcrumb(message: String) = record("add_breadcrumb") { target.addBreadcrumb(message) }
 

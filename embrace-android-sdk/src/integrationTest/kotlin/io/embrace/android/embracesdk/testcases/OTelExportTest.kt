@@ -552,6 +552,74 @@ internal class OTelExportTest(
         )
     }
 
+    @Test
+    fun `deprecated OTel config called before start is applied`() {
+        val spanExporter = FakeSpanExporter()
+        val spanProcessor = FakeSpanProcessor()
+        val logExporter = FakeLogRecordExporter()
+        val logProcessor = FakeLogRecordProcessor()
+        val javaSpanExporter = FakeOtelJavaSpanExporter()
+        val spanName = "deprecated-config-span"
+        val logMessage = "deprecated-config-log"
+
+        testRule.runTest(
+            preSdkStartAction = {
+                embrace.addSpanExporter(spanExporter)
+                embrace.addSpanProcessor(spanProcessor)
+                embrace.addLogRecordExporter(logExporter)
+                embrace.addLogRecordProcessor(logProcessor)
+                embrace.addJavaSpanExporter(javaSpanExporter)
+                embrace.setResourceAttribute("test", "foo")
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.startSpan(spanName).stop()
+                    embrace.logMessage(logMessage, Severity.Info)
+                }
+            },
+            otelExportAssertion = {
+                awaitSpans(1) { it.name == spanName }
+                awaitLogs(1) { it.body.asString() == logMessage }
+                javaSpanExporter.awaitSpanExport(1)
+                val span = spanExporter.exportedSpans.single { it.name == spanName }
+                assertEquals("foo", span.resource.attributes["test"])
+                assertTrue(spanProcessor.endedSpanNames.contains(spanName))
+                assertTrue(logExporter.exportedLogs.any { it.body == logMessage })
+                assertTrue(logProcessor.processedLogBodies.contains(logMessage))
+                assertTrue(javaSpanExporter.exportedSpans.any { it.name == spanName })
+            }
+        )
+    }
+
+    @Test
+    fun `deprecated OTel config called after start is ignored and logged`() {
+        val spanExporter = FakeSpanExporter()
+        val javaSpanExporter = FakeOtelJavaSpanExporter()
+        lateinit var errorHandler: FakeErrorHandler
+
+        testRule.runTest(
+            setupAction = {
+                errorHandler = getFakeErrorHandler()
+            },
+            testCaseAction = {
+                embrace.addSpanExporter(spanExporter)
+                embrace.addJavaSpanExporter(javaSpanExporter)
+                recordSession {
+                    embrace.startSpan("test").stop()
+                }
+            },
+            assertAction = {
+                assertNotNull(getSingleSessionEnvelope())
+                assertTrue(spanExporter.exportedSpans.isEmpty())
+                assertTrue(javaSpanExporter.exportedSpans.isEmpty())
+                assertEquals(
+                    List(2) { "OTel must be configured before Embrace.start() is called, cannot add_span_exporter." },
+                    errorHandler.warningMessages.map { it.msg }.filter { it.startsWith("OTel must be configured") },
+                )
+            }
+        )
+    }
+
     internal companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")

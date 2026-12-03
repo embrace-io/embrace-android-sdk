@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordExporter
 import io.embrace.android.embracesdk.otel.java.getJavaOpenTelemetry
@@ -28,6 +29,7 @@ import io.opentelemetry.kotlin.aliases.OtelJavaSeverity
 import io.opentelemetry.kotlin.aliases.OtelJavaSpanContext
 import io.opentelemetry.kotlin.semconv.LogAttributes
 import io.opentelemetry.kotlin.semconv.ServiceAttributes
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -37,7 +39,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
-import java.util.concurrent.TimeUnit
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 internal class ExternalOtelJavaLoggerTest(
@@ -122,7 +123,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
+                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog, logTime)
             }
         )
     }
@@ -189,7 +190,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
+                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog, logTime)
             },
         )
     }
@@ -273,7 +274,7 @@ internal class ExternalOtelJavaLoggerTest(
         }
     }
 
-    private fun Log.assertExpected(expectedOtelJavaLogRecordData: OtelJavaLogRecordData) {
+    private fun Log.assertExpected(expectedOtelJavaLogRecordData: OtelJavaLogRecordData, seenAtNanos: Long) {
         assertEquals(expectedOtelJavaLogRecordData.bodyValue?.value, body)
         assertEquals(expectedOtelJavaLogRecordData.timestampEpochNanos, timeUnixNano)
         assertEquals(expectedOtelJavaLogRecordData.spanContext.spanId, spanId ?: OtelJavaSpanContext.getInvalid().spanId)
@@ -281,7 +282,10 @@ internal class ExternalOtelJavaLoggerTest(
         assertEquals(expectedOtelJavaLogRecordData.severity?.severityNumber, severityNumber)
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
         val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap()
-        checkNotNull(attributes).forEach { attr ->
+        // only the copy sent to Embrace says in an attribute when the SDK saw a record that was given a time
+        val (seenAt, shared) = checkNotNull(attributes).partition { it.key == StateAttributes.OBSERVED_TIME }
+        assertEquals(listOf(seenAtNanos.toString()), seenAt.map { it.data })
+        shared.forEach { attr ->
             assertEquals(expectedAttributes[attr.key], attr.data)
         }
     }

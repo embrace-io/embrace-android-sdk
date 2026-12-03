@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.session.persistence
 
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalFormat
 import io.embrace.android.embracesdk.internal.utils.FileWriteCounters
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import java.io.File
@@ -17,6 +18,8 @@ internal const val METADATA_FILE_NAME = "metadata.pb"
 internal const val COMPLETED_SPANS_FILE_NAME = "completed_spans.pb"
 
 internal const val SPAN_SNAPSHOTS_FILE_NAME = "span_snapshots.pb"
+
+internal const val STATE_JOURNAL_FILE_NAME = StateJournalFormat.FILE_NAME
 
 /** Field numbers of the records held in a span collection file, which is read one record at a time. */
 internal const val SPAN_COLLECTION_VERSION_TAG = 1

@@ -195,6 +195,14 @@ interface EnabledFeatureConfig {
     fun isOtelKotlinSdkEnabled(): Boolean = false
 
     /**
+     * How state is rendered for the app's own OpenTelemetry processors and exporters: "association" or "verbose".
+     * Null when the app did not choose, in which case the SDK picks by what the app has registered.
+     *
+     * sdk_config.app_state.rendering
+     */
+    fun getAppStateRendering(): String? = null
+
+    /**
      * Gates whether the activity-callback-based process lifecycle tracker is used to detect
      * foreground/background transitions instead of the androidx ProcessLifecycleOwner implementation.
      *

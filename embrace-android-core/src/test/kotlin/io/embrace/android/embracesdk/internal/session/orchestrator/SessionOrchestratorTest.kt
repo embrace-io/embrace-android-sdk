@@ -20,6 +20,7 @@ import io.embrace.android.embracesdk.fakes.FakePayloadMessageCollator
 import io.embrace.android.embracesdk.fakes.FakePayloadStore
 import io.embrace.android.embracesdk.fakes.FakePersistedSdkStateStore
 import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
+import io.embrace.android.embracesdk.fakes.FakeSessionPartWriter
 import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
 import io.embrace.android.embracesdk.fakes.FakeUserSessionPropertiesService
 import io.embrace.android.embracesdk.fakes.FakeVersionChecker
@@ -1135,6 +1136,18 @@ internal class SessionOrchestratorTest {
         assertNoSdkErrors()
     }
 
+    @Test
+    fun `part change completion is signalled even when starting the next part fails`() {
+        val writer = FakeSessionPartWriter()
+        createOrchestrator(ProcessState.BACKGROUND, sessionPartWriterOverride = writer)
+        val completedBefore = writer.changeCompleteCount
+        writer.startFailure = IllegalStateException("start failed")
+        runCatching { orchestrator.onForeground() }
+
+        // the part that ended must not be left waiting for a successor that never opened
+        assertEquals(completedBefore + 1, writer.changeCompleteCount)
+    }
+
     private fun createOrchestrator(
         startingProcessState: ProcessState,
         configService: FakeConfigService =
@@ -1142,6 +1155,7 @@ internal class SessionOrchestratorTest {
         ordinalStoreOverride: OrdinalStore? = null,
         stateStoreOverride: PersistedSdkStateStore? = null,
         writeBatcherOverride: StoreWriteBatcher? = null,
+        sessionPartWriterOverride: SessionPartWriter? = null,
     ) {
         store = FakePayloadStore()
         appStateTracker = FakeProcessStateTracker(startingProcessState)
@@ -1229,7 +1243,7 @@ internal class SessionOrchestratorTest {
             BackgroundWorker(inactivityWorkerExecutor),
             TestUuidSource(),
             startupClassifier,
-            sessionPartWriter,
+            sessionPartWriterOverride ?: sessionPartWriter,
         ).apply {
             attach()
             start()

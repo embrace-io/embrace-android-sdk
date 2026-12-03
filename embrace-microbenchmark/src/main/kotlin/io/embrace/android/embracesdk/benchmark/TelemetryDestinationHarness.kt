@@ -6,27 +6,29 @@ import io.embrace.android.embracesdk.internal.arch.destination.TelemetryDestinat
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.NormalizedIntervalClock
 import io.embrace.android.embracesdk.internal.config.behavior.BehaviorThresholdCheck
+import io.embrace.android.embracesdk.internal.config.behavior.SensitiveKeysBehavior
 import io.embrace.android.embracesdk.internal.config.instrumented.InstrumentedConfigImpl
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.InstrumentedConfig
 import io.embrace.android.embracesdk.internal.config.remote.OtelKotlinSdkConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
-import io.embrace.android.embracesdk.internal.config.behavior.SensitiveKeysBehavior
 import io.embrace.android.embracesdk.internal.injection.createCurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.injection.createOtelSdkConfig
 import io.embrace.android.embracesdk.internal.injection.createRedactionFunction
-import io.embrace.android.embracesdk.internal.logging.androidLogcat
-import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
-import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkWrapper
-import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.ErrorHandlerImpl
+import io.embrace.android.embracesdk.internal.logging.androidLogcat
+import io.embrace.android.embracesdk.internal.otel.config.OtelStateConfig
 import io.embrace.android.embracesdk.internal.otel.impl.EmbClock
 import io.embrace.android.embracesdk.internal.otel.logs.LogSink
+import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkWrapper
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.StateSnapshotSource
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.UuidSource
@@ -35,10 +37,16 @@ import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
 /**
  * [useKotlinSdk] selects the opentelemetry-kotlin implementation that backs the OTel module.
  * [clock] supplies every timestamp the recorded telemetry carries.
+ * [stateSource] is where spans and logs read state from, where states are recorded through the state recorder, and
+ * [eventMetadataProvider] is what every log is stamped with otherwise.
+ * [capSpans] is whether [destination] applies the limit on spans in a session part.
  */
 internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
+    stateSource: StateSnapshotSource? = null,
+    eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
+    capSpans: Boolean = true,
 ) {
 
     private val initServices = TestInitServices(clock)
@@ -63,6 +71,9 @@ internal class TelemetryDestinationHarness(
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
+                eventMetadataProvider = eventMetadataProvider,
+                clock = initServices.clock,
+                state = stateSource?.let { OtelStateConfig(source = it, configuredRendering = null) },
             ),
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,
@@ -96,6 +107,8 @@ internal class TelemetryDestinationHarness(
         redactionFunction = createRedactionFunction(SensitiveKeysBehavior(configService.config.sensitiveKeys)),
         telemetryService = initServices.telemetryService,
         errorHandler = initServices.errorHandler,
+        stateSource = stateSource,
+        showStateValues = false,
     )
 
     val spanService: SpanService by lazy {
@@ -115,7 +128,7 @@ internal class TelemetryDestinationHarness(
 
     val destination: TelemetryDestination = TelemetryDestinationImpl(
         clock = initServices.clock,
-        spanService = spanService,
+        spanService = if (capSpans) spanService else createUncappedSpanService(),
         loggerSupplier = { otelSdkWrapper.sdkLogger },
         currentSessionPartSpan = currentSessionPartSpan,
     )

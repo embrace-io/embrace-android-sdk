@@ -1,7 +1,9 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
+import io.embrace.android.embracesdk.internal.otel.state.getSpanStartState
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
+import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.export.OperationResultCode
@@ -27,6 +29,11 @@ internal class EmbraceSpanProcessor(
         }
         userIdProvider()?.let { userId ->
             span.setStringAttribute(UserAttributes.USER_ID, userId)
+        }
+        // written here and not when the span stops, so the app's own processors find it as the span starts
+        val startSequence = parentContext.getSpanStartState()?.sequence ?: 0L
+        if (startSequence > 0) {
+            span.setLongAttribute(StateAttributes.SEQUENCE, startSequence)
         }
     }
 

@@ -441,6 +441,8 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                // an ended part that no part followed is closed for good here, also where the transition failed after ending it
+                sessionPartWriter?.onSessionPartChangeComplete()
                 userSessionEvents.deliverPending()
             }
         }

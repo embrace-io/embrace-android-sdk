@@ -51,6 +51,16 @@ class ExternalOtelConfig {
 
     fun getResourceAttributes(): Map<String, String> = resourceAttributes
 
+    /**
+     * Everything the app has added so far, read once.
+     */
+    fun receivers(): ExternalReceivers = ExternalReceivers(
+        spanExporters = spanExporters.toList(),
+        spanProcessors = spanProcessors.toList(),
+        logExporters = logExporters.toList(),
+        logRecordProcessors = logRecordProcessors.toList(),
+    )
+
     fun hasConfiguredOtlpExport(): Boolean = logExporters.isNotEmpty() || logRecordProcessors.isNotEmpty() ||
         spanExporters.isNotEmpty() || spanProcessors.isNotEmpty()
 }

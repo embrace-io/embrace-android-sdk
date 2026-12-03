@@ -44,6 +44,12 @@ sealed class Worker(val threadName: String) {
         object SessionPersistenceWorker : Background("session-persistence")
 
         /**
+         * Dedicated to emitting state change events. App log processors run synchronously on it, so no other SDK work
+         * is scheduled here.
+         */
+        object StateReplayWorker : Background("state-replay")
+
+        /**
          * Monitor thread that checks the main thread for thread blockages
          */
         object ThreadBlockageWatchdogWorker : Background("thread-blockage-watchdog")

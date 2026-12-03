@@ -131,6 +131,13 @@ data class RemoteConfig(
     val pctStateCaptureEnabledV2: Float? = null,
 
     /**
+     * Percentage of devices on which states are recorded by one recorder into a journal, replacing the span per
+     * state. It only takes effect where state capture itself is enabled.
+     */
+    @SerialName("pct_state_v2_enabled")
+    val pctStateV2Enabled: Float? = null,
+
+    /**
      * Percentage of devices for which the NetworkCallback-based NetworkConnectivityService implementation is enabled.
      */
     @SerialName("pct_network_callback_connectivity_service_enabled")

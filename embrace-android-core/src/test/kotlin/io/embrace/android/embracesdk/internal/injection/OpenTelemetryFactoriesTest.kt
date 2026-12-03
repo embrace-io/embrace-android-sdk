@@ -32,6 +32,7 @@ internal class OpenTelemetryFactoriesTest {
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
+                clock = initServices.clock,
             ),
         )
         val span = createCurrentSessionPartSpan(

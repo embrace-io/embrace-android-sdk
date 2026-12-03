@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.config.instrumented.schema.Instrum
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.otel.config.OtelSdkConfig
+import io.embrace.android.embracesdk.internal.otel.config.OtelStateConfig
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.LogSink
 import io.embrace.android.embracesdk.internal.otel.sdk.IdGenerator
@@ -22,6 +23,7 @@ import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.tracing.Tracer
+import io.embrace.android.embracesdk.internal.clock.Clock as SdkClock
 
 fun createOtelSdkConfig(
     spanRepository: SpanRepository,
@@ -34,6 +36,8 @@ fun createOtelSdkConfig(
     sessionIdsProvider: () -> SessionIdsProvider? = { null },
     userIdProvider: () -> String? = { null },
     eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
+    clock: SdkClock,
+    state: OtelStateConfig? = null,
 ): OtelSdkConfig = OtelSdkConfig(
     spanRepository = spanRepository,
     logSink = logSink,
@@ -49,6 +53,8 @@ fun createOtelSdkConfig(
     processIdentifierProvider = IdGenerator.Companion::generateLaunchInstanceId,
     externalExportDispatcher = ExternalExportDispatcher(errorHandler),
     externalConfig = externalOtelConfig,
+    clock = clock,
+    state = state,
 )
 
 fun createCurrentSessionPartSpan(

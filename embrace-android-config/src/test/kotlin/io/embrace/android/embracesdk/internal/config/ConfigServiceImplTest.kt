@@ -74,6 +74,31 @@ internal class ConfigServiceImplTest {
         }
     }
 
+    @Test
+    fun `state v2 rollout reported only when the device runs it under a partial rollout`() {
+        val running = RemoteConfig(
+            pctStateV2Enabled = 50f,
+            pctMultiFilePersistenceEnabled = 100f,
+            otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100f),
+        )
+        val cases = mapOf(
+            running to true,
+            running.copy(pctStateV2Enabled = 1f) to false,
+            running.copy(pctStateV2Enabled = 100f) to false,
+            // selected by its own switch, but one of the switches it builds on is off
+            running.copy(pctStateCaptureEnabledV2 = 0f) to false,
+            running.copy(pctMultiFilePersistenceEnabled = 0f) to false,
+            running.copy(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 0f)) to false,
+        )
+        cases.forEach { (remote, expected) ->
+            val service = createService(persisted = remote)
+            assertEquals("$remote", expected, "ast" in service.enabledPctRollouts)
+            assertEquals("$remote", expected || remote.pctStateV2Enabled == 100f, service.isStateCaptureV2Active())
+        }
+        // off until a remote config turns it on
+        assertFalse(service.isStateCaptureV2Active())
+    }
+
     /**
      * Create a new instance of the [ConfigServiceImpl]
      */

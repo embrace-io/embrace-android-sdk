@@ -4,6 +4,7 @@ package io.embrace.android.embracesdk.internal.otel.spans
 import io.embrace.android.embracesdk.internal.arch.attrs.EmbraceAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.LinkType
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateValues
 import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
@@ -20,6 +21,12 @@ import io.opentelemetry.kotlin.tracing.StatusData
  * An [EmbraceSpan] that has additional functionality to be used internally by the SDK
  */
 interface EmbraceSdkSpan : EmbraceSpan {
+
+    /**
+     * The state values this span shows the app's own processors and exporters while it runs, or null where it shows
+     * none. They are let go once the span has ended or been discarded.
+     */
+    val stateValues: SpanStateValues? get() = null
 
     /**
      * Stop the span with the given [ErrorCodeAttribute], the SDK's internal error-code representation. The public

@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.otel.config
 
 import io.embrace.android.embracesdk.fakes.FakeAttributesMutator
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
@@ -47,6 +48,7 @@ internal class OtelSdkConfigTest {
             systemInfo = systemInfo,
             uuidSource = TestUuidSource(),
             externalExportDispatcher = immediateExportDispatcher(),
+            clock = FakeClock(),
         )
 
         val attrs = FakeAttributesMutator().apply(configuration.resourceAction).attributes
@@ -121,5 +123,6 @@ internal class OtelSdkConfigTest {
         uuidSource = TestUuidSource(),
         externalExportDispatcher = immediateExportDispatcher(),
         externalConfig = externalConfig,
+        clock = FakeClock(),
     )
 }

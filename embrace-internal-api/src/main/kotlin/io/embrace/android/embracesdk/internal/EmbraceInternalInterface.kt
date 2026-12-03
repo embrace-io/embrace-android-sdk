@@ -31,4 +31,15 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * Reports the value of a state the Android SDK captures, as the hosted SDK knows it: the screen, in an app whose
+     * screens only the hosted layer can see. [name] is the state's name, [value] its value, and [timestampMs] when the
+     * value took effect, read from the Android SDK's own clock with `getSdkCurrentTimeMs()`.
+     *
+     * Only states that the Android SDK already captures and that accept hosted values can be set. Other names, empty
+     * values and timestamps outside the SDK clock's valid range are ignored. Null arguments are treated as empty
+     * strings.
+     */
+    fun reportState(name: String?, value: String?, timestampMs: Long)
 }

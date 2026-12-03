@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.arch.destination
 
 import io.embrace.android.embracesdk.internal.arch.attrs.asPair
+import io.embrace.android.embracesdk.internal.arch.datasource.LogProcess
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.SessionPartStateToken
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
@@ -12,6 +13,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.otel.logs.SdkLogMark
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
@@ -22,6 +24,7 @@ import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.tracing.createSpanContext
@@ -44,18 +47,26 @@ class TelemetryDestinationImpl(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        process: LogProcess,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        // a single clock read serves as the observed time and as the default event time
+        val nowMs = clock.now()
+        val logTimeMs = timestampMs ?: nowMs
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
-        val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
+        val mark = when (process) {
+            LogProcess.Current -> SdkLogMark.ofThisProcess(givenTime = timestampMs != null)
+            is LogProcess.Dead -> SdkLogMark.ofOtherProcess(givenTime = timestampMs != null, state = process.state)
+        }
         loggerSupplier().emit(
             body = message,
-            timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            timestamp = TimeUnit.MILLISECONDS.toNanos(logTimeMs),
+            observedTimestamp = TimeUnit.MILLISECONDS.toNanos(nowMs),
+            // the mark says the log is the SDK's own, which nothing an app can put on a record of its own does
+            context = mark.on(currentContext()),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

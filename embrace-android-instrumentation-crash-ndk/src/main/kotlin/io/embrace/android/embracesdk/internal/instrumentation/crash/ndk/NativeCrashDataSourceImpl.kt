@@ -2,12 +2,14 @@ package io.embrace.android.embracesdk.internal.instrumentation.crash.ndk
 
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSourceImpl
+import io.embrace.android.embracesdk.internal.arch.datasource.LogProcess
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.limits.NoopLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
+import io.embrace.android.embracesdk.internal.state.StateStamp
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -38,6 +40,7 @@ internal class NativeCrashDataSourceImpl(
         nativeCrash: NativeCrashData,
         userSessionProperties: Map<String, String>,
         metadata: Map<String, String>,
+        state: StateStamp?,
     ) {
         captureTelemetry {
             val fullCrash = nativeCrashProcessor.loadNativeCrash(nativeCrash) ?: return@captureTelemetry
@@ -88,7 +91,9 @@ internal class NativeCrashDataSourceImpl(
                 schemaType = SchemaType.NativeCrash(crashAttributes),
                 severity = LogSeverity.ERROR,
                 message = "",
+                isPrivate = false,
                 timestampMs = fullCrash.timestamp,
+                process = LogProcess.Dead(state),
             )
         }
     }

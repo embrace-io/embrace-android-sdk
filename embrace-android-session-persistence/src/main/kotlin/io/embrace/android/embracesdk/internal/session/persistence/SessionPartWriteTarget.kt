@@ -73,6 +73,13 @@ class SessionPartWriteTarget(
     }
 
     /**
+     * The directory holding [directory]'s telemetry, or null if it is not on disk. Unlike [partDir] this reports
+     * nothing and gives nothing up, for a writer that leaves reporting a missing directory to the others.
+     */
+    fun existingPartDir(directory: SessionPartDirectory): File? =
+        File(sessionsDir.value, directory.dirName).takeIf(File::isDirectory)
+
+    /**
      * The current time by [clock], in milliseconds since the epoch, for writers to stamp a write with.
      */
     internal fun currentTimeMs(): Long = clock.now()

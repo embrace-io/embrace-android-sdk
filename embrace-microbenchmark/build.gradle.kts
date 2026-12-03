@@ -13,6 +13,9 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY"
+
+        // lets a run on a device that others share install its tests under an id of its own
+        providers.gradleProperty("embrace.benchmark.testApplicationId").orNull?.let { testApplicationId = it }
     }
 
     testBuildType = "release"
@@ -61,6 +64,10 @@ dependencies {
     implementation(project(":embrace-android-payload"))
     implementation(project(":embrace-android-session-persistence"))
     implementation(project(":embrace-android-instrumentation-api"))
+    implementation(project(":embrace-android-instrumentation-schema"))
+    implementation(project(":embrace-android-envelope"))
+    // the state harness stands in for the parts of the SDK that a state's data source asks for and never uses here
+    implementation(project(":embrace-android-instrumentation-api-fakes"))
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)

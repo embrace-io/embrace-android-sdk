@@ -83,6 +83,7 @@ internal class SpanChangeNotificationTest(
         "hasEmbraceAttribute",
         "getSystemAttribute",
         "getStartTimeMs",
+        "getStateValues",
         "attributes",
         "name",
         "events",

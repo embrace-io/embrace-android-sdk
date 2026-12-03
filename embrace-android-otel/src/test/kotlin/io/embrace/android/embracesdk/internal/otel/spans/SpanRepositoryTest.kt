@@ -95,6 +95,21 @@ internal class SpanRepositoryTest {
     }
 
     @Test
+    fun `span is not cleared while its end is in progress`() {
+        val span = FakeEmbraceSdkSpan.started()
+        repository.trackStartedEmbraceSpan(span)
+        val spanId = checkNotNull(span.spanId)
+        repository.keepWhileEnding(span) {
+            span.stop()
+            // what a clearing on another thread would do before the span's processors and exporters have run
+            repository.clearCompletedEmbraceSpans()
+            assertSame(span, repository.getEmbraceSpan(spanId))
+        }
+        repository.clearCompletedEmbraceSpans()
+        assertNull(repository.getEmbraceSpan(spanId))
+    }
+
+    @Test
     fun `completed span not available after clearing but existing reference still valid`() {
         val completedSpan = FakeEmbraceSdkSpan.stopped()
         repository.trackStartedEmbraceSpan(completedSpan)

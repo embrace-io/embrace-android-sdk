@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.SessionPartChangeListener
 import io.embrace.android.embracesdk.internal.arch.SessionPartEndListener
 import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.config.isStateCaptureV2Active
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import java.util.concurrent.atomic.AtomicBoolean
@@ -18,12 +19,17 @@ import java.util.concurrent.atomic.AtomicReference
  * When state capture begins, a span will be cut for each session part that it overlaps with. By default, state capture begins when the
  * data source is created, but it can be deferred to when [onStateChange] is first called if [captureStateOnCreation] is overridden and
  * set to false.
+ *
+ * With the state recorder enabled, none of that applies: the data source registers its state with [defaultValue] when
+ * capture starts, publishes changes on the event bus, and ignores session part transitions. Changes may then carry
+ * only [attributeKeys].
  */
 abstract class StateDataSource<T : Any>(
     private val args: InstrumentationArgs,
     private val stateTypeFactory: (initialValue: T) -> SchemaType.State<T>,
-    defaultValue: T,
+    private val defaultValue: T,
     maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+    attributeKeys: List<String> = emptyList(),
 ) : SessionPartEndListener, SessionPartChangeListener, DataSourceImpl(
     args = args,
     limitStrategy = UpToLimitStrategy { maxTransitions },
@@ -41,6 +47,38 @@ abstract class StateDataSource<T : Any>(
      * is first invoked using the new value as the initial state.
      */
     protected open val captureStateOnCreation: Boolean = true
+
+    /**
+     * Turns the text a hosted SDK reports for this state into a value, or returns null for a text that is not one. Only
+     * a state that overrides [takesHostedReports] is asked.
+     */
+    protected open fun hostedValue(text: String): T? = null
+
+    /**
+     * Whether a hosted SDK may report this state's value.
+     */
+    protected open val takesHostedReports: Boolean = false
+
+    // set only where states are recorded through the state recorder, which makes this data source one that cuts no span
+    private val reporter: StateReporter<T>? by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        if (args.configService.isStateCaptureV2Active()) {
+            StateReporter(
+                name = stateTypeFactory(defaultValue).stateName,
+                changeLimit = maxTransitions,
+                attributeKeys = attributeKeys,
+                args = args,
+                hostedValue = if (takesHostedReports) ::hostedValue else null,
+                leavingAttributes = ::outgoingValueAttributes,
+            )
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Whether this data source reports to the state recorder, in which case it cuts no span of its own.
+     */
+    protected val reportsToRecorder: Boolean get() = reporter != null
 
     private val currentState: AtomicReference<T> = AtomicReference(defaultValue)
     private val partStateToken: AtomicReference<SessionPartStateToken<T>?> = AtomicReference()
@@ -72,6 +110,10 @@ abstract class StateDataSource<T : Any>(
         transitionAttributes: Map<String, String> = emptyMap(),
         droppedTransitions: Int = 0,
     ) {
+        reporter?.let {
+            it.report(newState, transitionTimeMs, transitionAttributes, droppedTransitions)
+            return
+        }
         if (!stateCaptureActive.get()) {
             startStateCapture()
         }
@@ -124,12 +166,16 @@ abstract class StateDataSource<T : Any>(
     /**
      * Return the current state value
      */
-    fun getCurrentStateValue(): T = currentState.get()
+    fun getCurrentStateValue(): T = reporter?.let { it.current ?: defaultValue } ?: currentState.get()
 
     /**
-     * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable.
+     * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable. There are
+     * none where states are recorded through the state recorder, which stamps logs itself.
      */
     fun currentStateAttributes(): Map<String, Any> {
+        if (reporter != null) {
+            return emptyMap()
+        }
         val value = currentState.get()
         return buildMap {
             put(stateAttributeKey, value)
@@ -151,6 +197,10 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onDataCaptureEnabled() {
+        reporter?.let {
+            it.start(defaultValue)
+            return
+        }
         if (captureStateOnCreation) {
             startStateCapture()
         }
@@ -158,6 +208,9 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPreSessionEnd() {
+        if (reporter != null) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = true
             partStateToken.getAndSet(null)
@@ -168,6 +221,9 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPostSessionChange() {
+        if (reporter != null) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = false
             createSessionStateSpan(currentState.get())

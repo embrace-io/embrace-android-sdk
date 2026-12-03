@@ -8,6 +8,10 @@ class FakeSessionPartWriter : SessionPartWriter {
 
     var metadataChangeCount: Int = 0
     var crashCount: Int = 0
+    var changeCompleteCount: Int = 0
+
+    /** If set, starting a session part throws this. */
+    var startFailure: Throwable? = null
 
     val completedSpanCalls: MutableList<List<Span>> = mutableListOf()
     val spanSnapshotCalls: MutableList<EmbraceSdkSpan> = mutableListOf()
@@ -15,6 +19,7 @@ class FakeSessionPartWriter : SessionPartWriter {
     val completedSessions: MutableList<SessionInfo> = mutableListOf()
 
     override fun onSessionPartStarted(timestamp: Long, userSessionId: String, sessionPartId: String) {
+        startFailure?.let { throw it }
         inProgressSessions.add(SessionInfo(timestamp, userSessionId, sessionPartId))
     }
 
@@ -22,6 +27,10 @@ class FakeSessionPartWriter : SessionPartWriter {
         val session = inProgressSessions.single { it.sessionPartId == sessionPartId }
         inProgressSessions.remove(session)
         completedSessions.add(session)
+    }
+
+    override fun onSessionPartChangeComplete() {
+        changeCompleteCount++
     }
 
     override fun onMetadataChanged() {

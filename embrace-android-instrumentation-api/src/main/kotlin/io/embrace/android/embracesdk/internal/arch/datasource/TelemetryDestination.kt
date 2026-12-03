@@ -10,7 +10,8 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 interface TelemetryDestination {
 
     /**
-     * Captures a log.
+     * Captures a log. [timestampMs] is when what the log describes happened, where the caller knows that to be
+     * another time than now. [process] is the process the log is about.
      */
     fun addLog(
         schemaType: SchemaType,
@@ -18,6 +19,7 @@ interface TelemetryDestination {
         message: String,
         isPrivate: Boolean = false,
         timestampMs: Long? = null,
+        process: LogProcess = LogProcess.Current,
     )
 
     /**

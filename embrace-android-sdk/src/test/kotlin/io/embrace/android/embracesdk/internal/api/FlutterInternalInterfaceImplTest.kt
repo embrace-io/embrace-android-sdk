@@ -30,6 +30,7 @@ internal class FlutterInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = FakeErrorHandler(),
             telemetryService = FakeInternalTelemetryService(),
+            stateRecorder = null,
         )
     }
 

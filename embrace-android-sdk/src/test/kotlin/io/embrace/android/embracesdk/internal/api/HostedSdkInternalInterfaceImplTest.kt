@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.api
 
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -12,6 +13,8 @@ import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersion
 import io.embrace.android.embracesdk.internal.injection.createHostedSdkVersionInfo
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
+import io.embrace.android.embracesdk.internal.state.StateCount
+import io.embrace.android.embracesdk.internal.state.recorder.StateRecorder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -39,6 +42,7 @@ internal class HostedSdkInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = telemetryService,
+            stateRecorder = null,
         )
     }
 
@@ -52,6 +56,44 @@ internal class HostedSdkInternalInterfaceImplTest {
             listOf("add_envelope_resource", "set_hosted_platform_version", "set_hosted_sdk_version"),
             telemetryService.apiCalls,
         )
+    }
+
+    @Test
+    fun `reportState is a no-op without a recorder`() {
+        impl.reportState("test", "value", 1L)
+        impl.reportState(null, null, 1L)
+
+        assertEquals(emptyList<String>(), telemetryService.apiCalls)
+        assertEquals(emptyList<String>(), errorHandler.sdkErrorMessages.map { it.msg })
+    }
+
+    @Test
+    fun `reportState records api usage and tolerates nulls`() {
+        val clock = FakeClock()
+        val recorder = StateRecorder(clock, telemetryService) { "process" }
+        val recording = HostedSdkInternalInterfaceImpl(
+            logsApi = unimplemented(),
+            configService = FakeConfigService(),
+            resourceSource = FakeEnvelopeResourceSource(),
+            instrumentationRegistry = unimplemented(),
+            serializer = unimplemented(),
+            rnBundleIdTracker = lazy { error("rn bundle id tracker failure") },
+            hostedSdkVersionInfo = hostedSdkVersionInfo,
+            errorHandler = errorHandler,
+            telemetryService = telemetryService,
+            stateRecorder = recorder,
+        )
+        recording.reportState("nothing-declared-this", "value", clock.now())
+        recording.reportState(null, null, clock.now())
+
+        assertEquals(listOf("report_state", "report_state"), telemetryService.apiCalls)
+        // unknown and null names both count as undeclared updates
+        assertEquals(
+            List(2) { StateCount.UNDECLARED_UPDATE.telemetryName },
+            telemetryService.appliedLimits.map { it.first },
+        )
+        assertEquals(0L, recorder.current().sequence)
+        assertEquals(emptyList<String>(), errorHandler.sdkErrorMessages.map { it.msg })
     }
 
     @Suppress("DEPRECATION")
@@ -101,6 +143,7 @@ internal class HostedSdkInternalInterfaceImplTest {
             hostedSdkVersionInfo = unimplemented(),
             errorHandler = errorHandler,
             telemetryService = telemetryService,
+            stateRecorder = null,
         )
         assertFalse(throwingImpl.isNetworkSpanForwardingEnabled())
         assertEquals(1, errorHandler.sdkErrorMessages.size)

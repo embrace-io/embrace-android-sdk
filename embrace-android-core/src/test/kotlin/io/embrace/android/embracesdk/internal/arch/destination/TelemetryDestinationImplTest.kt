@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.fakes.TestState
 import io.embrace.android.embracesdk.fakes.TestStateValue
 import io.embrace.android.embracesdk.fakes.getTraceIdFromTraceparent
 import io.embrace.android.embracesdk.internal.arch.attrs.asPair
+import io.embrace.android.embracesdk.internal.arch.datasource.LogProcess
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEventImpl
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
@@ -24,15 +25,20 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.Log
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
+import io.embrace.android.embracesdk.internal.otel.logs.SdkLogMark
 import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.state.StateSnapshot
+import io.embrace.android.embracesdk.internal.state.StateStamp
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
+import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.tracing.StatusCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -458,6 +464,54 @@ internal class TelemetryDestinationImplTest {
         impl.removeSessionPartAttribute("foo")
         assertNull(current.attributes()["foo"])
         verifyAndResetSessionUpdate()
+    }
+
+    @Test
+    fun `sdk logs carry a context mark with an explicit-time flag and use the emit time as observed time`() {
+        val schemaType = Log(TelemetryAttributes(customAttributes = null))
+        impl.addLog(schemaType = schemaType, severity = LogSeverity.INFO, message = "timed-now")
+        clock.tick(1_000)
+        impl.addLog(schemaType = schemaType, severity = LogSeverity.INFO, message = "given-a-time", timestampMs = 5L)
+        // an explicit timestamp of zero is still explicit
+        impl.addLog(schemaType = schemaType, severity = LogSeverity.INFO, message = "given-zero", timestampMs = 0L)
+
+        val marks = logger.logs.map { checkNotNull(SdkLogMark.from(checkNotNull(it.context))) }
+        assertEquals(listOf(false, true, true), marks.map { it.givenTime })
+        assertTrue(marks.none { it.otherProcess || it.appReceiversOnly })
+        assertEquals(logger.logs[0].observedTimestamp, logger.logs[0].timestamp)
+        assertEquals(5L.millisToNanos(), logger.logs[1].timestamp)
+        assertEquals(clock.now().millisToNanos(), logger.logs[1].observedTimestamp)
+        assertEquals(0L, logger.logs[2].timestamp)
+    }
+
+    @Test
+    fun `dead-process state stamp is scoped to its own log even if the emit throws`() {
+        val schemaType = Log(TelemetryAttributes(customAttributes = null))
+        val dead = StateStamp(
+            StateSnapshot.of(sequence = 42, names = listOf("network"), values = listOf("none"), generated = listOf(false)),
+            listOf("network"),
+        )
+        val failing = TelemetryDestinationImpl(
+            clock = clock,
+            spanService = spanService,
+            loggerSupplier = { error("the send failed") },
+            currentSessionPartSpan = currentSessionPartSpan,
+        )
+        assertThrows(IllegalStateException::class.java) {
+            failing.addLog(schemaType, LogSeverity.ERROR, "crash", process = LogProcess.Dead(dead))
+        }
+        // nothing of it was left where a later log of this process could pick it up
+        assertNull(SdkLogMark.from(currentContext()))
+        failing.sessionUpdateAction = null
+
+        impl.addLog(schemaType, LogSeverity.ERROR, "crash", process = LogProcess.Dead(dead))
+        impl.addLog(schemaType = schemaType, severity = LogSeverity.INFO, message = "of-this-process")
+
+        val (crash, own) = logger.logs.map { checkNotNull(SdkLogMark.from(checkNotNull(it.context))) }
+        assertTrue(crash.otherProcess)
+        assertEquals(dead, crash.otherProcessState)
+        assertFalse(own.otherProcess)
+        assertNull(own.otherProcessState)
     }
 
     private fun verifyAndResetSessionUpdate() {

@@ -72,6 +72,7 @@ internal class InstrumentationFactoriesTest {
                 override fun currentParent(): NetworkSpanParent? = null
                 override fun appDecision(request: HttpRequestInfo): NetworkSpanParent = NetworkSpanParent.USE_DEFAULT
             },
+            processStartTimeMs = 0L,
         )
         assertSame(configService, args.configService)
         assertSame(destination, args.destination)

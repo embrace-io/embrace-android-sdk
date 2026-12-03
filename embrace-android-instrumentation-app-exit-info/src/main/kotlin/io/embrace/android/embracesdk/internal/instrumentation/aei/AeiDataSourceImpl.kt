@@ -5,6 +5,7 @@ import android.os.Build.VERSION_CODES
 import androidx.annotation.RequiresApi
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSourceImpl
+import io.embrace.android.embracesdk.internal.arch.datasource.LogProcess
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.AeiLog
@@ -106,7 +107,15 @@ internal class AeiDataSourceImpl(
                     aeiNumber = aeiNumber,
                     userSessionId = obj.userSessionId,
                 )
-                addLog(schemaType, LogSeverity.INFO, obj.trace ?: "")
+                addLog(
+                    schemaType = schemaType,
+                    severity = LogSeverity.INFO,
+                    message = obj.trace ?: "",
+                    isPrivate = false,
+                    timestampMs = null,
+                    // the exit is another process's, and nothing was kept of that process's state for it
+                    process = LogProcess.Dead(state = null),
+                )
             }
 
             // always count AEI as delivered once we process it & submit to the OTel logging system, or discard

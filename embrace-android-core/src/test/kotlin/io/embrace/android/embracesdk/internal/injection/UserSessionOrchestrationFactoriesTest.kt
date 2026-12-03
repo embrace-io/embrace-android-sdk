@@ -77,6 +77,7 @@ internal class UserSessionOrchestrationFactoriesTest {
         nativeCrashServiceProvider = { null },
         restoreDecisionProvider = { null },
         processIdProvider = { "pid" },
+        telemetryService = initServices.telemetryService,
     )
 
     private fun createSessionOrchestrator(sessionPartReader: SessionPartReader?) {
@@ -115,6 +116,7 @@ internal class UserSessionOrchestrationFactoriesTest {
             sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.SessionPersistenceWorker),
             sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
             sessionPartReader = sessionPartReader,
+            stateRecorder = null,
         )
     }
 }

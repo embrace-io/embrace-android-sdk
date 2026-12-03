@@ -132,9 +132,14 @@ internal class SdkIntegrationTestRule(
      * Runs a test case. The test case should be separated into 3 parts: setup, action, and
      * assertions. This aims to enforce the better compartmentalisation & reuse of test code within
      * the integration test suite.
+     *
+     * The app the test stands for exports spans and logs of its own unless [appExportsSpans] or [appExportsLogs] says
+     * it does not, for a test of what the SDK does for an app that receives only one of the two, or neither.
      */
     fun runTest(
         startSdk: Boolean = true,
+        appExportsSpans: Boolean = true,
+        appExportsLogs: Boolean = true,
         instrumentedConfig: FakeInstrumentedConfig = FakeInstrumentedConfig(),
         persistedRemoteConfig: RemoteConfig = RemoteConfig(),
         serverResponseConfig: RemoteConfig = persistedRemoteConfig,
@@ -192,8 +197,12 @@ internal class SdkIntegrationTestRule(
             sdkStateHolder = createStateHolder(deliveryTracer)
             preSdkStartAction(preSdkStart)
             //TODO: Filtered span and log exporters should be migrated to Kotlin.
-            sdkStateHolder.api.addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
-            sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            if (appExportsSpans) {
+                sdkStateHolder.api.addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
+            }
+            if (appExportsLogs) {
+                sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            }
 
             // persist config here before the SDK starts up: the SDK reads it during start()
             persistConfig(persistedConfig)

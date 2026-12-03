@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.session.persistence.state.DecodedStateJournal
 import io.embrace.android.embracesdk.internal.utils.Provider
 
 /**
@@ -29,7 +30,8 @@ class MultiFileDeadPartResurrector(
      * Returns what [deadPart] should be delivered as, or null if it does not hold exactly one
      * session part span. [processIdentifier] is the process that persisted it, and
      * [isLastPartOfUserSession] is whether no later part of the same user session is on disk.
-     * [lastWrittenMs] is the last time the part's files were written, if they record it.
+     * [lastWrittenMs] is the last time the part's files were written, if they record it, and [stateJournal]
+     * its state journal, if it has one that could be read.
      */
     fun resurrect(
         deadPart: Envelope<SessionPartPayload>,
@@ -37,6 +39,7 @@ class MultiFileDeadPartResurrector(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: DecodedStateJournal?,
     ): ResurrectedPart? {
         val restoreDecision = restoreDecisionProvider()?.takeIf { it.userSessionId == directory.userSessionId }
         val terminationReason = if (isLastPartOfUserSession) {
@@ -58,8 +61,34 @@ class MultiFileDeadPartResurrector(
             isBackgroundOnly = restoreDecision?.backgroundOnly == true,
             lastWrittenMs = lastWrittenMs,
             sendNativeCrash = { send -> sendNativeCrash = send },
+            stateJournal = stateJournal,
         ) ?: return null
         return ResurrectedPart(envelope) { sendNativeCrash?.invoke() }
+    }
+
+    /**
+     * Sends the native crash of a dead part that [resurrect] could not make deliverable, stamped with the state in
+     * [stateJournal], before the part and the journal with it are deleted.
+     */
+    fun sendCrashOfUndeliverablePart(
+        deadPart: Envelope<SessionPartPayload>,
+        directory: SessionPartDirectory,
+        processIdentifier: String,
+        stateJournal: DecodedStateJournal,
+    ) {
+        val nativeCrashService = nativeCrashServiceProvider() ?: return
+        resurrector.sendCrashOfUndeliverablePart(
+            deadPart = deadPart,
+            sessionPartId = directory.sessionPartId,
+            userSessionId = directory.userSessionId,
+            processIdentifier = processIdentifier,
+            nativeCrashService = nativeCrashService,
+            nativeCrashProvider = { sessionPartId ->
+                nativeCrashService.getNativeCrashes().firstOrNull { it.sessionPartId == sessionPartId }
+            },
+            onNativeCrashProcessed = nativeCrashService::deleteNativeCrash,
+            stateJournal = stateJournal,
+        )
     }
 
     /**

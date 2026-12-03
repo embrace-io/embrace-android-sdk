@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.resolveConfig
 import io.embrace.android.embracesdk.internal.config.rollout.PCT_ROLLOUT_FLAGS
+import io.embrace.android.embracesdk.internal.config.rollout.STATE_V2_ROLLOUT_CODE
 import io.embrace.android.embracesdk.internal.config.source.CombinedRemoteConfigSource
 import io.embrace.android.embracesdk.internal.config.source.RemoteConfigSource
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
@@ -79,7 +80,7 @@ class ConfigServiceImpl(
         val cfg = remoteConfig ?: return@lazy emptyList()
         PCT_ROLLOUT_FLAGS.mapNotNull { (code, selector) ->
             code.takeIf { selector(cfg)?.let { it > 0 && it < 100 && thresholdCheck.isBehaviorEnabled(it) } == true }
-        }
+        }.filter { it != STATE_V2_ROLLOUT_CODE || isStateCaptureV2Active() }
     }
 
     override val appId: String? = run {

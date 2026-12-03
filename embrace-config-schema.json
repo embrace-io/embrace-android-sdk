@@ -263,6 +263,15 @@
         "app_framework": {
           "type": "string",
           "description": "Project's app framework, one of react_native, unity, flutter or native."
+        },
+        "app_state": {
+          "properties": {
+            "rendering": {
+              "description": "Controls how much app state detail is attached to spans handed to app-registered OpenTelemetry processors and exporters. Allowed values: 'association' (sequence numbers only) or 'verbose' (sequence numbers and state values). Optional.",
+              "type": "string"
+            }
+          },
+          "minProperties": 1
         }
       },
       "minProperties": 1

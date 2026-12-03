@@ -41,6 +41,7 @@ class TestOtelStack(
             uuidSource = initServices.uuidSource,
             errorHandler = initServices.errorHandler,
             externalOtelConfig = externalOtelConfig,
+            clock = initServices.clock,
         )
     }
 

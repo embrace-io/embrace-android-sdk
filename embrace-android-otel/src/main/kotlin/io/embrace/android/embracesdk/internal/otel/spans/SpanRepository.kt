@@ -34,6 +34,9 @@ class SpanRepository(
     private val spanChangeListeners = CopyOnWriteArrayList<(EmbraceSdkSpan) -> Unit>()
 
     private val completedSpanData: Queue<Span> = ConcurrentLinkedQueue()
+
+    // ids of spans whose end is in progress, which a clearing of completed spans leaves alone
+    private val ending: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private val flushLock = Any()
     private val completedSpansListeners = CopyOnWriteArrayList<(List<Span>) -> Boolean>()
 
@@ -48,6 +51,25 @@ class SpanRepository(
                 SdkErrorType.DuplicateSpanIds,
                 IllegalStateException("Span ID already tracked by another span"),
             )
+        }
+    }
+
+    /**
+     * Runs [action], which ends [embraceSpan], and keeps the span tracked until it returns. A span stops recording
+     * part way through its end, before its processors and exporters have run, and they look it up here: without this a
+     * clearing of completed spans on another thread could remove it from under them.
+     */
+    fun keepWhileEnding(embraceSpan: EmbraceSdkSpan, action: () -> Unit) {
+        val spanId = embraceSpan.spanId
+        if (spanId == null) {
+            action()
+            return
+        }
+        ending.add(spanId)
+        try {
+            action()
+        } finally {
+            ending.remove(spanId)
         }
     }
 
@@ -114,7 +136,7 @@ class SpanRepository(
         val iterator = spans.values.iterator()
         while (iterator.hasNext()) {
             val candidate = iterator.next()
-            if (!candidate.isRecording) {
+            if (!candidate.isRecording && candidate.spanId !in ending) {
                 iterator.remove()
             }
         }

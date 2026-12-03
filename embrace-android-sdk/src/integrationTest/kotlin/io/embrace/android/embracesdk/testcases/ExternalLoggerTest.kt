@@ -14,6 +14,9 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
+import io.embrace.android.embracesdk.internal.payload.Attribute
+import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -143,7 +146,7 @@ internal class ExternalLoggerTest(
                         attributes[EmbCommonAttributes.EMB_EXPERIMENTS],
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayload(), getSingleLogEnvelope().getLastLog())
+                assertEquals(exportedOTelLog.toEmbracePayload().seenAt(logTime), getSingleLogEnvelope().getLastLog())
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -213,7 +216,7 @@ internal class ExternalLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                assertEquals(exportedOTelLog.toEmbracePayload(), getSingleLogEnvelope().getLastLog())
+                assertEquals(exportedOTelLog.toEmbracePayload().seenAt(logTime), getSingleLogEnvelope().getLastLog())
             },
             otelExportAssertion = {
                 assertJavaOTelLogRecord(checkNotNull(exportedOTelLog))
@@ -359,6 +362,13 @@ internal class ExternalLoggerTest(
             }
         }
     }
+
+    /**
+     * A record that was given a time says when the SDK saw it. The app's exporter reads that from the record's own
+     * field, and only the copy sent to Embrace says it in an attribute.
+     */
+    private fun Log.seenAt(timeNanos: Long): Log =
+        copy(attributes = attributes.orEmpty() + Attribute(StateAttributes.OBSERVED_TIME, timeNanos.toString()))
 
     internal companion object {
         @JvmStatic

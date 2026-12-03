@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.fakes
 
 import io.embrace.android.embracesdk.internal.arch.attrs.asPair
+import io.embrace.android.embracesdk.internal.arch.datasource.LogProcess
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.SessionPartStateToken
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
@@ -29,8 +30,9 @@ class FakeTelemetryDestination(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        process: LogProcess,
     ) {
-        logEvents.add(FakeLogData(schemaType, severity, message))
+        logEvents.add(FakeLogData(schemaType, severity, message, process))
     }
 
     override fun addSessionPartEvent(schemaType: SchemaType, startTimeMs: Long): Boolean {

@@ -1,10 +1,14 @@
+@file:OptIn(ExperimentalSemconv::class)
+
 package io.embrace.android.embracesdk.internal.otel.config
 
 import io.embrace.android.embracesdk.internal.SystemInfo
+import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.DefaultLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.EmbraceLogRecordProcessor
 import io.embrace.android.embracesdk.internal.otel.logs.LogSink
+import io.embrace.android.embracesdk.internal.otel.logs.LogStateStamp
 import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilteringLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilteringLogRecordProcessor
 import io.embrace.android.embracesdk.internal.otel.sdk.IdGenerator
@@ -13,9 +17,13 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.otel.state.StateRendering
+import io.embrace.android.embracesdk.internal.otel.state.StateSpanProcessor
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
+import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.semconv.AndroidAttributes
@@ -26,7 +34,7 @@ import io.opentelemetry.kotlin.semconv.TelemetryAttributes
 import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 
 class OtelSdkConfig(
-    spanRepository: SpanRepository,
+    private val spanRepository: SpanRepository,
     logSink: LogSink,
     val sdkName: String,
     val sdkVersion: String,
@@ -40,6 +48,8 @@ class OtelSdkConfig(
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    private val clock: Clock,
+    private val state: OtelStateConfig? = null,
 ) : AutoCloseable {
 
     val resourceAction: AttributesMutator.() -> Unit
@@ -59,6 +69,11 @@ class OtelSdkConfig(
 
             externalConfig.getResourceAttributes().forEach {
                 setStringAttribute(it.key, it.value)
+            }
+
+            // written after the app's own attributes, so that what a state event names as its process always matches
+            if (state != null) {
+                setStringAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
             }
         }
 
@@ -91,12 +106,31 @@ class OtelSdkConfig(
         externalExportDispatcher.shutdown()
     }
 
+    /**
+     * What the app had added when the pipeline was built. Anything it adds later is not served.
+     */
+    private val receivers: ExternalReceivers by lazy { externalConfig.receivers() }
+
+    /**
+     * How state is rendered for the app's own processors and exporters, or null where state is not captured through
+     * the recorder or the app added nothing to render for. Fixed once the pipeline is built.
+     */
+    val stateRendering: StateRendering? by lazy {
+        state?.let { StateRendering.of(it.configuredRendering, receivers.receivesLogs, receivers.receivesSpans) }
+    }
+
+    /**
+     * Whether the app added anything that receives logs, which is what state change events are made for.
+     */
+    val appReceivesLogs: Boolean get() = receivers.receivesLogs
+
     private val spanExporter: DefaultSpanExporter by lazy {
         DefaultSpanExporter(
             spanRepository = spanRepository,
-            externalExporters = externalConfig.getSpanExporters().map(::PrivateTelemetryFilteringSpanExporter),
+            externalExporters = receivers.spanExporters.map(::PrivateTelemetryFilteringSpanExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
+            showStateValues = stateRendering == StateRendering.VERBOSE,
         )
     }
     val spanProcessor: SpanProcessor by lazy {
@@ -111,7 +145,7 @@ class OtelSdkConfig(
     private val logRecordExporter: DefaultLogRecordExporter by lazy {
         DefaultLogRecordExporter(
             logSink = logSink,
-            externalExporters = externalConfig.getLogExporters().map(::PrivateTelemetryFilteringLogRecordExporter),
+            externalExporters = receivers.logExporters.map(::PrivateTelemetryFilteringLogRecordExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
         )
@@ -119,17 +153,23 @@ class OtelSdkConfig(
 
     val logRecordProcessor: LogRecordProcessor by lazy {
         EmbraceLogRecordProcessor(
-            uuidSource,
-            eventMetadataProvider,
-            logRecordExporter,
+            uuidSource = uuidSource,
+            metadataProvider = eventMetadataProvider,
+            logRecordExporter = logRecordExporter,
+            clock = clock,
+            stateStamp = state?.let { LogStateStamp(it.source, plainForm = receivers.receivesLogs) },
         )
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        externalConfig.getSpanProcessors().map { PrivateTelemetryFilteringSpanProcessor(it, exportCheck) }
+        val rendering = stateRendering
+        receivers.spanProcessors.map { processor ->
+            val shown = if (rendering == null) processor else StateSpanProcessor(processor, spanRepository, rendering)
+            PrivateTelemetryFilteringSpanProcessor(shown, exportCheck)
+        }
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {
-        externalConfig.getLogRecordProcessors().map { PrivateTelemetryFilteringLogRecordProcessor(it, exportCheck) }
+        receivers.logRecordProcessors.map { PrivateTelemetryFilteringLogRecordProcessor(it, exportCheck) }
     }
 }

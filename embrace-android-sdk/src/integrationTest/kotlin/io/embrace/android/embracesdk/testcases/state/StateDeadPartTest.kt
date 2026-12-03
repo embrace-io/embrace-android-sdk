@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.testcases.state
 import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.findSpanByName
+import io.embrace.android.embracesdk.assertions.returnIfConditionMet
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
@@ -145,13 +146,24 @@ internal class StateDeadPartTest {
 
     @Test
     fun `garbled journal record goes missing from the state span without a trace on it`() {
+        val appLogs = FakeLogRecordExporter()
+        lateinit var stampedUnderLostChange: Map<String, Any>
         testRule.runTest(
             persistedRemoteConfig = stateRecorderRemoteConfig(),
+            preSdkStartAction = { embrace.addLogRecordExporter(appLogs) },
             testCaseAction = {
                 recordSession(endInBackground = false) {
                     val test = findDataSource<TestStateDataSource>()
                     test.onStateChange("before-the-gap", clock.now())
                     test.onStateChange("the-lost-record", clock.now())
+                    embrace.logInfo("under-the-lost-change")
+                    // the log is handed to the app on a thread of its own
+                    stampedUnderLostChange = returnIfConditionMet(
+                        desiredValueSupplier = { appLogs.exportedLogs.toList().single { it.body == "under-the-lost-change" }.attributes },
+                        waitTimeMs = WAIT_MS,
+                        dataProvider = { appLogs.exportedLogs.toList() },
+                        condition = { logs -> logs.any { it.body == "under-the-lost-change" } },
+                    )
                     test.onStateChange("after-the-gap", clock.now())
                     simulateJvmUncaughtException(IllegalStateException("crash"))
                 }
@@ -171,6 +183,9 @@ internal class StateDeadPartTest {
                 .map { checkNotNull(it.attribute("emb.app.state.seq")).toLong() }
                 .takeLast(2)
             assertEquals(before + 2, after)
+            // a log made under the lost change holds the value that change gave, under the number the span skips
+            assertEquals("the-lost-record", stampedUnderLostChange["emb.app.state.value.test"])
+            assertEquals(before + 1, stampedUnderLostChange["emb.app.state.seq"])
 
             // the span says how the part opened and nothing else: no limit, no count of what is left out, no sign that
             // it is incomplete. This fails once a state span says that a record of its journal was passed over.
@@ -261,6 +276,75 @@ internal class StateDeadPartTest {
                 // and the part itself is delivered, with what its journal lists
                 val dead = getSessionEnvelopes(2).first()
                 assertEquals(listOf("planted-value"), dead.findChangeLog().listedValuesOf("planted"))
+            },
+        )
+    }
+
+    @Test
+    fun `crash log of a dead part with no journal that records no process names none and has no state`() {
+        val part = plantedPart()
+        testRule.runTest(
+            instrumentedConfig = NATIVE_CRASH_CONFIG,
+            persistedRemoteConfig = stateRecorderRemoteConfig(),
+            setupAction = {
+                plantDeadPart(
+                    part = part,
+                    ended = listOf(sessionPartSpan(part, PLANTED_SPAN_ID, processIdentifier = null, ended = true)),
+                    journal = emptyList(),
+                )
+                val crash = nativeCrashOf(part.sessionPartId, part.userSessionId)
+                setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now()))
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.logInfo("of-the-new-process")
+                }
+            },
+            assertAction = {
+                val logEnvelopes = getLogEnvelopes(2)
+                val crashLog = nativeCrashLogOf(logEnvelopes)
+                assertNull(crashLog.attribute("emb.process_identifier"))
+                assertTrue(checkNotNull(crashLog.attributes).none { it.key.orEmpty().startsWith("emb.app.state.") })
+                val crashEnvelope = logEnvelopes.single { envelope -> envelope.data.logs.orEmpty().any { it === crashLog } }
+                assertEquals(PLANTED_APP_VERSION, crashEnvelope.resource?.appVersion)
+                assertNull(getSessionEnvelopes(2).first().findChangeLogOrNull())
+            },
+        )
+    }
+
+    @Test
+    fun `crash is not given the state of a dead part with an unnamed session span`() {
+        val part = plantedPart()
+        testRule.runTest(
+            instrumentedConfig = NATIVE_CRASH_CONFIG,
+            persistedRemoteConfig = stateRecorderRemoteConfig(),
+            setupAction = {
+                val unnamed = sessionPartSpan(part, PLANTED_SPAN_ID, PLANTED_PROCESS, ended = false)
+                plantDeadPart(
+                    part = part,
+                    ended = emptyList(),
+                    running = listOf(
+                        unnamed.copy(attributes = unnamed.attributes.orEmpty().filterNot { it.key == "emb.session_part_id" }),
+                        unnamed.copy(spanId = OTHER_PLANTED_SPAN_ID, name = "left-running", attributes = emptyList()),
+                    ),
+                    journal = listOf(openingOf(PLANTED_PROCESS), changeOf(41, "planted-value")),
+                )
+                val crash = nativeCrashOf(part.sessionPartId, part.userSessionId)
+                setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now()))
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.logInfo("of-the-new-process")
+                }
+            },
+            assertAction = {
+                // the journal is read: an unfinished span of the dead part gets its end number from it
+                val dead = getSessionEnvelopes(2).first()
+                assertEquals("41", dead.findSpanByName("left-running").attribute("emb.app.state.end_seq"))
+                assertNull(dead.findChangeLogOrNull())
+                // the crash names the part by an id the part's span does not carry, so it goes out with no state
+                val crashLog = nativeCrashLogOf(getLogEnvelopes(2))
+                assertTrue(checkNotNull(crashLog.attributes).none { it.key.orEmpty().startsWith("emb.app.state.") })
             },
         )
     }
@@ -548,9 +632,11 @@ internal class StateDeadPartTest {
         if (running.isNotEmpty()) {
             SpanSnapshotsWriter(target, getFakeErrorHandler()).write(running)
         }
-        val writer = StateJournalWriter(target, getFakeErrorHandler())
-        journal.forEach { check(writer.append(it)) }
-        writer.close()
+        if (journal.isNotEmpty()) {
+            val writer = StateJournalWriter(target, getFakeErrorHandler())
+            journal.forEach { check(writer.append(it)) }
+            writer.close()
+        }
     }
 
     private fun sessionPartSpan(part: SessionPartDirectory, spanId: String, processIdentifier: String?, ended: Boolean) = Span(
@@ -645,6 +731,7 @@ internal class StateDeadPartTest {
 
         // the journal's version, which comes before its first record
         const val VERSION_FRAME_BYTES = 2
+        const val WAIT_MS = 5_000
 
         // what a state span carries of how its part opened
         val OPENING_KEY_PREFIXES = listOf("emb.app.state.initial_", "emb.app.state.not_in_session_count.")

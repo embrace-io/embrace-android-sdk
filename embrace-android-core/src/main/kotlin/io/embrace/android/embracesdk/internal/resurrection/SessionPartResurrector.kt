@@ -119,7 +119,13 @@ class SessionPartResurrector(
         stateJournal: DecodedStateJournal,
     ) {
         val deadSessionPartSpan = deadPart.getSessionPartSpan()
-        val matchedPartId = deadSessionPartSpan?.resolveSessionPartIdForCrashMatch() ?: sessionPartId
+        // the directory's id stands in only where the part holds no session part span at all. A span that is there
+        // and carries no id leaves the crash unmatched, as it does for a part that is delivered.
+        val matchedPartId = if (deadSessionPartSpan == null) {
+            sessionPartId
+        } else {
+            deadSessionPartSpan.resolveSessionPartIdForCrashMatch() ?: return
+        }
         val crash = nativeCrashProvider(matchedPartId) ?: return
         sendCrashLog(
             nativeCrashService = nativeCrashService,
@@ -169,7 +175,8 @@ class SessionPartResurrector(
             nativeCrash = crash,
             userSessionProperties = userSessionProperties,
             metadata = metadata,
-            state = stateJournal?.lastListedState(),
+            // an empty id says nothing of which part the crash was in, however the crash came to be picked
+            state = stateJournal?.takeIf { sessionPartId.isNotEmpty() }?.lastListedState(),
         )
     }
 

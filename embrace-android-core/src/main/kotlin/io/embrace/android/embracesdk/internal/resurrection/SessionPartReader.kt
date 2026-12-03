@@ -317,9 +317,9 @@ class SessionPartReader(
             val deadPart = DeadPart(
                 envelope = envelope,
                 directory = directory,
-                // a part read with its journal that records its process nowhere is not known to be any launch's, so
-                // its crash is not put down to this one
-                crashProcessIdentifier = if (stateJournal == null) processIdentifier else recordedProcessIdentifier,
+                // where journals are read, a part that records its process nowhere is not known to be any launch's, so
+                // its crash is not put down to this one. Where they are not, the crash is described as it always was.
+                crashProcessIdentifier = if (readsStateJournals) recordedProcessIdentifier else processIdentifier,
                 stateJournal = stateJournal,
             )
             resurrect(deadPart, isLastPartOfUserSession, lastWrittenMs)?.let {

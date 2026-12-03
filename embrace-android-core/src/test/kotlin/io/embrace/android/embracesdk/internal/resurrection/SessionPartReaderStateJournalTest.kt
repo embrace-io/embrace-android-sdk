@@ -372,6 +372,132 @@ internal class SessionPartReaderStateJournalTest {
     }
 
     @Test
+    fun `dead part that cannot be reconstructed from its files is dropped and its native crash deferred`() {
+        persist(span = sessionSpan())
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        File(File(sessionsDir, PART.dirName), METADATA_FILE_NAME).delete()
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        assertTrue(sessionsDir.list().isNullOrEmpty())
+        // its journal went with it unread, so the crash is left for later with nothing of the part's state
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(1, nativeCrashService.getNativeCrashes().size)
+    }
+
+    @Test
+    fun `garbled limit record does not hide a limit that the close tally carries`() {
+        persist(span = sessionSpan(processIdentifier = PROCESS_ID))
+        val offsets = writeJournal(
+            opening(PROCESS_ID),
+            change(41, "wan"),
+            StateJournalRecord.LimitReached("network", 1, 42, 1_042),
+            StateJournalRecord.Close(42, 1, null, listOf(StateTally("network", 1, 0, 1, StateValue("network", "none", false), 42))),
+        )
+        RandomAccessFile(journalFile(), "rw").use { file ->
+            file.seek(offsets[2] + FRAME_HEADER_BYTES)
+            file.write(ByteArray((offsets[3] - offsets[2] - FRAME_HEADER_BYTES).toInt()) { -1 })
+        }
+        createReader().readPersistedSessionParts()
+
+        with(deliveredSpans().last()) {
+            assertEquals("emb-states", name)
+            assertEquals("1", attributes?.findAttributeValue("emb.app.state.change_limit.network"))
+            assertEquals("1", attributes?.findAttributeValue("emb.app.state.dropped_count.network"))
+            assertNull(attributes?.findAttributeValue("emb.app.state.truncated"))
+        }
+        assertEquals(
+            listOf(SdkErrorType.StateJournalRecordUndecodable.toString()),
+            errorHandler.sdkErrorMessages.map {
+                it.msg
+            },
+        )
+    }
+
+    @Test
+    fun `dead part with an unnamed ended session span and a second running one leaves its crash unmatched`() {
+        persist(
+            span = sessionSpan(sessionPartId = null),
+            snapshots = listOf(sessionSpan().copy(spanId = OTHER_SPAN_ID, endTimeNanos = null)),
+        )
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        assertTrue(sessionsDir.list().isNullOrEmpty())
+        // the part's own span is the one that ended, and it carries no id to pick the crash by: the directory's id
+        // does not stand in for it
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(1, nativeCrashService.getNativeCrashes().size)
+    }
+
+    @Test
+    fun `dead part whose journal has an unusable first record gets no end numbers and no crash state`() {
+        persist(span = sessionSpan(), snapshots = listOf(snapshot("running", startSequence = null)))
+        // a version this SDK reads, and then a record frame whose content is no record
+        journalFile().writeBytes(byteArrayOf(0x08, 0x01, 0x12, 0x02, 0x7F, 0x7F))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        val spans = deliveredSpans()
+        assertTrue(spans.none { it.name == "emb-states" })
+        assertNull(spans.endSequenceOf("running"))
+        assertNull(spans.endSequenceOf("emb-session"))
+        assertEquals(listOf(null), nativeCrashService.statesSent)
+        assertEquals(listOf(StateCount.JOURNAL_UNREAD.telemetryName), telemetryService.appliedLimits.map { it.first })
+        assertEquals(
+            listOf(SdkErrorType.StateJournalRecordUndecodable.toString()),
+            errorHandler.sdkErrorMessages.map {
+                it.msg
+            },
+        )
+    }
+
+    @Test
+    fun `journal that holds its version frame twice is left unread, counted and reported`() {
+        persist(span = sessionSpan(processIdentifier = PROCESS_ID))
+        writeJournal(opening(PROCESS_ID), change(41, "wan"))
+        val written = journalFile().readBytes()
+        journalFile().writeBytes(written.copyOf(VERSION_FRAME_BYTES.toInt()) + written)
+        createReader().readPersistedSessionParts()
+
+        assertEquals(listOf("emb-session"), deliveredSpans().map { it.name })
+        assertEquals(listOf(StateCount.JOURNAL_UNREAD.telemetryName), telemetryService.appliedLimits.map { it.first })
+        assertEquals(
+            listOf(SdkErrorType.StateJournalRecordUndecodable.toString()),
+            errorHandler.sdkErrorMessages.map {
+                it.msg
+            },
+        )
+    }
+
+    @Test
+    fun `crash log holds the earlier value of a state whose last change was skipped, with no stale name`() {
+        persist(span = sessionSpan())
+        val offsets = writeJournal(
+            opening(DEAD_PROCESS_ID),
+            change(41, "wan"),
+            change(42, "Home", name = "screen-automatic"),
+            change(43, "garbled"),
+        )
+        RandomAccessFile(journalFile(), "rw").use { file ->
+            file.seek(offsets[3] + FRAME_HEADER_BYTES)
+            file.write(ByteArray((file.length() - offsets[3] - FRAME_HEADER_BYTES).toInt()) { -1 })
+        }
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        // the network's last change is gone, so the log says what the change before it had given, as of the highest
+        // number the journal still holds, and nothing marks that value as doubtful
+        val state = checkNotNull(nativeCrashService.statesSent.single())
+        assertEquals("network=wan;screen-automatic=Home", state.snapshot.packed())
+        assertEquals(42L, state.snapshot.sequence)
+        assertTrue(state.staleNames.isEmpty())
+    }
+
+    @Test
     fun `unbuildable state span is counted and reported once`() {
         persist(span = sessionSpan(processIdentifier = PROCESS_ID, sessionPartId = PART.sessionPartId).copy(endTimeNanos = null))
         writeJournal(opening(PROCESS_ID), change(41, "wan"), CLOSE)
@@ -543,12 +669,83 @@ internal class SessionPartReaderStateJournalTest {
     }
 
     @Test
-    fun `crash of a dead part without a journal still names the reading process when its span records none`() {
+    fun `crash of a dead part without a journal names no process either when its span records none`() {
         persist(span = sessionSpan(processIdentifier = null))
         nativeCrashService.addNativeCrashData(nativeCrash())
         createReader().readPersistedSessionParts(performingResurrection = true)
 
+        assertCrashNamesNoProcessAndHasNoState()
+    }
+
+    @Test
+    fun `crash of a dead part with an unusable journal names no process either when its span records none`() {
+        persist(span = sessionSpan(processIdentifier = null))
+        journalFile().writeBytes(byteArrayOf(0x08, 0x63))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertCrashNamesNoProcessAndHasNoState()
+    }
+
+    @Test
+    fun `crash of a dead part still names the reading process where journals are not read`() {
+        persist(span = sessionSpan(processIdentifier = null))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        val v1Config = FakeConfigService(
+            config = EmbraceConfig(persistence = {
+                PersistenceConfig(multiFileEnabled = { true })
+            }),
+        )
+        createReader(v1Config).readPersistedSessionParts(performingResurrection = true)
+
         assertEquals(mapOf(PROCESS_ID to PROCESS_ID), nativeCrashService.nativeCrashesSent.single().second)
+        assertEquals(listOf(null), nativeCrashService.statesSent)
+    }
+
+    @Test
+    fun `dead part with an unnamed session span still reads its journal and leaves its crash unmatched`() {
+        persist(
+            span = otherSpan(),
+            snapshots = listOf(
+                sessionSpan(sessionPartId = null).copy(endTimeNanos = null),
+                snapshot("running", startSequence = 40),
+            ),
+        )
+        val offsets =
+            writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"), change(42, "garbled"), change(43, "none"))
+        RandomAccessFile(journalFile(), "rw").use { file ->
+            file.seek(offsets[2] + FRAME_HEADER_BYTES)
+            file.write(ByteArray((offsets[3] - offsets[2] - FRAME_HEADER_BYTES).toInt()) { -1 })
+        }
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        val spans = deliveredSpans()
+        assertTrue(spans.none { it.name == "emb-states" })
+        assertEquals("43", spans.endSequenceOf("running"))
+        // nothing ties the crash to the part, so it is left for later and gets none of the part's state
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(1, nativeCrashService.getNativeCrashes().size)
+        // no counter moves for this part, while the skipped record still raises its error
+        assertTrue(telemetryService.appliedLimits.toString(), telemetryService.appliedLimits.isEmpty())
+        assertEquals(
+            listOf(SdkErrorType.StateJournalRecordUndecodable.toString()),
+            errorHandler.sdkErrorMessages.map {
+                it.msg
+            },
+        )
+    }
+
+    @Test
+    fun `crash picked by an empty part id gets none of the part's state`() {
+        val emptyId = Attribute(key = EmbSessionAttributes.EMB_SESSION_PART_ID, data = "")
+        val span = sessionSpan(sessionPartId = null)
+        persist(span = span.copy(attributes = span.attributes.orEmpty() + emptyId))
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash().copy(sessionPartId = ""))
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        // a crash with no part id and a span with an empty one pick each other, which says nothing of where the crash was
         assertEquals(listOf(null), nativeCrashService.statesSent)
     }
 
@@ -696,6 +893,15 @@ internal class SessionPartReaderStateJournalTest {
     private fun List<Span>.endSequenceOf(name: String): String? =
         single { it.name == name }.attributes?.findAttributeValue("emb.app.state.end_seq")
 
+    private fun assertCrashNamesNoProcessAndHasNoState() {
+        assertEquals(emptyMap<String, String>(), nativeCrashService.nativeCrashesSent.single().second)
+        assertEquals(listOf(null), nativeCrashService.statesSent)
+        // filed where the envelope of a log that names no process is looked for
+        val lookedUpBy =
+            createNativeCrashEnvelopeMetadata(sessionPartId = PART.sessionPartId, userSessionId = PART.userSessionId)
+        assertNotNull(crashEnvelopes.get(lookedUpBy))
+    }
+
     private fun assertNoCountsOrErrors() {
         assertTrue(telemetryService.appliedLimits.toString(), telemetryService.appliedLimits.isEmpty())
         assertTrue(errorHandler.sdkErrorMessages.toString(), errorHandler.sdkErrorMessages.isEmpty())
@@ -780,6 +986,9 @@ internal class SessionPartReaderStateJournalTest {
         // field 7 as the start of a group, which carries no length
         val GROUP_START = byteArrayOf(0x3B)
         const val OTHER_SPAN_ID = "aaaaaaaaaaaaaaa3"
+
+        // the file of a part that holds its envelope's resource and metadata
+        const val METADATA_FILE_NAME = "metadata.pb"
         const val UNSIGNED_INT_MASK = 0xFFFFFFFFL
 
         val PART = SessionPartDirectory(

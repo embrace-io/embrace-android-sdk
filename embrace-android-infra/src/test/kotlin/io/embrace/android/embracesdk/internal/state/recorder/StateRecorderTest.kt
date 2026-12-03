@@ -600,6 +600,22 @@ internal class StateRecorderTest {
         assertEquals(listOf(StateChangeCount("network", 1)), checkNotNull(openJournal().opening).notInSessionCounts)
     }
 
+    @Test
+    fun `blank attribute key on a change is dropped even where its cut form is a declared key`() {
+        val cutBlank = " ".repeat(StateLimits.MAX_ATTRIBUTE_KEY_LENGTH - 3) + "..."
+        val screen = declare("screen-automatic", keys = listOf(cutBlank))
+        val journal = openJournal()
+        report(screen, "Home")
+        val attributes = linkedMapOf(
+            // nothing but white space, and long enough that cutting it gives the declared key
+            " ".repeat(StateLimits.MAX_ATTRIBUTE_KEY_LENGTH + 1) to "from-the-blank-key",
+            cutBlank to "from-the-declared-key",
+        )
+        report(screen, "Cart", attributes = attributes)
+
+        assertEquals(listOf(cutBlank, "from-the-declared-key"), journal.changes.last().attributes)
+    }
+
     private fun declare(name: String, limit: Int = StateLimits.DEFAULT_CHANGE_LIMIT, keys: List<String> = emptyList()): StateDeclaration =
         StateDeclaration(name, limit, keys, null).also { bus.emit(StateDeclaration.KEY, it) }
 

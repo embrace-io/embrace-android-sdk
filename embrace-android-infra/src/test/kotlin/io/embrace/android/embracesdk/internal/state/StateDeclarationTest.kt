@@ -20,6 +20,7 @@ internal class StateDeclarationTest {
                 "emb.state",
                 "",
                 "   ",
+                "\t\n ",
                 // still blank where the cut would end it in a mark
                 " ".repeat(StateLimits.MAX_ATTRIBUTE_KEY_LENGTH + 1),
                 "one",

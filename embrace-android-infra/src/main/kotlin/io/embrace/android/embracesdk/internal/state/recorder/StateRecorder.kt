@@ -355,7 +355,8 @@ class StateRecorder(
         val kept = ArrayList<String>(update.attributes.size * 2)
         for ((suppliedKey, suppliedValue) in update.attributes) {
             val key = PropertyUtils.truncate(suppliedKey, StateLimits.MAX_ATTRIBUTE_KEY_LENGTH)
-            if (key in declaration.attributeKeys && !kept.hasKey(key)) {
+            // blank is judged on the key as supplied: cut, a long blank key ends in a mark and can equal a declared one
+            if (suppliedKey.isNotBlank() && key in declaration.attributeKeys && !kept.hasKey(key)) {
                 kept += key
                 kept += PropertyUtils.truncate(suppliedValue, StateLimits.MAX_VALUE_LENGTH)
             }

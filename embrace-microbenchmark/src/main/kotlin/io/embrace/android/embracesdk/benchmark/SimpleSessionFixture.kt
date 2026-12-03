@@ -132,7 +132,7 @@ internal class SimpleSessionFixture(
 
     private fun EmbraceSdkSpan.populate(index: Int) {
         repeat(attributesPerSpan) { attribute ->
-            addAttribute("work.attribute.$attribute", "work-attribute-value-$index-$attribute")
+            setAttribute("work.attribute.$attribute", "work-attribute-value-$index-$attribute")
         }
         addEvent(
             name = "work-progressed-$index",

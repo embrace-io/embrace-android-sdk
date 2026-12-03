@@ -80,10 +80,10 @@ internal class SpanStartDslTest(
     fun `sampler sees attributes and links added by the start action`() {
         val linked = spanService.startSpan(name = "linked", internal = false)
         val span = spanService.startSpan(name = "test", internal = false, startAction = {
-            addAttribute("key", "value")
-            addAttribute("count", 3L)
-            addAttribute("flag", true)
-            addAttribute("password", "hunter2")
+            setAttribute("key", "value")
+            setAttribute("count", 3L)
+            setAttribute("flag", true)
+            setAttribute("password", "hunter2")
             addLink(linked, mapOf("link-key" to "link-value", "link-flag" to true))
         })
         assertTrue(span.isRecording)
@@ -121,7 +121,7 @@ internal class SpanStartDslTest(
     fun `throwing start action starts span without its data`() {
         val linked = spanService.startSpan(name = "linked", internal = false)
         val span = spanService.startSpan(name = "test", internal = false, startAction = {
-            addAttribute("key", "value")
+            setAttribute("key", "value")
             addLink(linked)
             error("boom")
         })
@@ -141,7 +141,7 @@ internal class SpanStartDslTest(
     fun `start action respects attribute limits`() {
         val max = DataValidator(telemetryService = FakeInternalTelemetryService()).otelLimitsConfig.getMaxCustomAttributeCount()
         val action: SpanStartDsl.() -> Unit = {
-            repeat(max + 5) { addAttribute("key$it", "value") }
+            repeat(max + 5) { setAttribute("key$it", "value") }
         }
         spanService.startSpan(name = "test", internal = false, startAction = action)
         assertEquals(max, sampledAttributes.single().keys.count { it.startsWith("key") })

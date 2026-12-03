@@ -162,7 +162,7 @@ class SpanServiceImpl(
             )
             if (newSpan.start(validStartTimeMs)) {
                 validAttributes.forEach {
-                    newSpan.addAttribute(it.key, it.value)
+                    newSpan.setAttribute(it.key, it.value)
                 }
                 validEvents.forEach {
                     newSpan.addEvent(it.name, it.timestampNanos.nanosToMillis(), it.attributes)

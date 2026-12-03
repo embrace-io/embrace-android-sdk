@@ -30,43 +30,43 @@ class EmbSpan(
 ) : Span, SpanCreationAction {
 
     override fun setStringAttribute(key: String, value: String) = guard {
-        impl.addAttribute(key, value)
+        impl.setAttribute(key, value)
     }
 
     override fun setStringListAttribute(key: String, value: List<String>) = guard {
-        impl.addAttribute(key, value.toList())
+        impl.setAttribute(key, value.toList())
     }
 
     override fun setLongListAttribute(key: String, value: List<Long>) = guard {
-        impl.addAttribute(key, value.toList())
+        impl.setAttribute(key, value.toList())
     }
 
     override fun setLongAttribute(key: String, value: Long) = guard {
-        impl.addAttribute(key, value)
+        impl.setAttribute(key, value)
     }
 
     override fun setDoubleListAttribute(key: String, value: List<Double>) = guard {
-        impl.addAttribute(key, value.toList())
+        impl.setAttribute(key, value.toList())
     }
 
     override fun setDoubleAttribute(key: String, value: Double) = guard {
-        impl.addAttribute(key, value)
+        impl.setAttribute(key, value)
     }
 
     override fun setBooleanListAttribute(key: String, value: List<Boolean>) = guard {
-        impl.addAttribute(key, value.toList())
+        impl.setAttribute(key, value.toList())
     }
 
     override fun setBooleanAttribute(key: String, value: Boolean) = guard {
-        impl.addAttribute(key, value)
+        impl.setAttribute(key, value)
     }
 
     override fun setByteArrayAttribute(key: String, value: ByteArray) = guard {
-        impl.addAttribute(key, value)
+        impl.setAttribute(key, value)
     }
 
     override fun setAnyValueAttribute(key: String, value: AnyValue) = guard {
-        impl.addAttribute(key, value)
+        impl.setAttribute(key, value)
     }
 
     override fun end(): Unit = guard {
@@ -107,7 +107,7 @@ class EmbSpan(
         get() = guard("") { impl.name() }
 
     override fun setName(name: String) = guard {
-        impl.updateName(name)
+        impl.setName(name)
     }
 
     override val parent: SpanContext

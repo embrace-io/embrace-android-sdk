@@ -20,7 +20,7 @@ internal class ChildSpanDataCollector(
     val attributes: MutableMap<String, Any> = mutableMapOf()
     val events: MutableList<SpanEvent> = mutableListOf()
 
-    override fun addAttribute(key: String, value: Any): Boolean {
+    override fun setAttribute(key: String, value: Any): Boolean {
         attributes[key] = value
         return true
     }

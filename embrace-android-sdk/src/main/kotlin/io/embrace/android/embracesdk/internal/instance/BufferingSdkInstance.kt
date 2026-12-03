@@ -267,8 +267,8 @@ internal class BufferingSdkInstance(
     ) : SpanDsl {
         private val ops = mutableListOf<SpanDsl.() -> Unit>()
 
-        override fun addAttribute(key: String, value: Any): Boolean {
-            ops.add { addAttribute(key, value) }
+        override fun setAttribute(key: String, value: Any): Boolean {
+            ops.add { setAttribute(key, value) }
             return true
         }
 

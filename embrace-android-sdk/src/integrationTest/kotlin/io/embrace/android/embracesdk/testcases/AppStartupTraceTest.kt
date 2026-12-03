@@ -94,7 +94,7 @@ internal class AppStartupTraceTest(
                     endTimeMs = customEndTimeMs,
                     errorCode = ErrorCode.Failure,
                 ) {
-                    addAttribute("custom", "attribute")
+                    setAttribute("custom", "attribute")
                     addEvent("custom-event", customEndTimeMs, mapOf("custom" to "attribute"))
                 }
                 embrace.addStartupTraceAttribute("custom-attribute", "yes")

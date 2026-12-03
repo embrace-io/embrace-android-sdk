@@ -266,7 +266,7 @@ class TracingApiBenchmarks(private val otelSdkMode: OtelSdkMode) {
             }
             if (attributes) {
                 attributesPairs.forEach {
-                    addAttribute(it.first, it.second)
+                    setAttribute(it.first, it.second)
                 }
             }
 

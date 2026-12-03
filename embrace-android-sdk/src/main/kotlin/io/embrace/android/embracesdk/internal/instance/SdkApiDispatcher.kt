@@ -162,14 +162,14 @@ internal class SdkApiDispatcher(
         name: String,
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         autoTerminationMode: AutoTerminationMode,
-        initAction: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
         code: (EmbraceSpan) -> T,
     ): T {
         var userCodeReturned = false
         var userCodeResult: T? = null
         var userCodeError: Throwable? = null
         return try {
-            target.recordSpan(name, parent, autoTerminationMode, initAction) { span ->
+            target.recordSpan(name, parent, autoTerminationMode, configure) { span ->
                 try {
                     code(span).also {
                         userCodeResult = it

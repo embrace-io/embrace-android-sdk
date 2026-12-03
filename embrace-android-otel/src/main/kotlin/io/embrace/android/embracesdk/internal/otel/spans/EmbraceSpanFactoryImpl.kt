@@ -388,7 +388,7 @@ private class EmbraceSpanImpl(
 
     override fun getStartTimeMs(): Long? = spanStartTimeMs.takeIf { it > UNSET_TIME }
 
-    override fun addAttribute(key: String, value: Any): Boolean = guard(false) {
+    override fun setAttribute(key: String, value: Any): Boolean = guard(false) {
         // Reserved attribute that can't be set by customers.
         // In the future, this should be expanded to more reserved attributes.
         if (key == EmbCommonAttributes.EMB_EXPERIMENTS) {
@@ -422,12 +422,12 @@ private class EmbraceSpanImpl(
         false
     }
 
-    override fun updateName(newName: String): Boolean = guard(false) {
-        if (newName.isNotBlank()) {
+    override fun setName(name: String): Boolean = guard(false) {
+        if (name.isNotBlank()) {
             var updated = false
             synchronized(startedSpan) {
                 if (!spanStarted() || isRecording) {
-                    spanName = newName
+                    spanName = name
                     startedSpan.get()?.setName(spanName)
                     updated = true
                 }
@@ -686,7 +686,7 @@ private class EmbraceSpanImpl(
 
     /**
      * Whether this span's own data can still be changed: freely before it starts, and while it is
-     * recording. A stopped span is immutable. Mirrors the condition [updateName] applies, and is
+     * recording. A stopped span is immutable. Mirrors the condition [setName] applies, and is
      * deliberately a lock-free read so callers holding another monitor never acquire [startedSpan].
      */
     private fun mutable() = !spanStarted() || isRecording
@@ -788,7 +788,7 @@ private class EmbraceSpanImpl(
 }
 
 private class SpanStartDslAdapter(private val span: EmbraceSpan) : SpanStartDsl {
-    override fun addAttribute(key: String, value: Any): Boolean = span.addAttribute(key, value)
+    override fun setAttribute(key: String, value: Any): Boolean = span.setAttribute(key, value)
 
     override fun addLink(
         linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,

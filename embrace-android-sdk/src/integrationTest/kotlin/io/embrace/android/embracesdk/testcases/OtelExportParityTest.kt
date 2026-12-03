@@ -51,7 +51,7 @@ internal class OtelExportParityTest(
             testCaseAction = {
                 recordSession {
                     embrace.startSpan(SPAN_NAME).apply {
-                        addAttribute("my-attribute", "my-value")
+                        setAttribute("my-attribute", "my-value")
                         addEvent("my-event")
                     }.end()
                 }

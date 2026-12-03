@@ -64,7 +64,7 @@ internal class FakeEmbraceSpan(
         return true
     }
 
-    override fun addAttribute(key: String, value: Any): Boolean {
+    override fun setAttribute(key: String, value: Any): Boolean {
         if (!isRecording) {
             return false
         }
@@ -75,7 +75,7 @@ internal class FakeEmbraceSpan(
     override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean =
         error("recordException")
 
-    override fun updateName(newName: String): Boolean = error("updateName")
+    override fun setName(name: String): Boolean = error("setName")
 
     override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean = error("addLink")
 

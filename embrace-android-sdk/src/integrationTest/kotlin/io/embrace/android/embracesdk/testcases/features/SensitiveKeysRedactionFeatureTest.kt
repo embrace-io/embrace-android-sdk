@@ -32,8 +32,8 @@ internal class SensitiveKeysRedactionFeatureTest(
             testCaseAction = {
                 recordSession {
                     embrace.startSpan("test span")?.apply {
-                        addAttribute("password", "1234")
-                        addAttribute("not a password", "1234")
+                        setAttribute("password", "1234")
+                        setAttribute("not a password", "1234")
                         end()
                     }
                 }

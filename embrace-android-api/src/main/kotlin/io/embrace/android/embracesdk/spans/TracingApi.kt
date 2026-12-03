@@ -61,10 +61,10 @@ public interface TracingApi {
         name = name,
         parent = parent,
         autoTerminationMode = autoTerminationMode,
-        initAction = if (attributes.isEmpty()) {
+        configure = if (attributes.isEmpty()) {
             null
         } else {
-            { attributes.forEach { addAttribute(it.key, it.value) } }
+            { attributes.forEach { setAttribute(it.key, it.value) } }
         },
     ) { span ->
         events.forEach { span.addEvent(it.name, TimeUnit.NANOSECONDS.toMillis(it.timestampNanos), it.attributes) }
@@ -73,7 +73,7 @@ public interface TracingApi {
 
     /**
      * Execute [code] and record a new span around it with the given name and parent. Passing in a parent that is null will result in
-     * a new trace with the new span as its root. [initAction] optionally configures the span before it starts so that samplers can see
+     * a new trace with the new span as its root. [configure] optionally configures the span before it starts so that samplers can see
      * its attributes and links. [code] receives the span, which is a no-op instance if the span cannot be created, and still runs
      * and returns correctly. If [code] throws, the span ends at the point of the throw and the [Throwable] is rethrown.
      */
@@ -81,7 +81,7 @@ public interface TracingApi {
         name: String,
         parent: SpanContext? = null,
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
-        initAction: (SpanStartDsl.() -> Unit)? = null,
+        configure: (SpanStartDsl.() -> Unit)? = null,
         code: (EmbraceSpan) -> T,
     ): T
 
@@ -112,7 +112,7 @@ public interface TracingApi {
             null
         } else {
             {
-                attributes.forEach { addAttribute(it.key, it.value) }
+                attributes.forEach { setAttribute(it.key, it.value) }
                 events.forEach { addEvent(it.name, TimeUnit.NANOSECONDS.toMillis(it.timestampNanos), it.attributes) }
             }
         },

@@ -74,18 +74,18 @@ object ProfileJourney {
         val attributes = mapOf("iteration" to iteration.toString())
 
         val parent = Embrace.startSpan("profile-parent")
-        parent.addAttribute("iteration", iteration.toString())
+        parent.setAttribute("iteration", iteration.toString())
         parent.addEvent("profile-plain-event")
 
         val child = Embrace.startSpan("profile-child", parent)
         child.addEvent("profile-event", System.currentTimeMillis(), attributes)
-        child.updateName("profile-child-renamed")
+        child.setName("profile-child-renamed")
         child.addLink(parent, attributes)
         child.recordException(IllegalStateException("profile"), attributes)
         child.stop(ErrorCode.Failure)
 
         Embrace.getSpan(parent.spanId)
-        Embrace.recordSpan("profile-recorded", parent, initAction = { addAttribute("iteration", iteration.toString()) }) { span ->
+        Embrace.recordSpan("profile-recorded", parent, configure = { setAttribute("iteration", iteration.toString()) }) { span ->
             span.addEvent("profile-event", attributes = attributes)
             iteration * 2
         }
@@ -97,7 +97,7 @@ object ProfileJourney {
             endTimeMs = now,
             parent = parent,
         ) {
-            addAttribute("iteration", iteration.toString())
+            setAttribute("iteration", iteration.toString())
             addEvent("profile-event", now - 5, attributes)
         }
         parent.stop()

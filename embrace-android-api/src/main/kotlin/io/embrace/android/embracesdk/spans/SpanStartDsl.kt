@@ -13,9 +13,16 @@ import io.embrace.android.embracesdk.context.SpanContext
 public interface SpanStartDsl {
 
     /**
-     * Add the given key-value pair as an attribute. Returns false if the attribute was definitely not added.
+     * Set the given key-value pair as an attribute, replacing any existing value for [key]. Returns false if the attribute was
+     * definitely not set.
      */
-    public fun addAttribute(key: String, value: Any): Boolean
+    public fun setAttribute(key: String, value: Any): Boolean
+
+    /**
+     * Equivalent to [setAttribute].
+     */
+    @Deprecated("Use setAttribute() instead.", ReplaceWith("setAttribute(key, value)"))
+    public fun addAttribute(key: String, value: Any): Boolean = setAttribute(key, value)
 
     /**
      * Add a link to the span with the given [SpanContext] with the given attributes. An [EmbraceSpan] can be passed directly.

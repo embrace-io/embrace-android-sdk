@@ -199,7 +199,7 @@ internal class CurrentSessionPartSpanImpl(
                 val telemetryAttributes = telemetryService.getAndClearTelemetryAttributes()
 
                 telemetryAttributes.forEach {
-                    endingSessionPartSpan.addAttribute(it.key, it.value)
+                    endingSessionPartSpan.setAttribute(it.key, it.value)
                 }
 
                 if (appTerminationCause == null) {

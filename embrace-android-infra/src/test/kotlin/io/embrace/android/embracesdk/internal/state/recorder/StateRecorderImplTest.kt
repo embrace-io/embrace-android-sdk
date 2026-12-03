@@ -449,6 +449,26 @@ internal class StateRecorderImplTest {
     }
 
     @Test
+    fun `a repeat or an undeclared update is still counted while no journal is open or after the journal stopped`() {
+        report(network, "unknown")
+        report(network, "unknown")
+        report(StateDeclaration("power", 100, emptyList()), "low")
+        val journal = FakeStateJournal()
+        recorder.switchJournal(journal, 1_000)
+        journal.stopOnWorker()
+        report(network, "wifi")
+        report(network, "wifi")
+        report(StateDeclaration("power", 100, emptyList()), "low")
+
+        assertEquals(
+            List(2) {
+                listOf("state_repeat" to AppliedLimitType.DROP, "state_undeclared_update" to AppliedLimitType.DROP)
+            }.flatten(),
+            telemetry.appliedLimits,
+        )
+    }
+
+    @Test
     fun `an opening record carries the identifier of the process that is writing`() {
         val journal = FakeStateJournal()
         recorder.switchJournal(journal, 1_000)

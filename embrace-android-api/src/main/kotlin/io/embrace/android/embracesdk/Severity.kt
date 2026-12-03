@@ -21,6 +21,7 @@ public enum class Severity {
     Error,
     ;
 
+    /** Deprecated upper-case aliases for the entries. */
     public companion object {
         @Deprecated("Use Info", ReplaceWith("Severity.Info"))
         @JvmField

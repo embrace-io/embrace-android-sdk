@@ -66,7 +66,7 @@ public fun SdkApi.getJavaOpenTelemetry(): OtelJavaOpenTelemetry =
     }
 
 /**
- * Runs [block], logging anything it throws and returning the result of [fallback] instead, so that bridging to the OTel
+ * Runs [block], logging anything it throws and returning the result of `fallback` instead, so that bridging to the OTel
  * Java API can't crash the app.
  */
 private inline fun guardJavaInterop(action: String, block: () -> Unit) = guardJavaInterop(action, {}, block)

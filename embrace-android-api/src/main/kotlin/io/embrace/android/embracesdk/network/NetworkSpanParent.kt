@@ -22,6 +22,7 @@ public interface NetworkSpanParent {
      */
     public val spanId: String?
 
+    /** Factories for [NetworkSpanParent] values. */
     public companion object {
 
         /**

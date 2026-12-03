@@ -50,6 +50,7 @@ sealed class SdkErrorType(private val severity: Severity) {
     object CompletedSpansWriteFail : SdkErrorType(ERROR)
     object SpanSnapshotsWriteFail : SdkErrorType(ERROR)
     object StateJournalWriteFail : SdkErrorType(ERROR)
+    object StateJournalSwitchFail : SdkErrorType(ERROR)
     object StateJournalRecordUndecodable : SdkErrorType(ERROR)
     object StateJournalFrameUnknown : SdkErrorType(ERROR)
     object StateJournalChangeOutOfOrder : SdkErrorType(ERROR)

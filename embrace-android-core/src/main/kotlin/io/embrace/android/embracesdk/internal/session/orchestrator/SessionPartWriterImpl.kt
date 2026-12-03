@@ -135,7 +135,7 @@ class SessionPartWriterImpl(
                     carriedOverSpans.clear()
                 }
                 // closes the journal of the part before, if one is open, and opens this part's, with no gap between them
-                stateRecorder?.switchJournal(
+                switchStateJournal(
                     next = writers.stateJournal,
                     partStartTimeMs = currentSessionPartSpan.current()?.getStartTimeMs() ?: timestamp,
                 )
@@ -184,10 +184,21 @@ class SessionPartWriterImpl(
             val ended = ending ?: return
             ending = null
             // no part followed the one that ended, so its journal closes with nothing opening
-            stateRecorder?.switchJournal(next = null, partStartTimeMs = 0)
+            switchStateJournal(next = null, partStartTimeMs = 0)
             ended
         }
         finish(ended.writers, ended.crashing)
+    }
+
+    /**
+     * Has the recorder close the journal it has open and open [next]. A recorder that throws is reported and the
+     * change of part carries on: the part that ended still has to be sealed, and the part that starts written.
+     */
+    private fun switchStateJournal(next: PartStateJournal?, partStartTimeMs: Long) {
+        val recorder = stateRecorder ?: return
+        errorHandler.guardSdkCode(SdkErrorType.StateJournalSwitchFail) {
+            recorder.switchJournal(next = next, partStartTimeMs = partStartTimeMs)
+        }
     }
 
     private fun finish(writers: PartWriters, crashing: Boolean) {
@@ -276,7 +287,7 @@ class SessionPartWriterImpl(
             val open = current ?: ending?.writers
             current = null
             ending = null
-            stateRecorder?.switchJournal(next = null, partStartTimeMs = 0)
+            switchStateJournal(next = null, partStartTimeMs = 0)
             open
         } ?: return
         writers.flushPendingWrites()

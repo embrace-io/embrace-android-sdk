@@ -17,9 +17,11 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.session.persistence.state.DecodedStateJournal
 import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalRead
+import io.embrace.android.embracesdk.internal.state.StateCount
 import io.embrace.android.embracesdk.internal.state.StateDeclaration
 import io.embrace.android.embracesdk.internal.state.StateLimits
 import io.embrace.android.embracesdk.internal.state.StateUpdate
@@ -32,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -184,6 +187,32 @@ internal class SessionPartWriterStateJournalTest {
     }
 
     @Test
+    fun `recorder that throws as a part starts does not leave the ended part unsealed`() {
+        var failing = false
+        val telemetry = FakeInternalTelemetryService()
+        val throwing = StateRecorder(clock, telemetry) { if (failing) error("no process identifier") else PROCESS }
+        throwing.listenTo(bus)
+        val power = declare("power")
+        val writeTracker = SessionPartWriteTracker()
+        val writer = createWriter(stateRecorder = throwing, writeTracker = writeTracker)
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, PART_ONE)
+        writer.onSessionPartEnded(PART_ONE)
+        failing = true
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, PART_TWO)
+        report(power, "low")
+
+        val (ended, started) = partDirs()
+        assertFalse(writeTracker.isWriting(ended))
+        assertNotNull(journalOf(PART_ONE).close)
+        // the part that started is written as any other. Its journal never began, so it has none, and that is counted.
+        assertTrue(writeTracker.isWriting(started))
+        val reconstruction = SessionReconstructionService(lazy { sessionsDir }, errorHandler)
+        assertSame(StateJournalRead.NoJournal, reconstruction.readStateJournal(started))
+        assertEquals(listOf(StateCount.JOURNAL_STOPPED.telemetryName), telemetry.appliedLimits.map { it.first })
+        assertEquals(listOf(SdkErrorType.StateJournalSwitchFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
+    }
+
+    @Test
     fun `no recorder means no journal file`() {
         val writer = createWriter(stateRecorder = null)
         writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, PART_ONE)
@@ -196,7 +225,10 @@ internal class SessionPartWriterStateJournalTest {
         assertTrue(sessionsDir.walkTopDown().none { it.name == JOURNAL_FILE_NAME })
     }
 
-    private fun createWriter(stateRecorder: StateRecorder? = recorder) = SessionPartWriterImpl(
+    private fun createWriter(
+        stateRecorder: StateRecorder? = recorder,
+        writeTracker: SessionPartWriteTracker = SessionPartWriteTracker(),
+    ) = SessionPartWriterImpl(
         sessionsDir = lazy { sessionsDir },
         worker = BackgroundWorker(executor),
         configService = FakeConfigService(
@@ -213,6 +245,7 @@ internal class SessionPartWriterStateJournalTest {
         inFlightSpanSource = { emptyList() },
         telemetryService = FakeInternalTelemetryService(),
         stateRecorder = stateRecorder,
+        writeTracker = writeTracker,
     )
 
     private fun declare(name: String): StateDeclaration =

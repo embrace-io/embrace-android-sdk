@@ -98,19 +98,27 @@ class StateRecorder(
     fun switchJournal(next: StateJournal?, partStartTimeMs: Long) {
         var closeCounts = 0
         var openCounts = 0
-        synchronized(lock) {
-            journal?.let { open ->
-                closeCounts = close(open)
+        try {
+            synchronized(lock) {
+                journal?.let { open ->
+                    closeCounts = close(open)
+                }
+                journal = next
+                journalStopped = false
+                if (next != null) {
+                    // a journal takes changes only once its opening has been handed over. If making the opening
+                    // throws, the journal is left as one that never started: stopped, and counted as that.
+                    journalStopped = true
+                    openCounts = flag(StateCount.JOURNAL_STOPPED)
+                    openCounts = open(next, partStartTimeMs)
+                    journalStopped = openCounts != 0
+                }
             }
-            journal = next
-            journalStopped = false
-            if (next != null) {
-                openCounts = open(next, partStartTimeMs)
-            }
+        } finally {
+            // kept apart because both can be the same kind: two journals that stop are two stops
+            count(closeCounts)
+            count(openCounts)
         }
-        // kept apart because both can be the same kind: two journals that stop are two stops
-        count(closeCounts)
-        count(openCounts)
     }
 
     private fun declare(declaration: StateDeclaration) {

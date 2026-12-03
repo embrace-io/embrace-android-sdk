@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -507,6 +508,31 @@ internal class StateRecorderTest {
         recorder.switchJournal(second, clock.now())
 
         assertEquals(2, countOf(StateCount.JOURNAL_STOPPED))
+    }
+
+    @Test
+    fun `journal whose opening cannot be made never starts and is counted as one stop`() {
+        var failing = false
+        recorder = StateRecorder(clock, telemetry) { if (failing) error("no process identifier") else PROCESS }
+        recorder.listenTo(bus)
+        val network = declare("network")
+        report(network, "wifi", dropped = 2)
+        val first = openJournal()
+        report(network, "wan")
+
+        failing = true
+        val second = FakeStateJournal()
+        assertThrows(IllegalStateException::class.java) { recorder.switchJournal(second, clock.now()) }
+
+        // the journal before it was closed with its counts all the same
+        assertEquals(2, checkNotNull(first.close).tallies.single().reportedDrops)
+        assertEquals(1, countOf(StateCount.JOURNAL_STOPPED))
+        // and the one that failed to open is handed nothing, then or later
+        report(network, "none")
+        recorder.switchJournal(null, 0)
+        assertTrue(second.records.isEmpty())
+        assertEquals(1, countOf(StateCount.JOURNAL_STOPPED))
+        assertEquals("none", recorder.current().valueAt(0))
     }
 
     private fun declare(name: String, limit: Int = StateLimits.DEFAULT_CHANGE_LIMIT, keys: List<String> = emptyList()): StateDeclaration =

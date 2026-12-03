@@ -59,10 +59,7 @@ internal class NetworkRequestApiDelegate(
                     bytesReceived = networkRequest.bytesReceived
                 }
             } else {
-                incomplete {
-                    errorType = networkRequest.errorType
-                    errorMessage = networkRequest.errorMessage
-                }
+                incomplete(networkRequest.errorType.orEmpty(), networkRequest.errorMessage.orEmpty())
             }
         }
         logNetworkRequest(dsl.build())

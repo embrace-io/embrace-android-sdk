@@ -1,21 +1,20 @@
 package io.embrace.android.embracesdk.internal.network
 
 import io.embrace.android.embracesdk.network.CompletedNetworkRequestDsl
-import io.embrace.android.embracesdk.network.IncompleteNetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 
 /**
- * Implements every network request scope so recording a request allocates one object. Entering a completed or
- * incomplete scope clears the other's properties, so only the last one called is kept.
+ * Implements every network request scope so recording a request allocates one object. Calling completed or
+ * incomplete clears the other's properties, so only the last one called is kept.
  */
 internal class EmbraceNetworkRequestDsl(
     private val url: String,
     private val httpMethod: HttpMethod,
     private val startTimeMs: Long,
     private val endTimeMs: Long,
-) : NetworkRequestDsl, CompletedNetworkRequestDsl, IncompleteNetworkRequestDsl {
+) : NetworkRequestDsl, CompletedNetworkRequestDsl {
 
     var traceId: String? = null
     override var w3cTraceparent: String? = null
@@ -23,8 +22,8 @@ internal class EmbraceNetworkRequestDsl(
     private var statusCode: Int? = null
     override var bytesSent: Long? = null
     override var bytesReceived: Long? = null
-    override var errorType: String? = null
-    override var errorMessage: String? = null
+    private var errorType: String? = null
+    private var errorMessage: String? = null
 
     override fun completed(statusCode: Int, action: (CompletedNetworkRequestDsl.() -> Unit)?) {
         errorType = null
@@ -33,11 +32,12 @@ internal class EmbraceNetworkRequestDsl(
         action?.invoke(this)
     }
 
-    override fun incomplete(action: IncompleteNetworkRequestDsl.() -> Unit) {
+    override fun incomplete(errorType: String, errorMessage: String) {
         statusCode = null
         bytesSent = null
         bytesReceived = null
-        action()
+        this.errorType = errorType
+        this.errorMessage = errorMessage
     }
 
     fun build(): EmbraceNetworkRequest = EmbraceNetworkRequest(

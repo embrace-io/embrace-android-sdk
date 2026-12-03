@@ -10,7 +10,7 @@ import io.embrace.android.embracesdk.network.http.HttpMethod
  */
 @Deprecated(
     "Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) { completed(statusCode) { ... } } or " +
-        "{ incomplete { ... } } instead.",
+        "{ incomplete(errorType, errorMessage) } instead.",
 )
 public class EmbraceNetworkRequest private constructor(
 

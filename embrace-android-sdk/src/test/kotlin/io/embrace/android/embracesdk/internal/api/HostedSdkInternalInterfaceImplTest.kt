@@ -5,7 +5,6 @@ import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakePersistedSdkStateStore
-import io.embrace.android.embracesdk.fakes.fakeContext
 import io.embrace.android.embracesdk.fakes.unimplemented
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
 import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersionInfo
@@ -55,7 +54,7 @@ internal class HostedSdkInternalInterfaceImplTest {
 
     @Test
     fun `sdk exceptions are reported and a fallback is returned`() {
-        impl.setJavaScriptBundleUrl(fakeContext(), "url")
+        impl.setJavaScriptBundleUrl("url")
         assertEquals(listOf("set_javascript_bundle_url"), telemetryService.apiCalls)
         assertEquals(
             listOf(SdkErrorType.PublicApiFail.toString()),

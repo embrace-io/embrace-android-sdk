@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.instance
 
 import android.content.Context
+import io.embrace.android.embracesdk.fakes.FakeEmbraceInternalInterface
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.fakeContext
@@ -272,29 +273,23 @@ internal class SdkStateHolderTest {
     }
 
     @Test
-    fun `internal interface api follows the dispatcher target`() {
-        val holder = createHolder(FakeInstance(calls))
-        assertSame(buffer, EmbraceInternalApi.internalInterfaceApi)
-        val internalInterface = EmbraceInternalApi.internalInterface
+    fun `internal interface follows the dispatcher target`() {
+        val instance = FakeInstance(calls)
+        val holder = createHolder(instance)
+        assertSame(buffer.internalInterface, EmbraceInternalApi.delegate)
 
         holder.start(context)
-        calls.clear()
-        internalInterface.addEnvelopeResource("key", "value")
-        assertEquals(listOf("getInternalInterface/0"), calls)
+        assertSame(instance.internalInterface, EmbraceInternalApi.delegate)
 
         holder.close()
-        calls.clear()
-        internalInterface.addEnvelopeResource("key", "value")
-        assertEquals(listOf("disabled:getInternalInterface/0"), calls)
+        assertSame(disabled.internalInterface, EmbraceInternalApi.delegate)
     }
 
     @Test
-    fun `internal interface api follows the failed instance`() {
+    fun `internal interface follows the failed instance`() {
         val holder = createHolder(FakeInstance(calls, startSucceeds = false))
         holder.start(context)
-        calls.clear()
-        EmbraceInternalApi.internalInterface.addEnvelopeResource("key", "value")
-        assertEquals(listOf("failed:getInternalInterface/0"), calls)
+        assertSame(failed.internalInterface, EmbraceInternalApi.delegate)
     }
 
     @Test
@@ -645,6 +640,8 @@ internal class SdkStateHolderTest {
         private val onEnableAttempted: () -> Unit = {},
         private val onTransitionHook: (BufferingSdkInstance) -> Unit = {},
     ) : SdkInstance, InternalSdkApi by recordingSdkApi(calls, prefix) {
+
+        override val internalInterface = FakeEmbraceInternalInterface()
 
         private var started = false
 

@@ -16,4 +16,10 @@ class FakeEmbraceInternalInterface(
 
     override fun setHostedPlatformVersion(version: String?) {
     }
+
+    override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) {
+    }
+
+    override fun setJavaScriptBundleUrl(url: String) {
+    }
 }

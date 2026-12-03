@@ -318,7 +318,7 @@ internal class JvmCrashFeatureTest(
             ),
             testCaseAction = {
                 crashTimeMs = recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.logUnhandledJsException(
+                    EmbraceInternalApi.internalInterface.logUnhandledJsException(
                         "name",
                         "message",
                         "type",

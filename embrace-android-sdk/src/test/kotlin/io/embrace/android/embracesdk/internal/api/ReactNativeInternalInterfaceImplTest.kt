@@ -1,6 +1,5 @@
 package io.embrace.android.embracesdk.internal.api
 
-import android.content.Context
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -11,7 +10,6 @@ import io.embrace.android.embracesdk.fakes.FakeRnBundleIdTracker
 import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.fakeApplication
-import io.embrace.android.embracesdk.fakes.fakeContext
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
@@ -35,7 +33,6 @@ internal class ReactNativeInternalInterfaceImplTest {
     private lateinit var instrumentationArgs: InstrumentationArgs
     private lateinit var rnBundleIdTracker: FakeRnBundleIdTracker
     private lateinit var errorHandler: FakeErrorHandler
-    private lateinit var context: Context
     private lateinit var hostedSdkVersionInfo: HostedSdkVersionInfo
 
     @Before
@@ -44,7 +41,6 @@ internal class ReactNativeInternalInterfaceImplTest {
         rnBundleIdTracker = FakeRnBundleIdTracker()
         hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.ReactNative, store, FakeErrorHandler())
         errorHandler = FakeErrorHandler(false)
-        context = fakeContext()
         instrumentationRegistry = InstrumentationRegistryImpl(FakeErrorHandler())
         instrumentationArgs = FakeInstrumentationArgs(fakeApplication())
         impl = HostedSdkInternalInterfaceImpl(
@@ -75,7 +71,7 @@ internal class ReactNativeInternalInterfaceImplTest {
 
     @Test
     fun testSetJavaScriptBundleURL() {
-        impl.setJavaScriptBundleUrl(context, "index.android.bundle")
+        impl.setJavaScriptBundleUrl("index.android.bundle")
         assertEquals("index.android.bundle", rnBundleIdTracker.fakeReactNativeBundleId)
     }
 
@@ -92,7 +88,7 @@ internal class ReactNativeInternalInterfaceImplTest {
             telemetryService = FakeInternalTelemetryService(),
         )
 
-        impl.setJavaScriptBundleUrl(context, "index.android.bundle")
+        impl.setJavaScriptBundleUrl("index.android.bundle")
         // Test that the metadata service was called with the correct parameters
         assertEquals("index.android.bundle", rnBundleIdTracker.fakeReactNativeBundleId)
         assertEquals(null, rnBundleIdTracker.forceUpdate)

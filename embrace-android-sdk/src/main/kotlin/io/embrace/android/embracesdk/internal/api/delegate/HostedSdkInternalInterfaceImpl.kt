@@ -1,9 +1,6 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
-import android.content.Context
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.internal.InternalInterfaceApi
-import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.ReactNativeCrash.embAndroidReactNativeCrashJsException
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
@@ -29,12 +26,7 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
-) : EmbraceInternalInterface,
-    ReactNativeInternalInterface,
-    InternalInterfaceApi {
-
-    override val internalInterface: EmbraceInternalInterface = this
-    override val reactNativeInternalInterface: ReactNativeInternalInterface = this
+) : EmbraceInternalInterface {
 
     override fun isNetworkSpanForwardingEnabled(): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
         configService.networkSpanForwardingBehavior.isNetworkSpanForwardingEnabled()
@@ -71,7 +63,7 @@ internal class HostedSdkInternalInterfaceImpl(
         }
     }
 
-    override fun setJavaScriptBundleUrl(context: Context, url: String) = record("set_javascript_bundle_url") {
+    override fun setJavaScriptBundleUrl(url: String) = record("set_javascript_bundle_url") {
         rnBundleIdTracker.value.setReactNativeBundleId(url)
     }
 

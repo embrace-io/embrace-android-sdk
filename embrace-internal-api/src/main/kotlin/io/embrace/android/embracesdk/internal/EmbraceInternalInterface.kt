@@ -32,4 +32,19 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * Records a JavaScript exception that the React Native SDK reports as the cause of the crash that follows.
+     */
+    fun logUnhandledJsException(
+        name: String,
+        message: String,
+        type: String?,
+        stacktrace: String?,
+    )
+
+    /**
+     * Sets the React Native JavaScript bundle URL.
+     */
+    fun setJavaScriptBundleUrl(url: String)
 }

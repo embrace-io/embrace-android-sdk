@@ -373,7 +373,7 @@ internal class VitalsDataSourceTest {
 
         activity.get().touch(MotionEvent.ACTION_DOWN, eventTime = SystemClock.uptimeMillis() - REPORT_MS) // slow enough to report
         dataSource.idleVitalsThread()
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, 1, 0L, ScreenStop.Reason.Navigated))
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, 1, 0L, ScreenStop.Reason.Navigated, screenTag = null))
         dataSource.idleVitalsThread()
         assertEquals(1, args.responsivenessSpans().size)
 
@@ -443,7 +443,10 @@ internal class VitalsDataSourceTest {
      */
     private fun VitalsDataSource.stopScreen(activity: ActivityController<Activity>, eventBus: EventBus) {
         activity.pause()
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Activity, activity.get().hashCode(), 0L, ScreenStop.Reason.Hidden))
+        eventBus.emit(
+            ScreenStop.KEY,
+            ScreenStop(ScreenSource.Activity, activity.get().hashCode(), 0L, ScreenStop.Reason.Hidden, screenTag = activity.get()),
+        )
         idleVitalsThread()
     }
 

@@ -172,7 +172,7 @@ internal class FocalMomentTrackerImplTest {
         tracker.touchDown(nowMs())
         redraw(vsyncNanos = start + 16.ms)
         advance(40)
-        eventBus.emit(ScreenStart.KEY, ScreenStart("next", ScreenSource.Activity, activityId = 2, timestampMs = 0L))
+        eventBus.emit(ScreenStart.KEY, ScreenStart("next", ScreenSource.Activity, screenId = 2, timestampMs = 0L, screenTag = null))
 
         val end = ends.single()
         assertEquals(FocalOutcome.Interrupted, end.outcome)
@@ -185,14 +185,17 @@ internal class FocalMomentTrackerImplTest {
     fun `a navigation screen change interrupts an open moment, and ends a settled one as settled`() {
         tracker.touchDown(nowMs())
         redraw(vsyncNanos = start + 16.ms)
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, activityId = 1, timestampMs = 0L, ScreenStop.Reason.Navigated))
+        eventBus.emit(
+            ScreenStop.KEY,
+            ScreenStop(ScreenSource.Navigation, screenId = 1, timestampMs = 0L, ScreenStop.Reason.Navigated, screenTag = null),
+        )
         assertEquals(FocalOutcome.Interrupted, ends.single().outcome)
 
         tracker.touchDown(nowMs())
         tracker.touchEnd()
         redraw(vsyncNanos = start + 16.ms)
         settleAfter(150) // settled
-        eventBus.emit(ScreenStart.KEY, ScreenStart("detail", ScreenSource.Navigation, activityId = 1, timestampMs = 0L))
+        eventBus.emit(ScreenStart.KEY, ScreenStart("detail", ScreenSource.Navigation, screenId = 1, timestampMs = 0L, screenTag = null))
         assertEquals(FocalOutcome.Settled, ends.last().outcome)
         assertEquals(2, ends.size)
     }
@@ -598,7 +601,10 @@ internal class FocalMomentTrackerImplTest {
 
     /** The current screen stops, as a screen source reports it. */
     private fun FocalMomentTrackerImpl.screenStop() =
-        bus().emit(ScreenStop.KEY, ScreenStop(ScreenSource.Activity, activityId = 1, timestampMs = 0L, ScreenStop.Reason.Hidden))
+        bus().emit(
+            ScreenStop.KEY,
+            ScreenStop(ScreenSource.Activity, screenId = 1, timestampMs = 0L, ScreenStop.Reason.Hidden, screenTag = null),
+        )
 
     private fun nowMs() = SystemClock.uptimeMillis()
 

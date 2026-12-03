@@ -24,13 +24,15 @@ internal class ActivityScreenSourceTest {
     private sealed interface Emitted {
         data class Start(
             val name: String,
-            val activityId: Int,
+            val screenId: Int,
             val timestampMs: Long,
+            val screenTag: Any?,
             val source: ScreenSource = ScreenSource.Activity,
         ) : Emitted
         data class Stop(
-            val activityId: Int,
+            val screenId: Int,
             val timestampMs: Long,
+            val screenTag: Any?,
             val source: ScreenSource = ScreenSource.Activity,
             val reason: ScreenStop.Reason = Hidden,
         ) : Emitted
@@ -47,8 +49,12 @@ internal class ActivityScreenSourceTest {
         clock = FakeClock()
         eventBus = EventBus(FakeErrorHandler())
         emitted = mutableListOf()
-        eventBus.addHandler(ScreenStart.KEY) { emitted.add(Emitted.Start(it.name, it.activityId, it.timestampMs, it.source)) }
-        eventBus.addHandler(ScreenStop.KEY) { emitted.add(Emitted.Stop(it.activityId, it.timestampMs, it.source, it.reason)) }
+        eventBus.addHandler(ScreenStart.KEY) {
+            emitted.add(Emitted.Start(it.name, it.screenId, it.timestampMs, it.screenTag, it.source))
+        }
+        eventBus.addHandler(ScreenStop.KEY) {
+            emitted.add(Emitted.Stop(it.screenId, it.timestampMs, it.screenTag, it.source, it.reason))
+        }
         first = FirstActivity()
         second = SecondActivity()
     }
@@ -114,11 +120,12 @@ internal class ActivityScreenSourceTest {
 
         assertEquals(
             listOf(
-                Emitted.Start(FIRST, first.getId(), firstResume),
-                Emitted.Stop(first.getId(), firstPause),
-                Emitted.Start(SECOND, second.getId(), secondResume),
-                Emitted.Stop(second.getId(), secondPause),
-                Emitted.Start(FIRST, first.getId(), firstResumeAgain),
+                // each screen is tagged with its activity, so a stop lines up with its start
+                Emitted.Start(FIRST, first.getId(), firstResume, first),
+                Emitted.Stop(first.getId(), firstPause, first),
+                Emitted.Start(SECOND, second.getId(), secondResume, second),
+                Emitted.Stop(second.getId(), secondPause, second),
+                Emitted.Start(FIRST, first.getId(), firstResumeAgain, first),
             ),
             emitted,
         )

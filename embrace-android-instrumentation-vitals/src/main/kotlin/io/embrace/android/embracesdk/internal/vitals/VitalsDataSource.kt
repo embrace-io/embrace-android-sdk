@@ -18,7 +18,7 @@ import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.arch.state.ProcessStateListener
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
-import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTrackerImpl
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessCapture
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadRelay
@@ -89,7 +89,7 @@ internal class VitalsDataSource(
     }
 
     @Volatile
-    private var focalTracker: FocalMomentTracker? = null
+    private var focalTracker: FocalMomentTrackerImpl? = null
 
     @Volatile
     @VisibleForTesting
@@ -139,7 +139,7 @@ internal class VitalsDataSource(
         val cfg = args.configService.config.vitals
         val responsivenessEnabled = args.configService.config.autoDataCapture.interactionResponsivenessCaptureEnabled
         val blockThresholdMs = cfg.interactionResponsivenessBlockThresholdMs
-        val tracker = FocalMomentTracker(
+        val tracker = FocalMomentTrackerImpl(
             scheduler = vitalsScheduler,
             clock = clock,
             eventBus = args.eventBus,

@@ -29,7 +29,7 @@ import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
-internal class FocalMomentTrackerTest {
+internal class FocalMomentTrackerImplTest {
     private val scheduler = FakeVitalsScheduler()
 
     // Every focal moment start, end and block the trackers emit. Each tracker has its own bus, so a test's touches and screen
@@ -41,7 +41,7 @@ internal class FocalMomentTrackerTest {
     private val probingBus = recordingBus()
 
     // Without a probe, as when interaction responsiveness isn't captured.
-    private val tracker = FocalMomentTracker(
+    private val tracker = FocalMomentTrackerImpl(
         scheduler = scheduler,
         clock = { 0L },
         eventBus = eventBus,
@@ -54,7 +54,7 @@ internal class FocalMomentTrackerTest {
     private lateinit var blockCallback: MainThreadProbe.BlockCallback
 
     // With a probe on the paused Robolectric main looper, as when interaction responsiveness is captured.
-    private val probingTracker = FocalMomentTracker(
+    private val probingTracker = FocalMomentTrackerImpl(
         scheduler = scheduler,
         clock = { 0L },
         eventBus = probingBus,
@@ -514,17 +514,17 @@ internal class FocalMomentTrackerTest {
         addHandler(MainThreadBlock.KEY, EventHandler { blocks += it })
     }
 
-    private fun FocalMomentTracker.bus() = if (this === tracker) eventBus else probingBus
+    private fun FocalMomentTrackerImpl.bus() = if (this === tracker) eventBus else probingBus
 
     /** A touch-down that occurred at [eventTime], dispatched now. */
-    private fun FocalMomentTracker.touchDown(eventTime: Long) = touch(MotionEvent.ACTION_DOWN, eventTime)
+    private fun FocalMomentTrackerImpl.touchDown(eventTime: Long) = touch(MotionEvent.ACTION_DOWN, eventTime)
 
-    private fun FocalMomentTracker.touchMove() = touch(MotionEvent.ACTION_MOVE, nowMs())
+    private fun FocalMomentTrackerImpl.touchMove() = touch(MotionEvent.ACTION_MOVE, nowMs())
 
-    private fun FocalMomentTracker.touchEnd() = touch(MotionEvent.ACTION_UP, nowMs())
+    private fun FocalMomentTrackerImpl.touchEnd() = touch(MotionEvent.ACTION_UP, nowMs())
 
     /** Dispatches a touch event of [action] that occurred at [eventTime], as the window callback emits it. */
-    private fun FocalMomentTracker.touch(action: Int, eventTime: Long) {
+    private fun FocalMomentTrackerImpl.touch(action: Int, eventTime: Long) {
         val event = MotionEvent.obtain(eventTime, eventTime, action, 0f, 0f, 0)
         try {
             bus().emit(TOUCH_EVENTS, event)
@@ -534,7 +534,7 @@ internal class FocalMomentTrackerTest {
     }
 
     /** The current screen stops, as a screen source reports it. */
-    private fun FocalMomentTracker.screenStop() =
+    private fun FocalMomentTrackerImpl.screenStop() =
         bus().emit(ScreenStop.KEY, ScreenStop(ScreenSource.Activity, activityId = 1, timestampMs = 0L, ScreenStop.Reason.Hidden))
 
     private fun nowMs() = SystemClock.uptimeMillis()
@@ -559,7 +559,11 @@ internal class FocalMomentTrackerTest {
      * A frame delivered to [target] on the Vitals thread; processed synchronously. [frameDispatchNanos] defaults to
      * the vsync (an instantaneous frame); pass an earlier value to model a frame whose render took time.
      */
-    private fun redraw(vsyncNanos: Long, frameDispatchNanos: Long = vsyncNanos, target: FocalMomentTracker = tracker) =
+    private fun redraw(
+        vsyncNanos: Long,
+        frameDispatchNanos: Long = vsyncNanos,
+        target: FocalMomentTrackerImpl = tracker,
+    ) =
         target.onFrame(vsyncNanos, frameDispatchNanos, jankNanos = 0L, stuckNanos = 0L, expectedFrames = 1)
 
     /** The length of the moment's final window. */

@@ -34,7 +34,7 @@ import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
  * The whole state machine runs on the Vitals handler thread: [onFrame] is delivered there, the settle timeout elapses there, and
  * the main-thread touch and screen events hop onto it via `scheduler.post`, so the state needs no synchronization.
  */
-internal class FocalMomentTracker(
+internal class FocalMomentTrackerImpl(
     private val scheduler: VitalsScheduler,
     private val clock: Clock,
     // Touch and screen events are handled from it once subscribed; focal moment start, end and block events are emitted on it, on

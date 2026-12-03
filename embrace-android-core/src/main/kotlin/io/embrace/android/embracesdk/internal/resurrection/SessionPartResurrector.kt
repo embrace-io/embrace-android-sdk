@@ -40,9 +40,10 @@ class SessionPartResurrector(
 
     /**
      * Returns the envelope [deadPart] should be delivered as, or null if it does not contain exactly one
-     * session part span. [processIdentifier] is the process that persisted it, and [lastWrittenMs] is the
-     * last time it was persisted, if known: when its snapshot was stored in single-file mode, or when its
-     * files were last written in multi-file mode.
+     * session part span. [processIdentifier] is the process that persisted it, or null for a part that does not
+     * record its process, whose native crash then names none. [lastWrittenMs] is the last time it was persisted, if
+     * known: when its snapshot was stored in single-file mode, or when its files were last written in multi-file
+     * mode.
      *
      * The native crash recorded for [deadPart], if any, is attached to the envelope, then sent and reported to
      * [onNativeCrashProcessed] by the work handed to [sendNativeCrash]. That work runs at once unless the caller
@@ -54,7 +55,7 @@ class SessionPartResurrector(
      */
     fun resurrect(
         deadPart: Envelope<SessionPartPayload>,
-        processIdentifier: String,
+        processIdentifier: String?,
         nativeCrashService: NativeCrashService?,
         nativeCrashProvider: (String) -> NativeCrashData?,
         onNativeCrashProcessed: (NativeCrashData) -> Unit,
@@ -111,7 +112,7 @@ class SessionPartResurrector(
         deadPart: Envelope<SessionPartPayload>,
         sessionPartId: String,
         userSessionId: String,
-        processIdentifier: String,
+        processIdentifier: String?,
         nativeCrashService: NativeCrashService,
         nativeCrashProvider: (String) -> NativeCrashData?,
         onNativeCrashProcessed: (NativeCrashData) -> Unit,
@@ -128,12 +129,12 @@ class SessionPartResurrector(
             userSessionId = if (deadSessionPartSpan == null) userSessionId else crash.userSessionId,
             processIdentifier = processIdentifier,
             userSessionProperties = if (deadSessionPartSpan == null) emptyMap() else deadPart.getUserSessionProperties(),
-            metadata = deadSessionPartSpan?.crashMetadata(processIdentifier) ?: mapOf(
-                EmbSessionAttributes.EMB_PROCESS_IDENTIFIER to processIdentifier,
-                EmbSessionAttributes.EMB_STATE to ProcessState.BACKGROUND.description,
-                EmbSessionAttributes.EMB_SESSION_PART_ID to sessionPartId,
-                EmbSessionAttributes.EMB_USER_SESSION_ID to userSessionId,
-            ),
+            metadata = deadSessionPartSpan?.crashMetadata(processIdentifier) ?: buildMap {
+                processIdentifier?.let { put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, it) }
+                put(EmbSessionAttributes.EMB_STATE, ProcessState.BACKGROUND.description)
+                put(EmbSessionAttributes.EMB_SESSION_PART_ID, sessionPartId)
+                put(EmbSessionAttributes.EMB_USER_SESSION_ID, userSessionId)
+            },
             stateJournal = stateJournal,
         )
         onNativeCrashProcessed(crash)
@@ -145,11 +146,13 @@ class SessionPartResurrector(
         deadPart: Envelope<SessionPartPayload>,
         sessionPartId: String,
         userSessionId: String,
-        processIdentifier: String,
+        processIdentifier: String?,
         userSessionProperties: Map<String, String>,
         metadata: Map<String, String>,
         stateJournal: DecodedStateJournal?,
     ) {
+        // filed under the process the log itself will name, which is what the envelope is looked up by when the log
+        // is sent
         val nativeCrashEnvelopeMetadata = createNativeCrashEnvelopeMetadata(
             sessionPartId = sessionPartId,
             processIdentifier = processIdentifier,
@@ -170,8 +173,8 @@ class SessionPartResurrector(
         )
     }
 
-    private fun Span.crashMetadata(processIdentifier: String): Map<String, String> = buildMap {
-        put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
+    private fun Span.crashMetadata(processIdentifier: String?): Map<String, String> = buildMap {
+        processIdentifier?.let { put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, it) }
         attributes?.findAttributeValues(
             setOf(
                 EmbSessionAttributes.EMB_STATE,

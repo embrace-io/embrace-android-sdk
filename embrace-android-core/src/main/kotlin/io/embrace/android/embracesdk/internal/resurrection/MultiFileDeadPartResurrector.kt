@@ -28,15 +28,15 @@ class MultiFileDeadPartResurrector(
 
     /**
      * Returns what [deadPart] should be delivered as, or null if it does not hold exactly one
-     * session part span. [processIdentifier] is the process that persisted it, and
-     * [isLastPartOfUserSession] is whether no later part of the same user session is on disk.
+     * session part span. [processIdentifier] is the process that persisted it, or null if the part does not
+     * record it, and [isLastPartOfUserSession] is whether no later part of the same user session is on disk.
      * [lastWrittenMs] is the last time the part's files were written, if they record it, and [stateJournal]
      * its state journal, if it has one that could be read.
      */
     fun resurrect(
         deadPart: Envelope<SessionPartPayload>,
         directory: SessionPartDirectory,
-        processIdentifier: String,
+        processIdentifier: String?,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
         stateJournal: DecodedStateJournal?,
@@ -73,7 +73,7 @@ class MultiFileDeadPartResurrector(
     fun sendCrashOfUndeliverablePart(
         deadPart: Envelope<SessionPartPayload>,
         directory: SessionPartDirectory,
-        processIdentifier: String,
+        processIdentifier: String?,
         stateJournal: DecodedStateJournal,
     ) {
         val nativeCrashService = nativeCrashServiceProvider() ?: return

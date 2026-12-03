@@ -10,8 +10,9 @@ import io.embrace.android.embracesdk.internal.state.journal.StateValue
  * [limits] it says were reached, and its [close] if the part's end was recorded.
  *
  * [stopShown] is set when the journal's content shows the writer stopped in a live process, so a state may
- * have changed after the last change it lists. [undecodable] is the failure of a record that was all there and could
- * not be decoded, which ended the read. [readFailed] is set when an IO error interrupted a later record.
+ * have changed after the last change it lists. [dropped] holds the complete frames the read passed over, in file
+ * order: none of them is in [changes] or [limits], and nothing else here says they were there. [readFailed] is set
+ * when the read could not get past a later record, for an IO error or for a frame with no locatable end.
  */
 class DecodedStateJournal(
     val opening: StateJournalRecord.Opening,
@@ -19,7 +20,7 @@ class DecodedStateJournal(
     val limits: List<StateJournalRecord.LimitReached>,
     val close: StateJournalRecord.Close?,
     val stopShown: Boolean,
-    val undecodable: Throwable?,
+    val dropped: List<DroppedStateRecord>,
     val readFailed: Boolean,
 ) {
     /**

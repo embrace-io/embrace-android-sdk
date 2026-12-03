@@ -314,7 +314,15 @@ class SessionPartReader(
             recordedProcessIdentifier != processIdProvider()
         }
         return if (isDead) {
-            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs, stateJournal)?.let {
+            val deadPart = DeadPart(
+                envelope = envelope,
+                directory = directory,
+                // a part read with its journal that records its process nowhere is not known to be any launch's, so
+                // its crash is not put down to this one
+                crashProcessIdentifier = if (stateJournal == null) processIdentifier else recordedProcessIdentifier,
+                stateJournal = stateJournal,
+            )
+            resurrect(deadPart, isLastPartOfUserSession, lastWrittenMs)?.let {
                 Deliverable(withChangeLog(it.envelope, directory, stateJournal), processIdentifier, it.afterStored)
             }
         } else {
@@ -324,7 +332,8 @@ class SessionPartReader(
 
     /**
      * Returns the decoded state journal for [directory] when one is present and usable. An unusable journal file
-     * increments the unread counter, and a corrupt record is reported as an SDK error.
+     * increments the unread counter, and each record the read could not use is reported as an SDK error, every time
+     * the part is read.
      */
     private fun readStateJournal(directory: SessionPartDirectory, sessionPartSpan: Span?): DecodedStateJournal? {
         if (!readsStateJournals) {
@@ -333,13 +342,13 @@ class SessionPartReader(
         return when (val read = reconstructionService.readStateJournal(directory)) {
             StateJournalRead.NoJournal -> null
             is StateJournalRead.Unread -> {
-                read.undecodable?.let(::trackUndecodableRecord)
+                read.undecodable?.let { errorHandler.trackSdkError(SdkErrorType.StateJournalRecordUndecodable, it) }
                 countUnreadJournal(directory, sessionPartSpan)
                 null
             }
             is StateJournalRead.Read -> {
                 val journal = read.journal
-                journal.undecodable?.let(::trackUndecodableRecord)
+                journal.dropped.forEach { errorHandler.trackSdkError(it.kind.errorType, it.failure) }
                 // with no span to name the part's process, a journal that does not name it either is no use
                 val namesNoProcess = sessionPartSpan == null && journal.opening.processIdentifier.isEmpty()
                 if (journal.readFailed || namesNoProcess) {
@@ -375,17 +384,13 @@ class SessionPartReader(
         return envelope.copy(data = envelope.data.copy(spans = envelope.data.spans.orEmpty() + changeLog))
     }
 
-    private fun trackUndecodableRecord(failure: Throwable) {
-        errorHandler.trackSdkError(SdkErrorType.StateJournalRecordUndecodable, failure)
-    }
-
     /**
      * Counts the journal of the part in [directory] as left unread, once for the life of this process. A part whose
-     * session span lacks its id could never have produced a state span, so it is excluded from the counter.
+     * session span lacks its id or its start could never have produced a state span, so it is excluded from the
+     * counter.
      */
     private fun countUnreadJournal(directory: SessionPartDirectory, sessionPartSpan: Span?) {
-        val countable = sessionPartSpan == null ||
-            !sessionPartSpan.attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID).isNullOrEmpty()
+        val countable = sessionPartSpan == null || sessionPartSpan.identifiesChangeLog()
         if (countable && unreadJournals.add(directory)) {
             StateCount.JOURNAL_UNREAD.countOn(telemetryService)
         }
@@ -396,32 +401,38 @@ class SessionPartReader(
      * when its files were last written, if they record it.
      */
     private fun resurrect(
-        deadPart: Envelope<SessionPartPayload>,
-        directory: SessionPartDirectory,
-        processIdentifier: String,
+        deadPart: DeadPart,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
-        stateJournal: DecodedStateJournal?,
     ): MultiFileDeadPartResurrector.ResurrectedPart? {
+        var ran = false
         val resurrected = errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, null) {
             deadPartResurrector.resurrect(
-                deadPart = deadPart,
-                directory = directory,
-                processIdentifier = processIdentifier,
+                deadPart = deadPart.envelope,
+                directory = deadPart.directory,
+                processIdentifier = deadPart.crashProcessIdentifier,
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 lastWrittenMs = lastWrittenMs,
-                stateJournal = stateJournal,
-            )
+                stateJournal = deadPart.stateJournal,
+            ).also { ran = true }
         }
         if (resurrected == null) {
-            if (stateJournal != null) {
+            // a resurrection that ran and gave nothing found no one session part span to complete, and that part's
+            // crash is still sent with the state its process recorded. One that threw is a fault of another kind,
+            // which the later sweep of unmatched crashes sends, without state.
+            if (ran && deadPart.stateJournal != null) {
                 // the part is about to be deleted and its journal with it, so this is the last chance to send its
                 // native crash with the state the dead process recorded
                 errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail) {
-                    deadPartResurrector.sendCrashOfUndeliverablePart(deadPart, directory, processIdentifier, stateJournal)
+                    deadPartResurrector.sendCrashOfUndeliverablePart(
+                        deadPart = deadPart.envelope,
+                        directory = deadPart.directory,
+                        processIdentifier = deadPart.crashProcessIdentifier,
+                        stateJournal = deadPart.stateJournal,
+                    )
                 }
             }
-            deleteSessionPartData(directory, "dead session part could not be resurrected")
+            deleteSessionPartData(deadPart.directory, "dead session part could not be resurrected")
         }
         return resurrected
     }
@@ -437,6 +448,9 @@ class SessionPartReader(
         sessionPartId = sessionPartId,
     )
 
+    private fun Span.identifiesChangeLog(): Boolean =
+        startTimeNanos != null && !attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID).isNullOrEmpty()
+
     private fun Envelope<SessionPartPayload>.findProcessIdentifier(): String? =
         getSessionPartSpan()?.attributes?.findAttributeValue(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER)
 
@@ -448,6 +462,17 @@ class SessionPartReader(
         val task: Future<IntakeResult>,
         val afterStored: () -> Unit,
         val timedOut: Boolean = false,
+    )
+
+    /**
+     * A part that a process which has since died left on disk, as it was read back. [crashProcessIdentifier] is the
+     * process its native crash is put down to, which is null if nothing the part holds records it.
+     */
+    private class DeadPart(
+        val envelope: Envelope<SessionPartPayload>,
+        val directory: SessionPartDirectory,
+        val crashProcessIdentifier: String?,
+        val stateJournal: DecodedStateJournal?,
     )
 
     /**

@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.fakes.createStateV2ConfigService
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeResult
+import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStore.Companion.createNativeCrashEnvelopeMetadata
 import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_TYPE
 import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_VERSION
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
@@ -22,6 +23,7 @@ import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.persistence.CompletedSpansWriter
 import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadataWriter
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
@@ -38,6 +40,7 @@ import io.embrace.android.embracesdk.internal.state.journal.StateValue
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -339,6 +342,36 @@ internal class SessionPartReaderStateJournalTest {
     }
 
     @Test
+    fun `spanless part with anonymous journal is dropped by the startup pass with its crash deferred`() {
+        persist(span = otherSpan())
+        writeJournal(opening(""), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        assertTrue(sessionsDir.list().isNullOrEmpty())
+        // nothing says whose part it was, so its journal gives its crash no state
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(1, nativeCrashService.getNativeCrashes().size)
+        assertEquals(listOf(StateCount.JOURNAL_UNREAD.telemetryName), telemetryService.appliedLimits.map { it.first })
+    }
+
+    @Test
+    fun `journal that names no process still serves a part whose session span names one`() {
+        persist(span = sessionSpan(processIdentifier = DEAD_PROCESS_ID), snapshots = listOf(snapshot("running", startSequence = 40)))
+        writeJournal(opening(""), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = false)
+
+        val spans = deliveredSpans()
+        assertEquals("emb-states", spans.last().name)
+        assertEquals("41", spans.endSequenceOf("running"))
+        assertEquals(mapOf(DEAD_PROCESS_ID to DEAD_PROCESS_ID), nativeCrashService.nativeCrashesSent.single().second)
+        assertEquals("network=wan", checkNotNull(nativeCrashService.statesSent.single()).snapshot.packed())
+        assertNoCountsOrErrors()
+    }
+
+    @Test
     fun `unbuildable state span is counted and reported once`() {
         persist(span = sessionSpan(processIdentifier = PROCESS_ID, sessionPartId = PART.sessionPartId).copy(endTimeNanos = null))
         writeJournal(opening(PROCESS_ID), change(41, "wan"), CLOSE)
@@ -352,7 +385,259 @@ internal class SessionPartReaderStateJournalTest {
         assertEquals(listOf(SdkErrorType.StateChangeLogBuildFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
     }
 
-    private fun createReader(configService: FakeConfigService = createStateV2ConfigService()) = SessionPartReader(
+    @Test
+    fun `skipped journal records are reported on each read and leave the state span unmarked`() {
+        persist(span = sessionSpan(processIdentifier = PROCESS_ID))
+        val offsets = writeJournal(
+            opening(PROCESS_ID),
+            change(41, "wan"),
+            change(42, "garbled"),
+            change(43, "retagged"),
+            change(45, "none"),
+            change(44, "late"),
+            change(46, "wifi"),
+            StateJournalRecord.Close(46, 0, null, emptyList()),
+        )
+        RandomAccessFile(journalFile(), "rw").use { file ->
+            // the record of change 42 keeps its frame and loses its content
+            file.seek(offsets[2] + FRAME_HEADER_BYTES)
+            file.write(ByteArray((offsets[3] - offsets[2] - FRAME_HEADER_BYTES).toInt()) { -1 })
+            // the frame of change 43 is whole, under a tag that is not a record's
+            file.seek(offsets[3])
+            file.write(FOREIGN_FRAME_TAG)
+        }
+        intakeService.pendingResults.add(IntakeResult.RETRYABLE_FAILURE)
+        val reader = createReader()
+        reader.readPersistedSessionParts()
+        reader.readPersistedSessionParts()
+
+        with(deliveredSpans().last()) {
+            assertEquals("emb-states", name)
+            // changes 42, 43 and 44 are missing, and nothing on the span says so
+            assertEquals(
+                listOf("41", "45", "46"),
+                checkNotNull(events).map {
+                    it.attributes?.findAttributeValue("emb.app.state.seq")
+                },
+            )
+            assertEquals(Span.Status.UNSET, status)
+            assertNull(attributes?.findAttributeValue("emb.app.state.truncated"))
+            assertNull(attributes?.findAttributeValue("emb.app.state.dropped_changes"))
+        }
+        assertTrue(telemetryService.appliedLimits.toString(), telemetryService.appliedLimits.isEmpty())
+        val oneRead = listOf(
+            SdkErrorType.StateJournalRecordUndecodable,
+            SdkErrorType.StateJournalFrameUnknown,
+            SdkErrorType.StateJournalChangeOutOfOrder,
+        ).map { it.toString() }
+        assertEquals(oneRead + oneRead, errorHandler.sdkErrorMessages.map { it.msg })
+    }
+
+    @Test
+    fun `skipped journal record marks no state stale on the crash log`() {
+        persist(span = sessionSpan(), snapshots = listOf(snapshot("running", startSequence = 41)))
+        val offsets =
+            writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"), change(42, "garbled"), change(43, "none"))
+        RandomAccessFile(journalFile(), "rw").use { file ->
+            file.seek(offsets[2] + FRAME_HEADER_BYTES)
+            file.write(ByteArray((offsets[3] - offsets[2] - FRAME_HEADER_BYTES).toInt()) { -1 })
+        }
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        val state = checkNotNull(nativeCrashService.statesSent.single())
+        assertEquals("network=none", state.snapshot.packed())
+        assertEquals(43L, state.snapshot.sequence)
+        assertTrue(state.staleNames.isEmpty())
+        assertEquals("43", deliveredSpans().endSequenceOf("running"))
+        assertEquals(
+            listOf(SdkErrorType.StateJournalRecordUndecodable.toString()),
+            errorHandler.sdkErrorMessages.map {
+                it.msg
+            },
+        )
+    }
+
+    @Test
+    fun `journal bytes that give no frame end are reported, counted and read as a stop`() {
+        persist(span = sessionSpan())
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        journalFile().appendBytes(GROUP_START + byteArrayOf(0x01, 0x02))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        with(deliveredSpans().last()) {
+            assertEquals("emb-states", name)
+            assertEquals("true", attributes?.findAttributeValue("emb.app.state.truncated"))
+            assertEquals(1, checkNotNull(events).size)
+        }
+        assertEquals(listOf("network"), checkNotNull(nativeCrashService.statesSent.single()).staleNames)
+        assertEquals(listOf(StateCount.JOURNAL_UNREAD.telemetryName), telemetryService.appliedLimits.map { it.first })
+        assertEquals(
+            listOf(SdkErrorType.StateJournalRecordUndecodable.toString()),
+            errorHandler.sdkErrorMessages.map {
+                it.msg
+            },
+        )
+    }
+
+    @Test
+    fun `missing session span start skips the state span silently`() {
+        persist(span = sessionSpan(processIdentifier = PROCESS_ID).copy(startTimeNanos = null))
+        journalFile().writeBytes(byteArrayOf(0x08, 0x63))
+        createReader().readPersistedSessionParts()
+
+        assertEquals(listOf("emb-session"), deliveredSpans().map { it.name })
+        assertNoCountsOrErrors()
+    }
+
+    @Test
+    fun `dead part whose session span has no start still gets end numbers and a stamped crash`() {
+        persist(
+            span = otherSpan(),
+            snapshots = listOf(
+                sessionSpan().copy(startTimeNanos = null, endTimeNanos = null),
+                snapshot("running", startSequence = 41),
+            ),
+        )
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"), change(42, "none"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        val spans = deliveredSpans()
+        assertTrue(spans.none { it.name == "emb-states" })
+        assertEquals("42", spans.endSequenceOf("running"))
+        assertEquals("42", spans.endSequenceOf("emb-session"))
+        assertEquals("network=none", checkNotNull(nativeCrashService.statesSent.single()).snapshot.packed())
+        assertNoCountsOrErrors()
+    }
+
+    @Test
+    fun `crash of a dead part names the process its journal records when its span records none`() {
+        persist(span = sessionSpan(processIdentifier = null))
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        // not the pass at launch: the journal alone says the part is another process's
+        createReader().readPersistedSessionParts(performingResurrection = false)
+
+        assertEquals(mapOf(DEAD_PROCESS_ID to DEAD_PROCESS_ID), nativeCrashService.nativeCrashesSent.single().second)
+        assertEquals("network=wan", checkNotNull(nativeCrashService.statesSent.single()).snapshot.packed())
+    }
+
+    @Test
+    fun `crash of a dead part names no process when neither its span nor its journal records one`() {
+        persist(span = sessionSpan(processIdentifier = null))
+        writeJournal(opening(""), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        // in particular not the process that is reading the part
+        assertEquals(emptyMap<String, String>(), nativeCrashService.nativeCrashesSent.single().second)
+        // and the part's envelope is kept where the envelope of a log that names no process is looked for
+        val lookedUpBy =
+            createNativeCrashEnvelopeMetadata(sessionPartId = PART.sessionPartId, userSessionId = PART.userSessionId)
+        assertNotNull(crashEnvelopes.get(lookedUpBy))
+        assertEquals("network=wan", checkNotNull(nativeCrashService.statesSent.single()).snapshot.packed())
+        assertEquals(listOf("emb-session", "emb-states"), deliveredSpans().map { it.name })
+        assertNoCountsOrErrors()
+    }
+
+    @Test
+    fun `crash of a dead part without a journal still names the reading process when its span records none`() {
+        persist(span = sessionSpan(processIdentifier = null))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertEquals(mapOf(PROCESS_ID to PROCESS_ID), nativeCrashService.nativeCrashesSent.single().second)
+        assertEquals(listOf(null), nativeCrashService.statesSent)
+    }
+
+    @Test
+    fun `dead part with an ended and a running session span under one id is delivered with the ended one`() {
+        persist(span = sessionSpan(), snapshots = listOf(sessionSpan().copy(endTimeNanos = null, name = "emb-session-earlier")))
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertEquals(listOf("emb-session", "emb-states"), deliveredSpans().map { it.name })
+        assertEquals("true", deliveredSpans().last().attributes?.findAttributeValue("emb.app.state.truncated"))
+        assertEquals("network=wan", checkNotNull(nativeCrashService.statesSent.single()).snapshot.packed())
+        assertEquals(mapOf(DEAD_PROCESS_ID to DEAD_PROCESS_ID), nativeCrashService.nativeCrashesSent.single().second)
+    }
+
+    @Test
+    fun `dead part with an ended and a running session span under two ids is dropped after its crash is sent with journal state`() {
+        persist(
+            span = sessionSpan(),
+            snapshots = listOf(sessionSpan(processIdentifier = "other").copy(spanId = OTHER_SPAN_ID, endTimeNanos = null)),
+        )
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        assertTrue(sessionsDir.list().isNullOrEmpty())
+        // matched and described by the span that ended
+        val (crash, described) = nativeCrashService.nativeCrashesSent.single()
+        assertEquals(PART.sessionPartId, crash.sessionPartId)
+        assertEquals(mapOf(DEAD_PROCESS_ID to DEAD_PROCESS_ID), described)
+        assertEquals("network=wan", checkNotNull(nativeCrashService.statesSent.single()).snapshot.packed())
+        assertTrue(nativeCrashService.getNativeCrashes().isEmpty())
+    }
+
+    @Test
+    fun `dead part with two session span ids and no journal defers its native crash`() {
+        persist(span = sessionSpan(), snapshots = listOf(sessionSpan().copy(spanId = OTHER_SPAN_ID, endTimeNanos = null)))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        assertTrue(sessionsDir.list().isNullOrEmpty())
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(1, nativeCrashService.getNativeCrashes().size)
+    }
+
+    @Test
+    fun `dead part with two ended session spans is handled as one with none`() {
+        persist(span = sessionSpan(), secondSpan = sessionSpan().copy(spanId = OTHER_SPAN_ID))
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader().readPersistedSessionParts(performingResurrection = false)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        assertTrue(sessionsDir.list().isNullOrEmpty())
+        // described by what the directory and the journal record, as nothing is taken from either span
+        assertEquals(
+            mapOf(
+                DEAD_PROCESS_ID to DEAD_PROCESS_ID,
+                "background" to "background",
+                PART.sessionPartId to PART.sessionPartId,
+                PART.userSessionId to PART.userSessionId,
+            ),
+            nativeCrashService.nativeCrashesSent.single().second,
+        )
+        assertEquals("network=wan", checkNotNull(nativeCrashService.statesSent.single()).snapshot.packed())
+    }
+
+    @Test
+    fun `dead part whose resurrection throws is dropped and its native crash deferred`() {
+        persist(span = sessionSpan())
+        writeJournal(opening(DEAD_PROCESS_ID), change(41, "wan"))
+        nativeCrashService.addNativeCrashData(nativeCrash())
+        createReader(restoreDecisionProvider = { error("restore decision unavailable") })
+            .readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(intakeService.intakeList.isEmpty())
+        assertTrue(sessionsDir.list().isNullOrEmpty())
+        // only a part with no single session span has its crash sent ahead of the deletion
+        assertTrue(nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(1, nativeCrashService.getNativeCrashes().size)
+    }
+
+    private fun createReader(
+        configService: FakeConfigService = createStateV2ConfigService(),
+        restoreDecisionProvider: () -> UserSessionRestoreDecision? = { null },
+    ) = SessionPartReader(
         sessionsDir = lazy { sessionsDir },
         directoryStore = directoryStore,
         reconstructionService = SessionReconstructionService(lazy { sessionsDir }, errorHandler),
@@ -361,7 +646,7 @@ internal class SessionPartReaderStateJournalTest {
         deadPartResurrector = MultiFileDeadPartResurrector(
             resurrector = SessionPartResurrector(crashEnvelopes),
             nativeCrashServiceProvider = { nativeCrashService },
-            restoreDecisionProvider = { null },
+            restoreDecisionProvider = restoreDecisionProvider,
         ),
         processIdProvider = { PROCESS_ID },
         configService = configService,
@@ -369,7 +654,7 @@ internal class SessionPartReaderStateJournalTest {
         telemetryService = telemetryService,
     )
 
-    private fun persist(span: Span, snapshots: List<Span> = emptyList()) {
+    private fun persist(span: Span, snapshots: List<Span> = emptyList(), secondSpan: Span? = null) {
         directoryStore.create(PART)
         executor.runCurrentlyBlocked()
         val target = SessionPartWriteTarget(lazy { sessionsDir }, clock) { PART }
@@ -382,16 +667,24 @@ internal class SessionPartReaderStateJournalTest {
             sharedLibSymbolMappingSource = { null },
             errorHandler = errorHandler,
         ).write()
-        CompletedSpansWriter(target, errorHandler).write(listOf(span))
+        CompletedSpansWriter(target, errorHandler).write(listOfNotNull(span, secondSpan))
         if (snapshots.isNotEmpty()) {
             SpanSnapshotsWriter(target, errorHandler).write(snapshots)
         }
     }
 
-    private fun writeJournal(vararg records: StateJournalRecord) {
+    /**
+     * Writes [records] as the part's journal, and returns the offset in the file at which each begins.
+     */
+    private fun writeJournal(vararg records: StateJournalRecord): List<Long> {
         val writer = StateJournalWriter(SessionPartWriteTarget(lazy { sessionsDir }, clock) { PART }, errorHandler)
-        records.forEach { assertTrue(writer.append(it)) }
+        var end = VERSION_FRAME_BYTES
+        val offsets = records.map { record ->
+            assertTrue(writer.append(record))
+            end.also { end = journalFile().length() }
+        }
         writer.close()
+        return offsets
     }
 
     private fun journalFile() = File(File(sessionsDir, PART.dirName), "state_journal.pb")
@@ -474,6 +767,19 @@ internal class SessionPartReaderStateJournalTest {
 
         // fewer than the last record holds, so the file ends inside it
         const val CUT_BYTES = 3L
+
+        // the journal's version, which comes before its first record
+        const val VERSION_FRAME_BYTES = 2L
+
+        // a tag and a one-byte length, which is what a record shorter than 128 bytes has before it
+        const val FRAME_HEADER_BYTES = 2L
+
+        // field 7 with a length-delimited payload, where a record is field 2
+        const val FOREIGN_FRAME_TAG = 0x3A
+
+        // field 7 as the start of a group, which carries no length
+        val GROUP_START = byteArrayOf(0x3B)
+        const val OTHER_SPAN_ID = "aaaaaaaaaaaaaaa3"
         const val UNSIGNED_INT_MASK = 0xFFFFFFFFL
 
         val PART = SessionPartDirectory(

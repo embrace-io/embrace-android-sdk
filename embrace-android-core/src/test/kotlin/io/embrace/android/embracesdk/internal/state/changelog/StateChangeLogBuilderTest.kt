@@ -107,6 +107,26 @@ internal class StateChangeLogBuilderTest {
     }
 
     @Test
+    fun `per-state drop count saturates where its two parts add up past an int`() {
+        val close = StateJournalRecord.Close(
+            sequence = 60,
+            refusedChanges = Int.MAX_VALUE,
+            globalLimit = null,
+            tallies = listOf(
+                StateTally("network", Int.MAX_VALUE, Int.MAX_VALUE, 100, StateValue("network", "wan", false), 58),
+                StateTally("power", 1, Int.MAX_VALUE, 100, StateValue("power", "low", false), 59),
+            ),
+        )
+        val span = checkNotNull(builder.build(journal(close = close), sessionPartSpan()))
+
+        with(span.attributeMap()) {
+            assertEquals(Int.MAX_VALUE.toString(), this["emb.app.state.dropped_count.network"])
+            assertEquals(Int.MAX_VALUE.toString(), this["emb.app.state.dropped_count.power"])
+            assertEquals(Int.MAX_VALUE.toString(), this["emb.app.state.dropped_changes"])
+        }
+    }
+
+    @Test
     fun `unclosed journal yields a truncated error span with reached limits`() {
         val limits = listOf(
             StateJournalRecord.LimitReached("network", 100, 55, 1_055),
@@ -178,7 +198,9 @@ internal class StateChangeLogBuilderTest {
         val opening = StateJournalRecord.Opening(PROCESS, 0, 1_000, emptyList(), emptyList())
         val close = StateJournalRecord.Close(sequence, 0, null, limits.keys.map { StateTally(it, 0, 0, null, null, null) })
         val span =
-            checkNotNull(builder.build(DecodedStateJournal(opening, changes, emptyList(), close, false, null, false), sessionPartSpan()))
+            checkNotNull(
+                builder.build(DecodedStateJournal(opening, changes, emptyList(), close, false, emptyList(), false), sessionPartSpan()),
+            )
         assertEquals(1_200, checkNotNull(span.events).size)
 
         val compressed = ByteArrayOutputStream()
@@ -190,7 +212,7 @@ internal class StateChangeLogBuilderTest {
         changes: List<StateJournalRecord.Change> = emptyList(),
         limits: List<StateJournalRecord.LimitReached> = emptyList(),
         close: StateJournalRecord.Close? = StateJournalRecord.Close(40, 0, null, emptyList()),
-    ) = DecodedStateJournal(OPENING, changes, limits, close, stopShown = false, undecodable = null, readFailed = false)
+    ) = DecodedStateJournal(OPENING, changes, limits, close, stopShown = false, dropped = emptyList(), readFailed = false)
 
     private fun sessionPartSpan(partId: String? = PART_ID) = Span(
         traceId = "6c9b1f2ec1d34f3c9a7d0b8e5f2a4c11",

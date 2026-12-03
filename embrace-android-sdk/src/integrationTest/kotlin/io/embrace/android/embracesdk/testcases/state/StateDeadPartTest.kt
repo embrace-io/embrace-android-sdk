@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.testcases.state
 import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.findSpanByName
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
@@ -17,6 +18,22 @@ import io.embrace.android.embracesdk.internal.config.PersistedConfig
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.clock.millisToNanos
+import io.embrace.android.embracesdk.internal.payload.Attribute
+import io.embrace.android.embracesdk.internal.payload.Envelope
+import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
+import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
+import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.payload.LogPayload
+import io.embrace.android.embracesdk.internal.session.persistence.CompletedSpansWriter
+import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadataWriter
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
+import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalWriter
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.journal.StateValue
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
@@ -124,6 +141,164 @@ internal class StateDeadPartTest {
             assertNull(changeLog.attribute("emb.app.state.truncated"))
             assertEquals(Span.Status.UNSET, changeLog.status)
         }
+    }
+
+    @Test
+    fun `garbled journal record goes missing from the state span without a trace on it`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateRecorderRemoteConfig(),
+            testCaseAction = {
+                recordSession(endInBackground = false) {
+                    val test = findDataSource<TestStateDataSource>()
+                    test.onStateChange("before-the-gap", clock.now())
+                    test.onStateChange("the-lost-record", clock.now())
+                    test.onStateChange("after-the-gap", clock.now())
+                    simulateJvmUncaughtException(IllegalStateException("crash"))
+                }
+            },
+        )
+        lateinit var sdkErrors: FakeErrorHandler
+        relaunch(
+            setupAction = {
+                sdkErrors = getFakeErrorHandler().apply { throwOnSdkError = false }
+                journalFiles().single().garbleRecordHolding("the-lost-record")
+            },
+        ) {
+            val changeLog = getSessionEnvelopes(1).single().findChangeLog()
+            assertEquals(listOf("before-the-gap", "after-the-gap"), changeLog.listedValuesOf("test"))
+            val (before, after) = changeLog.events.orEmpty()
+                .filter { it.name == "emb-state-test" }
+                .map { checkNotNull(it.attribute("emb.app.state.seq")).toLong() }
+                .takeLast(2)
+            assertEquals(before + 2, after)
+
+            // the span says how the part opened and nothing else: no limit, no count of what is left out, no sign that
+            // it is incomplete. This fails once a state span says that a record of its journal was passed over.
+            assertEquals(Span.Status.UNSET, changeLog.status)
+            assertNull(changeLog.attribute("emb.error_code"))
+            val beyondTheOpening = checkNotNull(changeLog.attributes).map { it.key.orEmpty() }.filter { key ->
+                key.startsWith("emb.app.state.") && OPENING_KEY_PREFIXES.none(key::startsWith)
+            }
+            assertEquals(emptyList<String>(), beyondTheOpening)
+            // the only trace of it is in the SDK's own error telemetry
+            assertEquals(listOf(SdkErrorType.StateJournalRecordUndecodable.toString()), sdkErrors.sdkErrorMessages.map { it.msg })
+        }
+    }
+
+    @Test
+    fun `killed part with a garbled journal record keeps its other changes, its end numbers and an unmarked crash log`() {
+        lateinit var deadPart: SessionIdsSnapshot
+        killActiveSessionPart(instrumentedConfig = NATIVE_CRASH_CONFIG) {
+            deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+            val test = findDataSource<TestStateDataSource>()
+            test.onStateChange("kept-1", clock.now())
+            checkNotNull(embrace.startSpan("left-running"))
+            test.onStateChange("the-lost-record", clock.now())
+            test.onStateChange("kept-2", clock.now())
+            persistAfterOneInterval()
+        }
+        val crash = nativeCrashOf(deadPart.sessionPartId, deadPart.userSessionId)
+        lateinit var sdkErrors: FakeErrorHandler
+        relaunch(
+            instrumentedConfig = NATIVE_CRASH_CONFIG,
+            setupAction = {
+                sdkErrors = getFakeErrorHandler().apply { throwOnSdkError = false }
+                journalFiles().single().garbleRecordHolding("the-lost-record")
+                setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now()))
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.logInfo("of-the-new-process")
+                }
+            },
+        ) {
+            val dead = getSessionEnvelopes(2).first()
+            val changeLog = dead.findChangeLog()
+            assertEquals(listOf("kept-1", "kept-2"), changeLog.listedValuesOf("test"))
+            // cut short by the kill, which is the only thing its mark says
+            assertEquals("true", changeLog.attribute("emb.app.state.truncated"))
+            val highest = changeLog.listedSequences().last().toString()
+            assertEquals(highest, dead.findSpanByName("left-running").attribute("emb.app.state.end_seq"))
+
+            val crashLog = nativeCrashLogOf(getLogEnvelopes(2))
+            assertEquals("kept-2", crashLog.packedValues()["test"])
+            assertEquals(highest, crashLog.attribute("emb.app.state.seq"))
+            assertTrue(checkNotNull(crashLog.attributes).none { it.key.orEmpty().startsWith("emb.app.state.stale.") })
+            assertEquals(listOf(SdkErrorType.StateJournalRecordUndecodable.toString()), sdkErrors.sdkErrorMessages.map { it.msg })
+        }
+    }
+
+    @Test
+    fun `crash log of a dead part that records no process names none and still travels with that part's envelope`() {
+        val part = plantedPart()
+        testRule.runTest(
+            instrumentedConfig = NATIVE_CRASH_CONFIG,
+            persistedRemoteConfig = stateRecorderRemoteConfig(),
+            setupAction = {
+                plantDeadPart(
+                    part = part,
+                    ended = listOf(sessionPartSpan(part, PLANTED_SPAN_ID, processIdentifier = null, ended = true)),
+                    journal = listOf(openingOf(processIdentifier = ""), changeOf(41, "planted-value")),
+                )
+                val crash = nativeCrashOf(part.sessionPartId, part.userSessionId)
+                setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now()))
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.logInfo("of-the-new-process")
+                }
+            },
+            assertAction = {
+                val logEnvelopes = getLogEnvelopes(2)
+                val crashLog = nativeCrashLogOf(logEnvelopes)
+                assertNull(crashLog.attribute("emb.process_identifier"))
+                assertEquals("planted-value", crashLog.packedValues()["planted"])
+                assertEquals("41", crashLog.attribute("emb.app.state.seq"))
+                // the envelope is the dead part's own, kept beside its spans, and not this launch's
+                val crashEnvelope = logEnvelopes.single { envelope -> envelope.data.logs.orEmpty().any { it === crashLog } }
+                assertEquals(PLANTED_APP_VERSION, crashEnvelope.resource?.appVersion)
+
+                // and the part itself is delivered, with what its journal lists
+                val dead = getSessionEnvelopes(2).first()
+                assertEquals(listOf("planted-value"), dead.findChangeLog().listedValuesOf("planted"))
+            },
+        )
+    }
+
+    @Test
+    fun `dead part holding a finished and an unfinished session span is dropped and its crash log still gets its state`() {
+        val part = plantedPart()
+        testRule.runTest(
+            instrumentedConfig = NATIVE_CRASH_CONFIG,
+            persistedRemoteConfig = stateRecorderRemoteConfig(),
+            setupAction = {
+                // deleting a part that cannot be completed is reported as an SDK error, which is not what is under test
+                getFakeErrorHandler().throwOnSdkError = false
+                plantDeadPart(
+                    part = part,
+                    ended = listOf(sessionPartSpan(part, PLANTED_SPAN_ID, PLANTED_PROCESS, ended = true)),
+                    running = listOf(sessionPartSpan(part, OTHER_PLANTED_SPAN_ID, PLANTED_PROCESS, ended = false)),
+                    journal = listOf(openingOf(PLANTED_PROCESS), changeOf(41, "planted-value")),
+                )
+                val crash = nativeCrashOf(part.sessionPartId, part.userSessionId)
+                setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now()))
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.logInfo("of-the-new-process")
+                }
+            },
+            assertAction = {
+                // only this launch's own part is delivered
+                val own = getSessionEnvelopes(1).single()
+                assertTrue(own.findSessionPartSpan().attribute("emb.session_part_id") != part.sessionPartId)
+                assertTrue(journalFiles().none { it.parentFile?.name.orEmpty().contains(part.sessionPartId) })
+
+                val crashLog = nativeCrashLogOf(getLogEnvelopes(2))
+                assertEquals("planted-value", crashLog.packedValues()["planted"])
+                assertEquals(PLANTED_PROCESS, crashLog.attribute("emb.process_identifier"))
+            },
+        )
     }
 
     @Test
@@ -327,6 +502,124 @@ internal class StateDeadPartTest {
             .filter { it.name == "state_journal.pb" }
             .toList()
 
+    private fun nativeCrashOf(sessionPartId: String, userSessionId: String) = NativeCrashData(
+        nativeCrashId = "dead-process-crash",
+        sessionPartId = sessionPartId,
+        userSessionId = userSessionId,
+        timestamp = 0L,
+        crash = "crash",
+        symbols = null,
+    )
+
+    private fun nativeCrashLogOf(envelopes: List<Envelope<LogPayload>>): Log =
+        envelopes.flatMap { it.data.logs.orEmpty() }.single { it.attribute("emb.type") == EmbType.System.NativeCrash.value }
+
+    /** A session part that an earlier process could have left, with ids that no part of this process has. */
+    private fun plantedPart() = SessionPartDirectory(
+        timestamp = SdkIntegrationTestRule.DEFAULT_SDK_START_TIME_MS - PLANTED_PART_AGE_MS,
+        uuid = "c2610cd1-389f-422a-bfbc-25312c7a599a",
+        userSessionId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        sessionPartId = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    )
+
+    /**
+     * Writes to the device what a process that has died left of [part]: its envelope's resource and metadata, the spans
+     * that had [ended], those still [running], and its state [journal].
+     */
+    private fun EmbraceSetupInterface.plantDeadPart(
+        part: SessionPartDirectory,
+        ended: List<Span>,
+        running: List<Span> = emptyList(),
+        journal: List<StateJournalRecord>,
+    ) {
+        val sessionsDir = lazyOf(testSdkStorage(ApplicationProvider.getApplicationContext()).dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS).toFile())
+        check(File(sessionsDir.value, part.dirName).mkdirs())
+        val target = SessionPartWriteTarget(sessionsDir, getClock()) { part }
+        SessionMetadataWriter(
+            target = target,
+            metadataSource = { EnvelopeMetadata() },
+            resourceSource = { EnvelopeResource(appVersion = PLANTED_APP_VERSION) },
+            envelopeVersion = "0.1.0",
+            envelopeType = "spans",
+            sharedLibSymbolMappingSource = { null },
+            errorHandler = getFakeErrorHandler(),
+        ).write()
+        CompletedSpansWriter(target, getFakeErrorHandler()).write(ended)
+        if (running.isNotEmpty()) {
+            SpanSnapshotsWriter(target, getFakeErrorHandler()).write(running)
+        }
+        val writer = StateJournalWriter(target, getFakeErrorHandler())
+        journal.forEach { check(writer.append(it)) }
+        writer.close()
+    }
+
+    private fun sessionPartSpan(part: SessionPartDirectory, spanId: String, processIdentifier: String?, ended: Boolean) = Span(
+        traceId = "6c9b1f2ec1d34f3c9a7d0b8e5f2a4c11",
+        spanId = spanId,
+        name = "emb-session",
+        startTimeNanos = part.timestamp.millisToNanos(),
+        endTimeNanos = if (ended) (part.timestamp + PLANTED_PART_LENGTH_MS).millisToNanos() else null,
+        status = Span.Status.UNSET,
+        events = emptyList(),
+        attributes = listOfNotNull(
+            Attribute(key = "emb.type", data = "ux.session"),
+            Attribute(key = "emb.state", data = "foreground"),
+            processIdentifier?.let { Attribute(key = "emb.process_identifier", data = it) },
+            Attribute(key = "emb.session_part_id", data = part.sessionPartId),
+            Attribute(key = "emb.user_session_id", data = part.userSessionId),
+        ),
+        links = emptyList(),
+    )
+
+    private fun openingOf(processIdentifier: String) = StateJournalRecord.Opening(
+        processIdentifier = processIdentifier,
+        sequence = 40,
+        partStartTimeMs = SdkIntegrationTestRule.DEFAULT_SDK_START_TIME_MS - PLANTED_PART_AGE_MS,
+        values = listOf(StateValue("planted", "opening-value", false)),
+        notInSessionCounts = emptyList(),
+    )
+
+    private fun changeOf(sequence: Long, value: String) = StateJournalRecord.Change(
+        sequence = sequence,
+        timestampMs = SdkIntegrationTestRule.DEFAULT_SDK_START_TIME_MS - PLANTED_PART_AGE_MS + sequence,
+        name = "planted",
+        value = value,
+        generated = false,
+        attributes = emptyList(),
+    )
+
+    /**
+     * Overwrites the content of the one journal record that holds [text], and leaves the record's frame as it was, so
+     * that the record is all there and decodes to nothing.
+     */
+    private fun File.garbleRecordHolding(text: String) {
+        val bytes = readBytes()
+        val needle = text.toByteArray()
+        var position = VERSION_FRAME_BYTES
+        while (position < bytes.size) {
+            // each record is a tag byte, its length as a varint, and then that many bytes
+            var length = 0
+            var shift = 0
+            var cursor = position + 1
+            do {
+                val byte = bytes[cursor++].toInt()
+                length = length or ((byte and 0x7F) shl shift)
+                shift += 7
+            } while (byte and 0x80 != 0)
+            val content = cursor until cursor + length
+            val holdsText = (content.first..content.last - needle.size + 1).any { start ->
+                needle.indices.all { bytes[start + it] == needle[it] }
+            }
+            if (holdsText) {
+                content.forEach { bytes[it] = -1 }
+                writeBytes(bytes)
+                return
+            }
+            position = cursor + length
+        }
+        error("No journal record holds $text")
+    }
+
     private fun remoteConfigDir(): File =
         testSdkStorage(ApplicationProvider.getApplicationContext()).dir(SdkDir.REMOTE_CONFIG).toFile()
 
@@ -349,6 +642,19 @@ internal class StateDeadPartTest {
     private companion object {
         const val WRITE_INTERVAL_MS = DEFAULT_PERIODIC_CACHE_INTERVAL_MS
         const val TEST_STATE_LIMIT = 100
+
+        // the journal's version, which comes before its first record
+        const val VERSION_FRAME_BYTES = 2
+
+        // what a state span carries of how its part opened
+        val OPENING_KEY_PREFIXES = listOf("emb.app.state.initial_", "emb.app.state.not_in_session_count.")
+
+        const val PLANTED_PART_AGE_MS = 60_000L
+        const val PLANTED_PART_LENGTH_MS = 1_000L
+        const val PLANTED_APP_VERSION = "9.9.9-planted"
+        const val PLANTED_PROCESS = "planted-process"
+        const val PLANTED_SPAN_ID = "aaaaaaaaaaaaaaa1"
+        const val OTHER_PLANTED_SPAN_ID = "aaaaaaaaaaaaaaa2"
 
         val PERSISTENCE_WORKERS = listOf(
             Worker.Background.SessionPersistenceWorker,

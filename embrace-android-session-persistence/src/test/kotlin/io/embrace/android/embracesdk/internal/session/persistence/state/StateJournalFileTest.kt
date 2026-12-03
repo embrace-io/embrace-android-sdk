@@ -3,6 +3,8 @@ package io.embrace.android.embracesdk.internal.session.persistence.state
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.session.persistence.MAX_PART_FILE_BYTES
+import io.embrace.android.embracesdk.internal.session.persistence.MAX_RECORD_BYTES
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
@@ -87,7 +89,7 @@ internal class StateJournalFileTest {
             assertEquals(listOf(TALLY, StateTally("power", 0, 5, null, null, null)), tallies)
         }
         assertFalse(journal.stopShown)
-        assertNull(journal.undecodable)
+        assertTrue(journal.dropped.isEmpty())
         assertFalse(journal.readFailed)
         // the highest of where it opened, its last listed change, the changes its limits refused and its close
         assertEquals(46L, journal.highestSequence)
@@ -129,7 +131,7 @@ internal class StateJournalFileTest {
             assertNull(journal.close)
             // truncation by process death is not a stop marker
             assertFalse(journal.stopShown)
-            assertNull(journal.undecodable)
+            assertTrue(journal.dropped.isEmpty())
             assertFalse(journal.readFailed)
             assertEquals(42L, journal.highestSequence)
         }
@@ -174,53 +176,259 @@ internal class StateJournalFileTest {
             journalFile().deleteRecursively()
         }
 
-        val undecodable = mapOf(
-            "bytes that are not a record" to header() + frame(byteArrayOf(0x0A, 0x7F, 0x01)),
-            "an unrecognized record type" to header() + frame(ByteArray(0)),
-            "a frame that is not a record" to header() + byteArrayOf(0x38, 0x01),
-            "a record longer than one may be" to header() + frame(OPENING),
+        val undecodable = UNDECODABLE_RECORDS + FOREIGN_FRAMES + UNFOLLOWABLE_BYTES + mapOf(
+            "a record longer than one may be" to frame(OPENING),
         )
-        undecodable.forEach { (case, bytes) ->
-            val maxRecordBytes = if (case.startsWith("a record longer")) 4L else Long.MAX_VALUE
-            val outcome = StateJournalReader(Buffer().write(bytes), Long.MAX_VALUE, maxRecordBytes).read()
+        undecodable.forEach { (case, first) ->
+            val maxRecordBytes = if (case.startsWith("a record longer")) 4L else MAX_RECORD_BYTES
+            // what follows shows that the fault is not taken for the end of the file
+            val bytes = header() + first + frame(change(41))
+            val outcome = StateJournalReader(Buffer().write(bytes), MAX_PART_FILE_BYTES, maxRecordBytes).read()
             assertTrue(case, outcome is StateJournalRead.Unread)
             assertNotNull(case, (outcome as StateJournalRead.Unread).undecodable)
         }
     }
 
     @Test
-    fun `corrupt later record truncates the result and sets the stopped flag`() {
-        val start = header() + frame(OPENING) + frame(change(41))
-        val faults = mapOf(
-            "bytes that are not a record" to frame(byteArrayOf(0x0A, 0x7F, 0x01)),
-            "an unrecognized record type" to frame(ByteArray(0)),
-            "a frame that is not a record" to byteArrayOf(0x38, 0x01),
-            "a second opening" to frame(OPENING),
-        )
+    fun `complete later record that cannot be decoded is skipped on its own`() {
+        val faults = UNDECODABLE_RECORDS + mapOf("a second opening" to frame(OPENING))
         faults.forEach { (case, fault) ->
-            val journal = read(start + fault + frame(change(42)))
-            assertEquals(case, listOf(41L), journal.changes.map { it.sequence })
-            assertTrue(case, journal.stopShown)
-            assertNotNull(case, journal.undecodable)
+            val journal = read(START + fault + frame(change(42)) + frame(CLOSE))
+            assertEquals(case, listOf(41L, 42L), journal.changes.map { it.sequence })
+            assertEquals(case, listOf(DroppedStateRecord.Kind.UNDECODABLE), journal.dropped.map { it.kind })
+            assertNotNull(case, journal.close)
+            assertFalse(case, journal.stopShown)
             assertFalse(case, journal.readFailed)
+        }
+    }
+
+    @Test
+    fun `complete later frame that is not a record is skipped on its own`() {
+        FOREIGN_FRAMES.forEach { (case, fault) ->
+            val journal = read(START + fault + frame(change(42)) + frame(CLOSE))
+            assertEquals(case, listOf(41L, 42L), journal.changes.map { it.sequence })
+            assertEquals(case, listOf(DroppedStateRecord.Kind.UNKNOWN_FRAME), journal.dropped.map { it.kind })
+            assertNotNull(case, journal.close)
+            assertFalse(case, journal.stopShown)
+            assertFalse(case, journal.readFailed)
+        }
+    }
+
+    @Test
+    fun `change numbered at or below the last one kept is skipped on its own`() {
+        with(read(START + frame(change(41)) + frame(change(40)) + frame(change(45)) + frame(change(43)) + frame(change(46)))) {
+            // 43 is compared with 45, the last change kept, and not with the 40 before it that was passed over
+            assertEquals(listOf(41L, 45L, 46L), changes.map { it.sequence })
+            assertEquals(List(3) { DroppedStateRecord.Kind.OUT_OF_ORDER }, dropped.map { it.kind })
+            assertFalse(stopShown)
+            assertFalse(readFailed)
+            assertEquals(46L, highestSequence)
+        }
+
+        // the first change has to be numbered above where the journal opened
+        with(read(header() + frame(OPENING) + frame(change(40)) + frame(change(41)))) {
+            assertEquals(listOf(41L), changes.map { it.sequence })
+            assertEquals(listOf(DroppedStateRecord.Kind.OUT_OF_ORDER), dropped.map { it.kind })
+        }
+    }
+
+    @Test
+    fun `skipped records of different kinds are all reported in file order`() {
+        val bytes = START +
+            FOREIGN_FRAMES.getValue("a varint frame") +
+            frame(change(41)) +
+            UNDECODABLE_RECORDS.getValue("bytes that are not a record") +
+            frame(change(42))
+        val journal = read(bytes)
+        assertEquals(listOf(41L, 42L), journal.changes.map { it.sequence })
+        assertEquals(
+            listOf(
+                DroppedStateRecord.Kind.UNKNOWN_FRAME,
+                DroppedStateRecord.Kind.OUT_OF_ORDER,
+                DroppedStateRecord.Kind.UNDECODABLE,
+            ),
+            journal.dropped.map { it.kind },
+        )
+        assertEquals(
+            listOf(
+                SdkErrorType.StateJournalFrameUnknown,
+                SdkErrorType.StateJournalChangeOutOfOrder,
+                SdkErrorType.StateJournalRecordUndecodable,
+            ),
+            journal.dropped.map { it.kind.errorType },
+        )
+    }
+
+    @Test
+    fun `undecodable close, limit or stop record leaves the journal as if it were absent`() {
+        val limit = StateJournalRecord.LimitReached("network", 1, 42, 1_042)
+        with(read(START + garbled(frame(limit)) + frame(change(43)) + garbled(frame(CLOSE)))) {
+            assertEquals(listOf(41L, 43L), changes.map { it.sequence })
+            assertTrue(limits.isEmpty())
+            assertNull(close)
+            assertFalse(stopShown)
+            assertEquals(List(2) { DroppedStateRecord.Kind.UNDECODABLE }, dropped.map { it.kind })
+            // with the limit record gone nothing says a later value was kept out, so no state is named stale
+            assertTrue(checkNotNull(lastListedState()).staleNames.isEmpty())
+        }
+        with(read(START + garbled(frame(StateJournalRecord.Stop)))) {
+            assertFalse(stopShown)
+            assertEquals(listOf(DroppedStateRecord.Kind.UNDECODABLE), dropped.map { it.kind })
+            assertTrue(checkNotNull(lastListedState()).staleNames.isEmpty())
+        }
+    }
+
+    @Test
+    fun `stop record and close record each end the read`() {
+        with(read(START + frame(StateJournalRecord.Stop) + frame(change(42)))) {
+            assertEquals(listOf(41L), changes.map { it.sequence })
+            assertTrue(stopShown)
+            assertFalse(readFailed)
+            assertTrue(dropped.isEmpty())
+            assertEquals(listOf("network", "screen-automatic"), checkNotNull(lastListedState()).staleNames)
+        }
+        // whatever follows a close is ignored, faults included
+        with(read(START + frame(CLOSE) + UNDECODABLE_RECORDS.getValue("bytes that are not a record") + frame(change(47)))) {
+            assertNotNull(close)
+            assertFalse(stopShown)
+            assertTrue(dropped.isEmpty())
+            assertEquals(listOf(41L), changes.map { it.sequence })
+        }
+    }
+
+    @Test
+    fun `bytes that give no frame end stop the read as a failed read does`() {
+        UNFOLLOWABLE_BYTES.forEach { (case, fault) ->
+            val journal = read(START + fault + frame(change(42)) + frame(CLOSE))
+            assertEquals(case, listOf(41L), journal.changes.map { it.sequence })
+            assertEquals(case, listOf(DroppedStateRecord.Kind.UNDECODABLE), journal.dropped.map { it.kind })
+            assertTrue(case, journal.readFailed)
+            assertTrue(case, journal.stopShown)
             assertNull(case, journal.close)
         }
+    }
 
-        // a stop record, and a change whose number does not go up, are not failures to decode
-        listOf(frame(StateJournalRecord.Stop), frame(change(41)), frame(change(40))).forEach { fault ->
-            val journal = read(start + fault + frame(change(42)))
-            assertEquals(listOf(41L), journal.changes.map { it.sequence })
-            assertTrue(journal.stopShown)
-            assertNull(journal.undecodable)
+    @Test
+    fun `frame header cut off by the end of the file ends the read quietly`() {
+        val tornHeaders = mapOf(
+            "a tag and no length" to byteArrayOf(0x12),
+            "a length with no last byte" to byteArrayOf(0x12, 0x85.toByte()),
+            "a tag with no last byte" to byteArrayOf(0x92.toByte()),
+            "a varint frame with no value" to byteArrayOf(0x38),
+        )
+        tornHeaders.forEach { (case, torn) ->
+            val journal = read(START + torn)
+            assertEquals(case, listOf(41L), journal.changes.map { it.sequence })
+            assertTrue(case, journal.dropped.isEmpty())
+            assertFalse(case, journal.stopShown)
+            assertFalse(case, journal.readFailed)
+        }
+    }
+
+    @Test
+    fun `writer and reader measure a record's size with its framing`() {
+        val large = frame(change(42, value = "v".repeat(200)))
+        val bytes = START + large + frame(change(43))
+
+        val atLimit = decode(bytes, maxRecordBytes = large.size.toLong())
+        assertEquals(listOf(41L, 42L, 43L), atLimit.changes.map { it.sequence })
+        assertTrue(atLimit.dropped.isEmpty())
+
+        // one byte under the frame's size is still more than the record inside the frame takes
+        val underLimit = decode(bytes, maxRecordBytes = large.size - 1L)
+        assertEquals(listOf(41L, 43L), underLimit.changes.map { it.sequence })
+        assertEquals(listOf(DroppedStateRecord.Kind.UNDECODABLE), underLimit.dropped.map { it.kind })
+        assertFalse(underLimit.stopShown)
+
+        val fits = StateJournalWriter(target, errorHandler, maxRecordBytes = large.size.toLong())
+        assertTrue(fits.append(OPENING))
+        assertTrue(fits.append(change(42, value = "v".repeat(200))))
+        fits.close()
+        journalFile().delete()
+        val tooLarge = StateJournalWriter(target, errorHandler, maxRecordBytes = large.size - 1L)
+        assertTrue(tooLarge.append(OPENING))
+        assertFalse(tooLarge.append(change(42, value = "v".repeat(200))))
+        assertTrue(tooLarge.stopped)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `oversized record that the file does not hold in full ends the read quietly`() {
+        val large = frame(change(42, value = "v".repeat(200)))
+        val cases = mapOf(
+            "the file ends inside the record" to large.copyOf(large.size - 5),
+            "a length no file could hold" to byteArrayOf(0x12, -1, -1, -1, -1, 0x7F, 0x01, 0x02),
+        )
+        cases.forEach { (case, last) ->
+            val journal = decode(START + last, maxRecordBytes = large.size - 1L)
+            assertEquals(case, listOf(41L), journal.changes.map { it.sequence })
+            assertTrue(case, journal.dropped.isEmpty())
+            assertFalse(case, journal.stopShown)
+            assertFalse(case, journal.readFailed)
         }
 
-        // the first change has to be above where the journal opened, and whatever follows a close is ignored
-        assertTrue(read(header() + frame(OPENING) + frame(change(40))).stopShown)
-        val closed = read(start + frame(CLOSE) + frame(byteArrayOf(0x0A, 0x7F, 0x01)) + frame(change(47)))
-        assertNotNull(closed.close)
-        assertFalse(closed.stopShown)
-        assertNull(closed.undecodable)
-        assertEquals(listOf(41L), closed.changes.map { it.sequence })
+        // as the first record it leaves no journal, as any first record that the file ends inside does
+        val first = StateJournalReader(Buffer().write(header() + large.copyOf(large.size - 5)), MAX_PART_FILE_BYTES, 4L).read()
+        assertSame(StateJournalRead.NoJournal, first)
+    }
+
+    @Test
+    fun `record over the real limit in a real file is skipped, or ends the read where the file ends inside it`() {
+        val limit = MAX_RECORD_BYTES.toInt()
+        // the value that makes a change's frame exactly as large as one record may be
+        val valueLength = (limit - FRAME_OVERHEAD_SEARCHED..limit).first {
+            frame(change(42, value = "v".repeat(it))).size == limit
+        }
+        val atLimit = frame(change(42, value = "v".repeat(valueLength)))
+        val overLimit = frame(change(42, value = "v".repeat(valueLength + 1)))
+
+        assertEquals(listOf(41L, 42L, 43L), read(START + atLimit + frame(change(43))).changes.map { it.sequence })
+        with(read(START + overLimit + frame(change(43)) + frame(CLOSE))) {
+            assertEquals(listOf(41L, 43L), changes.map { it.sequence })
+            assertEquals(listOf(DroppedStateRecord.Kind.UNDECODABLE), dropped.map { it.kind })
+            assertNotNull(close)
+            assertFalse(stopShown)
+        }
+        with(read(START + overLimit.copyOf(overLimit.size - 5))) {
+            assertEquals(listOf(41L), changes.map { it.sequence })
+            assertTrue(dropped.isEmpty())
+            assertFalse(stopShown)
+            assertFalse(readFailed)
+        }
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `frame that is passed over is never held in memory`() {
+        val large = ByteArray(LARGE_FRAME_BYTES)
+        val frames = mapOf(
+            "a record over the limit" to lengthDelimitedFrame(RECORD_TAG_BYTE, large),
+            "a frame that is not a record" to lengthDelimitedFrame(FOREIGN_TAG_BYTE, large),
+        )
+        frames.forEach { (case, frame) ->
+            val source = BufferWatchingSource(START + frame + frame(change(43)))
+            val read = StateJournalReader(source.buffer(), MAX_PART_FILE_BYTES, MAX_RECORD_BYTES).read()
+            assertEquals(case, listOf(41L, 43L), (read as StateJournalRead.Read).journal.changes.map { it.sequence })
+            assertTrue("$case: ${source.mostBuffered} bytes buffered", source.mostBuffered < MAX_RECORD_BYTES)
+        }
+    }
+
+    @Test
+    fun `version frame counts toward the file size limit`() {
+        // room for everything but the last two bytes, which is what the version takes
+        val bytes = START + frame(change(42))
+        assertEquals(listOf(41L, 42L), decode(bytes, maxBytes = bytes.size.toLong()).changes.map { it.sequence })
+        assertEquals(listOf(41L), decode(bytes, maxBytes = bytes.size - 1L).changes.map { it.sequence })
+    }
+
+    @Test
+    fun `nothing past the file size limit is read`() {
+        val limit = (START + frame(change(42))).size + 3L
+        val journal = decode(START + frame(change(42)) + frame(change(43)) + frame(CLOSE), maxBytes = limit)
+        assertEquals(listOf(41L, 42L), journal.changes.map { it.sequence })
+        assertNull(journal.close)
+        assertTrue(journal.dropped.isEmpty())
+        assertFalse(journal.stopShown)
     }
 
     @Test
@@ -229,16 +437,19 @@ internal class StateJournalFileTest {
         val laterRecord = (header() + frame(OPENING) + frame(change(41))).size + 3
         val bytes = header() + frame(OPENING) + frame(change(41)) + frame(change(42))
 
-        val first = StateJournalReader(FailingSource(bytes, firstRecord).buffer(), Long.MAX_VALUE, Long.MAX_VALUE).read()
+        val first = StateJournalReader(FailingSource(bytes, firstRecord).buffer(), MAX_PART_FILE_BYTES, MAX_RECORD_BYTES).read()
         assertTrue(first is StateJournalRead.Unread)
         assertNull((first as StateJournalRead.Unread).undecodable)
 
-        val later = StateJournalReader(FailingSource(bytes, laterRecord).buffer(), Long.MAX_VALUE, Long.MAX_VALUE).read()
-        val journal = (later as StateJournalRead.Read).journal
-        assertEquals(listOf(41L), journal.changes.map { it.sequence })
-        assertTrue(journal.readFailed)
-        assertTrue(journal.stopShown)
-        assertNull(journal.undecodable)
+        // the error can come while a frame's header is looked at, or while its record is read
+        listOf(laterRecord - 3, laterRecord).forEach { failAt ->
+            val later = StateJournalReader(FailingSource(bytes, failAt).buffer(), MAX_PART_FILE_BYTES, MAX_RECORD_BYTES).read()
+            val journal = (later as StateJournalRead.Read).journal
+            assertEquals(listOf(41L), journal.changes.map { it.sequence })
+            assertTrue(journal.readFailed)
+            assertTrue(journal.stopShown)
+            assertTrue(journal.dropped.isEmpty())
+        }
     }
 
     @Test
@@ -331,28 +542,36 @@ internal class StateJournalFileTest {
         return read()
     }
 
+    /** What a reader held to [maxBytes] for the file and [maxRecordBytes] for one record makes of [bytes]. */
+    private fun decode(
+        bytes: ByteArray,
+        maxBytes: Long = MAX_PART_FILE_BYTES,
+        maxRecordBytes: Long = MAX_RECORD_BYTES,
+    ): DecodedStateJournal {
+        val read = StateJournalReader(Buffer().write(bytes), maxBytes, maxRecordBytes).read()
+        return (read as StateJournalRead.Read).journal
+    }
+
     private fun journalFile(): File = File(File(sessionsDir, PART.dirName), "state_journal.pb")
 
     private fun assertNoSdkErrors() = assertTrue(errorHandler.sdkErrorMessages.toString(), errorHandler.sdkErrorMessages.isEmpty())
 
-    private fun header(version: Int = 1): ByteArray = StateJournalProto.ADAPTER.encode(StateJournalProto(format_version = version))
-
-    private fun frame(record: StateJournalRecord): ByteArray =
-        StateJournalProto.ADAPTER.encode(StateJournalProto(records = listOf(record.toProto())))
-
-    /** A frame laid out as a record whose content is [record], whatever that is. */
-    private fun frame(record: ByteArray): ByteArray = byteArrayOf(0x12, record.size.toByte()) + record
-
-    private fun change(
-        sequence: Long,
-        value: String = "value-$sequence",
-        generated: Boolean = false,
-        attributes: List<String> = emptyList(),
-        timestampMs: Long = 1_000 + sequence,
-    ) = StateJournalRecord.Change(sequence, timestampMs, "network", value, generated, attributes)
+    /** [frame] with its header kept and every byte of its record replaced, so that it is whole and decodes to nothing. */
+    private fun garbled(frame: ByteArray): ByteArray = frame.copyOf(2) + ByteArray(frame.size - 2) { -1 }
 
     private fun StateJournalRecord.Opening.copy(values: List<StateValue>, counts: List<StateChangeCount>) =
         StateJournalRecord.Opening(processIdentifier, sequence, partStartTimeMs, values, counts)
+
+    /**
+     * Hands out [bytes] and notes the most that the reader it feeds ever held in its buffer.
+     */
+    private class BufferWatchingSource(bytes: ByteArray) : ForwardingSource(bytes.inputStream().source()) {
+        var mostBuffered = 0L
+            private set
+
+        override fun read(sink: Buffer, byteCount: Long): Long =
+            super.read(sink, byteCount).also { mostBuffered = maxOf(mostBuffered, sink.size) }
+    }
 
     /**
      * Fails the read with an error once [failAt] bytes have been handed out.
@@ -416,5 +635,72 @@ internal class StateJournalFileTest {
         )
         val TALLY = StateTally("network", 3, 1, 2, StateValue("network", "none", false), 46)
         val CLOSE = StateJournalRecord.Close(46, 3, 10_000, listOf(TALLY, StateTally("power", 0, 5, null, null, null)))
+
+        /** A journal as far as its first change, numbered 41. */
+        val START: ByteArray = header() + frame(OPENING) + frame(change(41))
+
+        /** Frames laid out as records, each whole, that hold no record this SDK knows. */
+        val UNDECODABLE_RECORDS: Map<String, ByteArray> = mapOf(
+            "bytes that are not a record" to frame(byteArrayOf(0x0A, 0x7F, 0x01)),
+            "an unrecognized record type" to frame(ByteArray(0)),
+        )
+
+        /** Whole frames that are not laid out as records. */
+        val FOREIGN_FRAMES: Map<String, ByteArray> = mapOf(
+            "a varint frame" to byteArrayOf(0x38, 0x01),
+            "a 64-bit frame" to byteArrayOf(0x39) + ByteArray(8),
+            "a 32-bit frame" to byteArrayOf(0x3D) + ByteArray(4),
+            "a length-delimited frame under another tag" to byteArrayOf(0x3A, 0x02, 0x01, 0x02),
+            "a second version frame" to header(),
+            "a varint under the tag records have" to byteArrayOf(0x10, 0x05),
+        )
+
+        /** Bytes that start a frame and do not say where the frame ends. */
+        val UNFOLLOWABLE_BYTES: Map<String, ByteArray> = mapOf(
+            "a group start" to byteArrayOf(0x3B),
+            "a group end" to byteArrayOf(0x3C),
+            "an encoding protobuf does not have" to byteArrayOf(0x3E),
+            "a zero tag" to byteArrayOf(0x00, 0x01),
+            "a tag that never ends" to ByteArray(11) { -1 },
+            "a length that never ends" to byteArrayOf(0x12) + ByteArray(11) { -1 },
+        )
+
+        fun header(version: Int = 1): ByteArray = StateJournalProto.ADAPTER.encode(StateJournalProto(format_version = version))
+
+        fun frame(record: StateJournalRecord): ByteArray =
+            StateJournalProto.ADAPTER.encode(StateJournalProto(records = listOf(record.toProto())))
+
+        /** A frame laid out as a record whose content is [record], whatever that is. */
+        fun frame(record: ByteArray): ByteArray = byteArrayOf(0x12, record.size.toByte()) + record
+
+        /** A length-delimited frame under [tagByte] that holds [content], of any length. */
+        fun lengthDelimitedFrame(tagByte: Byte, content: ByteArray): ByteArray {
+            val length = Buffer()
+            var rest = content.size
+            while (rest >= 0x80) {
+                length.writeByte((rest and 0x7F) or 0x80)
+                rest = rest ushr 7
+            }
+            length.writeByte(rest)
+            return byteArrayOf(tagByte) + length.readByteArray() + content
+        }
+
+        // field 2, which is a record, and field 7, which is nothing, each with a length-delimited payload
+        const val RECORD_TAG_BYTE: Byte = 0x12
+        const val FOREIGN_TAG_BYTE: Byte = 0x3A
+
+        // more than a change's frame holds beside its value
+        const val FRAME_OVERHEAD_SEARCHED = 64
+
+        // several times the most one record may take
+        const val LARGE_FRAME_BYTES = 5 * 1024 * 1024
+
+        fun change(
+            sequence: Long,
+            value: String = "value-$sequence",
+            generated: Boolean = false,
+            attributes: List<String> = emptyList(),
+            timestampMs: Long = 1_000 + sequence,
+        ) = StateJournalRecord.Change(sequence, timestampMs, "network", value, generated, attributes)
     }
 }

@@ -113,7 +113,7 @@ class StateJournalWriter(
      * Whether a record of [frame] can be appended and still leave room to say that the writer stopped.
      */
     private fun fits(frame: Frame, sizeAfter: Long): Boolean =
-        frame.recordSize <= maxRecordBytes && sizeAfter + STOP_FRAME.size <= maxBytes
+        frame.bytes.size <= maxRecordBytes && sizeAfter + STOP_FRAME.size <= maxBytes
 
     private fun stop(sayStopped: Boolean) {
         stopped = true
@@ -168,13 +168,11 @@ class StateJournalWriter(
     }
 
     /**
-     * A record as it is appended: its bytes with the framing around them, and the size of the record alone, which is
-     * what the limit on one record is measured against when the file is read back.
+     * A record as it is appended: its bytes with the framing around them, which together are what the limit on one
+     * record is measured against, here and when the file is read back.
      */
     private class Frame(record: StateJournalRecord) {
-        private val proto = record.toProto()
-        val recordSize: Int = StateRecordProto.ADAPTER.encodedSize(proto)
-        val bytes: ByteArray = StateJournalProto.ADAPTER.encode(StateJournalProto(records = listOf(proto)))
+        val bytes: ByteArray = StateJournalProto.ADAPTER.encode(StateJournalProto(records = listOf(record.toProto())))
     }
 
     private companion object {

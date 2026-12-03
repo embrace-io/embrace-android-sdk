@@ -165,7 +165,7 @@ class ErrorHandlerImpl(
         // according to what the new state is. So when it says the handler is no longer buffering, it will either
         // record the error directly or drop it, bypassing the buffer either way since it's no longer buffering.
         while (true) {
-            when (val state = handlerState.get()) {
+            when (val state: HandlerState = handlerState.get()) {
                 // Drop the error if the handler is closed
                 HandlerState.Closed -> return false
 

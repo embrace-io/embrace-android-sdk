@@ -1,7 +1,7 @@
 package io.embrace.android.embracesdk.macrobenchmark.app
 
 import io.embrace.android.embracesdk.benchmark.scenario.ScenarioScope
-import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.api.SdkApi
 
 /**
  * Runs a scenario in the app against the SDK under test, in real time: the clock is the device's, a scenario

@@ -1,4 +1,4 @@
-package io.embrace.android.embracesdk.internal.api
+package io.embrace.android.embracesdk.api
 
 import io.embrace.android.embracesdk.annotation.InternalApi
 

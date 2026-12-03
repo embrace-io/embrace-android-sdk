@@ -4,7 +4,7 @@ import io.embrace.android.embracesdk.annotation.InternalApi
 
 /**
  * Sets the optional properties of a log recorded with
- * [io.embrace.android.embracesdk.internal.api.LoggingApi.logMessage].
+ * [io.embrace.android.embracesdk.api.LoggingApi.logMessage].
  *
  * Call [setException] to attach a [Throwable], or [setCustomStacktrace] to attach a stacktrace without one.
  * Only the last of these calls is kept.

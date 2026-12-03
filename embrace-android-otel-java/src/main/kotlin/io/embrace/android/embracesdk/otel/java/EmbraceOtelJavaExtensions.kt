@@ -3,8 +3,8 @@
 package io.embrace.android.embracesdk.otel.java
 
 import android.util.Log
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.config.OTelConfig
-import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.kotlin.aliases.OtelJavaLogRecordExporter
 import io.opentelemetry.kotlin.aliases.OtelJavaLogRecordProcessor

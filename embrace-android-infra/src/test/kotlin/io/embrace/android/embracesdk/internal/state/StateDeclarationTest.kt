@@ -19,6 +19,9 @@ internal class StateDeclarationTest {
                 "emb.state.",
                 "emb.state",
                 "",
+                "   ",
+                // still blank where the cut would end it in a mark
+                " ".repeat(StateLimits.MAX_ATTRIBUTE_KEY_LENGTH + 1),
                 "one",
                 "one",
                 // one key once both are cut

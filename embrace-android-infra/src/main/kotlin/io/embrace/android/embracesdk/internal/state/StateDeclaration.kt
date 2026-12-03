@@ -25,8 +25,10 @@ class StateDeclaration(
      */
     val attributeKeys: List<String> = attributeKeys
         .asSequence()
+        // judged before the cut, which would end a long run of spaces in a mark that is not blank
+        .filterNot { it.isBlank() }
         .map { PropertyUtils.truncate(it, StateLimits.MAX_ATTRIBUTE_KEY_LENGTH) }
-        .filterNot { it.isBlank() || isReserved(it) }
+        .filterNot(::isReserved)
         .distinct()
         .take(StateLimits.MAX_ATTRIBUTE_KEYS)
         .toList()

@@ -6,6 +6,8 @@ import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
+import io.embrace.android.embracesdk.internal.otel.sdk.StoreDataResult
+import io.embrace.android.embracesdk.internal.payload.Log
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
@@ -111,6 +113,19 @@ internal class DefaultLogRecordExporterTest {
         assertEquals(OperationResultCode.Success, result)
         assertEquals(1, logSink.logsForNextBatch().size)
         assertEquals(1, workingExporter.exportedLogs.size)
+    }
+
+    @Test
+    fun `failed store keeps the log from every external exporter`() {
+        val failingSink = object : LogSink by LogSinkImpl(FakeErrorHandler()) {
+            override fun storeLogs(logs: List<Log>): StoreDataResult = StoreDataResult.FAILURE
+        }
+        val externalExporter = FakeLogRecordExporter()
+
+        val result = exporter(failingSink, listOf(externalExporter)).exportInline(listOf(FakeReadWriteLogRecord()))
+
+        assertEquals(OperationResultCode.Failure, result)
+        assertTrue(externalExporter.exportedLogs.isEmpty())
     }
 
     @Test

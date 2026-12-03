@@ -218,7 +218,7 @@ internal class StateSwitchTest {
             assertAction = {
                 val envelope = getSingleSessionEnvelope()
                 val changeLog = envelope.findChangeLog()
-                assertTrue(changeLog.listedValuesOf("network").isNotEmpty())
+                assertEquals("wifi", changeLog.listedValuesOf("network").last())
                 assertEquals(listOf("low", "normal"), changeLog.listedValuesOf("power"))
 
                 // the same two conditions are still sent the older way: this fails once those sources are retired

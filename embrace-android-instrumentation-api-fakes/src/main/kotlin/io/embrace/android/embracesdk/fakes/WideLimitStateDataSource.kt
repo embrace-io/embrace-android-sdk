@@ -21,8 +21,11 @@ class WideLimitStateDataSource(
         const val STATE_NAME: String = "test-wide"
         const val MAX_TRANSITIONS: Int = 20_000
 
+        /** The keys a state may declare that the SDK also writes on the record it makes for an app of a change. */
+        val SDK_WRITTEN_KEYS: List<String> = listOf("emb.type", "emb.entity.type", "emb.entity.id", "log.record.uid")
+
         /** More keys than a declaration may keep, so a test can observe the cap. */
-        val ATTRIBUTE_KEYS: List<String> = List(9) { "wide.key${it + 1}" }
+        val ATTRIBUTE_KEYS: List<String> = SDK_WRITTEN_KEYS + List(5) { "wide.key${it + 5}" }
     }
 }
 

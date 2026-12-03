@@ -60,6 +60,18 @@ internal class NavigationStateDataSourceRecorderTest {
     }
 
     @Test
+    fun `change away from a hosted screen takes its attributes from the native attribute sources`() {
+        args.navigationTrackingService.addScreenAttributesSource { setAttribute -> setAttribute("smoothness.dropped_frames", "3") }
+        checkNotNull(declarations.single().hostedReports).onHostedReport("hosted-home", args.clock.tick())
+        args.eventBus.emitState(CurrentScreen.KEY, CurrentScreen(Screen.Named("native-cart"), args.clock.tick()))
+
+        assertEquals(listOf("Initializing", "hosted-home", "native-cart"), updates.map { it.value })
+        // the placeholder the hosted screen replaced was no app screen, so nothing describes it
+        assertTrue(updates[1].attributes.isEmpty())
+        assertEquals(mapOf("smoothness.dropped_frames" to "3"), updates.last().attributes)
+    }
+
+    @Test
     fun `nothing is started for the screen where a session part would have started a span`() {
         assertTrue(args.destination.createdStateTokens.isEmpty())
         assertTrue(dataSource.currentStateAttributes().isEmpty())

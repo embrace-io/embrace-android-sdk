@@ -49,4 +49,23 @@ internal class NetworkStateDataSourceRecorderTest {
         assertEquals(3, updates.size)
         assertTrue(updates.none { it.generated })
     }
+
+    @Test
+    fun `every network status is reported under the text the per-state span has for it`() {
+        listOf(
+            ConnectivityStatus.Wifi(true),
+            ConnectivityStatus.Wifi(false),
+            ConnectivityStatus.Wan(true),
+            ConnectivityStatus.Wan(false),
+            ConnectivityStatus.Unknown(false),
+            ConnectivityStatus.Unverified,
+            ConnectivityStatus.None,
+            ConnectivityStatus.Unknown(true),
+        ).forEach(dataSource::onNetworkConnectivityStatusChanged)
+
+        assertEquals(
+            listOf("unknown", "wifi", "wifi_connecting", "wan", "wan_connecting", "unknown_connecting", "unverified", "none", "unknown"),
+            updates.map { it.value },
+        )
+    }
 }

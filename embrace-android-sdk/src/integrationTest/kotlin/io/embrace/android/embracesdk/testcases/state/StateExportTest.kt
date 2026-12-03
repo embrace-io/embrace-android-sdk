@@ -269,6 +269,66 @@ internal class StateExportTest {
     }
 
     @Test
+    fun `declared keys that the sdk also writes carry the sdk's values when exported and the state's in the payload`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateRecorderRemoteConfig(),
+            preSdkStartAction = { embrace.addLogRecordExporter(appLogs) },
+            testCaseAction = {
+                recordSession {
+                    val wide = findDataSource<WideLimitStateDataSource>()
+                    wide.onStateChange("b", clock.now(), WideLimitStateDataSource.ATTRIBUTE_KEYS.associateWith { "declared-$it" })
+                    awaitEvents(CHANGE_EVENT) { it.attributes["emb.app.state.name"] == "test-wide" && it.attributes[NEW_VALUE] == "b" }
+                }
+            },
+            assertAction = {
+                val envelope = getSingleSessionEnvelope()
+                val listed = checkNotNull(envelope.findChangeLog().events).last { it.name == "emb-state-test-wide" }
+                WideLimitStateDataSource.SDK_WRITTEN_KEYS.forEach { key ->
+                    assertEquals("declared-$key", listed.attribute(key))
+                }
+
+                val exported = events(CHANGE_EVENT).single { it.attributes["emb.app.state.name"] == "test-wide" }.attributes
+                assertEquals("state", exported["emb.type"])
+                assertEquals("process", exported["emb.entity.type"])
+                assertEquals(envelope.findSessionPartSpan().attribute("emb.process_identifier"), exported["emb.entity.id"])
+                val recordId = exported["log.record.uid"] as String
+                assertTrue(recordId.isNotEmpty())
+                assertFalse(recordId.startsWith("declared-"))
+                // a key the SDK does not write itself arrives as the state gave it
+                assertEquals("declared-wide.key5", exported["wide.key5"])
+            },
+        )
+    }
+
+    @Test
+    fun `snapshot record exported late still carries the number its part opened at`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateRecorderRemoteConfig(),
+            preSdkStartAction = { embrace.addLogRecordExporter(appLogs) },
+            testCaseAction = {
+                val replay = testRule.setup.getFakedWorkerExecutor(Worker.Background.StateReplayWorker)
+                replay.blockingMode = true
+                recordSession {
+                    findDataSource<TestStateDataSource>().onStateChange("a", clock.now())
+                    findDataSource<TestStateDataSource>().onStateChange("b", clock.now())
+                    // nothing was exported while the part's first changes were made
+                    assertTrue(events(SNAPSHOT_EVENT).isEmpty())
+                    replay.runCurrentlyBlocked()
+                    replay.blockingMode = false
+                    awaitEvents(CHANGE_EVENT) { it.attributes[NEW_VALUE] == "b" }
+                }
+            },
+            assertAction = {
+                val changeLog = getSingleSessionEnvelope().findChangeLog()
+                val snapshot = events(SNAPSHOT_EVENT).single()
+                assertEquals(changeLog.attribute("emb.app.state.initial_seq")?.toLong(), snapshot.attributes["emb.app.state.seq"])
+                // and the values the part opened with, not the ones held by the time it was exported
+                assertEquals("UNKNOWN", snapshot.attributes["emb.app.state.value.test"])
+            },
+        )
+    }
+
+    @Test
     fun `stalled disk writes delay exported change records but not stamps or span links`() {
         testRule.runTest(
             persistedRemoteConfig = stateRecorderRemoteConfig(),

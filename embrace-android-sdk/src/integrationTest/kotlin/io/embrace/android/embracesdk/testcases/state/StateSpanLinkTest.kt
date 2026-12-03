@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.testframework.assertions.findChangeLog
 import io.embrace.android.embracesdk.testframework.assertions.stateRecorderRemoteConfig
 import io.embrace.android.embracesdk.testframework.assertions.valuesAt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -117,6 +118,33 @@ internal class StateSpanLinkTest {
     }
 
     @Test
+    fun `completed span that started before the snapshot window reaches carries neither sequence number`() {
+        testRule.runTest(
+            persistedRemoteConfig = stateRecorderRemoteConfig(),
+            testCaseAction = {
+                recordSession {
+                    val wide = findDataSource<WideLimitStateDataSource>()
+                    wide.onStateChange("before", clock.now())
+                    clock.tick(10)
+                    val startedAt = clock.now()
+                    clock.tick(10)
+                    repeat(CHANGES_PAST_WINDOW) {
+                        wide.onStateChange("v$it", clock.now())
+                        clock.tick(1)
+                    }
+                    embrace.recordCompletedSpan("started-too-long-ago", startedAt, clock.now())
+                }
+            },
+            assertAction = {
+                val span = getSingleSessionEnvelope().findSpanByName("started-too-long-ago")
+                assertNull(span.attribute("emb.app.state.seq"))
+                // states changed while it ran, and still it gets no end number: its start could not be placed
+                assertNull(span.attribute("emb.app.state.end_seq"))
+            },
+        )
+    }
+
+    @Test
     fun `custom span attributes with the reserved state prefix are rejected`() {
         testRule.runTest(
             persistedRemoteConfig = stateRecorderRemoteConfig(),
@@ -124,9 +152,10 @@ internal class StateSpanLinkTest {
                 recordSession {
                     findDataSource<TestStateDataSource>().onStateChange("first", clock.now())
                     val span = checkNotNull(embrace.startSpan("written-to"))
-                    span.addAttribute("emb.app.state.seq", "spoofed")
-                    span.addAttribute("emb.app.state.custom", "spoofed")
-                    span.addAttribute("emb.state.custom", "kept")
+                    // refused the way any attribute the span does not take is refused
+                    assertFalse(span.addAttribute("emb.app.state.seq", "spoofed"))
+                    assertFalse(span.addAttribute("emb.app.state.custom", "spoofed"))
+                    assertTrue(span.addAttribute("emb.state.custom", "kept"))
                     span.stop()
                 }
             },
@@ -137,5 +166,10 @@ internal class StateSpanLinkTest {
                 assertEquals("kept", span.attribute("emb.state.custom"))
             },
         )
+    }
+
+    private companion object {
+        // more changes than the recorder keeps snapshots of
+        const val CHANGES_PAST_WINDOW = 70
     }
 }

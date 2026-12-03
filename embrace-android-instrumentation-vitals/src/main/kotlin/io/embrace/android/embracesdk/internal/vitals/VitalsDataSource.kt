@@ -168,8 +168,7 @@ internal class VitalsDataSource(
         val smoothness = SmoothnessCapture(
             eventBus = args.eventBus,
             emit = ::emitSmoothnessResult,
-            idleThresholdMs = cfg.smoothnessIdleThresholdMs,
-            heldIdleThresholdMs = cfg.smoothnessHeldIdleThresholdMs,
+            tracker = tracker,
             jankHeuristicMultiplier = cfg.jankHeuristicMultiplier,
         )
         smoothnessCapture = smoothness

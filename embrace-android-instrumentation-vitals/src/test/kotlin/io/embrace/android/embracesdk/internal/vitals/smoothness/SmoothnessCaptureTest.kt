@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
 import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentType
 import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import io.embrace.android.embracesdk.internal.vitals.fake.FakeFocalMomentTracker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,8 +18,7 @@ internal class SmoothnessCaptureTest {
     private val capture = SmoothnessCapture(
         eventBus = eventBus,
         emit = emitted::add,
-        idleThresholdMs = 150L,
-        heldIdleThresholdMs = 600L,
+        tracker = FakeFocalMomentTracker(idleThresholdMs = 150L, heldIdleThresholdMs = 600L),
         jankHeuristicMultiplier = 2.5,
     ).apply { subscribe() }
 

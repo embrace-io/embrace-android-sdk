@@ -7,20 +7,20 @@ import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.FrameListener
-import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTrackerImpl
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
 
 /**
  * Captures the smoothness of each focal moment: every frame's jank between the moment's start and end events, normalized to a
  * 60fps reference frame, emitted as a [SmoothnessResult] when it ends. A focal moment that rendered no frames emits nothing.
  *
- * Frames must reach it after the [FocalMomentTrackerImpl], so that a frame which ends a focal moment does so before it could be
+ * Frames must reach it after the [tracker], so that a frame which ends a focal moment does so before it could be
  * counted. Everything runs on the Vitals thread.
  */
 internal class SmoothnessCapture(
     private val eventBus: EventBus,
     private val emit: (SmoothnessResult) -> Unit,
-    private val idleThresholdMs: Long = FocalMomentTrackerImpl.DEFAULT_IDLE_THRESHOLD_MS,
-    private val heldIdleThresholdMs: Long = FocalMomentTrackerImpl.DEFAULT_HELD_IDLE_THRESHOLD_MS,
+    // Its settle thresholds are reported with each result.
+    private val tracker: FocalMomentTracker,
     private val jankHeuristicMultiplier: Double = DEFAULT_JANK_HEURISTIC_MULTIPLIER,
 ) : FrameListener {
 
@@ -79,8 +79,8 @@ internal class SmoothnessCapture(
                 durationMs = (end.endUptimeNanos - end.startUptimeNanos).nanosToMillis(),
                 frameCount = frameCount,
                 normalizedDroppedFrames = normalizedDroppedFrames,
-                idleThresholdMs = idleThresholdMs,
-                heldIdleThresholdMs = heldIdleThresholdMs,
+                idleThresholdMs = tracker.idleThresholdMs,
+                heldIdleThresholdMs = tracker.heldIdleThresholdMs,
                 jankHeuristicMultiplier = jankHeuristicMultiplier,
             ),
         )

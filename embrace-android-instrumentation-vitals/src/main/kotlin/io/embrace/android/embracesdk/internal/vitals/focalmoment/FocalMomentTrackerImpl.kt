@@ -27,8 +27,11 @@ import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
  * threshold, or when a screen change interrupts it. Its start and end are emitted as [FocalMomentStart] / [FocalMomentEnd] events,
  * which the vitals captures observe to capture their own data over each moment.
  *
- * A quiet moment only settles once a round trip through the main thread shows that the main thread isn't busy, so a moment never
- * ends while the main thread is blocked. When interaction responsiveness is captured, a [MainThreadProbe] also runs while a moment
+ * Focal moments are time-adjusted to cover any poor user experiences. The start will get back-dated if there was a frame busy rendering
+ * when the focal moment opened. While a quiet moment only settles once a round trip through the main thread shows that the main thread
+ * isn't busy, so a moment never ends while the main thread is blocked.
+ *
+ * When interaction responsiveness is captured, a [MainThreadProbe] also runs while a moment
  * is open, and each block it reports is emitted as a [MainThreadBlock] event; blocks don't affect the moment itself.
  *
  * The whole state machine runs on the Vitals handler thread: [onFrame] is delivered there, the settle timeout elapses there, and
@@ -40,11 +43,11 @@ internal class FocalMomentTrackerImpl(
     // Touch and screen events are handled from it once subscribed; focal moment start, end and block events are emitted on it, on
     // the Vitals thread.
     private val eventBus: EventBus,
-    private val idleThresholdMs: Long = DEFAULT_IDLE_THRESHOLD_MS,
-    private val heldIdleThresholdMs: Long = DEFAULT_HELD_IDLE_THRESHOLD_MS,
+    override val idleThresholdMs: Long = FocalMomentTracker.DEFAULT_IDLE_THRESHOLD_MS,
+    override val heldIdleThresholdMs: Long = FocalMomentTracker.DEFAULT_HELD_IDLE_THRESHOLD_MS,
     // Only non-null when interaction responsiveness is captured; builds the probe whose blocks are emitted as MainThreadBlock events.
     probeFactory: ((MainThreadProbe.BlockCallback) -> MainThreadProbe)? = null,
-) : FrameListener, AutoCloseable {
+) : FocalMomentTracker, FrameListener, AutoCloseable {
 
     // Reused hop Runnable instances; allocate them here to make certain they're off the hot path
     private val touchDownRunnable = Runnable { startOrContinue(openedByDown = true) }
@@ -200,16 +203,8 @@ internal class FocalMomentTrackerImpl(
         settle.notifyActivity(nowMs)
     }
 
-    /**
-     * Marks the open focal moment as worth reporting, so it ends with [FocalMomentEnd.reported] set. Any vital may mark it, and
-     * marking it again changes nothing. With no moment open it does nothing, so it never marks the next one. This should be called
-     * as soon as a vital crosses its reporting threshold.
-     *
-     * A mark must be made no later than the moment's last frame or block: once its [FocalMomentEnd] is being delivered the moment
-     * has ended, and a mark made then is ignored.
-     */
     @WorkerThread
-    fun markForReport() {
+    override fun markForReport() {
         if (state != State.None) {
             reportMarked = true
         }
@@ -341,16 +336,6 @@ internal class FocalMomentTrackerImpl(
     }
 
     private fun nowMs(): Long = SystemClock.uptimeMillis()
-
-    companion object {
-        const val DEFAULT_IDLE_THRESHOLD_MS = 100L
-
-        /**
-         * The idle threshold while a touch is held down (press and hold): if no move arrives within this time, which it really
-         * should, the focal moment settles.
-         */
-        const val DEFAULT_HELD_IDLE_THRESHOLD_MS = 500L
-    }
 
     /**
      * Where the focal moment is in its life.

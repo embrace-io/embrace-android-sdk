@@ -11,6 +11,7 @@ public final class io/embrace/android/embracesdk/Embrace : io/embrace/android/em
 	public synthetic fun addStartupTraceChildSpan (Ljava/lang/String;JJ)V
 	public fun addStartupTraceChildSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;)V
 	public fun addStartupTraceChildSpan (Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
+	public fun addUserSessionListener (Lio/embrace/android/embracesdk/UserSessionListener;)V
 	public fun addUserSessionProperty (Ljava/lang/String;Ljava/lang/String;Lio/embrace/android/embracesdk/PropertyScope;)Z
 	public fun appReady ()V
 	public fun applicationInitEnd ()V

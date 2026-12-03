@@ -2,6 +2,7 @@
 
 package io.embrace.android.embracesdk.internal.instance
 
+import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.fakes.FakeClock
@@ -454,6 +455,40 @@ internal class BufferingSdkInstanceTest {
         assertTrue(target.calls.isEmpty())
     }
 
+    @Test
+    fun `user session listeners are buffered without duplicates and registered when drained`() {
+        val first = UserSessionListener {}
+        val second = UserSessionListener {}
+        val removed = UserSessionListener {}
+        instance.addUserSessionListener(first)
+        instance.addUserSessionListener(removed)
+        instance.addUserSessionListener(second)
+        instance.addUserSessionListener(first)
+        instance.removeUserSessionListener(removed)
+        assertTrue(target.calls.isEmpty())
+
+        instance.drainUserSessionListeners(target)
+        assertEquals(listOf<Any>("add_listener" to first, "add_listener" to second), target.calls)
+    }
+
+    @Test
+    fun `user session listener calls after draining are forwarded`() {
+        val listener = UserSessionListener {}
+        instance.drainUserSessionListeners(target)
+        instance.addUserSessionListener(listener)
+        instance.removeUserSessionListener(listener)
+        assertEquals(listOf<Any>("add_listener" to listener, "remove_listener" to listener), target.calls)
+    }
+
+    @Test
+    fun `user session listener calls are dropped after close`() {
+        instance.addUserSessionListener {}
+        instance.close()
+        instance.addUserSessionListener {}
+        instance.drainUserSessionListeners(target)
+        assertTrue(target.calls.isEmpty())
+    }
+
     private fun assertSdkErrorReported() {
         assertEquals(
             listOf(SdkErrorType.PublicApiFail.toString()),
@@ -521,6 +556,15 @@ internal class BufferingSdkInstanceTest {
 
         override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
             calls.add("untrack_feature_flags:${ids.joinToString()}@$endedAt")
+        }
+
+        @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+        override fun addUserSessionListener(listener: UserSessionListener) {
+            calls.add("add_listener" to listener)
+        }
+
+        override fun removeUserSessionListener(listener: UserSessionListener) {
+            calls.add("remove_listener" to listener)
         }
     }
 

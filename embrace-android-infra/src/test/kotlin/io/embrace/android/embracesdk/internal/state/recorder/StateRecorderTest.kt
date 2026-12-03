@@ -11,6 +11,9 @@ import io.embrace.android.embracesdk.internal.state.StateLimits
 import io.embrace.android.embracesdk.internal.state.StateSnapshot
 import io.embrace.android.embracesdk.internal.state.StateUpdate
 import io.embrace.android.embracesdk.internal.state.journal.StateChangeCount
+import io.embrace.android.embracesdk.internal.state.journal.StateJournal
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
+import io.embrace.android.embracesdk.internal.state.journal.StateRecordSettlement
 import io.embrace.android.embracesdk.internal.state.journal.StateValue
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
@@ -535,6 +538,68 @@ internal class StateRecorderTest {
         assertEquals("none", recorder.current().valueAt(0))
     }
 
+    @Test
+    fun `journal that fails to open takes the pending out-of-session counts with it`() {
+        var failing = false
+        recorder = StateRecorder(clock, telemetry) { if (failing) error("no process identifier") else PROCESS }
+        recorder.listenTo(bus)
+        val network = declare("network")
+        report(network, "wifi")
+        report(network, "wan")
+
+        failing = true
+        assertThrows(IllegalStateException::class.java) { recorder.switchJournal(FakeStateJournal(), clock.now()) }
+        failing = false
+        recorder.switchJournal(null, 0)
+        report(network, "none")
+
+        // the two changes counted before the failed opening are not carried to the journal that opens next
+        assertEquals(listOf(StateChangeCount("network", 1)), checkNotNull(openJournal().opening).notInSessionCounts)
+    }
+
+    @Test
+    fun `close that throws stops both journals, counting each once, and lets the first one's counts go`() {
+        val network = declare("network")
+        val first = FakeStateJournal()
+        recorder.switchJournal(ThrowingOnCloseJournal(first), clock.now())
+        report(network, "wifi", dropped = 2)
+        val second = FakeStateJournal()
+
+        assertThrows(IllegalStateException::class.java) { recorder.switchJournal(second, clock.now()) }
+
+        // the first journal has no close, and the second was not opened: one stop each
+        assertNull(first.close)
+        assertTrue(second.records.isEmpty())
+        assertEquals(2, countOf(StateCount.JOURNAL_STOPPED))
+
+        // the second takes nothing afterwards either, and nothing more is counted for it
+        report(network, "wan")
+        recorder.switchJournal(null, 0)
+        assertTrue(second.records.isEmpty())
+        assertEquals(2, countOf(StateCount.JOURNAL_STOPPED))
+        // what the first journal had counted went with it: the journal after those two starts from nothing
+        val third = openJournal()
+        report(network, "none")
+        recorder.switchJournal(null, 0)
+        assertTrue(checkNotNull(third.close).tallies.isEmpty())
+    }
+
+    @Test
+    fun `close that throws with no journal to follow counts one stop`() {
+        val network = declare("network")
+        val only = FakeStateJournal()
+        recorder.switchJournal(ThrowingOnCloseJournal(only), clock.now())
+        report(network, "wifi")
+
+        assertThrows(IllegalStateException::class.java) { recorder.switchJournal(null, 0) }
+
+        assertNull(only.close)
+        assertEquals(1, countOf(StateCount.JOURNAL_STOPPED))
+        // nothing is open any more, so the next change counts as made outside a part
+        report(network, "wan")
+        assertEquals(listOf(StateChangeCount("network", 1)), checkNotNull(openJournal().opening).notInSessionCounts)
+    }
+
     private fun declare(name: String, limit: Int = StateLimits.DEFAULT_CHANGE_LIMIT, keys: List<String> = emptyList()): StateDeclaration =
         StateDeclaration(name, limit, keys, null).also { bus.emit(StateDeclaration.KEY, it) }
 
@@ -551,6 +616,16 @@ internal class StateRecorderTest {
         FakeStateJournal().also { recorder.switchJournal(it, partStartTimeMs) }
 
     private fun countOf(count: StateCount): Int = telemetry.appliedLimits.count { it.first == count.telemetryName }
+
+    /**
+     * Takes every record as [delegate] does, but for a close, at which it throws.
+     */
+    private class ThrowingOnCloseJournal(private val delegate: FakeStateJournal) : StateJournal by delegate {
+        override fun handOver(record: StateJournalRecord, settlement: StateRecordSettlement?): Boolean {
+            check(record !is StateJournalRecord.Close) { "close cannot be handed over" }
+            return delegate.handOver(record, settlement)
+        }
+    }
 
     private companion object {
         const val PROCESS = "process-1"

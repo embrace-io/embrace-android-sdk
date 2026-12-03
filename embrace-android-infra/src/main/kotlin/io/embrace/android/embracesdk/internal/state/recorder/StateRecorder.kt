@@ -100,8 +100,21 @@ class StateRecorder(
         var openCounts = 0
         try {
             synchronized(lock) {
-                journal?.let { open ->
-                    closeCounts = close(open)
+                journal?.let { ended ->
+                    // if making the close throws, the journal ends without one. That is a stop, counted like a
+                    // failed hand-over of the close, unless the journal had stopped before
+                    closeCounts = if (journalStopped || ended.stopped) 0 else flag(StateCount.JOURNAL_STOPPED)
+                    try {
+                        closeCounts = close(ended)
+                    } catch (exc: Throwable) {
+                        // the switch ends here: the journal that ended is let go, and the one after it never starts
+                        journal = next
+                        journalStopped = next != null
+                        if (next != null) {
+                            openCounts = flag(StateCount.JOURNAL_STOPPED)
+                        }
+                        throw exc
+                    }
                 }
                 journal = next
                 journalStopped = false
@@ -286,37 +299,40 @@ class StateRecorder(
     }
 
     private fun close(open: StateJournal): Int {
-        val snapshot = currentSnapshot
-        val tallies = ArrayList<StateTally>()
-        for (ledger in ledgers.values) {
-            if (ledger.refusedChanges > 0 || ledger.reportedDrops > 0) {
-                val refused = ledger.refusedChanges > 0
-                tallies += StateTally(
-                    name = ledger.declaration.name,
-                    refusedChanges = ledger.refusedChanges,
-                    reportedDrops = ledger.reportedDrops,
-                    changeLimit = ledger.declaration.changeLimit.takeIf { ledger.ownLimitReached },
-                    finalValue = if (refused) {
-                        StateValue(ledger.declaration.name, snapshot.valueAt(ledger.index), snapshot.isGeneratedAt(ledger.index))
-                    } else {
-                        null
-                    },
-                    finalSequence = ledger.lastChangeInPart.takeIf { refused },
-                )
+        try {
+            val snapshot = currentSnapshot
+            val tallies = ArrayList<StateTally>()
+            for (ledger in ledgers.values) {
+                if (ledger.refusedChanges > 0 || ledger.reportedDrops > 0) {
+                    val refused = ledger.refusedChanges > 0
+                    tallies += StateTally(
+                        name = ledger.declaration.name,
+                        refusedChanges = ledger.refusedChanges,
+                        reportedDrops = ledger.reportedDrops,
+                        changeLimit = ledger.declaration.changeLimit.takeIf { ledger.ownLimitReached },
+                        finalValue = if (refused) {
+                            StateValue(ledger.declaration.name, snapshot.valueAt(ledger.index), snapshot.isGeneratedAt(ledger.index))
+                        } else {
+                            null
+                        },
+                        finalSequence = ledger.lastChangeInPart.takeIf { refused },
+                    )
+                }
             }
-            ledger.startPart()
+            val closing = StateJournalRecord.Close(
+                sequence = sequence,
+                refusedChanges = refusedChanges,
+                globalLimit = StateLimits.GLOBAL_CHANGE_LIMIT.takeIf { globalLimitReached },
+                tallies = tallies,
+            )
+            return if (journalStopped || open.stopped) 0 else handOver(open, closing, null)
+        } finally {
+            // the counts belong to this journal and are let go with it, whatever became of its close
+            ledgers.values.forEach { it.startPart() }
+            listedChanges = 0
+            refusedChanges = 0
+            globalLimitReached = false
         }
-        val closing = StateJournalRecord.Close(
-            sequence = sequence,
-            refusedChanges = refusedChanges,
-            globalLimit = StateLimits.GLOBAL_CHANGE_LIMIT.takeIf { globalLimitReached },
-            tallies = tallies,
-        )
-        listedChanges = 0
-        refusedChanges = 0
-        globalLimitReached = false
-        // the counts above belong to this journal and are let go with it, also where it can no longer be written to
-        return if (journalStopped || open.stopped) 0 else handOver(open, closing, null)
     }
 
     private fun handOver(open: StateJournal, record: StateJournalRecord, settlement: StateRecordSettlement?): Int {

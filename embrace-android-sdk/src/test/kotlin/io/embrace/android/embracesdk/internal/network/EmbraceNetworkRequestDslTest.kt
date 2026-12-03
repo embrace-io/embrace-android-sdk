@@ -49,9 +49,8 @@ internal class EmbraceNetworkRequestDslTest {
         val request = EmbraceNetworkRequestDsl(URL, HttpMethod.Patch, START_TIME, END_TIME).apply {
             traceId = TRACE_ID
             w3cTraceparent = traceParent
-            networkCaptureData = captureData
-            completed {
-                statusCode = RESPONSE_CODE
+            networkCaptureInfo = captureData
+            completed(RESPONSE_CODE) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
             }
@@ -70,8 +69,7 @@ internal class EmbraceNetworkRequestDslTest {
     @Test
     fun `only the last of completed and incomplete is kept`() {
         val incomplete = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).apply {
-            completed {
-                statusCode = RESPONSE_CODE
+            completed(RESPONSE_CODE) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
             }
@@ -91,9 +89,7 @@ internal class EmbraceNetworkRequestDslTest {
                 errorType = ERR_TYPE
                 errorMessage = ERR_MSG
             }
-            completed {
-                statusCode = RESPONSE_CODE
-            }
+            completed(RESPONSE_CODE)
         }.build()
         assertEquals(RESPONSE_CODE, completed.responseCode)
         assertNull(completed.errorType)

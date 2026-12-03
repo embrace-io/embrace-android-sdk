@@ -817,10 +817,9 @@ internal class SdkStateIntegrationTest(
             embrace.logMessage(LOG_1) { setException(IllegalStateException(LOG_1)) }
             embrace.logMessage(LOG_1) { setCustomStacktrace(Thread.currentThread().stackTrace) }
             embrace.recordNetworkRequest("https://example.com", HttpMethod.Get, startMs, endMs) {
-                completed {
+                completed(200) {
                     bytesSent = 0
                     bytesReceived = 0
-                    statusCode = 200
                 }
             }
             val modifier = HttpRequestInfoModifier { }

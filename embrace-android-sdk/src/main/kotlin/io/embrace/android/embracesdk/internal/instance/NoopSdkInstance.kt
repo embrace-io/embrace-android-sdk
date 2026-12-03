@@ -22,6 +22,7 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.logs.LogDsl
+import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
@@ -111,10 +112,15 @@ internal class NoopSdkInstance(
     override fun recordNetworkRequest(
         url: String,
         httpMethod: HttpMethod,
-        startTime: Long,
-        endTime: Long,
+        startTimeMs: Long,
+        endTimeMs: Long,
         action: NetworkRequestDsl.() -> Unit,
     ) {
+        logDropped("record_network_request")
+    }
+
+    @Deprecated("Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) instead.")
+    override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) {
         logDropped("record_network_request")
     }
 

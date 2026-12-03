@@ -13,23 +13,24 @@ import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 internal class EmbraceNetworkRequestDsl(
     private val url: String,
     private val httpMethod: HttpMethod,
-    private val startTime: Long,
-    private val endTime: Long,
+    private val startTimeMs: Long,
+    private val endTimeMs: Long,
 ) : NetworkRequestDsl, CompletedNetworkRequestDsl, IncompleteNetworkRequestDsl {
 
-    override var traceId: String? = null
+    var traceId: String? = null
     override var w3cTraceparent: String? = null
-    override var networkCaptureData: NetworkCaptureInfo? = null
-    override var statusCode: Int? = null
+    override var networkCaptureInfo: NetworkCaptureInfo? = null
+    private var statusCode: Int? = null
     override var bytesSent: Long? = null
     override var bytesReceived: Long? = null
     override var errorType: String? = null
     override var errorMessage: String? = null
 
-    override fun completed(action: CompletedNetworkRequestDsl.() -> Unit) {
+    override fun completed(statusCode: Int, action: (CompletedNetworkRequestDsl.() -> Unit)?) {
         errorType = null
         errorMessage = null
-        action()
+        this.statusCode = statusCode
+        action?.invoke(this)
     }
 
     override fun incomplete(action: IncompleteNetworkRequestDsl.() -> Unit) {
@@ -42,8 +43,8 @@ internal class EmbraceNetworkRequestDsl(
     fun build(): EmbraceNetworkRequest = EmbraceNetworkRequest(
         url = url,
         httpMethod = httpMethod.name.uppercase(),
-        startTime = startTime,
-        endTime = endTime,
+        startTime = startTimeMs,
+        endTime = endTimeMs,
         bytesSent = bytesSent,
         bytesReceived = bytesReceived,
         responseCode = statusCode,
@@ -51,6 +52,6 @@ internal class EmbraceNetworkRequestDsl(
         errorMessage = errorMessage,
         traceId = traceId,
         w3cTraceparent = w3cTraceparent,
-        networkCaptureData = networkCaptureData,
+        networkCaptureData = networkCaptureInfo,
     )
 }

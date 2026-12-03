@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.internal.api.NetworkRequestApi
@@ -17,6 +19,7 @@ import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.tracing.SpanContext
+import io.embrace.android.embracesdk.network.EmbraceNetworkRequest as LegacyNetworkRequest
 
 internal class NetworkRequestApiDelegate(
     private val registry: InstrumentationRegistry,
@@ -28,12 +31,41 @@ internal class NetworkRequestApiDelegate(
     override fun recordNetworkRequest(
         url: String,
         httpMethod: HttpMethod,
-        startTime: Long,
-        endTime: Long,
+        startTimeMs: Long,
+        endTimeMs: Long,
         action: NetworkRequestDsl.() -> Unit,
     ) {
-        val request = EmbraceNetworkRequestDsl(url, httpMethod, startTime, endTime).apply(action).build()
-        logNetworkRequest(request)
+        logNetworkRequest(EmbraceNetworkRequestDsl(url, httpMethod, startTimeMs, endTimeMs).apply(action).build())
+    }
+
+    /**
+     * Overrides the interface default so the legacy trace ID, which the public DSL doesn't expose, is kept.
+     */
+    @Deprecated("Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) instead.")
+    override fun recordNetworkRequest(networkRequest: LegacyNetworkRequest) {
+        val dsl = EmbraceNetworkRequestDsl(
+            networkRequest.url,
+            HttpMethod.fromString(networkRequest.httpMethod),
+            networkRequest.startTime,
+            networkRequest.endTime,
+        ).apply {
+            traceId = networkRequest.traceId
+            w3cTraceparent = networkRequest.w3cTraceparent
+            networkCaptureInfo = networkRequest.networkCaptureData
+            val responseCode = networkRequest.responseCode
+            if (responseCode != null) {
+                completed(responseCode) {
+                    bytesSent = networkRequest.bytesSent
+                    bytesReceived = networkRequest.bytesReceived
+                }
+            } else {
+                incomplete {
+                    errorType = networkRequest.errorType
+                    errorMessage = networkRequest.errorMessage
+                }
+            }
+        }
+        logNetworkRequest(dsl.build())
     }
 
     override fun addHttpRequestInfoModifier(modifier: HttpRequestInfoModifier) {

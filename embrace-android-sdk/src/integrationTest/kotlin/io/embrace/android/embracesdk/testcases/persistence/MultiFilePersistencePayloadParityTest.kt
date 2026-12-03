@@ -167,10 +167,9 @@ internal class MultiFilePersistencePayloadParityTest(
             testCaseAction = {
                 recordSession {
                     embrace.recordNetworkRequest("https://embrace.io", HttpMethod.Get, clock.now(), clock.now() + 100) {
-                        completed {
+                        completed(200) {
                             bytesSent = 100
                             bytesReceived = 1000
-                            statusCode = 200
                         }
                     }
                 }

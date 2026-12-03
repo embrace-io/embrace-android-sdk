@@ -1,6 +1,5 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
-import android.content.Context
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.ReactNativeCrash.embAndroidReactNativeCrashJsException
@@ -64,7 +63,7 @@ internal class HostedSdkInternalInterfaceImpl(
         }
     }
 
-    override fun setJavaScriptBundleUrl(context: Context, url: String) = record("set_javascript_bundle_url") {
+    override fun setJavaScriptBundleUrl(url: String) = record("set_javascript_bundle_url") {
         rnBundleIdTracker.value.setReactNativeBundleId(url)
     }
 

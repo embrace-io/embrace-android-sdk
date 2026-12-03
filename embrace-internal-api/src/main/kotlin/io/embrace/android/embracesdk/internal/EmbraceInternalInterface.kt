@@ -1,7 +1,5 @@
 package io.embrace.android.embracesdk.internal
 
-import android.content.Context
-
 /**
  * Provides an internal interface to Embrace that is intended for use by hosted SDKs as their sole source of communication
  * with the Android SDK. This is not publicly supported and methods can change at any time.
@@ -48,5 +46,5 @@ interface EmbraceInternalInterface {
     /**
      * Sets the React Native JavaScript bundle URL.
      */
-    fun setJavaScriptBundleUrl(context: Context, url: String)
+    fun setJavaScriptBundleUrl(url: String)
 }

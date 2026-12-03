@@ -1,6 +1,5 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
-import android.content.Context
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
 
 internal class ForwardingInternalInterface(
@@ -18,5 +17,5 @@ internal class ForwardingInternalInterface(
     override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) =
         target().logUnhandledJsException(name, message, type, stacktrace)
 
-    override fun setJavaScriptBundleUrl(context: Context, url: String) = target().setJavaScriptBundleUrl(context, url)
+    override fun setJavaScriptBundleUrl(url: String) = target().setJavaScriptBundleUrl(url)
 }

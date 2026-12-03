@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal
 
+import io.embrace.android.embracesdk.annotation.InternalApi
 import io.embrace.android.embracesdk.internal.api.delegate.ForwardingInternalInterface
 
 /**
@@ -12,6 +13,7 @@ object EmbraceInternalApi {
      * The [EmbraceInternalInterface] that calls are delegated to. It is a no-op unless the SDK is started.
      */
     @Volatile
+    @set:InternalApi
     var delegate: EmbraceInternalInterface = NoopEmbraceInternalInterface
 
     /**

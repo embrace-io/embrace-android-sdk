@@ -83,7 +83,8 @@ internal class StateChangeLogBuilder {
             // the counts and final values are written as a part closes, so all a cut journal can say is which limits were reached
             attributes += Attribute(StateAttributes.TRUNCATED, true.toString())
             attributes += Attribute(ErrorCodeAttribute.Failure.key, ErrorCodeAttribute.Failure.value)
-            journal.limits.forEach { limit ->
+            // a limit is stated once, also where the file holds its record twice
+            journal.limits.distinctBy { it.name }.forEach { limit ->
                 val key = limit.name?.let { StateAttributes.CHANGE_LIMIT_PREFIX + it } ?: StateAttributes.GLOBAL_CHANGE_LIMIT
                 attributes += Attribute(key, limit.limit.toString())
             }

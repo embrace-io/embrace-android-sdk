@@ -127,6 +127,21 @@ internal class StateChangeLogBuilderTest {
     }
 
     @Test
+    fun `limit record that the journal holds twice is stated once`() {
+        val limits = listOf(
+            StateJournalRecord.LimitReached("network", 100, 55, 1_055),
+            StateJournalRecord.LimitReached(null, 10_000, 56, 1_056),
+            StateJournalRecord.LimitReached("network", 100, 57, 1_057),
+            StateJournalRecord.LimitReached(null, 10_000, 58, 1_058),
+        )
+        val span = checkNotNull(builder.build(journal(limits = limits, close = null), sessionPartSpan()))
+
+        val keys = checkNotNull(span.attributes).map { it.key }
+        assertEquals(1, keys.count { it == "emb.app.state.change_limit.network" })
+        assertEquals(1, keys.count { it == "emb.app.state.global_change_limit" })
+    }
+
+    @Test
     fun `unclosed journal yields a truncated error span with reached limits`() {
         val limits = listOf(
             StateJournalRecord.LimitReached("network", 100, 55, 1_055),

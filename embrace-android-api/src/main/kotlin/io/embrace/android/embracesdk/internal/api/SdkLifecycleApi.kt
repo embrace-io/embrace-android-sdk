@@ -24,7 +24,12 @@ public interface SdkLifecycleApi {
      * @param context an instance of the application context
      * @param config configures the SDK before it starts. Only the configuration of the first start is applied.
      */
-    public fun start(context: Context, config: (SdkConfig.() -> Unit)? = null)
+    public fun start(context: Context, config: (SdkConfig.() -> Unit)?)
+
+    /**
+     * Starts the SDK with no configuration. See [start].
+     */
+    public fun start(context: Context): Unit = start(context, null)
 
     /**
      * If a user wishes to opt-out of exporting data to Embrace, you should:

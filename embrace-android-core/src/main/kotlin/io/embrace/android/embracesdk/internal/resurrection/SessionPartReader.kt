@@ -185,7 +185,7 @@ class SessionPartReader(
             PendingIntake(task, deliverable.afterStored)
         }
 
-        val result = try {
+        val result: IntakeResult = try {
             intake.task.get(INTAKE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         } catch (exc: TimeoutException) {
             errorHandler.trackSdkError(SdkErrorType.IntakeFail, exc)

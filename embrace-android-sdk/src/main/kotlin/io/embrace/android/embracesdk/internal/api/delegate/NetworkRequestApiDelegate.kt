@@ -3,6 +3,7 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.api.NetworkRequestApi
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.instrumentation.network.HttpNetworkRequest
 import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkCaptureDataSource
@@ -18,7 +19,6 @@ import io.embrace.android.embracesdk.network.NetworkSpanParentToken
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.opentelemetry.kotlin.tracing.SpanContext
 import io.embrace.android.embracesdk.network.EmbraceNetworkRequest as LegacyNetworkRequest
 
 internal class NetworkRequestApiDelegate(

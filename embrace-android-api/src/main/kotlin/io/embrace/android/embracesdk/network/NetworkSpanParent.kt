@@ -1,8 +1,8 @@
 package io.embrace.android.embracesdk.network
 
 import io.embrace.android.embracesdk.annotation.InternalApi
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.opentelemetry.kotlin.tracing.SpanContext
 
 /**
  * The parent decision that a [NetworkSpanParentProvider] returns for one request. You should not implement the `NetworkSpanParent`

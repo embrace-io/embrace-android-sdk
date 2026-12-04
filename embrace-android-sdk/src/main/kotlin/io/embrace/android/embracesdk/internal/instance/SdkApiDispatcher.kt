@@ -175,9 +175,9 @@ internal class SdkApiDispatcher(
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-        action: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
-        target.startSpan(name, parent, startTimeMs, autoTerminationMode, action)
+        target.startSpan(name, parent, startTimeMs, autoTerminationMode, configure)
     }
 
     override fun <T> recordSpan(

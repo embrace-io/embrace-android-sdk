@@ -2,39 +2,39 @@
 
 package io.embrace.android.embracesdk.testcases
 
-import io.embrace.android.embracesdk.fakes.TELEMETRY_DIRS
 import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Build
 import androidx.lifecycle.testing.TestLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
-import io.embrace.android.embracesdk.fakes.testSdkStorage
 import io.embrace.android.embracesdk.LastRunEndState
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
-import io.embrace.android.embracesdk.config.OTelConfig
-import io.embrace.android.embracesdk.config.SdkConfig
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.assertions.findSpanByName
 import io.embrace.android.embracesdk.assertions.returnIfConditionMet
 import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
+import io.embrace.android.embracesdk.config.OTelConfig
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
 import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
+import io.embrace.android.embracesdk.fakes.TELEMETRY_DIRS
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
+import io.embrace.android.embracesdk.fakes.testSdkStorage
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
-import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
-import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.instance.SdkState
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.internal.utils.event.EventKey
 import io.embrace.android.embracesdk.network.http.HttpMethod
@@ -828,7 +828,7 @@ internal class SdkStateIntegrationTest(
             assertFalse(embrace.addUserSessionProperty("key", "value", PropertyScope.UserSession))
             assertFalse(embrace.removeUserSessionProperty("key"))
             embrace.endUserSession()
-            embrace.removeUserSessionListener { }
+            embrace.removeUserSessionEventListener { }
             embrace.userIdentifier = "user-id"
             embrace.userIdentifier = null
             embrace.addBreadcrumb("breadcrumb")

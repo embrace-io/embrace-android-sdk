@@ -1,6 +1,5 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
-import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.config.OTelConfig
 import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.config.UserSessionConfig
@@ -11,6 +10,7 @@ import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,8 +35,8 @@ internal class SdkConfigImplTest {
         val spanProcessor = FakeSpanProcessor()
         val logRecordExporter = FakeLogRecordExporter()
         val logRecordProcessor = FakeLogRecordProcessor()
-        val firstListener = UserSessionListener { }
-        val secondListener = UserSessionListener { }
+        val firstListener = UserSessionEventListener { }
+        val secondListener = UserSessionEventListener { }
         sdkConfig.configure {
             otel {
                 addSpanExporter(spanExporter)
@@ -51,7 +51,10 @@ internal class SdkConfigImplTest {
                 addListener(firstListener)
             }
         }
-        assertEquals(listOf(firstListener, secondListener), sdkConfig.userSessionListeners)
+        assertEquals(
+            listOf(UserSessionEventListenerAdapter(firstListener), UserSessionEventListenerAdapter(secondListener)),
+            sdkConfig.userSessionListeners,
+        )
         assertEquals(listOf(spanExporter), otelConfig.getSpanExporters())
         assertEquals(listOf(spanProcessor), otelConfig.getSpanProcessors())
         assertEquals(listOf(logRecordExporter), otelConfig.getLogExporters())

@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.PropertyScope
@@ -5,6 +7,7 @@ import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.api.UserSessionApi
 import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropertiesService
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 
 internal class UserSessionApiDelegate(
     private val userSessionPropertiesService: UserSessionPropertiesService,
@@ -42,6 +45,11 @@ internal class UserSessionApiDelegate(
         sessionOrchestrator.addUserSessionListener(UserSessionListenerAdapter(listener))
     }
 
+    override fun removeUserSessionEventListener(listener: UserSessionEventListener) {
+        sessionOrchestrator.removeUserSessionListener(UserSessionEventListenerAdapter(listener))
+    }
+
+    @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
     override fun removeUserSessionListener(listener: UserSessionListener) {
         sessionOrchestrator.removeUserSessionListener(UserSessionListenerAdapter(listener))
     }

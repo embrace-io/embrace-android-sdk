@@ -27,6 +27,7 @@ import io.embrace.android.embracesdk.internal.logging.androidLogcat
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.otel.spans.toExceptionEventAttributes
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanDsl
@@ -138,6 +139,15 @@ internal class BufferingSdkInstance(
         )
     }
 
+    // only deprecated listeners can be buffered, as there is no non-deprecated add on UserSessionApi
+    override fun removeUserSessionEventListener(listener: UserSessionEventListener) {
+        userSessionListeners.submit(
+            buffer = {},
+            forward = { it.removeUserSessionEventListener(listener) },
+        )
+    }
+
+    @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
     override fun removeUserSessionListener(listener: UserSessionListener) {
         userSessionListeners.submit(
             buffer = { listeners -> listeners.remove(listener) },

@@ -26,6 +26,7 @@ import okio.Timeout
 import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,14 +35,17 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.ArrayDeque
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 internal class StateJournalWriterAndReaderTest {
 
@@ -510,6 +514,122 @@ internal class StateJournalWriterAndReaderTest {
         )
         assertNull(writer5.enqueueOpen(openData))
         assertTrue(writer5.isStopped)
+    }
+
+    @Test
+    fun `close record is written before closeFile closes channel even when queued during active drain`() {
+        val (partDir, target) = setupPartDir()
+        val telemetry = FakeInternalTelemetryService()
+        val errorHandler = FakeErrorHandler()
+
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        try {
+            val writeEntered = CountDownLatch(1)
+            val allowWriteFinish = CountDownLatch(1)
+            val writeCount = AtomicInteger(0)
+
+            val writer = StateJournalWriter(
+                target = target,
+                worker = BackgroundWorker(executor),
+                errorHandler = errorHandler,
+                telemetryService = telemetry,
+                channelFactory = { file ->
+                    val delegate = RealJournalFileChannel(file, target.counters)
+                    object : JournalFileChannel by delegate {
+                        override fun write(bytes: ByteArray) {
+                            val idx = writeCount.incrementAndGet()
+                            delegate.write(bytes)
+                            if (idx == 2) {
+                                writeEntered.countDown()
+                                allowWriteFinish.await(5, TimeUnit.SECONDS)
+                            }
+                        }
+                    }
+                },
+            )
+
+            writer.enqueueOpen(JournalOpenData("proc-race", 0L, 100L, emptyList(), emptyMap()))
+            writer.enqueueChange(JournalChangeData(1L, 110L, "screen", "Home", false, emptyMap()))
+            assertTrue(writeEntered.await(5, TimeUnit.SECONDS))
+
+            // While the worker is finishing the change write, enqueue close and submit closeFile()
+            val closeHandle = checkNotNull(
+                writer.enqueueClose(JournalCloseData(1L, 0, null, emptyList())),
+            )
+            val sealFuture = executor.submit { writer.closeFile() }
+            allowWriteFinish.countDown()
+            sealFuture.get(5, TimeUnit.SECONDS)
+
+            assertEquals(StateJournalRecordSettlement.WRITTEN, closeHandle.settlement)
+            assertFalse(writer.isStopped)
+            assertEquals(0, countLimit(telemetry, StateV2Constants.LIMIT_JOURNAL_STOPPED))
+
+            val read = StateJournalReader(errorHandler).read(FileSessionPartSource(partDir))
+            val decoded = (read as StateJournalReadResult.Read).journal
+            assertNotNull(decoded.close)
+            assertFalse(decoded.showsStopped)
+            assertEquals(1L, decoded.close?.lastSeq)
+        } finally {
+            executor.shutdownNow()
+        }
+
+        // Also verify closeFile() flushes a queued close record even if seal executes ahead of a queued drain task
+        val (partDir2, target2) = setupPartDir()
+        val queuedTasks = ArrayDeque<Runnable>()
+        val manualExecutor = object : AbstractExecutorService(), ScheduledExecutorService {
+            override fun shutdown() {}
+            override fun shutdownNow(): List<Runnable> = emptyList()
+            override fun isShutdown(): Boolean = false
+            override fun isTerminated(): Boolean = false
+            override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean = true
+            override fun execute(command: Runnable) {
+                queuedTasks.addLast(command)
+            }
+            override fun schedule(command: Runnable, delay: Long, unit: TimeUnit): ScheduledFuture<*> = error("unused")
+            override fun <V : Any?> schedule(callable: Callable<V>, delay: Long, unit: TimeUnit): ScheduledFuture<V> =
+                error("unused")
+            override fun scheduleAtFixedRate(
+                command: Runnable,
+                initialDelay: Long,
+                period: Long,
+                unit: TimeUnit,
+            ): ScheduledFuture<*> = error("unused")
+            override fun scheduleWithFixedDelay(
+                command: Runnable,
+                initialDelay: Long,
+                delay: Long,
+                unit: TimeUnit,
+            ): ScheduledFuture<*> = error("unused")
+        }
+        val telemetry2 = FakeInternalTelemetryService()
+        val errorHandler2 = FakeErrorHandler()
+        val writer2 = StateJournalWriter(
+            target = target2,
+            worker = BackgroundWorker(manualExecutor),
+            errorHandler = errorHandler2,
+            telemetryService = telemetry2,
+        )
+        writer2.enqueueOpen(JournalOpenData("proc-race-2", 0L, 200L, emptyList(), emptyMap()))
+        while (queuedTasks.isNotEmpty()) {
+            queuedTasks.removeFirst().run()
+        }
+
+        val closeHandle2 = checkNotNull(
+            writer2.enqueueClose(JournalCloseData(0L, 0, null, emptyList())),
+        )
+        // Run closeFile() before the queued drain task runs, then let the queued drain task execute
+        writer2.closeFile()
+        while (queuedTasks.isNotEmpty()) {
+            queuedTasks.removeFirst().run()
+        }
+
+        assertEquals(StateJournalRecordSettlement.WRITTEN, closeHandle2.settlement)
+        assertFalse(writer2.isStopped)
+        assertEquals(0, countLimit(telemetry2, StateV2Constants.LIMIT_JOURNAL_STOPPED))
+        val read2 = StateJournalReader(errorHandler2).read(FileSessionPartSource(partDir2))
+        val decoded2 = (read2 as StateJournalReadResult.Read).journal
+        assertNotNull(decoded2.close)
+        assertFalse(decoded2.showsStopped)
     }
 
     @Test

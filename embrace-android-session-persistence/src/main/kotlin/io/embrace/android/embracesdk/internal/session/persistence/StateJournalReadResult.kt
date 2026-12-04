@@ -6,22 +6,21 @@ package io.embrace.android.embracesdk.internal.session.persistence
 sealed class StateJournalReadResult {
 
     /**
-     * File is missing, empty, version-only, or cut short inside its first record: no journal exists
-     * and nothing is counted as unread.
+     * Returned when no `state_journal.pb` file exists or reading terminates with
+     * [ProtoFrame.EndOfStream] or [ProtoFrame.Truncated] before a complete opening record is read.
      */
     object Absent : StateJournalReadResult()
 
     /**
-     * File exists but cannot be used (unsupported version, missing version, first record not open,
-     * undecodable first record, or read failure before/in the first record). Counted once per launch
-     * as unread.
+     * Returned when a file is present with an unsupported or missing version header, a non-opening
+     * first record, an undecodable first record, or an I/O error before the opening record finishes.
      */
     object Unusable : StateJournalReadResult()
 
     /**
-     * Opening record and zero or more subsequent records were decoded. When [readErrorMidLaterRecord]
-     * is true, a later read error or malformed frame stopped reading and should be counted once per
-     * launch with unread journals.
+     * Returned once an opening record has been decoded, together with all valid subsequent records.
+     * [readErrorMidLaterRecord] is true if a later frame failed with a malformed wire format or I/O
+     * exception.
      */
     data class Read(
         val journal: DecodedStateJournal,

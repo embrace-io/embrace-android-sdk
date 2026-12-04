@@ -91,6 +91,11 @@ class StateJournalWriter internal constructor(
     }
 
     override fun closeFile() {
+        drainPendingOnWorker()
+        closeChannelOnly()
+    }
+
+    private fun closeChannelOnly() {
         runCatching { channel?.close() }
         channel = null
     }
@@ -136,33 +141,30 @@ class StateJournalWriter internal constructor(
     }
 
     private fun drainQueue() {
-        try {
-            var entry = queue.poll()
-            while (entry != null) {
-                if (stopped || closedRecordWritten) {
-                    entry.handle.markDropped()
-                } else {
-                    processEntry(entry)
-                }
-                entry = queue.poll()
+        while (true) {
+            try {
+                drainPendingOnWorker()
+            } finally {
+                draining.set(false)
             }
-        } finally {
-            draining.set(false)
-            if (queue.peek() != null) {
-                if (!stopped) {
-                    if (!scheduleDrain()) {
-                        recordStopCount()
-                    }
-                } else {
-                    if (draining.compareAndSet(false, true)) {
-                        try {
-                            dropAllPending()
-                        } finally {
-                            draining.set(false)
-                        }
-                    }
-                }
+            if (queue.peek() == null) {
+                return
             }
+            if (!draining.compareAndSet(false, true)) {
+                return
+            }
+        }
+    }
+
+    private fun drainPendingOnWorker() {
+        var entry = queue.poll()
+        while (entry != null) {
+            if (stopped || closedRecordWritten) {
+                entry.handle.markDropped()
+            } else {
+                processEntry(entry)
+            }
+            entry = queue.poll()
         }
     }
 
@@ -221,7 +223,7 @@ class StateJournalWriter internal constructor(
         } catch (exc: Throwable) {
             trackWriteFailureUnlessFolderMissing(partDir, exc)
             runCatching { ch.truncate(0L) }
-            closeFile()
+            closeChannelOnly()
             stopFromWorker(entry.handle)
         }
     }

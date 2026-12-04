@@ -34,6 +34,7 @@ import io.embrace.android.embracesdk.fixtures.TRUNCATED_TOO_LONG_SPAN_NAME
 import io.embrace.android.embracesdk.fixtures.fakeContextKey
 import io.embrace.android.embracesdk.fixtures.maxSizeEventAttributes
 import io.embrace.android.embracesdk.fixtures.tooBigEventAttributes
+import io.embrace.android.embracesdk.fixtures.tooBigSystemEventAttributes
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.LinkType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
@@ -646,6 +647,22 @@ internal class EmbraceSpanImplTest(
             assertFalse(addEvent("failed event"))
             assertFalse(recordException(exception = RuntimeException()))
             assertTrue(end())
+        }
+    }
+
+    @Test
+    fun `system events keep more attributes than custom events`() {
+        with(embraceSpan) {
+            assertTrue(start())
+            assertTrue(addSystemEvent("system", null, tooBigSystemEventAttributes))
+            assertTrue(addEvent(name = "custom", timestampMs = null, attributes = tooBigSystemEventAttributes))
+        }
+        val events = checkNotNull(checkNotNull(embraceSpan.snapshot()).events)
+        with(dataValidator.otelLimitsConfig) {
+            assertEquals(
+                listOf(getMaxSystemEventAttributeCount(), getMaxEventAttributeCount()),
+                events.map { it.attributes?.size },
+            )
         }
     }
 

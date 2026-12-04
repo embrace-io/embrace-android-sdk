@@ -68,6 +68,24 @@ internal class DataValidatorTest {
     }
 
     @Test
+    fun `event attributes over a given count keep exactly that many`() {
+        val max = dataValidator.otelLimitsConfig.getMaxSystemEventAttributeCount()
+        val input = createAttributes(max + 5)
+
+        val event = checkNotNull(
+            dataValidator.createTruncatedSpanEvent(
+                name = "event",
+                timestampMs = 1000L,
+                internal = false,
+                attributes = input,
+                maxAttributeCount = max,
+            ),
+        )
+
+        assertEquals(input.entries.take(max).associate { it.key to it.value }, event.attributes)
+    }
+
+    @Test
     fun `attribute keys and values are truncated to the configured lengths`() {
         with(dataValidator.otelLimitsConfig) {
             assertKeyAndValueTruncation(

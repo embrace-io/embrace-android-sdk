@@ -405,6 +405,7 @@ private class EmbraceSpanImpl(
                 timestampMs = timestampMs?.normalizeTimestampAsMillis() ?: deps.openTelemetryClock.now().nanosToMillis(),
                 internal = internal,
                 attributes = attributes ?: emptyMap(),
+                maxAttributeCount = deps.dataValidator.otelLimitsConfig.getMaxSystemEventAttributeCount(),
             )
         }
 

@@ -20,6 +20,7 @@ public enum class ErrorCode {
     Unknown,
     ;
 
+    /** Deprecated upper-case aliases for the entries. */
     public companion object {
         @Deprecated("Use Failure", ReplaceWith("ErrorCode.Failure"))
         @JvmField

@@ -21,6 +21,7 @@ public enum class PropertyScope {
     Permanent,
     ;
 
+    /** Deprecated upper-case aliases for the entries. */
     public companion object {
         @Deprecated("Use UserSession", ReplaceWith("PropertyScope.UserSession"))
         @JvmField

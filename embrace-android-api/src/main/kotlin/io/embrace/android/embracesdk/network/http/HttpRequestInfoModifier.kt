@@ -1,12 +1,12 @@
 package io.embrace.android.embracesdk.network.http
 
 /**
- * Modifies the information about an HTTP request that Embrace's network instrumentation captures, before it is recorded.
+ * Alters the HTTP request info captured by network instrumentation before it is reported.
  */
 public fun interface HttpRequestInfoModifier {
 
     /**
-     * Modifies [info] in place. Changes only affect the telemetry Embrace records, not the request itself.
+     * Modifies [info] in place. The underlying HTTP request is unaffected.
      */
     public fun modifyHttpRequestInfo(info: MutableHttpRequestInfo)
 }

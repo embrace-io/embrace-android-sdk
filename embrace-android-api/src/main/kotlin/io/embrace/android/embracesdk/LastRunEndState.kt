@@ -20,6 +20,7 @@ public enum class LastRunEndState {
     CleanExit,
     ;
 
+    /** Deprecated upper-case aliases for the entries. */
     public companion object {
         @Deprecated("Use Invalid", ReplaceWith("LastRunEndState.Invalid"))
         @JvmField

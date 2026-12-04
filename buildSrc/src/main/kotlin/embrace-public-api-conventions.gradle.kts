@@ -35,10 +35,12 @@ dokka {
     }
     dokkaSourceSets.configureEach {
         if (name == "release") {
+            reportUndocumented.set(true)
+            skipDeprecated.set(true)
             perPackageOption {
                 matchingRegex.set(".*internal.*")
                 suppress.set(true)
-                reportUndocumented.set(true) // Emit warnings about not documented members
+                reportUndocumented.set(false)
             }
             sourceLink {
                 localDirectory.set(file("src/main/kotlin"))

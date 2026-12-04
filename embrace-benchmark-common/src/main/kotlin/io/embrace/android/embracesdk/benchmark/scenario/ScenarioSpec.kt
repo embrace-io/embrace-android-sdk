@@ -1,6 +1,6 @@
 package io.embrace.android.embracesdk.benchmark.scenario
 
-import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.network.http.HttpMethod
 
 /**

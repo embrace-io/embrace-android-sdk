@@ -5,7 +5,7 @@ import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 
 /**
  * Sets the optional properties of a network request recorded with
- * [io.embrace.android.embracesdk.internal.api.NetworkRequestApi.recordNetworkRequest].
+ * [io.embrace.android.embracesdk.api.NetworkRequestApi.recordNetworkRequest].
  *
  * Call [completed] when a HTTP response was returned, or [incomplete] when the request failed without one,
  * e.g. due to a connection error. Only the last of these calls is kept.

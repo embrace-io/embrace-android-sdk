@@ -18,6 +18,7 @@ public enum class HttpMethod {
     Patch,
     ;
 
+    /** Parses HTTP method names. */
     public companion object {
         @Deprecated("Use Get", ReplaceWith("HttpMethod.Get"))
         @JvmField

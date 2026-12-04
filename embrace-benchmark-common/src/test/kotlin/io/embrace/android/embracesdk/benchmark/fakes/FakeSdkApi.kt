@@ -2,8 +2,8 @@ package io.embrace.android.embracesdk.benchmark.fakes
 
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.context.SpanContext
-import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.logs.LogDsl
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.http.HttpMethod

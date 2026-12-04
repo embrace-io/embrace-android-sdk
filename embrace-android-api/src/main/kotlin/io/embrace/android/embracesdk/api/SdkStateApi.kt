@@ -1,8 +1,11 @@
-package io.embrace.android.embracesdk.internal.api
+package io.embrace.android.embracesdk.api
 
 import io.embrace.android.embracesdk.LastRunEndState
 import io.embrace.android.embracesdk.annotation.InternalApi
 
+/**
+ * The public API used to read the SDK's state.
+ */
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)
 public interface SdkStateApi {
@@ -15,17 +18,17 @@ public interface SdkStateApi {
     public val isStarted: Boolean
 
     /**
-     * The ID that Embrace uses to identify this device. Returns an empty string if the SDK has not been started.
+     * The ID Embrace uses to identify this device, or an empty string if the SDK hasn't started.
      */
     public val deviceId: String
 
     /**
-     * The ID of the current user session, or null if the SDK has not been started.
+     * The ID of the current user session, or null if there is none.
      */
     public val currentUserSessionId: String?
 
     /**
-     * How the previous run of the app ended. Returns [LastRunEndState.Invalid] if the SDK has not been started.
+     * How the previous run of the app ended, or [LastRunEndState.Invalid] if the SDK hasn't started.
      */
     public val lastRunEndState: LastRunEndState
 }

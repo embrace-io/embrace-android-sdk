@@ -83,10 +83,6 @@ public abstract interface class io/embrace/android/embracesdk/api/BreadcrumbApi 
 }
 
 public abstract interface class io/embrace/android/embracesdk/api/EmbraceAndroidApi {
-	public abstract fun applicationInitEnd ()V
-	public abstract fun applicationInitStart ()V
-	public abstract fun endView (Ljava/lang/String;)Z
-	public abstract fun startView (Ljava/lang/String;)Z
 }
 
 public abstract interface class io/embrace/android/embracesdk/api/ExperimentApi {
@@ -138,8 +134,12 @@ public abstract interface class io/embrace/android/embracesdk/api/Instrumentatio
 	public fun addStartupTraceChildSpan (Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
 	public static synthetic fun addStartupTraceChildSpan$default (Lio/embrace/android/embracesdk/api/InstrumentationApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public abstract fun appReady ()V
+	public abstract fun applicationInitEnd ()V
+	public abstract fun applicationInitStart ()V
+	public abstract fun endView (Ljava/lang/String;)Z
 	public abstract fun getSdkCurrentTimeMs ()J
 	public abstract fun observeNavigation (Landroid/app/Activity;Ljava/lang/Object;)V
+	public abstract fun startView (Ljava/lang/String;)Z
 }
 
 public final class io/embrace/android/embracesdk/api/InstrumentationApi$DefaultImpls {

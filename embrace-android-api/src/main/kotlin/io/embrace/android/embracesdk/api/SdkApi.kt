@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.spans.TracingApi
 /**
  * The full Embrace SDK API, as exposed by the Embrace object.
  */
+@Suppress("DEPRECATION")
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)
 public interface SdkApi :

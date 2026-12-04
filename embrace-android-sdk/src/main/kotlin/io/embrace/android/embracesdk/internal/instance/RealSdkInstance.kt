@@ -14,7 +14,6 @@ import io.embrace.android.embracesdk.api.UserApi
 import io.embrace.android.embracesdk.api.UserSessionApi
 import io.embrace.android.embracesdk.core.BuildConfig
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.internal.api.ViewTrackingApi
 import io.embrace.android.embracesdk.internal.api.delegate.BreadcrumbApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.ExperimentApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.InstrumentationApiDelegate
@@ -24,7 +23,6 @@ import io.embrace.android.embracesdk.internal.api.delegate.OTelApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.SdkStateApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserSessionApiDelegate
-import io.embrace.android.embracesdk.internal.api.delegate.ViewTrackingApiDelegate
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.InstrumentationProvider
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
@@ -138,11 +136,10 @@ internal class RealSdkInstance(
     networkRequestApiDelegate: NetworkRequestApiDelegate,
     logsApiDelegate: LogsApiDelegate,
     override val internalInterface: EmbraceInternalInterface,
-    viewTrackingApiDelegate: ViewTrackingApiDelegate,
     sdkStateApiDelegate: SdkStateApiDelegate,
     private val otelApiDelegate: OTelApiDelegate,
     breadcrumbApiDelegate: BreadcrumbApiDelegate,
-    instrumentationApiDelegate: InstrumentationApiDelegate,
+    private val instrumentationApiDelegate: InstrumentationApiDelegate,
     private val experimentApiDelegate: ExperimentApiDelegate,
     private val tracingApi: TracingApi,
 ) : SdkInstance,
@@ -152,14 +149,10 @@ internal class RealSdkInstance(
     UserApi by userApiDelegate,
     SdkStateApi by sdkStateApiDelegate,
     OTelApi by otelApiDelegate,
-    ViewTrackingApi by viewTrackingApiDelegate,
     BreadcrumbApi by breadcrumbApiDelegate,
     InstrumentationApi by instrumentationApiDelegate,
     ExperimentApi by experimentApiDelegate,
     TracingApi by tracingApi {
-
-    @Volatile
-    private var applicationInitStartMs: Long? = null
 
     @Volatile
     private var enabled: Boolean = false
@@ -174,7 +167,7 @@ internal class RealSdkInstance(
         buffer.drainExperimentCalls(experimentApiDelegate, experimentApiDelegate::replay)
         buffer.drainUserSessionListeners(this)
         // the buffered value was recorded first, so takes precedence
-        buffer.applicationInitStartMs?.let { applicationInitStartMs = it }
+        buffer.applicationInitStartMs?.let { instrumentationApiDelegate.applicationInitStartMs = it }
 
         // drained last so errors raised by the drains above are captured
         buffer.drainSdkErrors(
@@ -268,19 +261,6 @@ internal class RealSdkInstance(
         }
         // lets the queued deletion finish, then releases the worker thread
         executor.shutdown()
-    }
-
-    override fun applicationInitStart() {
-        if (applicationInitStartMs == null) {
-            applicationInitStartMs = clock.now()
-        }
-    }
-
-    override fun applicationInitEnd() {
-        appStartupDataCollector.run {
-            this@RealSdkInstance.applicationInitStartMs?.let { applicationInitStart(it) }
-            applicationInitEnd()
-        }
     }
 
     /**

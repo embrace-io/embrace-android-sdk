@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.api
 
 import io.embrace.android.embracesdk.api.BreadcrumbApi
@@ -16,7 +18,7 @@ import io.embrace.android.embracesdk.api.UserSessionApi
 @Deprecated("Use BreadcrumbApi in io.embrace.android.embracesdk.api instead.", ReplaceWith("BreadcrumbApi"))
 public typealias BreadcrumbApi = BreadcrumbApi
 
-@Deprecated("Use EmbraceAndroidApi in io.embrace.android.embracesdk.api instead.", ReplaceWith("EmbraceAndroidApi"))
+@Deprecated("Its members moved to InstrumentationApi.", ReplaceWith("InstrumentationApi"))
 public typealias EmbraceAndroidApi = EmbraceAndroidApi
 
 @Deprecated("Use ExperimentApi in io.embrace.android.embracesdk.api instead.", ReplaceWith("ExperimentApi"))

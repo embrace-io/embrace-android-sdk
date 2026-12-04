@@ -17,7 +17,7 @@ public interface EmbraceAndroidApi {
      * activity, a fragment, a screen, or any custom UI element, and you want to capture a
      * breadcrumb that this happens.
      *
-     * A matching call to [.endView] must be made when the view is no longer
+     * A matching call to [endView] must be made when the view is no longer
      * displayed.
      *
      * A maximum of 100 breadcrumbs will be recorded per session part, with a maximum length of 256
@@ -32,7 +32,7 @@ public interface EmbraceAndroidApi {
      * activity, a fragment, a screen, or any custom UI element, and you want to capture a
      * breadcrumb that this happens.
      *
-     * A matching call to [.startView] must be made when the view is first
+     * A matching call to [startView] must be made when the view is first
      * displayed, or no breadcrumb will be logged.
      *
      * A maximum of 100 breadcrumbs will be recorded per session part, with a maximum length of 256

@@ -39,7 +39,7 @@ public interface ExperimentApi {
 
     /**
      * Stops tracking the given experiments on this app instance at the given time. An experiment can only be untracked after it has
-     * first been tracked. Untracking an experiment that has not been tracked has no affect. A null [endedAtMs] means the time at which
+     * first been tracked. Untracking an experiment that has not been tracked has no effect. A null [endedAtMs] means the time at which
      * this call is made will be used.
      */
     public fun untrackExperiments(ids: List<String>, endedAtMs: Long? = null)
@@ -71,7 +71,7 @@ public interface ExperimentApi {
 
     /**
      * Stops tracking the given feature flag enablements on this app instance at the given time. A feature flag can only be untracked
-     * after it has first been tracked. Untracking a feature flag that has not been previously enabled has no affect. A null [endedAtMs]
+     * after it has first been tracked. Untracking a feature flag that has not been previously enabled has no effect. A null [endedAtMs]
      * means the time at which this call is made will be used.
      */
     public fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long? = null)

@@ -87,9 +87,9 @@ internal class SdkApiDispatcher(
     override fun logMessage(
         message: String,
         severity: Severity,
-        properties: Map<String, Any>,
+        attributes: Map<String, Any>,
         action: (LogDsl.() -> Unit)?,
-    ) = record("log_message") { target.logMessage(message, severity, properties, action) }
+    ) = record("log_message") { target.logMessage(message, severity, attributes, action) }
 
     @Deprecated("Log attachments are deprecated and will be removed in a future release.")
     override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>, attachment: ByteArray) =

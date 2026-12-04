@@ -41,13 +41,13 @@ internal class LogsApiDelegate(
     override fun logMessage(
         message: String,
         severity: Severity,
-        properties: Map<String, Any>,
+        attributes: Map<String, Any>,
         action: (LogDsl.() -> Unit)?,
     ) {
         logMessageImpl(
             severity = severity,
             message = message,
-            attributes = properties,
+            attributes = attributes,
             exceptionData = action?.let { EmbraceLogDsl().apply(it).toExceptionData(message) },
         )
     }

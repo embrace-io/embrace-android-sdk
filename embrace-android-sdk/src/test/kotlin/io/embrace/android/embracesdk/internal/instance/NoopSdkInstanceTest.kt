@@ -63,7 +63,7 @@ internal class NoopSdkInstanceTest {
         val experiment = instance.createExperiment("id", "variant", 5)
         assertEquals("id", experiment.id)
         assertEquals("variant", experiment.variant)
-        assertEquals(5L, experiment.startedAt)
+        assertEquals(5L, experiment.startedAtMs)
     }
 
     @Test

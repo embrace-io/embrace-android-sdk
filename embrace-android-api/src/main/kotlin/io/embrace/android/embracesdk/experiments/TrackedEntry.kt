@@ -26,5 +26,12 @@ public interface TrackedEntry {
      * The time at which this started applying to the device, in milliseconds since the epoch. If null, the time at which the SDK is
      * told to track this entry will be used.
      */
+    public val startedAtMs: Long?
+
+    /**
+     * Use [startedAtMs].
+     */
+    @Deprecated("Use startedAtMs.", ReplaceWith("startedAtMs"))
     public val startedAt: Long?
+        get() = startedAtMs
 }

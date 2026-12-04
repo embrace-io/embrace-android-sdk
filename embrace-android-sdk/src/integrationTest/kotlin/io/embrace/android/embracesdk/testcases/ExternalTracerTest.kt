@@ -87,7 +87,7 @@ internal class ExternalTracerTest(
                 initializeTracer()
                 recordSession {
                     trackStartMs = clock.now()
-                    embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAt = trackStartMs)
+                    embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAtMs = trackStartMs)
                     val span = embTracer.startSpan("external-span")
                     startTimeMs = clock.now()
                     val parentContext = rootContext().storeSpan(span)

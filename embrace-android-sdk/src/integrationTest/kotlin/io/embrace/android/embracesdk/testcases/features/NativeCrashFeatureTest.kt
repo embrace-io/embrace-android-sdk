@@ -154,7 +154,7 @@ internal class NativeCrashFeatureTest(
                 setupFakeNativeCrash(serializer, crashData)
             },
             testCaseAction = {
-                embrace.trackExperiment(id = "current-exp", startedAt = clock.now())
+                embrace.trackExperiment(id = "current-exp", startedAtMs = clock.now())
                 ioWorker.blockingMode = false
                 ioWorker.runCurrentlyBlocked()
             },

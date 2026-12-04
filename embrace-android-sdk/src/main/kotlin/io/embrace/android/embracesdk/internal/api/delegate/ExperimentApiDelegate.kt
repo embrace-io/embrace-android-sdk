@@ -15,26 +15,26 @@ internal class ExperimentApiDelegate(
     private val experimentTrackingService: Lazy<ExperimentTrackingService>,
 ) : ExperimentApi {
 
-    override fun createExperiment(id: String, variant: String?, startedAt: Long?): TrackedExperiment =
-        TrackedExperimentImpl(id, variant, startedAt)
+    override fun createExperiment(id: String, variant: String?, startedAtMs: Long?): TrackedExperiment =
+        TrackedExperimentImpl(id, variant, startedAtMs)
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) {
         experimentTrackingService.value.track(experiments.toData(ExperimentKind.Experiment))
     }
 
-    override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
-        experimentTrackingService.value.untrack(ExperimentKind.Experiment, ids, endedAt ?: now())
+    override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) {
+        experimentTrackingService.value.untrack(ExperimentKind.Experiment, ids, endedAtMs ?: now())
     }
 
-    override fun createFeatureFlag(id: String, variant: String?, startedAt: Long?): TrackedFeatureFlag =
-        TrackedFeatureFlagImpl(id, variant, startedAt)
+    override fun createFeatureFlag(id: String, variant: String?, startedAtMs: Long?): TrackedFeatureFlag =
+        TrackedFeatureFlagImpl(id, variant, startedAtMs)
 
     override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) {
         experimentTrackingService.value.track(flags.toData(ExperimentKind.FeatureFlag))
     }
 
-    override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
-        experimentTrackingService.value.untrack(ExperimentKind.FeatureFlag, ids, endedAt ?: now())
+    override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) {
+        experimentTrackingService.value.untrack(ExperimentKind.FeatureFlag, ids, endedAtMs ?: now())
     }
 
     /**
@@ -53,7 +53,7 @@ internal class ExperimentApiDelegate(
             TrackedData(
                 kind = kind,
                 id = entry.id,
-                startTimeMs = entry.startedAt ?: now(),
+                startTimeMs = entry.startedAtMs ?: now(),
                 variant = entry.variant,
             )
         }

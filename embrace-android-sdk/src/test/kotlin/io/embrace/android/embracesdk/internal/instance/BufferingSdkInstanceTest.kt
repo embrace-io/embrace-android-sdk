@@ -2,6 +2,7 @@
 
 package io.embrace.android.embracesdk.internal.instance
 
+import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
@@ -159,12 +160,12 @@ internal class BufferingSdkInstanceTest {
     @Test
     fun `experiment buffer admits entries up to the absolute record limit, keeping the earliest`() {
         repeat(MAX_BUFFERED_EXPERIMENT_ENTRIES - 1) {
-            instance.trackExperiment("exp-$it", startedAt = 1L)
+            instance.trackExperiment("exp-$it", startedAtMs = 1L)
         }
         instance.trackExperiments(
-            listOf(instance.createExperiment("exp-kept", startedAt = 1L), instance.createExperiment("exp-dropped")),
+            listOf(instance.createExperiment("exp-kept", startedAtMs = 1L), instance.createExperiment("exp-dropped")),
         )
-        instance.trackExperiment("exp-after-full", startedAt = 1L)
+        instance.trackExperiment("exp-after-full", startedAtMs = 1L)
 
         drainExperiments()
 
@@ -198,11 +199,11 @@ internal class BufferingSdkInstanceTest {
     @Test
     fun `calls are ignored after close whether or not their group was drained`() {
         instance.drainCompletedSpans(target)
-        instance.trackExperiment("buffered", startedAt = 1L)
+        instance.trackExperiment("buffered", startedAtMs = 1L)
         instance.close()
 
         assertFalse(instance.recordCompletedSpan("span", 1, 2))
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
         instance.applicationInitStart()
         drainExperiments()
 
@@ -214,7 +215,7 @@ internal class BufferingSdkInstanceTest {
     @Test
     fun `groups drain independently`() {
         instance.recordCompletedSpan("span", 1, 2)
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
         instance.drainCompletedSpans(target)
 
         assertEquals(listOf("span:1-2"), target.calls)
@@ -237,15 +238,15 @@ internal class BufferingSdkInstanceTest {
 
     @Test
     fun `calls made during a replay are replayed in a later round, in order`() {
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
 
         instance.drainExperimentCalls(target) { calls ->
             replayed.add(calls)
             if (replayed.size == 1) {
-                instance.trackExperiment("exp2", startedAt = 2L)
+                instance.trackExperiment("exp2", startedAtMs = 2L)
             }
         }
-        instance.trackExperiment("exp3", startedAt = 3L)
+        instance.trackExperiment("exp3", startedAtMs = 3L)
 
         assertEquals(
             listOf(
@@ -261,7 +262,7 @@ internal class BufferingSdkInstanceTest {
     fun `callers do not wait for a replay to finish`() {
         val replayStarted = CountDownLatch(1)
         val releaseReplay = CountDownLatch(1)
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
 
         val drainer = thread {
             instance.drainExperimentCalls(target) { calls ->
@@ -274,7 +275,7 @@ internal class BufferingSdkInstanceTest {
         }
         assertTrue(replayStarted.await(5, TimeUnit.SECONDS))
 
-        val caller = thread { instance.trackExperiment("exp2", startedAt = 2L) }
+        val caller = thread { instance.trackExperiment("exp2", startedAtMs = 2L) }
         caller.join(5000)
         assertFalse(caller.isAlive)
 
@@ -403,12 +404,12 @@ internal class BufferingSdkInstanceTest {
         val throwingExperiment = object : TrackedExperiment {
             override val id: String get() = error("bad id")
             override val variant: String? = null
-            override val startedAt: Long? = null
+            override val startedAtMs: Long? = null
         }
         assertThrows(IllegalStateException::class.java) {
             instance.trackExperiments(listOf(throwingExperiment))
         }
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
         drainExperiments()
 
         assertEquals(
@@ -436,9 +437,9 @@ internal class BufferingSdkInstanceTest {
 
     @Test
     fun `a replayed experiment batch that throws is reported`() {
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
         instance.drainExperimentCalls(target) { error("replay failed") }
-        instance.trackExperiment("exp2", startedAt = 2L)
+        instance.trackExperiment("exp2", startedAtMs = 2L)
         assertEquals(listOf("track_experiments:exp2"), target.calls)
         assertSdkErrorReported()
     }
@@ -451,6 +452,40 @@ internal class BufferingSdkInstanceTest {
             "Embrace SDK is not initialized yet, cannot add_breadcrumb.",
             errorHandler.warningMessages.single().msg,
         )
+        assertTrue(target.calls.isEmpty())
+    }
+
+    @Test
+    fun `user session listeners are buffered without duplicates and registered when drained`() {
+        val first = UserSessionListener {}
+        val second = UserSessionListener {}
+        val removed = UserSessionListener {}
+        instance.addUserSessionListener(first)
+        instance.addUserSessionListener(removed)
+        instance.addUserSessionListener(second)
+        instance.addUserSessionListener(first)
+        instance.removeUserSessionListener(removed)
+        assertTrue(target.calls.isEmpty())
+
+        instance.drainUserSessionListeners(target)
+        assertEquals(listOf<Any>("add_listener" to first, "add_listener" to second), target.calls)
+    }
+
+    @Test
+    fun `user session listener calls after draining are forwarded`() {
+        val listener = UserSessionListener {}
+        instance.drainUserSessionListeners(target)
+        instance.addUserSessionListener(listener)
+        instance.removeUserSessionListener(listener)
+        assertEquals(listOf<Any>("add_listener" to listener, "remove_listener" to listener), target.calls)
+    }
+
+    @Test
+    fun `user session listener calls are dropped after close`() {
+        instance.addUserSessionListener {}
+        instance.close()
+        instance.addUserSessionListener {}
+        instance.drainUserSessionListeners(target)
         assertTrue(target.calls.isEmpty())
     }
 
@@ -511,16 +546,25 @@ internal class BufferingSdkInstanceTest {
             calls.add("track_experiments:${experiments.joinToString { it.id }}")
         }
 
-        override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
-            calls.add("untrack_experiments:${ids.joinToString()}@$endedAt")
+        override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) {
+            calls.add("untrack_experiments:${ids.joinToString()}@$endedAtMs")
         }
 
         override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) {
             calls.add("track_feature_flags:${flags.joinToString { it.id }}")
         }
 
-        override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
-            calls.add("untrack_feature_flags:${ids.joinToString()}@$endedAt")
+        override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) {
+            calls.add("untrack_feature_flags:${ids.joinToString()}@$endedAtMs")
+        }
+
+        @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+        override fun addUserSessionListener(listener: UserSessionListener) {
+            calls.add("add_listener" to listener)
+        }
+
+        override fun removeUserSessionListener(listener: UserSessionListener) {
+            calls.add("remove_listener" to listener)
         }
     }
 

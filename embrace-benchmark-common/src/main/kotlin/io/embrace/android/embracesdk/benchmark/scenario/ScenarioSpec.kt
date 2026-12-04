@@ -72,8 +72,7 @@ interface ScenarioScope {
             "a request to $url cannot end at $endTimeMs, before it starts at $startTimeMs"
         }
         embrace.recordNetworkRequest(url, method, startTimeMs, endTimeMs) {
-            completed {
-                this.statusCode = statusCode
+            completed(statusCode) {
                 this.bytesSent = REQUEST_BYTES_SENT
                 this.bytesReceived = bytesReceived
             }

@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.api.delegate.LateBindingOpenTelemetry
+import io.embrace.android.embracesdk.internal.api.delegate.OTelConfigImpl
 import io.embrace.android.embracesdk.internal.api.delegate.TrackedExperimentImpl
 import io.embrace.android.embracesdk.internal.api.delegate.TrackedFeatureFlagImpl
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
@@ -21,9 +22,11 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardUserCode
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.logs.LogDsl
+import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
@@ -36,7 +39,11 @@ import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
+import io.opentelemetry.kotlin.logging.export.LogRecordExporter
+import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.tracing.SpanContext
+import io.opentelemetry.kotlin.tracing.export.SpanExporter
+import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 
 /**
  * An [SdkApi] implementation that forwards every call to [target], except [start] and [disable], which call [onStart]
@@ -48,6 +55,7 @@ internal class SdkApiDispatcher(
     initialTarget: SdkInstance,
     private val telemetryService: InternalTelemetryService,
     private val errorHandler: ErrorHandler,
+    otelConfig: ExternalOtelConfig,
     private val onStart: (Context, (SdkConfig.() -> Unit)?) -> Unit,
     private val onDisable: () -> Unit,
 ) : SdkApi {
@@ -63,12 +71,18 @@ internal class SdkApiDispatcher(
         EmbraceInternalApi.delegate = initialTarget.internalInterface
     }
 
+    private val preStartOtelConfig =
+        OTelConfigImpl(otelConfig, errorHandler, "OTel must be configured before Embrace.start() is called")
+
     private val openTelemetryKotlin = LateBindingOpenTelemetry {
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopOpenTelemetry) { target.getOpenTelemetry() }
     }
 
     override fun start(context: Context, config: (SdkConfig.() -> Unit)?) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { onStart(context, config) }
+        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) {
+            preStartOtelConfig.close()
+            onStart(context, config)
+        }
 
     override fun logMessage(
         message: String,
@@ -93,10 +107,14 @@ internal class SdkApiDispatcher(
     override fun recordNetworkRequest(
         url: String,
         httpMethod: HttpMethod,
-        startTime: Long,
-        endTime: Long,
+        startTimeMs: Long,
+        endTimeMs: Long,
         action: NetworkRequestDsl.() -> Unit,
-    ) = record("record_network_request") { target.recordNetworkRequest(url, httpMethod, startTime, endTime, action) }
+    ) = record("record_network_request") { target.recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs, action) }
+
+    @Deprecated("Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) instead.")
+    override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) =
+        record("record_network_request") { target.recordNetworkRequest(networkRequest) }
 
     override fun addHttpRequestInfoModifier(modifier: HttpRequestInfoModifier) =
         record("add_http_request_info_modifier") { target.addHttpRequestInfoModifier(modifier) }
@@ -127,6 +145,10 @@ internal class SdkApiDispatcher(
 
     override fun endUserSession() = record("end_session") { target.endUserSession() }
 
+    @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+    override fun addUserSessionListener(listener: UserSessionListener) =
+        record("add_user_session_listener") { target.addUserSessionListener(listener) }
+
     override fun removeUserSessionListener(listener: UserSessionListener) =
         record("remove_user_session_listener") { target.removeUserSessionListener(listener) }
 
@@ -153,9 +175,9 @@ internal class SdkApiDispatcher(
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-        action: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
-        target.startSpan(name, parent, startTimeMs, autoTerminationMode, action)
+        target.startSpan(name, parent, startTimeMs, autoTerminationMode, configure)
     }
 
     override fun <T> recordSpan(
@@ -241,6 +263,26 @@ internal class SdkApiDispatcher(
 
     override fun getOpenTelemetry(): OpenTelemetry = openTelemetryKotlin
 
+    @Deprecated("Configure in Embrace.start(context) { otel { addSpanExporter(...) } } instead.")
+    override fun addSpanExporter(spanExporter: SpanExporter) =
+        record("add_span_exporter") { preStartOtelConfig.addSpanExporter(spanExporter) }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addSpanProcessor(...) } } instead.")
+    override fun addSpanProcessor(spanProcessor: SpanProcessor) =
+        record("add_span_processor") { preStartOtelConfig.addSpanProcessor(spanProcessor) }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addLogRecordExporter(...) } } instead.")
+    override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) =
+        record("add_log_record_exporter") { preStartOtelConfig.addLogRecordExporter(logRecordExporter) }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addLogRecordProcessor(...) } } instead.")
+    override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) =
+        record("add_log_record_processor") { preStartOtelConfig.addLogRecordProcessor(logRecordProcessor) }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { setResourceAttribute(...) } } instead.")
+    override fun setResourceAttribute(key: String, value: String) =
+        record("set_resource_attribute") { preStartOtelConfig.setResourceAttribute(key, value) }
+
     override fun addBreadcrumb(message: String) = record("add_breadcrumb") { target.addBreadcrumb(message) }
 
     override fun appReady() = record("app_ready") { target.appReady() }
@@ -280,41 +322,41 @@ internal class SdkApiDispatcher(
     override fun observeNavigation(activity: Activity, navigationController: Any) =
         record("observe_navigation") { target.observeNavigation(activity, navigationController) }
 
-    override fun createExperiment(id: String, variant: String?, startedAt: Long?): TrackedExperiment =
+    override fun createExperiment(id: String, variant: String?, startedAtMs: Long?): TrackedExperiment =
         errorHandler.guardSdkCode(
             SdkErrorType.PublicApiFail,
-            TrackedExperimentImpl(id, variant, startedAt),
-        ) { target.createExperiment(id, variant, startedAt) }
+            TrackedExperimentImpl(id, variant, startedAtMs),
+        ) { target.createExperiment(id, variant, startedAtMs) }
 
-    override fun trackExperiment(id: String, variant: String?, startedAt: Long?) =
-        record("track_experiment") { target.trackExperiment(id, variant, startedAt) }
+    override fun trackExperiment(id: String, variant: String?, startedAtMs: Long?) =
+        record("track_experiment") { target.trackExperiment(id, variant, startedAtMs) }
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) =
         record("track_experiment") { target.trackExperiments(experiments) }
 
-    override fun untrackExperiment(id: String, endedAt: Long?) =
-        record("untrack_experiment") { target.untrackExperiment(id, endedAt) }
+    override fun untrackExperiment(id: String, endedAtMs: Long?) =
+        record("untrack_experiment") { target.untrackExperiment(id, endedAtMs) }
 
-    override fun untrackExperiments(ids: List<String>, endedAt: Long?) =
-        record("untrack_experiment") { target.untrackExperiments(ids, endedAt) }
+    override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) =
+        record("untrack_experiment") { target.untrackExperiments(ids, endedAtMs) }
 
-    override fun createFeatureFlag(id: String, variant: String?, startedAt: Long?): TrackedFeatureFlag =
+    override fun createFeatureFlag(id: String, variant: String?, startedAtMs: Long?): TrackedFeatureFlag =
         errorHandler.guardSdkCode(
             SdkErrorType.PublicApiFail,
-            TrackedFeatureFlagImpl(id, variant, startedAt),
-        ) { target.createFeatureFlag(id, variant, startedAt) }
+            TrackedFeatureFlagImpl(id, variant, startedAtMs),
+        ) { target.createFeatureFlag(id, variant, startedAtMs) }
 
-    override fun trackFeatureFlag(id: String, variant: String?, startedAt: Long?) =
-        record("track_feature_flag") { target.trackFeatureFlag(id, variant, startedAt) }
+    override fun trackFeatureFlag(id: String, variant: String?, startedAtMs: Long?) =
+        record("track_feature_flag") { target.trackFeatureFlag(id, variant, startedAtMs) }
 
     override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) =
         record("track_feature_flag") { target.trackFeatureFlags(flags) }
 
-    override fun untrackFeatureFlag(id: String, endedAt: Long?) =
-        record("untrack_feature_flag") { target.untrackFeatureFlag(id, endedAt) }
+    override fun untrackFeatureFlag(id: String, endedAtMs: Long?) =
+        record("untrack_feature_flag") { target.untrackFeatureFlag(id, endedAtMs) }
 
-    override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) =
-        record("untrack_feature_flag") { target.untrackFeatureFlags(ids, endedAt) }
+    override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) =
+        record("untrack_feature_flag") { target.untrackFeatureFlags(ids, endedAtMs) }
 
     /**
      * Records usage of the public API [name] then performs [call], returning [fallback] if the SDK throws.

@@ -30,15 +30,15 @@ public interface TracingApi {
 
     /**
      * Create, start, and return a new [EmbraceSpan] with the given name, parent, and start time (epoch time in milliseconds).
-     * Returns a noop instance if the span cannot be created or started, like if the parent has been started.
-     * [action] optionally configures the span before it starts so that samplers can see its attributes and links.
+     * Returns a noop instance if the span cannot be created or started, like if the parent has not been started.
+     * [configure] optionally configures the span before it starts so that samplers can see its attributes and links.
      */
     public fun startSpan(
         name: String,
         parent: SpanContext? = null,
         startTimeMs: Long? = null,
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
-        action: (SpanStartDsl.() -> Unit)? = null,
+        configure: (SpanStartDsl.() -> Unit)? = null,
     ): EmbraceSpan
 
     /**
@@ -49,7 +49,7 @@ public interface TracingApi {
      * [Throwable] will be rethrown.
      */
     @Suppress("DEPRECATION")
-    @Deprecated("Use recordSpan() with action instead.", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Use recordSpan() with configure instead.", level = DeprecationLevel.HIDDEN)
     public fun <T> recordSpan(
         name: String,
         parent: SpanContext? = null,

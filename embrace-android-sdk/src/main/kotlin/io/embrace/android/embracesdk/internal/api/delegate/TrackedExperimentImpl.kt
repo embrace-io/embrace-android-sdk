@@ -5,5 +5,5 @@ import io.embrace.android.embracesdk.experiments.TrackedExperiment
 internal class TrackedExperimentImpl(
     override val id: String,
     override val variant: String?,
-    override val startedAt: Long?,
+    override val startedAtMs: Long?,
 ) : TrackedExperiment

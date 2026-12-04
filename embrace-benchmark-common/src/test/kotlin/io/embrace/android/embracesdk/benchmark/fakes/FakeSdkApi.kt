@@ -41,11 +41,11 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
     override fun recordNetworkRequest(
         url: String,
         httpMethod: HttpMethod,
-        startTime: Long,
-        endTime: Long,
+        startTimeMs: Long,
+        endTimeMs: Long,
         action: NetworkRequestDsl.() -> Unit,
     ) {
-        networkRequests += FakeNetworkRequest(url, httpMethod, startTime, endTime).apply(action)
+        networkRequests += FakeNetworkRequest(url, httpMethod, startTimeMs, endTimeMs).apply(action)
     }
 
     override fun startSpan(
@@ -53,7 +53,7 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
         parent: SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-        action: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan = newSpan(name, parent as? EmbraceSpan, autoTerminationMode, startTimeMs)
 
     override fun <T> recordSpan(

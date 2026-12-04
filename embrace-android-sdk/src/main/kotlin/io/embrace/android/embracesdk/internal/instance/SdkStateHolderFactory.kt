@@ -55,6 +55,7 @@ internal fun createSdkStateHolder(
             persistedTelemetryDeletion = { context -> persistedTelemetryDeletion(context, errorHandler) },
             telemetryService = preStartServices.telemetryService,
             errorHandler = errorHandler,
+            otelConfig = preStartServices.externalOtelConfig,
         )
     }
 }

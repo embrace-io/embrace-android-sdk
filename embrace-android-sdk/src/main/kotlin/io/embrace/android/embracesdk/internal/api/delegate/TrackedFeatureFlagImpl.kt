@@ -5,5 +5,5 @@ import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 internal class TrackedFeatureFlagImpl(
     override val id: String,
     override val variant: String?,
-    override val startedAt: Long?,
+    override val startedAtMs: Long?,
 ) : TrackedFeatureFlag

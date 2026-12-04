@@ -16,27 +16,24 @@ import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 public interface NetworkRequestDsl {
 
     /**
-     * Optional trace ID that can be used to trace a particular request. Max length is 64 characters.
-     */
-    public var traceId: String?
-
-    /**
      * Optional W3C-compliant traceparent representing the network call that is being recorded.
      */
     public var w3cTraceparent: String?
 
     /**
-     * Network capture data for the request.
+     * Network capture info for the request.
      */
-    public var networkCaptureData: NetworkCaptureInfo?
+    public var networkCaptureInfo: NetworkCaptureInfo?
 
     /**
-     * Marks the request as one where a HTTP response was returned.
+     * Marks the request as one where a HTTP response with [statusCode] was returned. [statusCode] must be in the
+     * range 100 to 599.
      */
-    public fun completed(action: CompletedNetworkRequestDsl.() -> Unit)
+    public fun completed(statusCode: Int, action: (CompletedNetworkRequestDsl.() -> Unit)? = null)
 
     /**
-     * Marks the request as one where no HTTP response was returned, e.g. due to a connection error.
+     * Marks the request as one where no HTTP response was returned, e.g. due to a connection error. [errorType] describes
+     * the error, e.g. an exception class name, and [errorMessage] gives its details.
      */
-    public fun incomplete(action: IncompleteNetworkRequestDsl.() -> Unit)
+    public fun incomplete(errorType: String, errorMessage: String)
 }

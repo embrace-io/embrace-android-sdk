@@ -37,6 +37,11 @@ internal class UserSessionApiDelegate(
         sessionOrchestrator.endSessionWithManual()
     }
 
+    @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+    override fun addUserSessionListener(listener: UserSessionListener) {
+        sessionOrchestrator.addUserSessionListener(UserSessionListenerAdapter(listener))
+    }
+
     override fun removeUserSessionListener(listener: UserSessionListener) {
         sessionOrchestrator.removeUserSessionListener(UserSessionListenerAdapter(listener))
     }

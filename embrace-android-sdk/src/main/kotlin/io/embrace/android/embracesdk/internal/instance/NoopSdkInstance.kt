@@ -22,6 +22,7 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.logs.LogDsl
+import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
 import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
@@ -34,7 +35,11 @@ import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
+import io.opentelemetry.kotlin.logging.export.LogRecordExporter
+import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.tracing.SpanContext
+import io.opentelemetry.kotlin.tracing.export.SpanExporter
+import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 
 /**
  * A no-op implementation of [SdkApi]. The first API call that gets dropped logs [message] along
@@ -107,10 +112,15 @@ internal class NoopSdkInstance(
     override fun recordNetworkRequest(
         url: String,
         httpMethod: HttpMethod,
-        startTime: Long,
-        endTime: Long,
+        startTimeMs: Long,
+        endTimeMs: Long,
         action: NetworkRequestDsl.() -> Unit,
     ) {
+        logDropped("record_network_request")
+    }
+
+    @Deprecated("Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) instead.")
+    override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) {
         logDropped("record_network_request")
     }
 
@@ -159,6 +169,11 @@ internal class NoopSdkInstance(
         logDropped("end_session")
     }
 
+    @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+    override fun addUserSessionListener(listener: UserSessionListener) {
+        logDropped("add_user_session_listener")
+    }
+
     override fun removeUserSessionListener(listener: UserSessionListener) {
         logDropped("remove_user_session_listener")
     }
@@ -184,7 +199,7 @@ internal class NoopSdkInstance(
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-        action: (SpanStartDsl.() -> Unit)?,
+        configure: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSpan {
         logDropped("start_span")
         return NoopEmbraceSdkSpan
@@ -257,6 +272,31 @@ internal class NoopSdkInstance(
         return NoopOpenTelemetry
     }
 
+    @Deprecated("Configure in Embrace.start(context) { otel { addSpanExporter(...) } } instead.")
+    override fun addSpanExporter(spanExporter: SpanExporter) {
+        logDropped("add_span_exporter")
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addSpanProcessor(...) } } instead.")
+    override fun addSpanProcessor(spanProcessor: SpanProcessor) {
+        logDropped("add_span_processor")
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addLogRecordExporter(...) } } instead.")
+    override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) {
+        logDropped("add_log_record_exporter")
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { addLogRecordProcessor(...) } } instead.")
+    override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) {
+        logDropped("add_log_record_processor")
+    }
+
+    @Deprecated("Configure in Embrace.start(context) { otel { setResourceAttribute(...) } } instead.")
+    override fun setResourceAttribute(key: String, value: String) {
+        logDropped("set_resource_attribute")
+    }
+
     override fun addBreadcrumb(message: String) {
         logDropped("add_breadcrumb")
     }
@@ -304,25 +344,25 @@ internal class NoopSdkInstance(
         logDropped("observe_navigation")
     }
 
-    override fun createExperiment(id: String, variant: String?, startedAt: Long?): TrackedExperiment =
-        TrackedExperimentImpl(id, variant, startedAt)
+    override fun createExperiment(id: String, variant: String?, startedAtMs: Long?): TrackedExperiment =
+        TrackedExperimentImpl(id, variant, startedAtMs)
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) {
         logDropped("track_experiment")
     }
 
-    override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
+    override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) {
         logDropped("untrack_experiment")
     }
 
-    override fun createFeatureFlag(id: String, variant: String?, startedAt: Long?): TrackedFeatureFlag =
-        TrackedFeatureFlagImpl(id, variant, startedAt)
+    override fun createFeatureFlag(id: String, variant: String?, startedAtMs: Long?): TrackedFeatureFlag =
+        TrackedFeatureFlagImpl(id, variant, startedAtMs)
 
     override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) {
         logDropped("track_feature_flag")
     }
 
-    override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
+    override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) {
         logDropped("untrack_feature_flag")
     }
 }

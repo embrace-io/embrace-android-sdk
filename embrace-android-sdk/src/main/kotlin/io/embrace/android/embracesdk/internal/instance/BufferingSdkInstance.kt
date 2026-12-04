@@ -3,8 +3,10 @@
 package io.embrace.android.embracesdk.internal.instance
 
 import android.content.Context
+import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.api.ExperimentApi
 import io.embrace.android.embracesdk.api.SdkApi
+import io.embrace.android.embracesdk.api.UserSessionApi
 import io.embrace.android.embracesdk.experiments.TrackedEntry
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
@@ -49,6 +51,7 @@ internal class BufferingSdkInstance(
 
     private val completedSpanCalls = CallBuffer<TracingApi, CompletedSpanCall>()
     private val experimentCalls = CallBuffer<ExperimentApi, ExperimentApiCall>()
+    private val userSessionListeners = CallBuffer<UserSessionApi, UserSessionListener>()
 
     private var bufferedSpanCount = 0
     private var bufferedExperimentEntryCount = 0
@@ -77,6 +80,12 @@ internal class BufferingSdkInstance(
 
     fun drainExperimentCalls(target: ExperimentApi, replay: (List<ExperimentApiCall>) -> Unit) {
         experimentCalls.drain(target) { calls -> errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { replay(calls) } }
+    }
+
+    fun drainUserSessionListeners(target: UserSessionApi) {
+        userSessionListeners.drain(target) { listeners ->
+            errorHandler.guardSdkCodeEach(SdkErrorType.PublicApiFail, listeners) { target.addUserSessionListener(it) }
+        }
     }
 
     /**
@@ -114,6 +123,26 @@ internal class BufferingSdkInstance(
         closed = true
         completedSpanCalls.close()
         experimentCalls.close()
+        userSessionListeners.close()
+    }
+
+    @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+    override fun addUserSessionListener(listener: UserSessionListener) {
+        userSessionListeners.submit(
+            buffer = { listeners ->
+                if (listener !in listeners) {
+                    listeners.add(listener)
+                }
+            },
+            forward = { it.addUserSessionListener(listener) },
+        )
+    }
+
+    override fun removeUserSessionListener(listener: UserSessionListener) {
+        userSessionListeners.submit(
+            buffer = { listeners -> listeners.remove(listener) },
+            forward = { it.removeUserSessionListener(listener) },
+        )
     }
 
     @Deprecated("Use recordCompletedSpan() with action instead.")
@@ -170,20 +199,20 @@ internal class BufferingSdkInstance(
 
     // avoid default implementations getting delegate to the no-op instance - route explicitly
 
-    override fun trackExperiment(id: String, variant: String?, startedAt: Long?) {
-        trackExperiments(listOf(createExperiment(id, variant, startedAt)))
+    override fun trackExperiment(id: String, variant: String?, startedAtMs: Long?) {
+        trackExperiments(listOf(createExperiment(id, variant, startedAtMs)))
     }
 
-    override fun untrackExperiment(id: String, endedAt: Long?) {
-        untrackExperiments(listOf(id), endedAt)
+    override fun untrackExperiment(id: String, endedAtMs: Long?) {
+        untrackExperiments(listOf(id), endedAtMs)
     }
 
-    override fun trackFeatureFlag(id: String, variant: String?, startedAt: Long?) {
-        trackFeatureFlags(listOf(createFeatureFlag(id, variant, startedAt)))
+    override fun trackFeatureFlag(id: String, variant: String?, startedAtMs: Long?) {
+        trackFeatureFlags(listOf(createFeatureFlag(id, variant, startedAtMs)))
     }
 
-    override fun untrackFeatureFlag(id: String, endedAt: Long?) {
-        untrackFeatureFlags(listOf(id), endedAt)
+    override fun untrackFeatureFlag(id: String, endedAtMs: Long?) {
+        untrackFeatureFlags(listOf(id), endedAtMs)
     }
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) {
@@ -193,10 +222,10 @@ internal class BufferingSdkInstance(
         )
     }
 
-    override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
+    override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) {
         experimentCalls.submit(
-            buffer = { calls -> untrack(calls, ids, ExperimentKind.Experiment, endedAt) },
-            forward = { it.untrackExperiments(ids, endedAt) },
+            buffer = { calls -> untrack(calls, ids, ExperimentKind.Experiment, endedAtMs) },
+            forward = { it.untrackExperiments(ids, endedAtMs) },
         )
     }
 
@@ -207,10 +236,10 @@ internal class BufferingSdkInstance(
         )
     }
 
-    override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
+    override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) {
         experimentCalls.submit(
-            buffer = { calls -> untrack(calls, ids, ExperimentKind.FeatureFlag, endedAt) },
-            forward = { it.untrackFeatureFlags(ids, endedAt) },
+            buffer = { calls -> untrack(calls, ids, ExperimentKind.FeatureFlag, endedAtMs) },
+            forward = { it.untrackFeatureFlags(ids, endedAtMs) },
         )
     }
 
@@ -221,7 +250,7 @@ internal class BufferingSdkInstance(
                 TrackedData(
                     kind = kind,
                     id = entry.id,
-                    startTimeMs = entry.startedAt ?: clock.now(),
+                    startTimeMs = entry.startedAtMs ?: clock.now(),
                     variant = entry.variant,
                 )
             },
@@ -230,9 +259,9 @@ internal class BufferingSdkInstance(
         calls.add(call)
     }
 
-    private fun untrack(calls: MutableList<ExperimentApiCall>, ids: List<String>, kind: ExperimentKind, endedAt: Long?) {
+    private fun untrack(calls: MutableList<ExperimentApiCall>, ids: List<String>, kind: ExperimentKind, endedAtMs: Long?) {
         val admitted = admitExperimentEntries(ids) ?: return
-        val call = ExperimentApiCall.Untrack(kind, admitted, endedAt ?: clock.now())
+        val call = ExperimentApiCall.Untrack(kind, admitted, endedAtMs ?: clock.now())
         bufferedExperimentEntryCount += admitted.size
         calls.add(call)
     }

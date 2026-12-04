@@ -54,6 +54,50 @@ public fun OTelConfig.addJavaLogRecordProcessor(logRecordProcessor: OtelJavaLogR
 }
 
 /**
+ * Adds an [OtelJavaSpanExporter]. Ignored if called after the SDK has started.
+ */
+@Deprecated("Configure in Embrace.start(context) { otel { addJavaSpanExporter(...) } } instead.")
+@Suppress("DEPRECATION")
+public fun SdkApi.addJavaSpanExporter(spanExporter: OtelJavaSpanExporter) {
+    guardJavaInterop("add a Java span exporter") {
+        addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
+    }
+}
+
+/**
+ * Adds an [OtelJavaLogRecordExporter]. Ignored if called after the SDK has started.
+ */
+@Deprecated("Configure in Embrace.start(context) { otel { addJavaLogRecordExporter(...) } } instead.")
+@Suppress("DEPRECATION")
+public fun SdkApi.addJavaLogRecordExporter(logRecordExporter: OtelJavaLogRecordExporter) {
+    guardJavaInterop("add a Java log record exporter") {
+        addLogRecordExporter(logRecordExporter.toOtelKotlinLogRecordExporter())
+    }
+}
+
+/**
+ * Adds an [OtelJavaSpanProcessor]. Ignored if called after the SDK has started.
+ */
+@Deprecated("Configure in Embrace.start(context) { otel { addJavaSpanProcessor(...) } } instead.")
+@Suppress("DEPRECATION")
+public fun SdkApi.addJavaSpanProcessor(spanProcessor: OtelJavaSpanProcessor) {
+    guardJavaInterop("add a Java span processor") {
+        addSpanProcessor(spanProcessor.toOtelKotlinSpanProcessor())
+    }
+}
+
+/**
+ * Adds an [OtelJavaLogRecordProcessor]. Ignored if called after the SDK has started.
+ */
+@Deprecated("Configure in Embrace.start(context) { otel { addJavaLogRecordProcessor(...) } } instead.")
+@Suppress("DEPRECATION")
+public fun SdkApi.addJavaLogRecordProcessor(logRecordProcessor: OtelJavaLogRecordProcessor) {
+    guardJavaInterop("add a Java log record processor") {
+        addLogRecordProcessor(logRecordProcessor.toOtelKotlinLogRecordProcessor())
+    }
+}
+
+/**
  * Returns an [OtelJavaOpenTelemetry] that provides working [Tracer][io.opentelemetry.api.trace.Tracer] implementations that will
  * record spans that fit into the Embrace data model. Returns a no-op instance if it can't be created.
  *

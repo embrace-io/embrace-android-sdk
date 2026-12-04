@@ -121,14 +121,27 @@ public abstract interface class io/embrace/android/embracesdk/context/TraceState
 
 public abstract interface class io/embrace/android/embracesdk/experiments/TrackedEntry {
 	public abstract fun getId ()Ljava/lang/String;
-	public abstract fun getStartedAt ()Ljava/lang/Long;
+	public fun getStartedAt ()Ljava/lang/Long;
+	public abstract fun getStartedAtMs ()Ljava/lang/Long;
 	public abstract fun getVariant ()Ljava/lang/String;
+}
+
+public final class io/embrace/android/embracesdk/experiments/TrackedEntry$DefaultImpls {
+	public static fun getStartedAt (Lio/embrace/android/embracesdk/experiments/TrackedEntry;)Ljava/lang/Long;
 }
 
 public abstract interface class io/embrace/android/embracesdk/experiments/TrackedExperiment : io/embrace/android/embracesdk/experiments/TrackedEntry {
 }
 
+public final class io/embrace/android/embracesdk/experiments/TrackedExperiment$DefaultImpls {
+	public static fun getStartedAt (Lio/embrace/android/embracesdk/experiments/TrackedExperiment;)Ljava/lang/Long;
+}
+
 public abstract interface class io/embrace/android/embracesdk/experiments/TrackedFeatureFlag : io/embrace/android/embracesdk/experiments/TrackedEntry {
+}
+
+public final class io/embrace/android/embracesdk/experiments/TrackedFeatureFlag$DefaultImpls {
+	public static fun getStartedAt (Lio/embrace/android/embracesdk/experiments/TrackedFeatureFlag;)Ljava/lang/Long;
 }
 
 public abstract interface class io/embrace/android/embracesdk/internal/api/BreadcrumbApi {

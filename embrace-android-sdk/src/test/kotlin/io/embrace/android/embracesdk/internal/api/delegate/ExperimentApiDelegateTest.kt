@@ -40,7 +40,7 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `trackExperiment before start buffers without logging an error`() {
-        buffer.trackExperiment("exp1", startedAt = 1L)
+        buffer.trackExperiment("exp1", startedAtMs = 1L)
 
         assertTrue(fakeExperimentTrackingService.trackedData.isEmpty())
         assertNoErrorsLogged()
@@ -48,7 +48,7 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `untrackExperiment before start buffers without logging an error`() {
-        buffer.untrackExperiment("exp1", endedAt = 1L)
+        buffer.untrackExperiment("exp1", endedAtMs = 1L)
 
         assertTrue(fakeExperimentTrackingService.untrackCalls.isEmpty())
         assertNoErrorsLogged()
@@ -56,7 +56,7 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `trackFeatureFlag before start buffers without logging an error`() {
-        buffer.trackFeatureFlag("flag1", startedAt = 1L)
+        buffer.trackFeatureFlag("flag1", startedAtMs = 1L)
 
         assertTrue(fakeExperimentTrackingService.trackedData.isEmpty())
         assertNoErrorsLogged()
@@ -64,7 +64,7 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `untrackFeatureFlag before start buffers without logging an error`() {
-        buffer.untrackFeatureFlag("flag1", endedAt = 1L)
+        buffer.untrackFeatureFlag("flag1", endedAtMs = 1L)
 
         assertTrue(fakeExperimentTrackingService.untrackCalls.isEmpty())
         assertNoErrorsLogged()
@@ -91,13 +91,13 @@ internal class ExperimentApiDelegateTest {
                 TrackedFeatureFlagImpl("flag2", null, 987654321L),
             ),
         )
-        buffer.trackFeatureFlag("flag3", variant = "v3", startedAt = 987654321L)
+        buffer.trackFeatureFlag("flag3", variant = "v3", startedAtMs = 987654321L)
         buffer.untrackExperiments(listOf("exp1", "exp2"), 555555555L)
         buffer.untrackExperiment("exp3", 555555555L)
         buffer.untrackExperiment("exp4", 555555566L)
         buffer.untrackFeatureFlags(listOf("flag1", "flag3"), 555555555L)
-        buffer.untrackFeatureFlag("flag1", endedAt = 666666666L)
-        buffer.untrackFeatureFlag("flag2", endedAt = 666666666L)
+        buffer.untrackFeatureFlag("flag1", endedAtMs = 666666666L)
+        buffer.untrackFeatureFlag("flag2", endedAtMs = 666666666L)
 
         startAndDrain()
 
@@ -152,16 +152,16 @@ internal class ExperimentApiDelegateTest {
     @Test
     fun `buffer admits entries up to the absolute record limit, keeping the earliest`() {
         repeat(PENDING_ENTRY_LIMIT - 1) { i ->
-            buffer.trackExperiment("exp-$i", startedAt = i.toLong())
+            buffer.trackExperiment("exp-$i", startedAtMs = i.toLong())
         }
         // a bulk call straddling the limit keeps its earlier entries and drops the rest
         buffer.trackExperiments(
             listOf(
-                buffer.createExperiment("exp-kept", startedAt = 1L),
-                buffer.createExperiment("exp-dropped", startedAt = 2L),
+                buffer.createExperiment("exp-kept", startedAtMs = 1L),
+                buffer.createExperiment("exp-dropped", startedAtMs = 2L),
             ),
         )
-        buffer.trackExperiment("exp-after-full", startedAt = 3L)
+        buffer.trackExperiment("exp-after-full", startedAtMs = 3L)
 
         startAndDrain()
 
@@ -176,9 +176,9 @@ internal class ExperimentApiDelegateTest {
     @Test
     fun `buffered empty bulk calls do not call the service when drained`() {
         buffer.trackExperiments(emptyList())
-        buffer.untrackExperiments(emptyList(), endedAt = 0L)
+        buffer.untrackExperiments(emptyList(), endedAtMs = 0L)
         buffer.trackFeatureFlags(emptyList())
-        buffer.untrackFeatureFlags(emptyList(), endedAt = 0L)
+        buffer.untrackFeatureFlags(emptyList(), endedAtMs = 0L)
         startAndDrain()
         assertEquals(0, fakeExperimentTrackingService.serviceInvocations)
     }
@@ -186,8 +186,8 @@ internal class ExperimentApiDelegateTest {
     @Test
     fun `calls after draining go straight to the service`() {
         startAndDrain()
-        buffer.trackExperiment("exp1", variant = "v1", startedAt = 111L)
-        buffer.untrackFeatureFlag("flag1", endedAt = 222L)
+        buffer.trackExperiment("exp1", variant = "v1", startedAtMs = 111L)
+        buffer.untrackFeatureFlag("flag1", endedAtMs = 222L)
 
         assertEquals(
             listOf(TrackedData.experiment(id = "exp1", startTimeMs = 111L, variant = "v1")),
@@ -202,7 +202,7 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `trackExperiment after SDK start calls into the internal service immediately`() {
-        delegate.trackExperiment("exp1", variant = "v1", startedAt = 111L)
+        delegate.trackExperiment("exp1", variant = "v1", startedAtMs = 111L)
 
         assertEquals(
             listOf(TrackedData.experiment(id = "exp1", startTimeMs = 111L, variant = "v1")),
@@ -212,7 +212,7 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `untrackExperiments after SDK start calls into the internal service immediately`() {
-        delegate.untrackExperiments(listOf("exp1", "exp2"), endedAt = 222L)
+        delegate.untrackExperiments(listOf("exp1", "exp2"), endedAtMs = 222L)
 
         assertEquals(
             listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.Experiment, listOf("exp1", "exp2"), 222L)),
@@ -222,7 +222,7 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `trackFeatureFlag after SDK start calls into the internal service immediately`() {
-        delegate.trackFeatureFlag("flag1", variant = "on", startedAt = 333L)
+        delegate.trackFeatureFlag("flag1", variant = "on", startedAtMs = 333L)
 
         assertEquals(
             listOf(TrackedData.featureFlag(id = "flag1", startTimeMs = 333L, variant = "on")),
@@ -232,7 +232,7 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `untrackFeatureFlag after SDK start calls into the internal service immediately`() {
-        delegate.untrackFeatureFlag("flag1", endedAt = 444L)
+        delegate.untrackFeatureFlag("flag1", endedAtMs = 444L)
 
         assertEquals(
             listOf(FakeExperimentTrackingService.UntrackCall(ExperimentKind.FeatureFlag, listOf("flag1"), 444L)),
@@ -259,12 +259,12 @@ internal class ExperimentApiDelegateTest {
 
     @Test
     fun `single-entry and bulk forms produce identical results`() {
-        delegate.trackExperiment("exp1", variant = "v1", startedAt = 111L)
-        delegate.trackExperiments(listOf(delegate.createExperiment("exp1", variant = "v1", startedAt = 111L)))
-        delegate.trackFeatureFlag("flag1", variant = "on", startedAt = 222L)
-        delegate.trackFeatureFlags(listOf(delegate.createFeatureFlag("flag1", variant = "on", startedAt = 222L)))
-        delegate.untrackExperiment("exp1", endedAt = 333L)
-        delegate.untrackExperiments(listOf("exp1"), endedAt = 333L)
+        delegate.trackExperiment("exp1", variant = "v1", startedAtMs = 111L)
+        delegate.trackExperiments(listOf(delegate.createExperiment("exp1", variant = "v1", startedAtMs = 111L)))
+        delegate.trackFeatureFlag("flag1", variant = "on", startedAtMs = 222L)
+        delegate.trackFeatureFlags(listOf(delegate.createFeatureFlag("flag1", variant = "on", startedAtMs = 222L)))
+        delegate.untrackExperiment("exp1", endedAtMs = 333L)
+        delegate.untrackExperiments(listOf("exp1"), endedAtMs = 333L)
 
         val trackedData = fakeExperimentTrackingService.trackedData
         assertEquals(4, trackedData.size)
@@ -296,9 +296,9 @@ internal class ExperimentApiDelegateTest {
     @Test
     fun `empty bulk calls do not throw and leave nothing tracked`() {
         delegate.trackExperiments(emptyList())
-        delegate.untrackExperiments(emptyList(), endedAt = 0L)
+        delegate.untrackExperiments(emptyList(), endedAtMs = 0L)
         delegate.trackFeatureFlags(emptyList())
-        delegate.untrackFeatureFlags(emptyList(), endedAt = 0L)
+        delegate.untrackFeatureFlags(emptyList(), endedAtMs = 0L)
 
         assertTrue(fakeExperimentTrackingService.trackedData.isEmpty())
         assertTrue(fakeExperimentTrackingService.untrackCalls.all { it.ids.isEmpty() })

@@ -49,13 +49,13 @@ internal class ExperimentsDataDeliveryTest(
             testCaseAction = {
                 recordSession {
                     val trackStartMs = clock.now()
-                    embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAt = trackStartMs)
+                    embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAtMs = trackStartMs)
 
                     val flagStartMs = clock.tick()
-                    embrace.trackFeatureFlag(id = "dark-mode", variant = "amoled", startedAt = flagStartMs)
+                    embrace.trackFeatureFlag(id = "dark-mode", variant = "amoled", startedAtMs = flagStartMs)
 
                     val untrackEndMs = clock.tick()
-                    embrace.untrackExperiment("checkout-flow", endedAt = untrackEndMs)
+                    embrace.untrackExperiment("checkout-flow", endedAtMs = untrackEndMs)
                 }
             },
             assertAction = {
@@ -71,7 +71,7 @@ internal class ExperimentsDataDeliveryTest(
             testCaseAction = {
                 recordSession {
                     trackStartMs = clock.now()
-                    embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAt = trackStartMs)
+                    embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAtMs = trackStartMs)
                     embrace.logMessage("log with experiments", Severity.Info)
                     flushLogBatch()
                 }

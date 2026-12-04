@@ -787,7 +787,7 @@ internal class SdkStateIntegrationTest(
             embrace.trackFeatureFlag("flag-a", "on", startMs)
             embrace.trackFeatureFlags(
                 listOf(
-                    embrace.createFeatureFlag("flag-b", startedAt = startMs),
+                    embrace.createFeatureFlag("flag-b", startedAtMs = startMs),
                     embrace.createFeatureFlag("flag-c", "x", startMs),
                 ),
             )

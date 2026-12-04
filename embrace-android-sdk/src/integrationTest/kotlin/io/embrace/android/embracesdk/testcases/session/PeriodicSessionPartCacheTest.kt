@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.assertions.returnIfConditionMet
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.payload.Envelope
@@ -52,6 +53,7 @@ internal class PeriodicPartCacheTest(
     fun `session is periodically cached`() {
         var snapshot: Envelope<SessionPartPayload>? = null
         testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(pctMultiFilePersistenceEnabled = 0f),
             testCaseAction = {
                 recordSession {
                     embrace.addUserSessionProperty("Test", "Test", PropertyScope.Permanent)

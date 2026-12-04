@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.delivery.caching
 
 import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService

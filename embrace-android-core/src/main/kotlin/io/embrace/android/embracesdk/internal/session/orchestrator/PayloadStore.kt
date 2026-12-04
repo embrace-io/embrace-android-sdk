@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.session.orchestrator
 
 import io.embrace.android.embracesdk.internal.arch.CrashTeardownHandler
+import io.embrace.android.embracesdk.internal.delivery.caching.SINGLE_FILE_PERSISTENCE_DEPRECATION
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.LogPayload
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
@@ -15,11 +16,13 @@ interface PayloadStore : CrashTeardownHandler {
      * Stores a final session payload that will have no further modifications
      * (i.e. the session ended or crashed)
      */
+    @Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
     fun storeSessionPartPayload(envelope: Envelope<SessionPartPayload>)
 
     /**
      * Stores a session snapshot that is likely to have further modifications.
      */
+    @Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
     fun cacheSessionPartSnapshot(envelope: Envelope<SessionPartPayload>)
 
     /**

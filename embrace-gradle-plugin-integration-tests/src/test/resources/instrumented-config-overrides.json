@@ -168,7 +168,7 @@
       "methods": [
         {
           "signature": "isMultiFileEnabled()Z",
-          "returnValue": "true"
+          "returnValue": "false"
         }
       ]
     },

@@ -2,7 +2,7 @@
 PersistenceConfig:
   multi_file_persistence_enabled:
     property: multiFileEnabled
-    default: false
+    default: true
     local:
       type: Boolean
       json: sdk_config.multi_file_persistence_enabled

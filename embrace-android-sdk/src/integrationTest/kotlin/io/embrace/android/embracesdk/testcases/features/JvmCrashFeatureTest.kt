@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases.features
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.testSdkStorage
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.assertMatches
@@ -44,6 +45,7 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule.Companion.DEFAULT_SDK_START_TIME_MS
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
+import io.embrace.android.embracesdk.testframework.persistedSessionParts
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.semconv.LogAttributes
 import kotlinx.serialization.builtins.ListSerializer
@@ -52,6 +54,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +65,7 @@ import java.util.zip.GZIPInputStream
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 internal class JvmCrashFeatureTest(
+    private val persistenceMode: PersistenceMode,
     private val otelSdkMode: OtelSdkMode,
 ) {
 
@@ -69,7 +73,7 @@ internal class JvmCrashFeatureTest(
 
     @Rule
     @JvmField
-    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode) {
+    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode, persistenceMode) {
         EmbraceSetupInterface(
             fakeStorageLayer = true,
             workersToFake = listOf(
@@ -123,8 +127,8 @@ internal class JvmCrashFeatureTest(
 
     @Test
     fun `app crash persists the session part span even though its write was still enqueued`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         testRule.runTest(
-            persistedRemoteConfig = RemoteConfig(pctMultiFilePersistenceEnabled = 100.0f),
             testCaseAction = {
                 recordSession {
                     crashTimeMs = clock.now()
@@ -222,15 +226,21 @@ internal class JvmCrashFeatureTest(
     fun `resurrected session part is preserved when a JVM crash happens after startup`() {
         lateinit var ioWorker: BlockingScheduledExecutorService
         lateinit var nonIoWorker: BlockingScheduledExecutorService
-        val resurrectedSessionId = "aabbccdd11223344aabbccdd11223344"
+        val resurrectedSessionId = when (persistenceMode) {
+            PersistenceMode.SingleFile -> "aabbccdd11223344aabbccdd11223344"
+            PersistenceMode.MultiFile -> leaveDeadSessionPart()
+        }
         testRule.runTest(
             persistedRemoteConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(100f)),
             setupAction = {
-                persistExpiredUserSession(
-                    sdkStartTimeMs = DEFAULT_SDK_START_TIME_MS - 100_0000,
-                    userSessionId = resurrectedSessionId,
-                    cacheIncompletePartPayload = true,
-                )
+                when (persistenceMode) {
+                    PersistenceMode.SingleFile -> persistExpiredUserSession(
+                        sdkStartTimeMs = DEFAULT_SDK_START_TIME_MS - 100_0000,
+                        userSessionId = resurrectedSessionId,
+                        cacheIncompletePartPayload = true,
+                    )
+                    PersistenceMode.MultiFile -> getClock().tick(60_000)
+                }
                 ioWorker = getFakedWorkerExecutor(Worker.Background.IoRegWorker)
                 nonIoWorker = getFakedWorkerExecutor(Worker.Background.NonIoRegWorker)
             },
@@ -298,11 +308,10 @@ internal class JvmCrashFeatureTest(
                 }
             },
             assertAction = {
-                val sessionPayloads = payloadStorageService.storedPayloadMetadata().filter {
-                    it.payloadType == PayloadType.Session
-                }
-                assertEquals(1, sessionPayloads.size)
-                assertTrue(sessionPayloads.single().complete)
+                assertEquals(1, payloadStorageService.persistedSessionParts().size)
+                assertTrue(
+                    payloadStorageService.storedPayloadMetadata().none { it.payloadType == PayloadType.Session && !it.complete },
+                )
             }
         )
     }
@@ -365,18 +374,27 @@ internal class JvmCrashFeatureTest(
         )
     }
 
+    private fun leaveDeadSessionPart(): String {
+        lateinit var userSessionId: String
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(100f)),
+            testCaseAction = {
+                recordSession(endInBackground = false)
+                userSessionId = checkNotNull(testRule.services.sessionOrchestrator.currentUserSession()).userSessionId
+                testRule.setup.getFakedWorkerExecutor(Worker.Background.SessionPersistenceWorker).shutdown()
+                testRule.services.networkConnectivityService.close()
+                testRule.services.otelSdkConfig.close()
+                testRule.services.workerThreadPool.close()
+            },
+        )
+        return userSessionId
+    }
+
     private fun FakePayloadStorageService.getPersistedSession(
         state: ProcessState = ProcessState.Foreground,
     ): Envelope<SessionPartPayload> {
         val expectedState = state.name.lowercase()
-        return storedPayloadMetadata()
-            .filter { it.payloadType == PayloadType.Session && it.complete }
-            .map { metadata ->
-                testSerializer.fromJson(
-                    GZIPInputStream(loadPayloadAsStream(metadata)),
-                    Envelope.sessionEnvelopeSerializer
-                )
-            }
+        return persistedSessionParts()
             .single { envelope ->
                 val attrs = envelope.getSessionPartSpan()?.attributes
                 attrs?.findAttributeValue(EmbSessionAttributes.EMB_STATE) == expectedState &&
@@ -455,7 +473,7 @@ internal class JvmCrashFeatureTest(
 
     internal companion object {
         @JvmStatic
-        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun modes(): List<Array<Any>> = OtelSdkMode.parameters()
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
+        fun modes(): List<Array<Any>> = PersistenceMode.parameters(OtelSdkMode.entries)
     }
 }

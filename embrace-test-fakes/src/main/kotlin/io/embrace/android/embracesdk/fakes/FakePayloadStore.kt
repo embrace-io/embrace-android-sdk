@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.fakes
 
+import io.embrace.android.embracesdk.internal.delivery.caching.SINGLE_FILE_PERSISTENCE_DEPRECATION
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.LogPayload
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
@@ -14,10 +15,12 @@ class FakePayloadStore : PayloadStore {
     val cachedEmptyCrashPayloads = mutableListOf<Envelope<LogPayload>>()
     var crashCount: Int = 0
 
+    @Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
     override fun storeSessionPartPayload(envelope: Envelope<SessionPartPayload>) {
         storedSessionPartPayloads.add(envelope)
     }
 
+    @Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
     override fun cacheSessionPartSnapshot(envelope: Envelope<SessionPartPayload>) {
         cachedSessionPartPayloads.add(envelope)
     }

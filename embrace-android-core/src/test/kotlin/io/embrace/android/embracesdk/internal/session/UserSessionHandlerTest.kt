@@ -85,6 +85,7 @@ internal class UserSessionHandlerTest(
         metadataService = FakeMetadataService()
         sessionTracker = FakeSessionPartTracker()
         configService = FakeConfigService(
+            config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { false }) }),
             sessionBehavior = createSessionBehavior(),
         )
         val initServices = TestInitServices(clock = clock, otelSdkMode = otelSdkMode)

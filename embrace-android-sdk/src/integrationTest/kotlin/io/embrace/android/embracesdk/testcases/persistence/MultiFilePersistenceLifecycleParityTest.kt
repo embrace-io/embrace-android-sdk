@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases.persistence
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.testSdkStorage
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.getSessionPartId
@@ -83,8 +84,8 @@ internal class MultiFilePersistenceLifecycleParityTest(
         }
         relaunchAndAssertDeliveredMetadata(
             when (persistenceMode) {
-                PersistenceMode.SINGLE_FILE -> BEFORE
-                PersistenceMode.MULTI_FILE -> AFTER
+                PersistenceMode.SingleFile -> BEFORE
+                PersistenceMode.MultiFile -> AFTER
             },
         )
     }
@@ -198,7 +199,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
 
                 when (persistenceMode) {
                     // the single-file mode keeps no session part directories
-                    PersistenceMode.SINGLE_FILE -> assertEquals(
+                    PersistenceMode.SingleFile -> assertEquals(
                         emptyList<SessionPartDirectory>(),
                         storedSessionPartDirectories(),
                     )
@@ -206,7 +207,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
                     // reading a part back is very unlikely to complete while the process is
                     // crashing, so the part is sealed and left for the next launch to deliver
                     // rather than being handed to the intake service here
-                    PersistenceMode.MULTI_FILE -> {
+                    PersistenceMode.MultiFile -> {
                         assertEquals(
                             "the crashed session part was not left on disk",
                             1,
@@ -295,7 +296,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
                 when (persistenceMode) {
                     // In single-file mode, the ended part is built and handed to delivery directly, so it's
                     // delivered in this process.
-                    PersistenceMode.SINGLE_FILE -> {
+                    PersistenceMode.SingleFile -> {
                         assertMatchesGoldenFile(deliveredParts().single())
                         awaitDeliveredSessionPayloadsDeleted()
                     }
@@ -303,7 +304,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
                     // In multi-file mode, the ended parts stay on disk because the blocked worker never
                     // handed them to delivery: the background part before the session, the session, and
                     // the background part that was live.
-                    PersistenceMode.MULTI_FILE -> {
+                    PersistenceMode.MultiFile -> {
                         assertEquals(0, getSessionEnvelopes(0).size)
                         assertEquals(3, storedSessionPartDirectories().size)
                         assertEquals(0, testRule.setup.getFakeErrorHandler().sdkErrorMessages.size)
@@ -327,12 +328,12 @@ internal class MultiFilePersistenceLifecycleParityTest(
             testCaseAction = {},
             assertAction = {
                 when (persistenceMode) {
-                    PersistenceMode.SINGLE_FILE -> {
+                    PersistenceMode.SingleFile -> {
                         // Everything was delivered in the first process, so nothing is left to deliver.
                         assertEquals(0, getSessionEnvelopes(0).size)
                     }
 
-                    PersistenceMode.MULTI_FILE -> {
+                    PersistenceMode.MultiFile -> {
                         // Payload assembled and delivered as expected with no errors.
                         assertMatchesGoldenFile(deliveredParts().single())
                         assertEquals(0, testRule.setup.getFakeErrorHandler().sdkErrorMessages.size)
@@ -400,7 +401,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
 
     @Test
     fun `a session part rejected by full payload storage in multi-file mode is kept and delivered once space frees`() {
-        assumeTrue(persistenceMode == PersistenceMode.MULTI_FILE)
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         lateinit var heldBack: List<StoredTelemetryMetadata>
         lateinit var keptAfterRejection: List<SessionPartDirectory>
         testRule.runTest(
@@ -441,7 +442,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
 
     @Test
     fun `a session part still rejected by full payload storage in multi-file mode on its retry is deleted`() {
-        assumeTrue(persistenceMode == PersistenceMode.MULTI_FILE)
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         lateinit var keptAfterRejection: List<SessionPartDirectory>
         testRule.runTest(
             persistedRemoteConfig = remoteConfig(backgroundActivity = BackgroundActivityRemoteConfig(0f)),

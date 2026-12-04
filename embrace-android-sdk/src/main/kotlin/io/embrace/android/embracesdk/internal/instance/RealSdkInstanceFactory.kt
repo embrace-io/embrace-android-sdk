@@ -35,6 +35,7 @@ import io.embrace.android.embracesdk.internal.injection.ConfigLoadServices
 import io.embrace.android.embracesdk.internal.injection.OtelSignalContext
 import io.embrace.android.embracesdk.internal.injection.PreStartServices
 import io.embrace.android.embracesdk.internal.injection.SdkOverrides
+import io.embrace.android.embracesdk.internal.injection.WorkerThreadPool
 import io.embrace.android.embracesdk.internal.injection.applicationContextOrSelf
 import io.embrace.android.embracesdk.internal.injection.createCachedLogEnvelopeStore
 import io.embrace.android.embracesdk.internal.injection.createCurrentSessionPartSpan
@@ -93,6 +94,7 @@ import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycleRelay
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
+import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.spans.TracingApiDelegate
 import io.embrace.android.embracesdk.internal.storage.EmbraceStorageService
 import io.embrace.android.embracesdk.internal.storage.SdkDir
@@ -116,7 +118,10 @@ import java.util.concurrent.TimeUnit
  * SDK is not disabled.
  *
  * [SdkOverrides] are test seams and are null in production. Where they are null the real construction
- * below runs instead; because [resolve] and [init] are inlined that costs no lambda allocation on the default path.
+ * below runs instead; because [resolve] is inlined that costs no lambda allocation on the default path.
+ *
+ * [init] is deliberately not inlined: each service is built in its own lambda, so this method stays small enough for
+ * bytecode tools that recompute its stack frames, such as the Firebase Performance plugin (#5141).
  *
  * Services that are referenced before they are constructed, to break dependency cycles, are declared up front as
  * `lateinit` and captured by the lambdas that need them.
@@ -813,22 +818,9 @@ internal fun createRealSdkInstance(
         }
     }
 
-    // the side effects of initialization, once every service is constructed
-    EmbTrace.trace("sdk-services-start") {
-        EmbTrace.trace(sectionName = "current-session-part-span-initialize-service", recordDuration = true) {
-            currentSessionPartSpan.initializeService(sdkStartTimeMs)
-        }
-        EmbTrace.trace("storage-telemetry-schedule") {
-            workerThreadPool
-                .backgroundWorker(Worker.Background.IoRegWorker)
-                .schedule<Unit>({ storageService.logStorageTelemetry() }, 1, TimeUnit.MINUTES)
-        }
-        EmbTrace.trace("otel-signal-context-mark-ready") {
-            otelSignalContext.markReady()
-        }
-    }
+    startSdkServices(currentSessionPartSpan, sdkStartTimeMs, workerThreadPool, storageService, otelSignalContext)
 
-    return EmbTrace.trace("real-sdk-instance-init") {
+    return init("real-sdk-instance") {
         val logsApiDelegate = LogsApiDelegate(
             logService = logService,
             attachmentService = attachmentService,
@@ -931,5 +923,28 @@ internal fun createRealSdkInstance(
     }
 }
 
-private inline fun <T> init(name: String, recordDuration: Boolean = false, supplier: () -> T): T =
+// the side effects of initialization, once every service is constructed
+private fun startSdkServices(
+    currentSessionPartSpan: CurrentSessionPartSpan,
+    sdkStartTimeMs: Long,
+    workerThreadPool: WorkerThreadPool,
+    storageService: EmbraceStorageService,
+    otelSignalContext: OtelSignalContext,
+) {
+    EmbTrace.trace("sdk-services-start") {
+        EmbTrace.trace(sectionName = "current-session-part-span-initialize-service", recordDuration = true) {
+            currentSessionPartSpan.initializeService(sdkStartTimeMs)
+        }
+        EmbTrace.trace("storage-telemetry-schedule") {
+            workerThreadPool
+                .backgroundWorker(Worker.Background.IoRegWorker)
+                .schedule<Unit>({ storageService.logStorageTelemetry() }, 1, TimeUnit.MINUTES)
+        }
+        EmbTrace.trace("otel-signal-context-mark-ready") {
+            otelSignalContext.markReady()
+        }
+    }
+}
+
+private fun <T> init(name: String, recordDuration: Boolean = false, supplier: () -> T): T =
     EmbTrace.trace("$name-init", recordDuration) { supplier() }

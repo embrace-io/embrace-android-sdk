@@ -51,7 +51,6 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.prefs.createKeyValueStore
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
-import io.embrace.android.embracesdk.internal.session.lifecycle.AndroidxProcessLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
 import io.embrace.android.embracesdk.internal.session.persistence.CompletedSpansWriter
 import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadataWriter
@@ -222,7 +221,13 @@ internal class EmbraceSetupInterface(
         payloadStorageService = { real -> (fakePayloadStorageService ?: real()).also { services.payloadStorageService = it } },
         cacheStorageService = fakeCacheStorageService?.let { fake -> { fake } },
         payloadStorageLimit = { payloadStorageLimit },
-        lifecycleTracker = { AndroidxProcessLifecycleTracker(fakeLifecycleOwner, FakeErrorHandler()) },
+        lifecycleTracker = {
+            @Suppress("DEPRECATION")
+            io.embrace.android.embracesdk.internal.session.lifecycle.AndroidxProcessLifecycleTracker(
+                fakeLifecycleOwner,
+                FakeErrorHandler(),
+            )
+        },
         networkConnectivityService = { fakeNetworkConnectivityService },
         appContext = {
             constructionFailure?.let { throw it }

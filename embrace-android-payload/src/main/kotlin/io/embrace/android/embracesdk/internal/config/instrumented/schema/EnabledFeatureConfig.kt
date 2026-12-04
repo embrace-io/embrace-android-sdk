@@ -186,5 +186,5 @@ interface EnabledFeatureConfig {
      *
      * sdk_config.automatic_data_capture.activity_process_lifecycle_tracker_enabled
      */
-    fun isActivityProcessLifecycleTrackerEnabled(): Boolean = false
+    fun isActivityProcessLifecycleTrackerEnabled(): Boolean = true
 }

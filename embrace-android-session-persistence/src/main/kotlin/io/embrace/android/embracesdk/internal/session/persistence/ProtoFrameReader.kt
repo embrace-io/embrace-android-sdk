@@ -14,7 +14,7 @@ internal sealed class ProtoFrame {
     data class OversizedLengthDelimited(val tag: Int, val frameBytes: Long) : ProtoFrame()
     data class Skipped(val tag: Int, val wireType: Int, val frameBytes: Long) : ProtoFrame()
     object EndOfStream : ProtoFrame()
-    object TornTail : ProtoFrame()
+    data class TornTail(val isVersionHeaderPrefix: Boolean = false) : ProtoFrame()
     object FileLimitReached : ProtoFrame()
     data class Malformed(val reason: String) : ProtoFrame()
     data class ReadError(val error: IOException) : ProtoFrame()
@@ -79,8 +79,10 @@ internal class ProtoFrameReader(
     }
 
     private fun VarintResult.toFrame(isFirstByte: Boolean): ProtoFrame = when (this) {
-        VarintResult.CleanEof -> if (isFirstByte) ProtoFrame.EndOfStream else ProtoFrame.TornTail
-        VarintResult.TornTail -> ProtoFrame.TornTail
+        VarintResult.CleanEof -> if (isFirstByte) ProtoFrame.EndOfStream else ProtoFrame.TornTail()
+        is VarintResult.TornTail -> ProtoFrame.TornTail(
+            isVersionHeaderPrefix = isFirstByte && partialValue == VERSION_TAG_VARINT_LOW_BITS.toLong(),
+        )
         is VarintResult.Malformed -> ProtoFrame.Malformed(reason)
         is VarintResult.ReadError -> ProtoFrame.ReadError(error)
         is VarintResult.Value -> ProtoFrame.Malformed("Unexpected varint value")
@@ -90,7 +92,8 @@ internal class ProtoFrameReader(
         val valRead = readVarint(firstByteOfFrame = false)
         val value = when (valRead) {
             is VarintResult.Value -> valRead
-            VarintResult.CleanEof, VarintResult.TornTail -> return ProtoFrame.TornTail
+            VarintResult.CleanEof, is VarintResult.TornTail ->
+                return ProtoFrame.TornTail(isVersionHeaderPrefix = tag == STATE_JOURNAL_VERSION_TAG)
             is VarintResult.Malformed -> return ProtoFrame.Malformed(valRead.reason)
             is VarintResult.ReadError -> return ProtoFrame.ReadError(valRead.error)
         }
@@ -210,7 +213,7 @@ internal class ProtoFrameReader(
         }
         val eofCheck = checkEndOfStream()
         return when (eofCheck) {
-            ProtoFrame.EndOfStream -> ProtoFrame.TornTail
+            ProtoFrame.EndOfStream -> ProtoFrame.TornTail()
             is ProtoFrame.ReadError -> eofCheck
             else -> ProtoFrame.FileLimitReached
         }
@@ -231,7 +234,7 @@ internal class ProtoFrameReader(
         val payload = try {
             source.readByteString(declaredLen)
         } catch (_: EOFException) {
-            return ProtoFrame.TornTail
+            return ProtoFrame.TornTail()
         } catch (exc: IOException) {
             return ProtoFrame.ReadError(exc)
         }
@@ -249,7 +252,7 @@ internal class ProtoFrameReader(
             try {
                 source.skip(chunk)
             } catch (exc: EOFException) {
-                return ProtoFrame.TornTail
+                return ProtoFrame.TornTail()
             } catch (exc: IOException) {
                 return ProtoFrame.ReadError(exc)
             }
@@ -269,7 +272,7 @@ internal class ProtoFrameReader(
                 return if (firstByteOfFrame && count == 0) {
                     VarintResult.CleanEof
                 } else {
-                    VarintResult.TornTail
+                    VarintResult.TornTail(result)
                 }
             } catch (exc: IOException) {
                 return VarintResult.ReadError(exc)
@@ -290,7 +293,7 @@ internal class ProtoFrameReader(
     private sealed class VarintResult {
         data class Value(val value: Long, val byteCount: Int) : VarintResult()
         object CleanEof : VarintResult()
-        object TornTail : VarintResult()
+        data class TornTail(val partialValue: Long) : VarintResult()
         data class Malformed(val reason: String) : VarintResult()
         data class ReadError(val error: IOException) : VarintResult()
     }
@@ -302,6 +305,7 @@ internal class ProtoFrameReader(
         const val WIRE_TYPE_FIXED32: Int = 5
 
         private const val WIRE_TYPE_MASK: Long = 0x7L
+        private const val VERSION_TAG_VARINT_LOW_BITS: Int = (STATE_JOURNAL_VERSION_TAG shl 3) or WIRE_TYPE_VARINT
         private const val MAX_FIELD_NUMBER: Long = (1L shl 29) - 1L
         private const val FIXED32_BYTES: Long = 4L
         private const val FIXED64_BYTES: Long = 8L

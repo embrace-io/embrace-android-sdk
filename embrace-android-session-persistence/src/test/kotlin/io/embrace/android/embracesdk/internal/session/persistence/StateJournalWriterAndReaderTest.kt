@@ -912,6 +912,77 @@ internal class StateJournalWriterAndReaderTest {
         assertEquals(setOf("network"), rStoppedWithZeroLimit.journal.staleStates)
     }
 
+    @Test
+    fun `version header truncation vs invalid version bytes and unchecked decoded record fields`() {
+        // 1. Cut short inside version header -> Absent with zero errors tracked
+        for (truncatedVersion in listOf(
+            byteArrayOf(0x08),
+            byteArrayOf(0x08, 0x81.toByte()),
+            byteArrayOf(0x88.toByte()),
+            byteArrayOf(0x88.toByte(), 0x80.toByte()),
+        )) {
+            val err = FakeErrorHandler(throwOnSdkError = false)
+            val result = StateJournalReader(err).readFromSource(Buffer().write(truncatedVersion))
+            assertTrue("Expected Absent for ${truncatedVersion.toList()}, got $result", result is StateJournalReadResult.Absent)
+            assertTrue(err.sdkErrorMessages.isEmpty())
+        }
+
+        // 2. Non-version bytes (truncated or malformed) at byte 0 -> Unusable with zero decode errors tracked
+        val overTenByteAtStart = byteArrayOf(
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x00,
+        )
+        val overMaxFieldAtStart = byteArrayOf(0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x10, 0x00)
+        for (invalidVersion in listOf(
+            byteArrayOf(0x12),
+            byteArrayOf(0x12, 0x05, 0x01),
+            byteArrayOf(0x09),
+            byteArrayOf(0x10),
+            byteArrayOf(0x80.toByte()),
+            byteArrayOf(0x88.toByte(), 0x81.toByte()),
+            byteArrayOf(0x00),
+            byteArrayOf(0x0B),
+            overTenByteAtStart,
+            overMaxFieldAtStart,
+        )) {
+            val err = FakeErrorHandler(throwOnSdkError = false)
+            val result = StateJournalReader(err).readFromSource(Buffer().write(invalidVersion))
+            assertTrue("Expected Unusable for ${invalidVersion.toList()}, got $result", result is StateJournalReadResult.Unusable)
+            assertTrue("Expected no tracked errors for ${invalidVersion.toList()}", err.sdkErrorMessages.isEmpty())
+        }
+
+        // 3. Decoded record fields outside write-side constraints (non-conforming state name, negative limit) are kept as stored
+        val err3 = FakeErrorHandler(throwOnSdkError = false)
+        val openFrame = encodeRecord(StateJournalRecord(opening = StateJournalOpen("proc-1", 0L, 1L)))
+        val weirdChange = encodeRecord(StateJournalRecord(change = StateJournalChange(1L, 10L, "BAD_NAME!", "val")))
+        val negStateLimit = encodeRecord(StateJournalRecord(limit = StateJournalLimit("BAD_NAME!", -5, 2L, 11L)))
+        val negGlobalLimit = encodeRecord(StateJournalRecord(limit = StateJournalLimit("", -1, 3L, 12L)))
+        val read = StateJournalReader(err3).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + weirdChange + negStateLimit + negGlobalLimit),
+        ) as StateJournalReadResult.Read
+        assertTrue(err3.sdkErrorMessages.isEmpty())
+        assertEquals("BAD_NAME!", read.journal.changes.single().stateName)
+        assertEquals(listOf(-5, -1), read.journal.limits.map { it.limitValue })
+
+        val sessionSpan = Span(
+            traceId = "11111111111111111111111111111111",
+            spanId = "2222222222222222",
+            name = "emb-session",
+            startTimeNanos = 1_000_000L,
+            endTimeNanos = 2_000_000L,
+            attributes = listOf(
+                Attribute("emb.session_part_id", "ABCDEF0123456789ABCDEF0123456789"),
+                Attribute("emb.process_identifier", ""),
+            ),
+        )
+        val built = checkNotNull(StateChangeLogSpanBuilder.build(read.journal, sessionSpan))
+        assertEquals("emb-state-BAD_NAME!", built.events.orEmpty().single().name)
+        val builtAttrs = built.attributes.orEmpty().associate { it.key to it.data }
+        assertEquals("-5", builtAttrs["${StateV2Constants.PREFIX_CHANGE_LIMIT}BAD_NAME!"])
+        assertEquals("-1", builtAttrs[StateV2Constants.ATTR_GLOBAL_CHANGE_LIMIT])
+        assertNull(builtAttrs["emb.process_identifier"])
+    }
+
     private fun countLimit(telemetry: FakeInternalTelemetryService, name: String): Int =
         telemetry.appliedLimits.count { it == (name to AppliedLimitType.DROP) }
 

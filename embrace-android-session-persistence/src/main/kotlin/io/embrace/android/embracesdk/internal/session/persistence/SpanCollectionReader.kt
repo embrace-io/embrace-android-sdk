@@ -42,7 +42,7 @@ internal class SpanCollectionReader(
             is ProtoFrame.LengthDelimited -> frame.tag
             is ProtoFrame.OversizedLengthDelimited -> frame.tag
             is ProtoFrame.Skipped -> frame.tag
-            ProtoFrame.EndOfStream, ProtoFrame.TornTail -> null
+            ProtoFrame.EndOfStream, is ProtoFrame.TornTail -> null
             ProtoFrame.FileLimitReached -> {
                 stoppedAtLimit = true
                 null

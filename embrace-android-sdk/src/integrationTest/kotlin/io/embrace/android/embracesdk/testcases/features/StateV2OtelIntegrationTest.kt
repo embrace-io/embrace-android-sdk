@@ -299,7 +299,7 @@ internal class StateV2OtelIntegrationTest {
     }
 
     @Test
-    fun `reserved app state stem is refused across every span setter and stripped from app logs while events and links keep it`() {
+    fun `reserved app state stem is refused across every span and log setter and stripped from app logs while events and links keep it`() {
         val logExporter = FakeLogRecordExporter()
         val spanExporter = FakeSpanExporter()
         val processorSawEnd = mutableListOf<ReadableSpan>()
@@ -324,6 +324,29 @@ internal class StateV2OtelIntegrationTest {
             override suspend fun forceFlush(): OperationResultCode = OperationResultCode.Success
             override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
         }
+        val downstreamLogRecords = mutableListOf<io.opentelemetry.kotlin.logging.data.LogRecordData>()
+        val writingLogProcessor = object : LogRecordProcessor {
+            override fun onEmit(log: ReadWriteLogRecord, context: Context) {
+                attemptAllTenSetters(log, prefix = "emb.app.state.logproc_")
+                log.setStringAttribute("${StateV2Constants.PREFIX_VALUE}network", "tampered")
+                log.setLongAttribute(StateV2Constants.ATTR_SEQ, 999_999L)
+                log.removeAttribute("${StateV2Constants.PREFIX_VALUE}network")
+                log.removeAttribute(StateV2Constants.ATTR_SEQ)
+                log.setStringAttribute("allowed.logproc", "ok")
+                log.removeAttribute("app.removable")
+            }
+
+            override suspend fun forceFlush(): OperationResultCode = OperationResultCode.Success
+            override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
+        }
+        val observingLogProcessor = object : LogRecordProcessor {
+            override fun onEmit(log: ReadWriteLogRecord, context: Context) {
+                downstreamLogRecords.add(log.toLogRecordData())
+            }
+
+            override suspend fun forceFlush(): OperationResultCode = OperationResultCode.Success
+            override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
+        }
 
         var apiAddAttributeReturned = true
         testRule.runTest(
@@ -332,6 +355,8 @@ internal class StateV2OtelIntegrationTest {
                 embrace.addLogRecordExporter(logExporter)
                 embrace.addSpanExporter(spanExporter)
                 embrace.addSpanProcessor(writingSpanProcessor)
+                embrace.addLogRecordProcessor(writingLogProcessor)
+                embrace.addLogRecordProcessor(observingLogProcessor)
             },
             testCaseAction = {
                 recordSession {
@@ -349,6 +374,7 @@ internal class StateV2OtelIntegrationTest {
                     appLogger.emit(body = "forged-native-crash") {
                         setStringAttribute(EmbType.System.NativeCrash.key, EmbType.System.NativeCrash.value)
                         setStringAttribute("emb.app.state.spoof", "bad")
+                        setStringAttribute("app.removable", "remove-me")
                     }
                     appLogger.emit(body = "forged-exit") {
                         setStringAttribute(EmbType.System.Exit.key, EmbType.System.Exit.value)
@@ -403,9 +429,30 @@ internal class StateV2OtelIntegrationTest {
                 )
                 assertNull(forgedExit.attributes?.findAttributeValue("emb.app.state.spoof"))
 
+                // Downstream log processor sees allowed writes/removals while all 10 setters & removeAttribute under stem were refused
+                val downstreamCrash = downstreamLogRecords.single { it.body == "forged-native-crash" }
+                assertEquals("ok", downstreamCrash.attributes["allowed.logproc"])
+                assertNull(downstreamCrash.attributes["app.removable"])
+                assertEquals("wifi", downstreamCrash.attributes["${StateV2Constants.PREFIX_VALUE}network"])
+                assertNotEquals(999_999L, downstreamCrash.attributes[StateV2Constants.ATTR_SEQ])
+                assertNotNull(downstreamCrash.attributes[StateV2Constants.ATTR_SEQ])
+                assertFalse(downstreamCrash.attributes.keys.any { it.startsWith("emb.app.state.logproc_") })
+                assertNull(downstreamCrash.attributes["emb.app.state.spoof"])
+
+                // Replay events also refuse writes/removals under emb.app.state. from app log processors
+                val downstreamReplay = downstreamLogRecords.last {
+                    it.eventName == StateV2Constants.EVENT_NAME_CHANGE &&
+                        it.attributes[StateV2Constants.ATTR_NAME] == "network"
+                }
+                assertEquals("ok", downstreamReplay.attributes["allowed.logproc"])
+                assertEquals("wifi", downstreamReplay.attributes[StateV2Constants.ATTR_NEW_VALUE])
+                assertNotEquals(999_999L, downstreamReplay.attributes[StateV2Constants.ATTR_SEQ])
+                assertFalse(downstreamReplay.attributes.keys.any { it.startsWith("emb.app.state.logproc_") })
+
                 val customerForgedCrash = logExporter.exportedLogs.single { it.body == "forged-native-crash" }
                 assertEquals("wifi", customerForgedCrash.attributes["${StateV2Constants.PREFIX_VALUE}network"])
                 assertNull(customerForgedCrash.attributes["emb.app.state.spoof"])
+                assertFalse(customerForgedCrash.attributes.keys.any { it.startsWith("emb.app.state.logproc_") })
 
                 val customerForgedExit = logExporter.exportedLogs.single { it.body == "forged-exit" }
                 assertEquals("wifi", customerForgedExit.attributes["${StateV2Constants.PREFIX_VALUE}network"])
@@ -675,17 +722,20 @@ internal class StateV2OtelIntegrationTest {
         )
     }
 
-    private fun attemptAllTenSetters(span: ReadWriteSpan, prefix: String) {
-        span.setBooleanAttribute("${prefix}bool", true)
-        span.setStringAttribute("${prefix}str", "bad")
-        span.setLongAttribute("${prefix}long", 1L)
-        span.setDoubleAttribute("${prefix}double", 1.5)
-        span.setBooleanListAttribute("${prefix}blist", listOf(true))
-        span.setStringListAttribute("${prefix}slist", listOf("bad"))
-        span.setLongListAttribute("${prefix}llist", listOf(1L))
-        span.setDoubleListAttribute("${prefix}dlist", listOf(1.5))
-        span.setByteArrayAttribute("${prefix}bytes", byteArrayOf(1, 2))
-        span.setAnyValueAttribute("${prefix}any", AnyValue.StringValue("bad"))
+    private fun attemptAllTenSetters(
+        mutator: io.opentelemetry.kotlin.attributes.AttributesMutator,
+        prefix: String,
+    ) {
+        mutator.setBooleanAttribute("${prefix}bool", true)
+        mutator.setStringAttribute("${prefix}str", "bad")
+        mutator.setLongAttribute("${prefix}long", 1L)
+        mutator.setDoubleAttribute("${prefix}double", 1.5)
+        mutator.setBooleanListAttribute("${prefix}blist", listOf(true))
+        mutator.setStringListAttribute("${prefix}slist", listOf("bad"))
+        mutator.setLongListAttribute("${prefix}llist", listOf(1L))
+        mutator.setDoubleListAttribute("${prefix}dlist", listOf(1.5))
+        mutator.setByteArrayAttribute("${prefix}bytes", byteArrayOf(1, 2))
+        mutator.setAnyValueAttribute("${prefix}any", AnyValue.StringValue("bad"))
     }
 
     private class ReplayBurstState(value: String) : SchemaType.State<String>(value, "replay-burst")

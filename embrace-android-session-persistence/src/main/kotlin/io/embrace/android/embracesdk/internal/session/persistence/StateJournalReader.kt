@@ -56,7 +56,12 @@ class StateJournalReader(
 
     private fun readVersionHeader(frameReader: ProtoFrameReader): StateJournalReadResult? {
         return when (val versionFrame = frameReader.nextFrame(STATE_JOURNAL_RECORD_TAG)) {
-            ProtoFrame.EndOfStream, ProtoFrame.TornTail -> StateJournalReadResult.Absent
+            ProtoFrame.EndOfStream -> StateJournalReadResult.Absent
+            is ProtoFrame.TornTail -> if (versionFrame.isVersionHeaderPrefix) {
+                StateJournalReadResult.Absent
+            } else {
+                StateJournalReadResult.Unusable
+            }
             is ProtoFrame.Varint -> {
                 val valid = versionFrame.tag == STATE_JOURNAL_VERSION_TAG &&
                     versionFrame.value == STATE_JOURNAL_FORMAT_VERSION.toLong()
@@ -74,7 +79,7 @@ class StateJournalReader(
 
     private fun readFirstRecord(frameReader: ProtoFrameReader): FirstRecordOutcome {
         return when (val firstFrame = frameReader.nextFrame(STATE_JOURNAL_RECORD_TAG)) {
-            ProtoFrame.EndOfStream, ProtoFrame.TornTail -> FirstRecordOutcome.Absent
+            ProtoFrame.EndOfStream, is ProtoFrame.TornTail -> FirstRecordOutcome.Absent
             is ProtoFrame.ReadError, ProtoFrame.FileLimitReached -> FirstRecordOutcome.Unusable
             is ProtoFrame.Varint,
             is ProtoFrame.Skipped,
@@ -114,7 +119,7 @@ class StateJournalReader(
 
     private fun processNextFrame(frame: ProtoFrame, acc: JournalAccumulator): Boolean = when (frame) {
         ProtoFrame.EndOfStream,
-        ProtoFrame.TornTail,
+        is ProtoFrame.TornTail,
         ProtoFrame.FileLimitReached,
         -> false
 

@@ -87,7 +87,9 @@ object StateChangeLogSpanBuilder {
     ) {
         map[EmbType.State.key] = EmbType.State.value
         map[PrivateSpan.key] = PrivateSpan.value
-        sessionPartSpan.findAttr(ATTR_PROCESS_IDENTIFIER)?.let { map[ATTR_PROCESS_IDENTIFIER] = it }
+        sessionPartSpan.findAttr(ATTR_PROCESS_IDENTIFIER)?.takeIf { it.isNotEmpty() }?.let {
+            map[ATTR_PROCESS_IDENTIFIER] = it
+        }
         sessionPartSpan.findAttr(ATTR_SESSION_PART_ID)?.let { map[ATTR_SESSION_PART_ID] = it }
         sessionPartSpan.findAttr(ATTR_USER_SESSION_ID)?.let { map[ATTR_USER_SESSION_ID] = it }
         if (journal.isTruncated) {

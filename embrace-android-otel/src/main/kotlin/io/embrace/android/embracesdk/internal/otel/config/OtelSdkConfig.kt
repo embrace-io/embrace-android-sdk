@@ -195,7 +195,13 @@ class OtelSdkConfig(
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {
-        externalReceivers.logProcessors.map { PrivateTelemetryFilteringLogRecordProcessor(it, exportCheck) }
+        externalReceivers.logProcessors.map {
+            PrivateTelemetryFilteringLogRecordProcessor(
+                delegate = it,
+                exportCheck = exportCheck,
+                stateV2Enabled = stateV2Enabled,
+            )
+        }
     }
 
     private class ExternalReceiversSnapshot(

@@ -59,6 +59,9 @@ class StateJournalWriter internal constructor(
     private var stopped: Boolean = false
 
     @Volatile
+    private var workerStopped: Boolean = false
+
+    @Volatile
     var closeAttempted: Boolean = false
         private set
 
@@ -87,7 +90,6 @@ class StateJournalWriter internal constructor(
 
     fun markStoppedWithoutWrite() {
         stopped = true
-        dropAllPending()
     }
 
     override fun closeFile() {
@@ -133,6 +135,7 @@ class StateJournalWriter internal constructor(
         }
         if (!submitted) {
             stopped = true
+            workerStopped = true
             dropAllPending()
             draining.set(false)
             return false
@@ -159,7 +162,7 @@ class StateJournalWriter internal constructor(
     private fun drainPendingOnWorker() {
         var entry = queue.poll()
         while (entry != null) {
-            if (stopped || closedRecordWritten) {
+            if (workerStopped || closedRecordWritten) {
                 entry.handle.markDropped()
             } else {
                 processEntry(entry)
@@ -313,6 +316,7 @@ class StateJournalWriter internal constructor(
 
     private fun stopFromWorker(handle: StateJournalRecordHandle) {
         stopped = true
+        workerStopped = true
         handle.markDropped()
         recordStopCount()
     }

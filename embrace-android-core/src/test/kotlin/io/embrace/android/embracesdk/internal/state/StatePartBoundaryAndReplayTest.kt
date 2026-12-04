@@ -148,6 +148,108 @@ internal class StatePartBoundaryAndReplayTest {
     }
 
     @Test
+    fun `recorder throw after new opening is handed over keeps opening, writes no stop record, and delivers truncated`() {
+        val sessionsDir = tempFolder.newFolder("sessions-throw-after-open")
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val telemetry = FakeInternalTelemetryService()
+        // Keep worker blocked during open so the opening record is still queued when the lifecycle throws
+        val executor = BlockingScheduledExecutorService(clock, blockingMode = true)
+        val worker = BackgroundWorker(executor)
+        val configService = FakeConfigService(
+            config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { true }) }),
+            stateV2ActiveOverride = true,
+        )
+        var capturedSink: StateJournalSink? = null
+        val throwAfterOpenLifecycle = object : StateJournalLifecycle {
+            override fun openJournal(sink: StateJournalSink, partStartTimeMs: Long) {
+                capturedSink = sink
+                sink.enqueueOpen(
+                    JournalOpenData(
+                        processIdentifier = "proc-1",
+                        initialSeq = 5L,
+                        partStartTimeMs = partStartTimeMs,
+                        initialValues = listOf(io.embrace.android.embracesdk.internal.state.StateEntry("network", "wifi", false)),
+                        notInSessionCounts = emptyMap(),
+                    ),
+                )
+                error("post-open throw")
+            }
+
+            override fun rotateJournal(nextSink: StateJournalSink, nextPartStartTimeMs: Long) {}
+            override fun closeJournal() {}
+        }
+        val writer = SessionPartWriterImpl(
+            sessionsDir = lazy { sessionsDir },
+            worker = worker,
+            configService = configService,
+            uuidSource = TestUuidSource(),
+            clock = clock,
+            errorHandler = errorHandler,
+            resourceSource = FakeEnvelopeResourceSource(),
+            metadataSource = FakeEnvelopeMetadataSource(),
+            currentSessionPartSpan = FakeCurrentSessionPartSpan(),
+            inFlightSpanSource = { emptyList() },
+            telemetryService = telemetry,
+            onWritesComplete = {},
+            stateJournalLifecycle = throwAfterOpenLifecycle,
+        )
+
+        writer.onSessionPartStarted(clock.now(), "usid-1", "part-post-open")
+        val sink = checkNotNull(capturedSink)
+        // Further records are refused immediately while the already-queued opening still drains
+        assertTrue(sink.isStopped)
+        assertNull(
+            sink.enqueueChange(
+                io.embrace.android.embracesdk.internal.state.journal.JournalChangeData(
+                    seq = 6L,
+                    timestampMs = clock.now(),
+                    stateName = "network",
+                    newValue = "none",
+                    isSystem = false,
+                    attributes = emptyMap(),
+                ),
+            ),
+        )
+        writer.onSessionPartEnded("part-post-open", crashing = false, mayStartNextPart = false)
+        executor.blockingMode = false
+        executor.runCurrentlyBlocked()
+
+        assertEquals(
+            SdkErrorType.StateJournalLifecycleFail.toString(),
+            errorHandler.sdkErrorMessages.single().msg,
+        )
+        assertEquals(
+            1,
+            telemetry.appliedLimits.count {
+                it == (StateV2Constants.LIMIT_JOURNAL_STOPPED to AppliedLimitType.DROP)
+            },
+        )
+        val partFolder = sessionsDir.listFiles().orEmpty().single { it.name.contains("part-post-open") }
+        val partDir = checkNotNull(SessionPartDirectory.fromDirName(partFolder.name))
+        val read = io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService(
+            lazy { sessionsDir },
+            errorHandler,
+        ).readStateJournal(partDir)
+        val decoded = (read as io.embrace.android.embracesdk.internal.session.persistence.StateJournalReadResult.Read).journal
+        assertEquals(5L, decoded.open.initialSeq)
+        assertNull(decoded.close)
+        assertTrue(decoded.isTruncated)
+        assertFalse(decoded.showsStopped)
+        assertTrue(decoded.staleStates.isEmpty())
+        assertTrue(decoded.changes.isEmpty())
+
+        val builtSpan = checkNotNull(
+            io.embrace.android.embracesdk.internal.session.persistence.StateChangeLogSpanBuilder.build(
+                decoded,
+                sessionSpan(spanId = "span-post-open", processId = "proc-1", partId = "part-post-open"),
+            ),
+        )
+        assertEquals(Span.Status.ERROR, builtSpan.status)
+        assertEquals("true", builtSpan.attributes?.firstOrNull { it.key == StateV2Constants.ATTR_TRUNCATED }?.data)
+        assertEquals("5", builtSpan.attributes?.firstOrNull { it.key == StateV2Constants.ATTR_INITIAL_SEQ }?.data)
+    }
+
+    @Test
     fun `replay emitter counts failed emit tracks error and continues with subsequent events`() {
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)
         val telemetry = FakeInternalTelemetryService()
@@ -322,6 +424,43 @@ internal class StatePartBoundaryAndReplayTest {
             envV1.nativeCrashService.nativeCrashMetadataSent.single()[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER],
         )
         assertNull(envV1.nativeCrashService.deadProcessStatesSent.single())
+
+        // 3. With v2 ON: empty string "" as emb.process_identifier on span names no process (falls back to journal or none)
+        val envEmptySpanProc = ReaderEnv(tempFolder.newFolder("s5-empty-span"), clock, stateV2Active = true)
+        val dirEmptyA = SessionPartDirectory(clock.now(), "uuid-5c", "usid-5c", "part-empty-span-jproc")
+        envEmptySpanProc.writePartFiles(
+            dir = dirEmptyA,
+            completedSpans = emptyList(),
+            snapshots = listOf(sessionSpan(spanId = "span-5c", processId = "", partId = "part-empty-span-jproc")),
+            journalProcessId = "dead-proc-fallback",
+            journalValues = listOf(StateEntry("network", "wifi", false)),
+        )
+        envEmptySpanProc.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-5c", "part-empty-span-jproc", "usid-5c", clock.now(), "dump", null),
+        )
+        envEmptySpanProc.reader.readPersistedSessionParts(performingResurrection = false)
+        assertEquals(
+            "dead-proc-fallback",
+            envEmptySpanProc.nativeCrashService.nativeCrashMetadataSent.single()[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER],
+        )
+
+        val envBothEmpty = ReaderEnv(tempFolder.newFolder("s5-both-empty"), clock, stateV2Active = true)
+        val dirEmptyB = SessionPartDirectory(clock.now(), "uuid-5d", "usid-5d", "part-both-empty-proc")
+        envBothEmpty.writePartFiles(
+            dir = dirEmptyB,
+            completedSpans = emptyList(),
+            snapshots = listOf(sessionSpan(spanId = "span-5d", processId = "", partId = "part-both-empty-proc")),
+            journalProcessId = "",
+            journalValues = listOf(StateEntry("network", "wifi", false)),
+        )
+        envBothEmpty.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-5d", "part-both-empty-proc", "usid-5d", clock.now(), "dump", null),
+        )
+        envBothEmpty.reader.readPersistedSessionParts(performingResurrection = true)
+        assertFalse(
+            envBothEmpty.nativeCrashService.nativeCrashMetadataSent.single()
+                .containsKey(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER),
+        )
     }
 
     @Test

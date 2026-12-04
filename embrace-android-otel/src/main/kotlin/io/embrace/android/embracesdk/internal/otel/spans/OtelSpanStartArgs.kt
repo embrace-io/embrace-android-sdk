@@ -50,10 +50,10 @@ class OtelSpanStartArgs(
         }
     }
 
-    fun startSpan(startTimeMs: Long): Span {
+    fun startSpan(startTimeMs: Long, context: Context = parentContext): Span {
         return tracer.startSpan(
             name = initialSpanName,
-            parentContext = parentContext,
+            parentContext = context,
             spanKind = spanKind ?: SpanKind.INTERNAL,
             startTimestamp = startTimeMs.millisToNanos(),
             action = spanCreationAction,

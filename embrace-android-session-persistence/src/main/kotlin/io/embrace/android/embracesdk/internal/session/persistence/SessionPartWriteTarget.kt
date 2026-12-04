@@ -73,6 +73,15 @@ class SessionPartWriteTarget(
     }
 
     /**
+     * The directory holding [directory]'s telemetry if it exists on disk, without claiming [giveUp]
+     * or reporting a missing-folder error.
+     */
+    fun existingPartDir(directory: SessionPartDirectory): File? {
+        val partDir = File(sessionsDir.value, directory.dirName)
+        return partDir.takeIf { it.isDirectory }
+    }
+
+    /**
      * The current time by [clock], in milliseconds since the epoch, for writers to stamp a write with.
      */
     internal fun currentTimeMs(): Long = clock.now()

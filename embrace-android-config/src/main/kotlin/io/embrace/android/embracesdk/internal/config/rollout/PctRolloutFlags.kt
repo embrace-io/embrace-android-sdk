@@ -9,3 +9,5 @@ internal val PCT_ROLLOUT_FLAGS: List<Pair<String, (RemoteConfig) -> Float?>> = l
     "mfp" to { it.pctMultiFilePersistenceEnabled }, // pct_multi_file_persistence_enabled
     "okt" to { it.otelKotlinSdkConfig?.pctEnabled }, // otel_kotlin_sdk.pct_enabled
 )
+
+internal const val STATE_V2_ROLLOUT_CODE: String = "ast"

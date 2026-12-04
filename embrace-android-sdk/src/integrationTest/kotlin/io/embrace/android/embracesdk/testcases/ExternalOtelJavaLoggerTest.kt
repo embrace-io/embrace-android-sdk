@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.state.StateV2Constants
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordExporter
 import io.embrace.android.embracesdk.otel.java.getJavaOpenTelemetry
@@ -282,7 +283,11 @@ internal class ExternalOtelJavaLoggerTest(
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
         val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap()
         checkNotNull(attributes).forEach { attr ->
-            assertEquals(expectedAttributes[attr.key], attr.data)
+            if (attr.key == StateV2Constants.ATTR_OBSERVED_TIME_UNIX_NANO) {
+                assertEquals(expectedOtelJavaLogRecordData.timestampEpochNanos.toString(), attr.data)
+            } else {
+                assertEquals(expectedAttributes[attr.key], attr.data)
+            }
         }
     }
 

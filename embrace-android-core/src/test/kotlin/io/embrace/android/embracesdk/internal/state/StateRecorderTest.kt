@@ -1,0 +1,286 @@
+package io.embrace.android.embracesdk.internal.state
+
+import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.state.journal.JournalChangeData
+import io.embrace.android.embracesdk.internal.state.journal.JournalCloseData
+import io.embrace.android.embracesdk.internal.state.journal.JournalLimitData
+import io.embrace.android.embracesdk.internal.state.journal.JournalOpenData
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecordHandle
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalSink
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+internal class StateRecorderTest {
+
+    private val clock = FakeClock(1_700_000_000_000L)
+    private val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+    private val telemetry = FakeInternalTelemetryService()
+    private val eventBus = EventBus(errorHandler)
+
+    @Test
+    fun `64 snapshot window resolves exact past times ties and evicts empty snapshot after 64 changes`() {
+        val recorder = StateRecorder(
+            clock = clock,
+            processIdentifierProvider = { "proc-1" },
+            telemetryService = telemetry,
+            errorHandler = errorHandler,
+        ).also { it.subscribe(eventBus) }
+
+        val decl = StateDeclaration("network", 100)
+        eventBus.emit(StateBusKeys.DECLARATION, decl)
+
+        val beforeFirstMs = clock.now()
+        assertEquals(0L, recorder.snapshotAt(beforeFirstMs)?.seq)
+
+        clock.tick(10L)
+        val t1 = clock.now()
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "v1", false, t1))
+        // Two changes in the same millisecond: tie resolves to the later one
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "v2", false, t1))
+        assertEquals(2L, recorder.snapshotAt(t1)?.seq)
+        assertEquals(0L, recorder.snapshotAt(beforeFirstMs)?.seq)
+
+        // Advance past 64 total changes (changes 3..64 push seq=0 out of the 64-entry window)
+        for (i in 3..64) {
+            clock.tick(1L)
+            eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "v$i", false, clock.now()))
+        }
+        assertNull(recorder.snapshotAt(beforeFirstMs))
+        assertEquals(2L, recorder.snapshotAt(t1)?.seq)
+
+        // 65th change evicts seq=1 (at t1), 66th evicts seq=2 (also at t1)
+        clock.tick(1L)
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "v65", false, clock.now()))
+        clock.tick(1L)
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "v66", false, clock.now()))
+        assertNull(recorder.snapshotAt(t1))
+        assertEquals(66L, recorder.currentSnapshot().seq)
+    }
+
+    @Test
+    fun `declaration validation duplicates identity check and recorder repeat guard are counted`() {
+        val recorder = StateRecorder(
+            clock = clock,
+            processIdentifierProvider = { "proc-1" },
+            telemetryService = telemetry,
+            errorHandler = errorHandler,
+        ).also { it.subscribe(eventBus) }
+
+        val badName = StateDeclaration("Bad_Name", 100)
+        eventBus.emit(StateBusKeys.DECLARATION, badName)
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(badName, "x", false, clock.now()))
+
+        val firstDecl = StateDeclaration("network", 100)
+        val secondDecl = StateDeclaration("network", 50)
+        eventBus.emit(StateBusKeys.DECLARATION, firstDecl)
+        eventBus.emit(StateBusKeys.DECLARATION, secondDecl)
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(secondDecl, "wifi", false, clock.now()))
+
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(firstDecl, "wifi", false, clock.now()))
+        // Repeat reaching recorder directly with 0 drops triggers guard
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(firstDecl, "wifi", false, clock.now()))
+        // Repeat with drops > 0 is expected and not counted as repeat
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(firstDecl, "wifi", false, clock.now(), droppedByInstrumentation = 3))
+
+        assertEquals(2, telemetry.appliedLimits.count { it == (StateV2Constants.LIMIT_DECLARATION to AppliedLimitType.DROP) })
+        assertEquals(
+            2,
+            telemetry.appliedLimits.count {
+                it == (StateV2Constants.LIMIT_UNDECLARED_UPDATE to AppliedLimitType.DROP)
+            },
+        )
+        assertEquals(1, telemetry.appliedLimits.count { it == (StateV2Constants.LIMIT_REPEAT to AppliedLimitType.DROP) })
+        assertEquals(1L, recorder.currentSnapshot().seq)
+    }
+
+    @Test
+    fun `opening a journal while another is open closes the previous and tracks an error`() {
+        val recorder = StateRecorder(
+            clock = clock,
+            processIdentifierProvider = { "proc-1" },
+            telemetryService = telemetry,
+            errorHandler = errorHandler,
+        ).also { it.subscribe(eventBus) }
+
+        val firstSink = RecordingSink()
+        val secondSink = RecordingSink()
+        recorder.openJournal(firstSink, clock.now())
+        recorder.openJournal(secondSink, clock.now())
+
+        assertNotNull(firstSink.closed)
+        assertNotNull(secondSink.opened)
+        assertEquals(SdkErrorType.SessionPartEndMissed.toString(), errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    @Test
+    fun `event bus delivers every update through the shared bus`() {
+        val seenUpdates = mutableListOf<StateUpdate>()
+        eventBus.addHandler(StateBusKeys.UPDATE) { seenUpdates.add(it) }
+
+        val recorder = StateRecorder(
+            clock = clock,
+            processIdentifierProvider = { "proc-1" },
+            telemetryService = telemetry,
+            errorHandler = errorHandler,
+        ).also { it.subscribe(eventBus) }
+
+        val decl = StateDeclaration("network", 100)
+        eventBus.emit(StateBusKeys.DECLARATION, decl)
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "wifi", false, clock.now()))
+
+        assertEquals(1, seenUpdates.size)
+        assertEquals("wifi", recorder.currentSnapshot().findEntry("network")?.value)
+    }
+
+    @Test
+    fun `stopped journal stops recording further changes without counting limits or not in session`() {
+        val recorder = StateRecorder(
+            clock = clock,
+            processIdentifierProvider = { "proc-1" },
+            telemetryService = telemetry,
+            errorHandler = errorHandler,
+        ).also { it.subscribe(eventBus) }
+
+        val decl = StateDeclaration("network", 1)
+        eventBus.emit(StateBusKeys.DECLARATION, decl)
+
+        val failingSink = object : StateJournalSink {
+            override var isStopped: Boolean = false
+            override fun enqueueOpen(data: JournalOpenData): StateJournalRecordHandle? =
+                StateJournalRecordHandle().apply { markWritten() }
+            override fun enqueueChange(data: JournalChangeData): StateJournalRecordHandle? {
+                isStopped = true
+                return null
+            }
+            override fun enqueueLimit(data: JournalLimitData): StateJournalRecordHandle? = null
+            override fun enqueueClose(data: JournalCloseData): StateJournalRecordHandle? = null
+            override fun closeFile() {}
+        }
+
+        recorder.openJournal(failingSink, clock.now())
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "v1", false, clock.now()))
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "v2", false, clock.now()))
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "v3", false, clock.now()))
+
+        val nextSink = RecordingSink()
+        recorder.rotateJournal(nextSink, clock.now())
+
+        assertEquals(
+            1,
+            telemetry.appliedLimits.count {
+                it == (StateV2Constants.LIMIT_JOURNAL_STOPPED to AppliedLimitType.DROP)
+            },
+        )
+        assertEquals(
+            0,
+            telemetry.appliedLimits.count {
+                it == (StateV2Constants.LIMIT_STATE_CHANGE to AppliedLimitType.DROP)
+            },
+        )
+        assertEquals(3L, nextSink.opened?.initialSeq)
+        assertTrue(nextSink.opened?.notInSessionCounts.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `shut down sdk worker and throwing worker never throw out of reporter and mark journal stopped`() {
+        val pool = io.embrace.android.embracesdk.internal.injection.WorkerThreadPoolImpl(errorHandler)
+        val sdkWorker = pool.backgroundWorker(io.embrace.android.embracesdk.internal.worker.Worker.Background.SessionPersistenceWorker)
+        pool.close()
+
+        val tempDir = java.nio.file.Files.createTempDirectory("state-recorder-shutdown").toFile()
+        try {
+            val partDir = io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory(
+                clock.now(),
+                "uuid-sd",
+                "usid-sd",
+                "part-sd",
+            )
+            java.io.File(tempDir, partDir.dirName).mkdirs()
+            val target = io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget(
+                lazy { tempDir },
+                clock,
+            ) { partDir }
+            val journalWriter = io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter(
+                target = target,
+                worker = sdkWorker,
+                errorHandler = errorHandler,
+                telemetryService = telemetry,
+            )
+            val recorder = StateRecorder(
+                clock = clock,
+                processIdentifierProvider = { "proc-sd" },
+                telemetryService = telemetry,
+                errorHandler = errorHandler,
+            ).also { it.subscribe(eventBus) }
+
+            val decl = StateDeclaration("network", 100)
+            eventBus.emit(StateBusKeys.DECLARATION, decl)
+            recorder.openJournal(journalWriter, clock.now())
+            eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "wifi", false, clock.now()))
+
+            assertTrue(journalWriter.isStopped)
+            assertEquals("wifi", recorder.currentSnapshot().findEntry("network")?.value)
+
+            val throwingSink = object : StateJournalSink {
+                override var isStopped: Boolean = false
+                override fun enqueueOpen(data: JournalOpenData): StateJournalRecordHandle? {
+                    isStopped = true
+                    error("worker threw")
+                }
+
+                override fun enqueueChange(data: JournalChangeData): StateJournalRecordHandle? {
+                    isStopped = true
+                    error("worker threw")
+                }
+
+                override fun enqueueLimit(data: JournalLimitData): StateJournalRecordHandle? = null
+                override fun enqueueClose(data: JournalCloseData): StateJournalRecordHandle? = null
+                override fun closeFile() {}
+            }
+            recorder.rotateJournal(throwingSink, clock.now())
+            eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "none", false, clock.now()))
+            assertTrue(throwingSink.isStopped)
+            assertEquals("none", recorder.currentSnapshot().findEntry("network")?.value)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    private class RecordingSink : StateJournalSink {
+        override val isStopped: Boolean = false
+        var opened: JournalOpenData? = null
+        var closed: JournalCloseData? = null
+        val changes = mutableListOf<JournalChangeData>()
+        val limits = mutableListOf<JournalLimitData>()
+
+        override fun enqueueOpen(data: JournalOpenData): StateJournalRecordHandle {
+            opened = data
+            return StateJournalRecordHandle().apply { markWritten() }
+        }
+
+        override fun enqueueChange(data: JournalChangeData): StateJournalRecordHandle {
+            changes.add(data)
+            return StateJournalRecordHandle().apply { markWritten() }
+        }
+
+        override fun enqueueLimit(data: JournalLimitData): StateJournalRecordHandle {
+            limits.add(data)
+            return StateJournalRecordHandle().apply { markWritten() }
+        }
+
+        override fun enqueueClose(data: JournalCloseData): StateJournalRecordHandle {
+            closed = data
+            return StateJournalRecordHandle().apply { markWritten() }
+        }
+
+        override fun closeFile() {}
+    }
+}

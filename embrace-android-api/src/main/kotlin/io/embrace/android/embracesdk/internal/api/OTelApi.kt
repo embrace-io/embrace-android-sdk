@@ -43,7 +43,8 @@ public interface OTelApi {
 
     /**
      * Set an attribute on the resource used by the OTel SDK instance with the given String key and value.
-     * The value set will override any value set previously or by the Embrace SDK.
+     * The value set will override any value set previously or by the Embrace SDK, except
+     * `emb.process_identifier`, which is reserved for the SDK's process identifier.
      * This must be called before the SDK is started in order for it to take effect.
      */
     public fun setResourceAttribute(key: String, value: String)

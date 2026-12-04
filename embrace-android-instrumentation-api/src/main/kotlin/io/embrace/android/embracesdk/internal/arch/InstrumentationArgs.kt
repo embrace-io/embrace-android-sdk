@@ -58,6 +58,11 @@ interface InstrumentationArgs {
     val clock: Clock
 
     /**
+     * When the process started on [clock], in milliseconds since the epoch. Never later than SDK start.
+     */
+    val processStartTimeMs: Long
+
+    /**
      * Decides whether the device's API level is at least a given level. Use this rather than reading
      * the platform API level directly.
      */

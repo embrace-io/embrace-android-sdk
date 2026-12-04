@@ -28,6 +28,7 @@ class FakeConfigService(
         createNetworkSpanForwardingBehavior(traceparentInjectionBehavior),
     override val otelBehavior: OtelBehavior = createOtelBehavior(),
     override var enabledPctRollouts: List<String> = emptyList(),
+    var stateV2ActiveOverride: Boolean? = null,
     override var buildInfo: BuildInfo = BuildInfo(
         "fakeBuildId",
         "fakeBuildType",
@@ -40,6 +41,15 @@ class FakeConfigService(
     override var deviceId: String = "",
     override val nativeSymbolMap: Map<String, String>? = emptyMap(),
 ) : ConfigService {
+    override val isStateV2Active: Boolean
+        get() = stateV2ActiveOverride ?: (
+            !onlyUsingOtelExporters &&
+                config.autoDataCapture.stateCaptureEnabled &&
+                config.autoDataCapture.stateV2Enabled &&
+                config.persistence.multiFileEnabled &&
+                otelBehavior.shouldUseKotlinSdk()
+            )
+
     override fun isOnlyUsingOtelExporters(): Boolean = onlyUsingOtelExporters
 
     var scheduleConfigRequestsCount: Int = 0

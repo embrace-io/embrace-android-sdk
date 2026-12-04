@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.resolveConfig
 import io.embrace.android.embracesdk.internal.config.rollout.PCT_ROLLOUT_FLAGS
+import io.embrace.android.embracesdk.internal.config.rollout.STATE_V2_ROLLOUT_CODE
 import io.embrace.android.embracesdk.internal.config.source.CombinedRemoteConfigSource
 import io.embrace.android.embracesdk.internal.config.source.RemoteConfigSource
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
@@ -75,10 +76,25 @@ class ConfigServiceImpl(
         NetworkSpanForwardingBehaviorImpl(traceparentInjectionBehavior, thresholdCheck, instrumentedConfig, remoteConfig)
     override val otelBehavior = persistedConfig.otelBehavior
 
+    override val isStateV2Active: Boolean by lazy {
+        !isOnlyUsingOtelExporters() &&
+            config.autoDataCapture.stateCaptureEnabled &&
+            config.autoDataCapture.stateV2Enabled &&
+            config.persistence.multiFileEnabled &&
+            otelBehavior.shouldUseKotlinSdk()
+    }
+
     override val enabledPctRollouts: List<String> by lazy {
         val cfg = remoteConfig ?: return@lazy emptyList()
-        PCT_ROLLOUT_FLAGS.mapNotNull { (code, selector) ->
-            code.takeIf { selector(cfg)?.let { it > 0 && it < 100 && thresholdCheck.isBehaviorEnabled(it) } == true }
+        buildList {
+            PCT_ROLLOUT_FLAGS.forEach { (code, selector) ->
+                if (selector(cfg)?.let { it > 0 && it < 100 && thresholdCheck.isBehaviorEnabled(it) } == true) {
+                    add(code)
+                }
+            }
+            if (isStateV2Active && cfg.pctStateV2Enabled?.let { it > 0 && it < 100 } == true) {
+                add(STATE_V2_ROLLOUT_CODE)
+            }
         }
     }
 

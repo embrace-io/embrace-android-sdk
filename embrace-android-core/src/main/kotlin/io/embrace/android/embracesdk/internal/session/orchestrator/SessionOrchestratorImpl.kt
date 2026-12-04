@@ -374,6 +374,7 @@ internal class SessionOrchestratorImpl(
                                 sessionPartWriter?.onSessionPartEnded(
                                     sessionPartId = sessionPartId,
                                     crashing = transitionType == TransitionType.CRASH,
+                                    mayStartNextPart = newSessionAction != null && transitionType != TransitionType.CRASH,
                                 )
                             },
                             startSessionPartCallback = {
@@ -441,6 +442,7 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                sessionPartWriter?.onSessionPartTransitionFinished()
                 userSessionEvents.deliverPending()
             }
         }

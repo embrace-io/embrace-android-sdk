@@ -28,6 +28,7 @@ internal class OtelSignalContext(
     private val experimentTrackingServiceProvider: Provider<ExperimentTrackingService>,
     private val userSessionPropertiesServiceProvider: Provider<UserSessionPropertiesService>,
     private val instrumentationRegistryProvider: Provider<InstrumentationRegistry>,
+    private val stateV2Enabled: Boolean = false,
 ) {
 
     @Volatile
@@ -81,8 +82,10 @@ internal class OtelSignalContext(
                         property.key.toEmbraceAttributeName()
                     },
             )
-            instrumentationRegistryProvider().getCurrentStates().forEach {
-                put(it.key, it.value.toString())
+            if (!stateV2Enabled) {
+                instrumentationRegistryProvider().getCurrentStates().forEach {
+                    put(it.key, it.value.toString())
+                }
             }
         }
     }

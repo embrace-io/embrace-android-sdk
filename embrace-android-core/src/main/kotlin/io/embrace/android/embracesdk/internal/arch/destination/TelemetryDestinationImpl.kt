@@ -18,10 +18,15 @@ import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
+import io.embrace.android.embracesdk.internal.otel.state.OtelContextKeys
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.DeadProcessStateStamp
+import io.embrace.android.embracesdk.internal.state.SdkLogKind
+import io.embrace.android.embracesdk.internal.state.SdkLogMeta
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.tracing.createSpanContext
@@ -44,18 +49,37 @@ class TelemetryDestinationImpl(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        deadProcessState: DeadProcessStateStamp?,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        val observedMs = clock.now()
+        val observedNanos = TimeUnit.MILLISECONDS.toNanos(observedMs)
+        val callerSuppliedTimestamp = timestampMs != null
+        val logTimeMs = timestampMs ?: observedMs
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
+        val kind = when (schemaType) {
+            is SchemaType.NativeCrash -> SdkLogKind.NATIVE_CRASH
+            is SchemaType.AeiLog -> SdkLogKind.APP_EXIT_INFO
+            else -> SdkLogKind.NORMAL
+        }
+        val logContext = currentContext().set(
+            OtelContextKeys.SDK_LOG_META,
+            SdkLogMeta(
+                kind = kind,
+                callerSuppliedTimestamp = callerSuppliedTimestamp,
+                observedTimeNanos = observedNanos,
+                deadProcessState = deadProcessState,
+            ),
+        )
         loggerSupplier().emit(
             body = message,
             timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            observedTimestamp = observedNanos,
+            context = logContext,
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

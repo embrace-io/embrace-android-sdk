@@ -9,9 +9,9 @@ import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
  * State data source that accepts any value, including [TestStateValue].
  */
 class TestStateDataSource(
-    args: InstrumentationArgs,
+    val instrumentationArgs: InstrumentationArgs,
 ) : StateDataSource<Any>(
-    args = args,
+    args = instrumentationArgs,
     stateTypeFactory = ::TestState,
     defaultValue = "UNKNOWN",
 )

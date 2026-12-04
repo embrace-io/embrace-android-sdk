@@ -18,7 +18,8 @@ class PowerStateDataSource(
     private val receiver =
         PowerSaveModeReceiver(args.errorHandler, powerSaveModeSourceProvider, ::onPowerSaveModeChanged)
 
-    override val captureStateOnCreation = false
+    override val captureStateOnCreation: Boolean
+        get() = args.configService.isStateV2Active
 
     override fun onDataCaptureEnabled() {
         super.onDataCaptureEnabled()
@@ -38,7 +39,7 @@ class PowerStateDataSource(
 
     private fun onPowerSaveModeChanged(powerSaveMode: Boolean) {
         val timestamp = clock.now()
-        if (getCurrentStateValue() != PowerMode.UNKNOWN || powerSaveMode) {
+        if (args.configService.isStateV2Active || getCurrentStateValue() != PowerMode.UNKNOWN || powerSaveMode) {
             onStateChange(
                 newState = if (powerSaveMode) {
                     PowerMode.LOW

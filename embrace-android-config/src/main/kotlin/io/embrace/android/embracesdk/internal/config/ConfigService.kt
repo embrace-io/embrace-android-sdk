@@ -51,6 +51,11 @@ interface ConfigService {
     val enabledPctRollouts: List<String>
 
     /**
+     * Whether journal-backed state capture is active for this process, taking all gating flags into account.
+     */
+    val isStateV2Active: Boolean
+
+    /**
      * The app framework that is currently in use.
      */
     val appFramework: AppFramework

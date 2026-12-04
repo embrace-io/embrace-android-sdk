@@ -31,4 +31,13 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * Reports a state update from a hosted SDK layer into a declared native state.
+     *
+     * @param name the declared state name
+     * @param value the new state value
+     * @param timestampMs when the value took effect, in milliseconds on the SDK clock
+     */
+    fun reportState(name: String?, value: String?, timestampMs: Long)
 }

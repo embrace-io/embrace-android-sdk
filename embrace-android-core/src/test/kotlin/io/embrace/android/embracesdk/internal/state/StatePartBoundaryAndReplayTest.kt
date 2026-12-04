@@ -1,0 +1,392 @@
+package io.embrace.android.embracesdk.internal.state
+
+import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
+import io.embrace.android.embracesdk.fakes.FakeCachedLogEnvelopeStore
+import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeConfigService
+import io.embrace.android.embracesdk.fakes.FakeCurrentSessionPartSpan
+import io.embrace.android.embracesdk.fakes.FakeEnvelopeMetadataSource
+import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeIntakeService
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
+import io.embrace.android.embracesdk.fakes.FakeNativeCrashService
+import io.embrace.android.embracesdk.fakes.TestUuidSource
+import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
+import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_TYPE
+import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_VERSION
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.payload.Attribute
+import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
+import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
+import io.embrace.android.embracesdk.internal.payload.NativeCrashData
+import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
+import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.resurrection.MultiFileDeadPartResurrector
+import io.embrace.android.embracesdk.internal.resurrection.SessionPartReader
+import io.embrace.android.embracesdk.internal.resurrection.SessionPartResurrector
+import io.embrace.android.embracesdk.internal.session.orchestrator.SessionPartWriterImpl
+import io.embrace.android.embracesdk.internal.session.persistence.CompletedSpansWriter
+import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadataWriter
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
+import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
+import io.embrace.android.embracesdk.internal.state.journal.JournalChangeData
+import io.embrace.android.embracesdk.internal.state.journal.JournalOpenData
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalLifecycle
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecordHandle
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalSink
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
+import io.opentelemetry.kotlin.attributes.AttributesMutator
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.logging.Logger
+import io.opentelemetry.kotlin.logging.SeverityNumber
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+internal class StatePartBoundaryAndReplayTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val clock = FakeClock(1_700_000_000_000L)
+
+    @Test
+    fun `recorder throw at part transition does not stop part change and tracks error and stop`() {
+        val sessionsDir = tempFolder.newFolder("sessions")
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val telemetry = FakeInternalTelemetryService()
+        val executor = BlockingScheduledExecutorService(clock, blockingMode = false)
+        val worker = BackgroundWorker(executor)
+        val configService = FakeConfigService(
+            config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { true }) }),
+            stateV2ActiveOverride = true,
+        )
+        var writesCompleteCount = 0
+        val throwingLifecycle = object : StateJournalLifecycle {
+            private var openCalls = 0
+            override fun openJournal(sink: StateJournalSink, partStartTimeMs: Long) {
+                openCalls++
+                if (openCalls == 1) {
+                    sink.enqueueOpen(JournalOpenData("proc", 0L, partStartTimeMs, emptyList(), emptyMap()))
+                }
+            }
+
+            override fun rotateJournal(nextSink: StateJournalSink, nextPartStartTimeMs: Long) {
+                error("recorder boom")
+            }
+
+            override fun closeJournal() {
+                error("close boom")
+            }
+        }
+        val writer = SessionPartWriterImpl(
+            sessionsDir = lazy { sessionsDir },
+            worker = worker,
+            configService = configService,
+            uuidSource = TestUuidSource(),
+            clock = clock,
+            errorHandler = errorHandler,
+            resourceSource = FakeEnvelopeResourceSource(),
+            metadataSource = FakeEnvelopeMetadataSource(),
+            currentSessionPartSpan = FakeCurrentSessionPartSpan(),
+            inFlightSpanSource = { emptyList() },
+            telemetryService = telemetry,
+            onWritesComplete = { writesCompleteCount++ },
+            stateJournalLifecycle = throwingLifecycle,
+        )
+
+        writer.onSessionPartStarted(clock.now(), "usid-1", "part-1")
+        writer.onSessionPartEnded("part-1", crashing = false, mayStartNextPart = true)
+        writer.onSessionPartStarted(clock.now() + 100L, "usid-1", "part-2")
+
+        assertEquals(1, writesCompleteCount)
+        assertEquals(
+            SdkErrorType.StateJournalLifecycleFail.toString(),
+            errorHandler.sdkErrorMessages.single().msg,
+        )
+        // Both the unclosed previous part and the failed-to-start new part counted stop once each
+        assertEquals(
+            2,
+            telemetry.appliedLimits.count {
+                it == (StateV2Constants.LIMIT_JOURNAL_STOPPED to AppliedLimitType.DROP)
+            },
+        )
+    }
+
+    @Test
+    fun `replay emitter counts failed emit tracks error and continues with subsequent events`() {
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val telemetry = FakeInternalTelemetryService()
+        val executor = BlockingScheduledExecutorService(clock, blockingMode = false)
+        val worker = BackgroundWorker(executor)
+        val emittedNames = mutableListOf<String?>()
+        var failFirst = true
+        val flakeyLogger = object : Logger {
+            override fun enabled(context: Context?, severityNumber: SeverityNumber?, eventName: String?): Boolean = true
+            override fun emit(
+                body: Any?,
+                eventName: String?,
+                timestamp: Long,
+                observedTimestamp: Long,
+                context: Context?,
+                severityNumber: SeverityNumber?,
+                severityText: String?,
+                exception: Throwable?,
+                attributes: (AttributesMutator.() -> Unit)?,
+            ) {
+                if (failFirst) {
+                    failFirst = false
+                    error("emit failed")
+                }
+                emittedNames.add(eventName)
+            }
+        }
+        val emitter = StateReplayEmitter(
+            worker = worker,
+            loggerProvider = { flakeyLogger },
+            processIdentifierProvider = { "proc-1" },
+            renderingProvider = { StateRendering.ASSOCIATION },
+            clock = clock,
+            errorHandler = errorHandler,
+            telemetryService = telemetry,
+        )
+
+        val h1 = StateJournalRecordHandle().apply { markWritten() }
+        val h2 = StateJournalRecordHandle().apply { markWritten() }
+        val snap = StateSnapshot(1L, clock.now(), arrayOf(StateEntry("network", "wifi", false)))
+        emitter.enqueueSnapshot(clock.now(), snap, h1)
+        emitter.enqueueChange(
+            JournalChangeData(2L, clock.now(), "network", "none", false, emptyMap()),
+            StateSnapshot(2L, clock.now(), arrayOf(StateEntry("network", "none", false))),
+            StateEntry("network", "wifi", false),
+            h2,
+        )
+
+        assertEquals(listOf(StateV2Constants.EVENT_NAME_CHANGE), emittedNames)
+        assertEquals(SdkErrorType.StateReplayEmitFail.toString(), errorHandler.sdkErrorMessages.single().msg)
+        assertEquals(1, telemetry.appliedLimits.count { it == (StateV2Constants.LIMIT_CHANGE_EVENT to AppliedLimitType.DROP) })
+    }
+
+    @Test
+    fun `dead part with no session span uses journal process id to stamp native crash and deletes part`() {
+        val env = ReaderEnv(tempFolder.newFolder("s1"), clock)
+        val partDir = SessionPartDirectory(clock.now(), "uuid-1", "usid-1", "part-spanless")
+        env.writePartFiles(
+            dir = partDir,
+            completedSpans = emptyList(),
+            snapshots = emptyList(),
+            journalProcessId = "dead-proc",
+            journalValues = listOf(StateEntry("network", "none", false)),
+        )
+        env.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-1", "part-spanless", "usid-1", clock.now(), "dump", null),
+        )
+
+        env.reader.readPersistedSessionParts(performingResurrection = false)
+
+        assertTrue(env.intakeService.getIntakes<SessionPartPayload>().isEmpty())
+        assertEquals(1, env.nativeCrashService.nativeCrashesSent.size)
+        val sentStamp = env.nativeCrashService.deadProcessStatesSent.single()
+        assertNotNull(sentStamp)
+        assertEquals("none", sentStamp?.entries?.single()?.value)
+        assertTrue(env.nativeCrashService.getNativeCrashes().isEmpty())
+        assertFalse(File(env.sessionsDir, partDir.dirName).exists())
+    }
+
+    @Test
+    fun `dead part with two distinct session spans stamps crash from completed span and deletes part`() {
+        val env = ReaderEnv(tempFolder.newFolder("s2"), clock)
+        val partDir = SessionPartDirectory(clock.now(), "uuid-2", "usid-2", "part-twospan")
+        val completed = sessionSpan(spanId = "span-1", processId = "dead-proc", partId = "part-twospan")
+        val inProgress = sessionSpan(spanId = "span-2", processId = "dead-proc", partId = "part-twospan")
+        env.writePartFiles(
+            dir = partDir,
+            completedSpans = listOf(completed),
+            snapshots = listOf(inProgress),
+            journalProcessId = "dead-proc",
+            journalValues = listOf(StateEntry("power", "low", false)),
+        )
+        env.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-2", "part-twospan", "usid-2", clock.now(), "dump", null),
+        )
+
+        env.reader.readPersistedSessionParts(performingResurrection = true)
+
+        assertTrue(env.intakeService.getIntakes<SessionPartPayload>().isEmpty())
+        assertEquals(1, env.nativeCrashService.nativeCrashesSent.size)
+        val sentStamp = env.nativeCrashService.deadProcessStatesSent.single()
+        assertEquals("low", sentStamp?.entries?.single()?.value)
+        assertFalse(File(env.sessionsDir, partDir.dirName).exists())
+    }
+
+    @Test
+    fun `dead part with no process on span or journal sends crash without process identifier`() {
+        val env = ReaderEnv(tempFolder.newFolder("s3"), clock)
+        val partDir = SessionPartDirectory(clock.now(), "uuid-3", "usid-3", "part-noproc")
+        val span = sessionSpan(spanId = "span-3", processId = null, partId = "part-noproc")
+        env.writePartFiles(
+            dir = partDir,
+            completedSpans = emptyList(),
+            snapshots = listOf(span),
+            journalProcessId = "",
+            journalValues = listOf(StateEntry("network", "wifi", false)),
+        )
+        env.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-3", "part-noproc", "usid-3", clock.now(), "dump", null),
+        )
+
+        env.reader.readPersistedSessionParts(performingResurrection = true)
+
+        assertEquals(1, env.intakeService.getIntakes<SessionPartPayload>().size)
+        assertEquals(1, env.nativeCrashService.nativeCrashesSent.size)
+        // Running launch's process ID must never be stamped onto the dead process's crash
+        val sentMetadataValues = env.nativeCrashService.nativeCrashesSent.single().second.keys
+        assertFalse(sentMetadataValues.contains("running-proc"))
+        assertEquals("wifi", env.nativeCrashService.deadProcessStatesSent.single()?.entries?.single()?.value)
+    }
+
+    @Test
+    fun `change log build failure counts unread once tracks once and keeps dead crash stamp and end seq`() {
+        val env = ReaderEnv(
+            sessionsDir = tempFolder.newFolder("s4"),
+            clock = clock,
+            changeLogSpanBuilder = { _, _ -> error("build failed") },
+        )
+        val partDir = SessionPartDirectory(clock.now(), "uuid-4", "usid-4", "part-buildfail")
+        val span = sessionSpan(spanId = "span-4", processId = "dead-proc", partId = "part-buildfail")
+        env.writePartFiles(
+            dir = partDir,
+            completedSpans = emptyList(),
+            snapshots = listOf(span),
+            journalProcessId = "dead-proc",
+            journalValues = listOf(StateEntry("network", "wan", false)),
+        )
+        env.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-4", "part-buildfail", "usid-4", clock.now(), "dump", null),
+        )
+
+        env.reader.readPersistedSessionParts(performingResurrection = true)
+
+        val delivered = env.intakeService.getIntakes<SessionPartPayload>().single().envelope.data.spans.orEmpty()
+        assertNull(delivered.firstOrNull { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME })
+        val resurrectedSession = delivered.single { it.spanId == "span-4" }
+        assertEquals(
+            "1",
+            resurrectedSession.attributes?.firstOrNull { it.key == StateV2Constants.ATTR_END_SEQ }?.data,
+        )
+        assertEquals("wan", env.nativeCrashService.deadProcessStatesSent.single()?.entries?.single()?.value)
+        assertEquals(
+            1,
+            env.telemetry.appliedLimits.count {
+                it == (StateV2Constants.LIMIT_JOURNAL_UNREAD to AppliedLimitType.DROP)
+            },
+        )
+        assertEquals(SdkErrorType.StateChangeLogBuildFail.toString(), env.errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    private fun sessionSpan(spanId: String, processId: String?, partId: String): Span = Span(
+        traceId = "11111111111111111111111111111111",
+        spanId = spanId,
+        name = "emb-session",
+        startTimeNanos = 1_700_000_000_000_000_000L,
+        endTimeNanos = 1_700_000_001_000_000_000L,
+        status = Span.Status.UNSET,
+        attributes = listOfNotNull(
+            Attribute("emb.type", "ux.session"),
+            Attribute(EmbSessionAttributes.EMB_STATE, "foreground"),
+            Attribute(EmbSessionAttributes.EMB_SESSION_PART_ID, partId),
+            processId?.let { Attribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, it) },
+        ),
+    )
+
+    private class ReaderEnv(
+        val sessionsDir: File,
+        val clock: FakeClock,
+        changeLogSpanBuilder: (
+            io.embrace.android.embracesdk.internal.session.persistence.DecodedStateJournal,
+            Span,
+        ) -> Span? = io.embrace.android.embracesdk.internal.session.persistence.StateChangeLogSpanBuilder::build,
+    ) {
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val telemetry = FakeInternalTelemetryService()
+        val intakeService = FakeIntakeService()
+        val nativeCrashService = FakeNativeCrashService()
+        val cachedLogEnvelopeStore = FakeCachedLogEnvelopeStore()
+        val executor = BlockingScheduledExecutorService(clock, blockingMode = false)
+        val worker = BackgroundWorker(executor)
+        val directoryStore = SessionPartDirectoryStore(lazy { sessionsDir }, worker, clock, errorHandler)
+        val configService = FakeConfigService(
+            config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { true }) }),
+            stateV2ActiveOverride = true,
+        )
+        val reader = SessionPartReader(
+            sessionsDir = lazy { sessionsDir },
+            directoryStore = directoryStore,
+            reconstructionService = SessionReconstructionService(lazy { sessionsDir }, errorHandler),
+            intakeService = intakeService,
+            writeTracker = SessionPartWriteTracker(),
+            deadPartResurrector = MultiFileDeadPartResurrector(
+                resurrector = SessionPartResurrector(cachedLogEnvelopeStore),
+                nativeCrashServiceProvider = { nativeCrashService },
+                restoreDecisionProvider = { null },
+                cachedLogEnvelopeStore = cachedLogEnvelopeStore,
+            ),
+            processIdProvider = { "running-proc" },
+            configService = configService,
+            errorHandler = errorHandler,
+            telemetryService = telemetry,
+            changeLogSpanBuilder = changeLogSpanBuilder,
+        )
+
+        fun writePartFiles(
+            dir: SessionPartDirectory,
+            completedSpans: List<Span>,
+            snapshots: List<Span>,
+            journalProcessId: String,
+            journalValues: List<StateEntry>,
+        ) {
+            File(sessionsDir, dir.dirName).mkdirs()
+            val target = SessionPartWriteTarget(lazy { sessionsDir }, clock) { dir }
+            SessionMetadataWriter(
+                target = target,
+                metadataSource = { EnvelopeMetadata() },
+                resourceSource = { EnvelopeResource() },
+                envelopeVersion = SESSION_ENVELOPE_VERSION,
+                envelopeType = SESSION_ENVELOPE_TYPE,
+                sharedLibSymbolMappingSource = { null },
+                errorHandler = errorHandler,
+            ).write()
+            if (completedSpans.isNotEmpty()) {
+                val cw = CompletedSpansWriter(target, errorHandler)
+                cw.write(completedSpans)
+                cw.close()
+            }
+            if (snapshots.isNotEmpty()) {
+                SpanSnapshotsWriter(target, errorHandler).write(snapshots)
+            }
+            val jw = StateJournalWriter(target, worker, errorHandler, telemetry)
+            jw.enqueueOpen(JournalOpenData(journalProcessId, 0L, clock.now(), emptyList(), emptyMap()))
+            journalValues.forEachIndexed { idx, entry ->
+                jw.enqueueChange(
+                    JournalChangeData((idx + 1).toLong(), clock.now(), entry.name, entry.value, entry.isSystem, emptyMap()),
+                )
+            }
+            jw.closeFile()
+        }
+    }
+}

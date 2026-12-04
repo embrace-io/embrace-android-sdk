@@ -1,0 +1,572 @@
+package io.embrace.android.embracesdk.internal.session.persistence
+
+import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
+import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
+import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.payload.Attribute
+import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.state.StateEntry
+import io.embrace.android.embracesdk.internal.state.StateV2Constants
+import io.embrace.android.embracesdk.internal.state.journal.JournalChangeData
+import io.embrace.android.embracesdk.internal.state.journal.JournalCloseData
+import io.embrace.android.embracesdk.internal.state.journal.JournalLimitData
+import io.embrace.android.embracesdk.internal.state.journal.JournalOpenData
+import io.embrace.android.embracesdk.internal.state.journal.JournalStateSummary
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecordSettlement
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.utils.FileWriteCounters
+import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
+import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+internal class StateJournalWriterAndReaderTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val clock = FakeClock(1_700_000_000_000L)
+    private val directory = SessionPartDirectory(
+        timestamp = 1_700_000_000_000L,
+        uuid = "11111111111111111111111111111111",
+        userSessionId = "22222222222222222222222222222222",
+        sessionPartId = "33333333333333333333333333333333",
+    )
+
+    private fun setupPartDir(): Pair<File, SessionPartWriteTarget> {
+        val sessionsDir = tempFolder.newFolder("sessions_${System.nanoTime()}")
+        val partDir = File(sessionsDir, directory.dirName).apply { mkdirs() }
+        val target = SessionPartWriteTarget(lazy { sessionsDir }, clock) { directory }
+        return partDir to target
+    }
+
+    private fun directWorker(): BackgroundWorker {
+        val delegate = Executors.newSingleThreadScheduledExecutor()
+        val inline = object : ScheduledExecutorService by delegate {
+            override fun submit(task: Runnable): Future<*> {
+                task.run()
+                return FutureTask(task, Unit).apply { run() }
+            }
+        }
+        return BackgroundWorker(inline)
+    }
+
+    @Test
+    fun `writer and reader round trip open changes limits and close on real files`() {
+        val (partDir, target) = setupPartDir()
+        val errorHandler = FakeErrorHandler(throwOnSdkError = true)
+        val telemetry = FakeInternalTelemetryService()
+        val writer = StateJournalWriter(target, directWorker(), errorHandler, telemetry)
+
+        val h1 = checkNotNull(
+            writer.enqueueOpen(
+                JournalOpenData(
+                    processIdentifier = "proc-abc",
+                    initialSeq = 5L,
+                    partStartTimeMs = 1_700_000_000_000L,
+                    initialValues = listOf(StateEntry("network", "wifi", false)),
+                    notInSessionCounts = mapOf("network" to 2),
+                ),
+            ),
+        )
+        val h2 = checkNotNull(
+            writer.enqueueChange(
+                JournalChangeData(
+                    seq = 6L,
+                    timestampMs = 1_700_000_001_000L,
+                    stateName = "network",
+                    newValue = "none",
+                    isSystem = false,
+                    attributes = mapOf("k" to "v"),
+                ),
+            ),
+        )
+        val h3 = checkNotNull(
+            writer.enqueueLimit(
+                JournalLimitData(
+                    stateName = "network",
+                    limitValue = 100,
+                    seq = 7L,
+                    timestampMs = 1_700_000_002_000L,
+                ),
+            ),
+        )
+        val h4 = checkNotNull(
+            writer.enqueueClose(
+                JournalCloseData(
+                    lastSeq = 8L,
+                    totalRefused = 2,
+                    globalLimit = null,
+                    stateSummaries = listOf(
+                        JournalStateSummary(
+                            name = "network",
+                            refusedCount = 2,
+                            reportedDropCount = 1,
+                            stateLimit = 100,
+                            finalValue = "wan",
+                            finalIsSystem = false,
+                            finalSeq = 8L,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        writer.closeFile()
+
+        assertEquals(StateJournalRecordSettlement.WRITTEN, h1.settlement)
+        assertEquals(StateJournalRecordSettlement.WRITTEN, h2.settlement)
+        assertEquals(StateJournalRecordSettlement.WRITTEN, h3.settlement)
+        assertEquals(StateJournalRecordSettlement.WRITTEN, h4.settlement)
+
+        val result = StateJournalReader(errorHandler).read(FileSessionPartSource(partDir))
+        assertTrue(result is StateJournalReadResult.Read)
+        val journal = (result as StateJournalReadResult.Read).journal
+        assertFalse(result.readErrorMidLaterRecord)
+        assertFalse(journal.isTruncated)
+        assertEquals("proc-abc", journal.open.processIdentifier)
+        assertEquals(5L, journal.open.initialSeq)
+        assertEquals(mapOf("network" to 2), journal.open.notInSessionCounts)
+        assertEquals(1, journal.changes.size)
+        assertEquals(6L, journal.changes[0].seq)
+        assertEquals(mapOf("k" to "v"), journal.changes[0].attributes)
+        assertEquals(1, journal.limits.size)
+        assertEquals(8L, journal.highestSeq)
+        assertEquals(setOf("network"), journal.staleStates)
+        assertEquals("none", journal.latestValues.single().value)
+    }
+
+    @Test
+    fun `append record length grows only by varint width between 1st and 1000th change`() {
+        val (partDir, target) = setupPartDir()
+        val errorHandler = FakeErrorHandler(throwOnSdkError = true)
+        val telemetry = FakeInternalTelemetryService()
+        val writer = StateJournalWriter(target, directWorker(), errorHandler, telemetry)
+        val file = File(partDir, STATE_JOURNAL_FILE_NAME)
+
+        writer.enqueueOpen(
+            JournalOpenData(
+                processIdentifier = "proc-1",
+                initialSeq = 0L,
+                partStartTimeMs = 1_700_000_000_000L,
+                initialValues = emptyList(),
+                notInSessionCounts = emptyMap(),
+            ),
+        )
+        val beforeFirst = file.length()
+        writer.enqueueChange(
+            JournalChangeData(1L, 1_700_000_000_100L, "network", "wifi", false, emptyMap()),
+        )
+        val firstRecordLen = file.length() - beforeFirst
+
+        for (seq in 2L..999L) {
+            writer.enqueueChange(
+                JournalChangeData(seq, 1_700_000_000_100L, "network", "wifi", false, emptyMap()),
+            )
+        }
+        val beforeThousandth = file.length()
+        writer.enqueueChange(
+            JournalChangeData(1000L, 1_700_000_000_100L, "network", "wifi", false, emptyMap()),
+        )
+        val thousandthRecordLen = file.length() - beforeThousandth
+        writer.closeFile()
+
+        // seq=1 takes 1 varint byte, seq=1000 takes 2 varint bytes (outer length stays 1 byte).
+        assertEquals(firstRecordLen + 1L, thousandthRecordLen)
+    }
+
+    @Test
+    fun `missing empty version only and torn first record read as absent without error`() {
+        val (partDir, _) = setupPartDir()
+        val errorHandler = FakeErrorHandler(throwOnSdkError = true)
+        val reader = StateJournalReader(errorHandler)
+        val file = File(partDir, STATE_JOURNAL_FILE_NAME)
+
+        // Missing
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
+
+        // Empty
+        file.writeBytes(byteArrayOf())
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
+
+        // Version only
+        file.writeBytes(STATE_JOURNAL_VERSION_HEADER)
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
+
+        // Torn first record
+        val validOpen = ProtoFrameReader.encodeLengthDelimitedFrame(
+            STATE_JOURNAL_RECORD_TAG,
+            StateJournalRecord.ADAPTER.encode(
+                StateJournalRecord(
+                    opening = StateJournalOpen(
+                        process_identifier = "proc",
+                        initial_seq = 0L,
+                        part_start_time_ms = 100L,
+                    ),
+                ),
+            ),
+        )
+        file.writeBytes(STATE_JOURNAL_VERSION_HEADER + validOpen.copyOf(validOpen.size - 2))
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `unusable first frames follow decode tracking rules`() {
+        val readerErrors = FakeErrorHandler(throwOnSdkError = false)
+        val reader = StateJournalReader(readerErrors)
+
+        // Unsupported version -> Unusable, not tracked
+        val badVersion = byteArrayOf(0x08, 0x02)
+        assertTrue(reader.readFromSource(Buffer().write(badVersion)) is StateJournalReadResult.Unusable)
+        assertTrue(readerErrors.sdkErrorMessages.isEmpty())
+
+        // Missing version before record -> Unusable, not tracked
+        val openFrame = encodeRecord(
+            StateJournalRecord(opening = StateJournalOpen(process_identifier = "p", initial_seq = 0L)),
+        )
+        assertTrue(reader.readFromSource(Buffer().write(openFrame)) is StateJournalReadResult.Unusable)
+        assertTrue(readerErrors.sdkErrorMessages.isEmpty())
+
+        // First record is another known kind (change) -> Unusable, not tracked
+        val changeFrame = encodeRecord(
+            StateJournalRecord(change = StateJournalChange(seq = 1L, state_name = "network", new_value = "wifi")),
+        )
+        assertTrue(
+            reader.readFromSource(Buffer().write(STATE_JOURNAL_VERSION_HEADER + changeFrame)) is StateJournalReadResult.Unusable,
+        )
+        assertTrue(readerErrors.sdkErrorMessages.isEmpty())
+
+        // Second version frame where first record belongs -> Unusable AND tracked as decode error
+        assertTrue(
+            reader.readFromSource(
+                Buffer().write(STATE_JOURNAL_VERSION_HEADER + STATE_JOURNAL_VERSION_HEADER),
+            ) is StateJournalReadResult.Unusable,
+        )
+        assertEquals(1, readerErrors.sdkErrorMessages.size)
+        assertEquals(SdkErrorType.StateJournalDecodeFail.toString(), readerErrors.sdkErrorMessages[0].msg)
+
+        // First record undecodable -> Unusable AND tracked
+        val corruptRecord = byteArrayOf(0x12, 0x01, 0x0E)
+        assertTrue(
+            reader.readFromSource(Buffer().write(STATE_JOURNAL_VERSION_HEADER + corruptRecord)) is StateJournalReadResult.Unusable,
+        )
+        assertEquals(2, readerErrors.sdkErrorMessages.size)
+    }
+
+    @Test
+    fun `reader drops corrupt unknown oversized and out of order records after opening and continues`() {
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val reader = StateJournalReader(errorHandler, maxFileBytes = 10_000L, maxRecordBytes = 64L)
+
+        val openFrame = encodeRecord(
+            StateJournalRecord(opening = StateJournalOpen(process_identifier = "proc", initial_seq = 10L)),
+        )
+        val c1 = encodeRecord(
+            StateJournalRecord(change = StateJournalChange(seq = 11L, timestamp_ms = 100L, state_name = "network", new_value = "wifi")),
+        )
+        val corruptFrame = byteArrayOf(0x12, 0x01, 0x0E)
+        val unknownFrame = byteArrayOf(0x18, 0x01) // tag 3 varint
+        val secondVersionFrame = STATE_JOURNAL_VERSION_HEADER
+        val secondOpenFrame = openFrame
+        val outOfOrder = encodeRecord(
+            StateJournalRecord(change = StateJournalChange(seq = 11L, timestamp_ms = 101L, state_name = "network", new_value = "bad")),
+        )
+        val oversized = encodeRecord(
+            StateJournalRecord(
+                change = StateJournalChange(
+                    seq = 12L,
+                    timestamp_ms = 102L,
+                    state_name = "network",
+                    new_value = "x".repeat(80),
+                ),
+            ),
+        )
+        val c2 = encodeRecord(
+            StateJournalRecord(change = StateJournalChange(seq = 13L, timestamp_ms = 103L, state_name = "network", new_value = "wan")),
+        )
+        val close = encodeRecord(StateJournalRecord(close = StateJournalClose(last_seq = 13L)))
+        val trailingGarbage = byteArrayOf(0x0E, 0x0E, 0x0E)
+
+        val allBytes = STATE_JOURNAL_VERSION_HEADER +
+            openFrame + c1 + corruptFrame + unknownFrame + secondVersionFrame +
+            secondOpenFrame + outOfOrder + oversized + c2 + close + trailingGarbage
+
+        val res = reader.readFromSource(Buffer().write(allBytes)) as StateJournalReadResult.Read
+        assertFalse(res.readErrorMidLaterRecord)
+        assertFalse(res.journal.isTruncated)
+        assertEquals(listOf(11L, 13L), res.journal.changes.map { it.seq })
+        assertEquals("wan", res.journal.latestValues.single().value)
+
+        val errorTypes = errorHandler.sdkErrorMessages.map { it.msg }
+        assertEquals(3, errorTypes.count { it == SdkErrorType.StateJournalDecodeFail.toString() })
+        assertEquals(2, errorTypes.count { it == SdkErrorType.StateJournalUnknownFrameFail.toString() })
+        assertEquals(1, errorTypes.count { it == SdkErrorType.StateJournalOutOfOrderFail.toString() })
+    }
+
+    @Test
+    fun `reader handles mid later record IO error and malformed frame and file size cap`() {
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val openFrame = encodeRecord(
+            StateJournalRecord(opening = StateJournalOpen(process_identifier = "proc", initial_seq = 0L)),
+        )
+        val c1 = encodeRecord(
+            StateJournalRecord(change = StateJournalChange(seq = 1L, timestamp_ms = 100L, state_name = "network", new_value = "wifi")),
+        )
+
+        // Malformed wire type after c1 -> stops, showsStopped=true, readErrorMidLaterRecord=true, tracks DecodeFail
+        val malformed = byteArrayOf(0x0E)
+        val malformedRes = StateJournalReader(errorHandler)
+            .readFromSource(Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + malformed)) as StateJournalReadResult.Read
+        assertTrue(malformedRes.readErrorMidLaterRecord)
+        assertTrue(malformedRes.journal.showsStopped)
+        assertEquals(setOf("network"), malformedRes.journal.staleStates)
+        assertEquals(SdkErrorType.StateJournalDecodeFail.toString(), errorHandler.sdkErrorMessages.single().msg)
+
+        // Mid-later-record IOException -> stops, showsStopped=true, readErrorMidLaterRecord=true, NOT tracked
+        val ioErrors = FakeErrorHandler(throwOnSdkError = true)
+        val prefixBytes = STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + byteArrayOf(0x12, 0x05, 0x01)
+        val failingSource = object : Source {
+            private var offset = 0
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                if (offset >= prefixBytes.size) {
+                    throw IOException("disk failure")
+                }
+                val toWrite = minOf(byteCount.toInt(), prefixBytes.size - offset)
+                sink.write(prefixBytes, offset, toWrite)
+                offset += toWrite
+                return toWrite.toLong()
+            }
+            override fun timeout(): Timeout = Timeout.NONE
+            override fun close() {}
+        }.buffer()
+        val ioRes = StateJournalReader(ioErrors).readFromSource(failingSource) as StateJournalReadResult.Read
+        assertTrue(ioRes.readErrorMidLaterRecord)
+        assertTrue(ioRes.journal.showsStopped)
+        assertEquals(setOf("network"), ioRes.journal.staleStates)
+        assertTrue(ioErrors.sdkErrorMessages.isEmpty())
+
+        // File larger than maxFileBytes stops cleanly with nothing tracked
+        val capErrors = FakeErrorHandler(throwOnSdkError = true)
+        val c2 = encodeRecord(
+            StateJournalRecord(change = StateJournalChange(seq = 2L, timestamp_ms = 101L, state_name = "network", new_value = "wan")),
+        )
+        val exactLimit = (STATE_JOURNAL_VERSION_HEADER.size + openFrame.size + c1.size).toLong()
+        val capRes = StateJournalReader(capErrors, maxFileBytes = exactLimit)
+            .readFromSource(Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + c2)) as StateJournalReadResult.Read
+        assertFalse(capRes.readErrorMidLaterRecord)
+        assertEquals(listOf(1L), capRes.journal.changes.map { it.seq })
+        assertTrue(capErrors.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `writer stops on size limit oversized record write failure missing folder and shutdown or throwing worker`() {
+        // 1. File size limit reserves room for stop record
+        val (partDir1, target1) = setupPartDir()
+        val err1 = FakeErrorHandler(throwOnSdkError = true)
+        val tel1 = FakeInternalTelemetryService()
+        val openData = JournalOpenData("proc", 0L, 100L, listOf(StateEntry("network", "wifi", false)), emptyMap())
+        val changeData = JournalChangeData(1L, 101L, "network", "none", false, emptyMap())
+        val openFrameSize = ProtoFrameReader.encodeLengthDelimitedFrame(
+            STATE_JOURNAL_RECORD_TAG,
+            StateJournalRecord.ADAPTER.encode(
+                StateJournalRecord(
+                    opening = StateJournalOpen(
+                        process_identifier = "proc",
+                        initial_seq = 0L,
+                        part_start_time_ms = 100L,
+                        initial_values = listOf(StateValueEntry("network", "wifi", false)),
+                    ),
+                ),
+            ),
+        ).size
+        val tightFileLimit = STATE_JOURNAL_VERSION_HEADER.size + openFrameSize + STATE_JOURNAL_STOP_FRAME_BYTES + 2L
+        val writer1 = StateJournalWriter(target1, directWorker(), err1, tel1, maxFileBytes = tightFileLimit)
+        assertEquals(StateJournalRecordSettlement.WRITTEN, writer1.enqueueOpen(openData)?.settlement)
+        val droppedByFileLimit = writer1.enqueueChange(changeData)
+        assertEquals(StateJournalRecordSettlement.DROPPED, droppedByFileLimit?.settlement)
+        assertTrue(writer1.isStopped)
+        writer1.closeFile()
+
+        val decoded1 = (StateJournalReader(err1).read(FileSessionPartSource(partDir1)) as StateJournalReadResult.Read).journal
+        assertTrue(decoded1.showsStopped)
+        assertTrue(decoded1.isTruncated)
+        assertEquals(1, countLimit(tel1, StateV2Constants.LIMIT_JOURNAL_STOPPED))
+
+        // 2. Partial write failure truncates back to last whole record and appends stop record
+        val (partDir2, target2) = setupPartDir()
+        val err2 = FakeErrorHandler(throwOnSdkError = false)
+        val tel2 = FakeInternalTelemetryService()
+        var failSecondWrite = true
+        val writer2 = StateJournalWriter(
+            target = target2,
+            worker = directWorker(),
+            errorHandler = err2,
+            telemetryService = tel2,
+            channelFactory = { file ->
+                val real = RealJournalFileChannel(file, FileWriteCounters("b", "f"))
+                object : JournalFileChannel by real {
+                    private var writes = 0
+                    override fun write(bytes: ByteArray) {
+                        writes++
+                        if (writes == 2 && failSecondWrite) {
+                            failSecondWrite = false
+                            real.write(bytes.copyOf(3))
+                            throw IOException("simulated disk full")
+                        }
+                        real.write(bytes)
+                    }
+                }
+            },
+        )
+        assertEquals(StateJournalRecordSettlement.WRITTEN, writer2.enqueueOpen(openData)?.settlement)
+        assertEquals(StateJournalRecordSettlement.DROPPED, writer2.enqueueChange(changeData)?.settlement)
+        writer2.closeFile()
+
+        val read2 = StateJournalReader(FakeErrorHandler(throwOnSdkError = true)).read(FileSessionPartSource(partDir2))
+        val decoded2 = (read2 as StateJournalReadResult.Read).journal
+        assertTrue(decoded2.showsStopped)
+        assertTrue(decoded2.changes.isEmpty())
+        assertEquals(SdkErrorType.StateJournalWriteFail.toString(), err2.sdkErrorMessages.single().msg)
+        assertEquals(1, countLimit(tel2, StateV2Constants.LIMIT_JOURNAL_STOPPED))
+
+        // 3. Missing folder tracks NO write error from journal writer and counts stop once
+        val (partDir3, target3) = setupPartDir()
+        partDir3.deleteRecursively()
+        val err3 = FakeErrorHandler(throwOnSdkError = true)
+        val tel3 = FakeInternalTelemetryService()
+        val writer3 = StateJournalWriter(target3, directWorker(), err3, tel3)
+        assertEquals(StateJournalRecordSettlement.DROPPED, writer3.enqueueOpen(openData)?.settlement)
+        assertTrue(writer3.isStopped)
+        assertTrue(err3.sdkErrorMessages.isEmpty())
+        assertEquals(1, countLimit(tel3, StateV2Constants.LIMIT_JOURNAL_STOPPED))
+
+        // 4. Shut-down worker returning cancelled Future & throwing worker never throw out of enqueue
+        val (_, target4) = setupPartDir()
+        val cancelledExecutor = object : AbstractExecutorService(), ScheduledExecutorService {
+            override fun shutdown() {}
+            override fun shutdownNow(): MutableList<Runnable> = mutableListOf()
+            override fun isShutdown(): Boolean = true
+            override fun isTerminated(): Boolean = true
+            override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean = true
+            override fun execute(command: Runnable) {}
+            override fun submit(task: Runnable): Future<*> = FutureTask(task, Unit).apply { cancel(false) }
+            override fun schedule(command: Runnable, delay: Long, unit: TimeUnit): ScheduledFuture<*> =
+                throw UnsupportedOperationException()
+            override fun <V> schedule(callable: Callable<V>, delay: Long, unit: TimeUnit): ScheduledFuture<V> =
+                throw UnsupportedOperationException()
+            override fun scheduleAtFixedRate(
+                command: Runnable,
+                initialDelay: Long,
+                period: Long,
+                unit: TimeUnit,
+            ): ScheduledFuture<*> = throw UnsupportedOperationException()
+            override fun scheduleWithFixedDelay(
+                command: Runnable,
+                initialDelay: Long,
+                delay: Long,
+                unit: TimeUnit,
+            ): ScheduledFuture<*> = throw UnsupportedOperationException()
+        }
+        val writer4 = StateJournalWriter(
+            target4,
+            BackgroundWorker(cancelledExecutor),
+            FakeErrorHandler(),
+            FakeInternalTelemetryService(),
+        )
+        assertNull(writer4.enqueueOpen(openData))
+        assertTrue(writer4.isStopped)
+
+        val throwingExecutor = object : ScheduledExecutorService by cancelledExecutor {
+            override fun submit(task: Runnable): Future<*> = error("worker broken")
+        }
+        val writer5 = StateJournalWriter(
+            target4,
+            BackgroundWorker(throwingExecutor),
+            FakeErrorHandler(),
+            FakeInternalTelemetryService(),
+        )
+        assertNull(writer5.enqueueOpen(openData))
+        assertTrue(writer5.isStopped)
+    }
+
+    @Test
+    fun `change log span builder produces deterministic sha256 ids and proper truncated status`() {
+        val partId = "ABCDEF0123456789ABCDEF0123456789"
+        val sessionSpan = Span(
+            traceId = "11111111111111111111111111111111",
+            spanId = "2222222222222222",
+            name = "emb-session",
+            startTimeNanos = 1_000_000L,
+            endTimeNanos = 2_000_000L,
+            attributes = listOf(
+                Attribute("emb.process_identifier", "proc-xyz"),
+                Attribute("emb.session_part_id", partId),
+                Attribute("emb.user_session_id", "USER123"),
+            ),
+        )
+        val journal = DecodedStateJournal(
+            open = JournalOpenData("proc-xyz", 0L, 1L, emptyList(), emptyMap()),
+            changes = listOf(JournalChangeData(1L, 1L, "network", "wifi", false, emptyMap())),
+            limits = emptyList(),
+            close = null,
+            showsStopped = false,
+            highestSeq = 1L,
+            latestValues = listOf(StateEntry("network", "wifi", false)),
+            staleStates = emptySet(),
+        )
+
+        val first = checkNotNull(StateChangeLogSpanBuilder.build(journal, sessionSpan))
+        val second = checkNotNull(StateChangeLogSpanBuilder.build(journal, sessionSpan))
+        assertEquals(first, second)
+
+        val expectedDigest = MessageDigest.getInstance("SHA-256").digest("states:$partId".toByteArray(Charsets.UTF_8))
+        val expectedTrace = expectedDigest.copyOfRange(0, 16).joinToString("") { "%02x".format(it) }
+        val expectedSpan = expectedDigest.copyOfRange(16, 24).joinToString("") { "%02x".format(it) }
+        assertEquals(expectedTrace, first.traceId)
+        assertEquals(expectedSpan, first.spanId)
+        assertEquals("0000000000000000", first.parentSpanId)
+        assertNull(first.links)
+        assertEquals(Span.Status.ERROR, first.status)
+        val attrs = first.attributes.orEmpty().associate { it.key to it.data }
+        assertEquals(EmbType.State.value, attrs[EmbType.State.key])
+        assertEquals(PrivateSpan.value, attrs[PrivateSpan.key])
+        assertEquals("true", attrs[StateV2Constants.ATTR_TRUNCATED])
+        assertEquals(ErrorCodeAttribute.Failure.value, attrs[ErrorCodeAttribute.Failure.key])
+
+        // Missing partId or startTime returns null
+        assertNull(StateChangeLogSpanBuilder.build(journal, sessionSpan.copy(startTimeNanos = null)))
+        assertNull(StateChangeLogSpanBuilder.build(journal, sessionSpan.copy(attributes = emptyList())))
+    }
+
+    private fun countLimit(telemetry: FakeInternalTelemetryService, name: String): Int =
+        telemetry.appliedLimits.count { it == (name to AppliedLimitType.DROP) }
+
+    private fun encodeRecord(record: StateJournalRecord): ByteArray =
+        ProtoFrameReader.encodeLengthDelimitedFrame(
+            STATE_JOURNAL_RECORD_TAG,
+            StateJournalRecord.ADAPTER.encode(record),
+        )
+}

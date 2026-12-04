@@ -1,7 +1,9 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
+import io.embrace.android.embracesdk.internal.otel.state.OtelContextKeys
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
+import io.embrace.android.embracesdk.internal.state.StateV2Constants
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.export.OperationResultCode
@@ -27,6 +29,13 @@ internal class EmbraceSpanProcessor(
         }
         userIdProvider()?.let { userId ->
             span.setStringAttribute(UserAttributes.USER_ID, userId)
+        }
+        parentContext.get(OtelContextKeys.SPAN_START_STATE_LINK)?.let { link ->
+            link.holder?.spanId = span.spanContext.spanId
+            val startSeq = link.startSnapshot?.seq ?: 0L
+            if (startSeq > 0L) {
+                span.setLongAttribute(StateV2Constants.ATTR_SEQ, startSeq)
+            }
         }
     }
 

@@ -72,6 +72,16 @@ interface AutoDataCaptureConfig {
     val stateCaptureEnabled: Boolean
 
     /**
+     * Whether journal-backed state capture is enabled.
+     */
+    val stateV2Enabled: Boolean
+
+    /**
+     * Rendering preference configured for external OpenTelemetry exporters, or null for the default.
+     */
+    val appStateRendering: String?
+
+    /**
      * Whether the NetworkCallback-based connectivity service implementation is enabled.
      */
     val networkCallbackConnectivityServiceEnabled: Boolean
@@ -136,6 +146,8 @@ inline fun AutoDataCaptureConfig(
     crossinline uiLoadTracingTraceAll: () -> Boolean? = { null },
     crossinline endStartupWithAppReadyEnabled: () -> Boolean? = { null },
     crossinline stateCaptureEnabled: () -> Boolean? = { null },
+    crossinline stateV2Enabled: () -> Boolean? = { null },
+    crossinline appStateRendering: () -> String? = { null },
     crossinline networkCallbackConnectivityServiceEnabled: () -> Boolean? = { null },
     crossinline navigationStateCaptureEnabled: () -> Boolean? = { null },
     crossinline smoothnessCaptureEnabled: () -> Boolean? = { null },
@@ -159,6 +171,8 @@ inline fun AutoDataCaptureConfig(
     override val uiLoadTracingTraceAll: Boolean = uiLoadTracingTraceAll() ?: true
     override val endStartupWithAppReadyEnabled: Boolean = endStartupWithAppReadyEnabled() ?: false
     override val stateCaptureEnabled: Boolean = stateCaptureEnabled() ?: true
+    override val stateV2Enabled: Boolean = stateV2Enabled() ?: false
+    override val appStateRendering: String? = appStateRendering()
     override val networkCallbackConnectivityServiceEnabled: Boolean = networkCallbackConnectivityServiceEnabled() ?: false
     override val navigationStateCaptureEnabled: Boolean = navigationStateCaptureEnabled() ?: true
     override val smoothnessCaptureEnabled: Boolean = smoothnessCaptureEnabled() ?: false

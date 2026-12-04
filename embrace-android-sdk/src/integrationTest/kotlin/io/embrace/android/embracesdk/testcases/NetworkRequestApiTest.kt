@@ -113,30 +113,21 @@ internal class NetworkRequestApiTest(
     @Test
     fun `record basic incomplete request`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false) {
-            incomplete {
-                errorType = NullPointerException::class.toString()
-                errorMessage = "Dang nothing there"
-            }
+            incomplete(NullPointerException::class.toString(), "Dang nothing there")
         }
     }
 
     @Test
     fun `record incomplete POST request with trace ID`() {
         assertSingleNetworkRequestInSession(HttpMethod.Post, completed = false, deprecatedApi = true, traceId = TRACE_ID) {
-            incomplete {
-                errorType = NullPointerException::class.toString()
-                errorMessage = "Dang nothing there"
-            }
+            incomplete(NullPointerException::class.toString(), "Dang nothing there")
         }
     }
 
     @Test
     fun `record incomplete request with network capture`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false) {
-            incomplete {
-                errorType = NullPointerException::class.toString()
-                errorMessage = "Dang nothing there"
-            }
+            incomplete(NullPointerException::class.toString(), "Dang nothing there")
             networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
     }
@@ -144,10 +135,7 @@ internal class NetworkRequestApiTest(
     @Test
     fun `record incomplete request with traceparent`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false) {
-            incomplete {
-                errorType = NullPointerException::class.toString()
-                errorMessage = "Dang nothing there"
-            }
+            incomplete(NullPointerException::class.toString(), "Dang nothing there")
             w3cTraceparent = TRACEPARENT
             networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
@@ -156,10 +144,7 @@ internal class NetworkRequestApiTest(
     @Test
     fun `record incomplete request through the deprecated API`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get, completed = false, deprecatedApi = true, traceId = TRACE_ID) {
-            incomplete {
-                errorType = NullPointerException::class.toString()
-                errorMessage = "Dang nothing there"
-            }
+            incomplete(NullPointerException::class.toString(), "Dang nothing there")
             w3cTraceparent = TRACEPARENT
             networkCaptureInfo = NETWORK_CAPTURE_DATA
         }
@@ -191,10 +176,7 @@ internal class NetworkRequestApiTest(
                     }
                     clock.tick(5)
                     embrace.recordNetworkRequest(DISABLED_URL, HttpMethod.Get, START_TIME + 1, END_TIME) {
-                        incomplete {
-                            errorType = NullPointerException::class.toString()
-                            errorMessage = "Dang nothing there"
-                        }
+                        incomplete(NullPointerException::class.toString(), "Dang nothing there")
                     }
                     clock.tick(5)
                     embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME + 2, END_TIME) {

@@ -32,7 +32,8 @@ public interface NetworkRequestDsl {
     public fun completed(statusCode: Int, action: (CompletedNetworkRequestDsl.() -> Unit)? = null)
 
     /**
-     * Marks the request as one where no HTTP response was returned, e.g. due to a connection error.
+     * Marks the request as one where no HTTP response was returned, e.g. due to a connection error. [errorType] describes
+     * the error, e.g. an exception class name, and [errorMessage] gives its details.
      */
-    public fun incomplete(action: IncompleteNetworkRequestDsl.() -> Unit)
+    public fun incomplete(errorType: String, errorMessage: String)
 }

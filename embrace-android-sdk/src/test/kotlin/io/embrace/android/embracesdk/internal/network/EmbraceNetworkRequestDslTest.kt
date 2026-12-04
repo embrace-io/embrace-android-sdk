@@ -67,16 +67,33 @@ internal class EmbraceNetworkRequestDslTest {
     }
 
     @Test
+    fun `an incomplete request keeps the error type and message`() {
+        val request = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).apply {
+            incomplete("IOException", "timeout")
+        }.build()
+        assertEquals("IOException", request.errorType)
+        assertEquals("timeout", request.errorMessage)
+        assertNull(request.responseCode)
+    }
+
+    @Test
+    fun `a request with neither completed nor incomplete has no outcome`() {
+        val request = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).apply {
+            w3cTraceparent = traceParent
+        }.build()
+        assertNull(request.responseCode)
+        assertNull(request.errorType)
+        assertNull(request.errorMessage)
+    }
+
+    @Test
     fun `only the last of completed and incomplete is kept`() {
         val incomplete = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).apply {
             completed(RESPONSE_CODE) {
                 bytesSent = BYTES_SENT
                 bytesReceived = BYTES_RECEIVED
             }
-            incomplete {
-                errorType = ERR_TYPE
-                errorMessage = ERR_MSG
-            }
+            incomplete(ERR_TYPE, ERR_MSG)
         }.build()
         assertEquals(ERR_TYPE, incomplete.errorType)
         assertEquals(ERR_MSG, incomplete.errorMessage)
@@ -85,10 +102,7 @@ internal class EmbraceNetworkRequestDslTest {
         assertNull(incomplete.bytesReceived)
 
         val completed = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).apply {
-            incomplete {
-                errorType = ERR_TYPE
-                errorMessage = ERR_MSG
-            }
+            incomplete(ERR_TYPE, ERR_MSG)
             completed(RESPONSE_CODE)
         }.build()
         assertEquals(RESPONSE_CODE, completed.responseCode)

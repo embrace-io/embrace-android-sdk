@@ -411,19 +411,12 @@ public final class io/embrace/android/embracesdk/network/EmbraceNetworkRequest$C
 	public static synthetic fun fromIncompleteRequest$default (Lio/embrace/android/embracesdk/network/EmbraceNetworkRequest$Companion;Ljava/lang/String;Lio/embrace/android/embracesdk/network/http/HttpMethod;JJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/embrace/android/embracesdk/internal/network/http/NetworkCaptureData;ILjava/lang/Object;)Lio/embrace/android/embracesdk/network/EmbraceNetworkRequest;
 }
 
-public abstract interface class io/embrace/android/embracesdk/network/IncompleteNetworkRequestDsl {
-	public abstract fun getErrorMessage ()Ljava/lang/String;
-	public abstract fun getErrorType ()Ljava/lang/String;
-	public abstract fun setErrorMessage (Ljava/lang/String;)V
-	public abstract fun setErrorType (Ljava/lang/String;)V
-}
-
 public abstract interface class io/embrace/android/embracesdk/network/NetworkRequestDsl {
 	public abstract fun completed (ILkotlin/jvm/functions/Function1;)V
 	public static synthetic fun completed$default (Lio/embrace/android/embracesdk/network/NetworkRequestDsl;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public abstract fun getNetworkCaptureInfo ()Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;
 	public abstract fun getW3cTraceparent ()Ljava/lang/String;
-	public abstract fun incomplete (Lkotlin/jvm/functions/Function1;)V
+	public abstract fun incomplete (Ljava/lang/String;Ljava/lang/String;)V
 	public abstract fun setNetworkCaptureInfo (Lio/embrace/android/embracesdk/network/http/NetworkCaptureInfo;)V
 	public abstract fun setW3cTraceparent (Ljava/lang/String;)V
 }

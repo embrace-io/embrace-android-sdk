@@ -42,7 +42,7 @@ public interface NetworkRequestApi {
     @Suppress("DEPRECATION")
     @Deprecated(
         "Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) { completed(statusCode) { ... } } or " +
-            "{ incomplete { ... } } instead.",
+            "{ incomplete(errorType, errorMessage) } instead.",
     )
     public fun recordNetworkRequest(networkRequest: io.embrace.android.embracesdk.network.EmbraceNetworkRequest) {
         recordNetworkRequest(
@@ -60,10 +60,7 @@ public interface NetworkRequestApi {
                     bytesReceived = networkRequest.bytesReceived
                 }
             } else {
-                incomplete {
-                    errorType = networkRequest.errorType
-                    errorMessage = networkRequest.errorMessage
-                }
+                incomplete(networkRequest.errorType.orEmpty(), networkRequest.errorMessage.orEmpty())
             }
         }
     }

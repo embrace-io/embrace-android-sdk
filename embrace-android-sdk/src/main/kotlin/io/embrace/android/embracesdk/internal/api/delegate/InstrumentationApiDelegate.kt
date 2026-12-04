@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.api.delegate
 
 import android.app.Activity
 import io.embrace.android.embracesdk.api.InstrumentationApi
+import io.embrace.android.embracesdk.internal.api.ViewTrackingApi
 import io.embrace.android.embracesdk.internal.arch.navigation.NavigationTrackingService
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.clock.Clock
@@ -18,7 +19,11 @@ internal class InstrumentationApiDelegate(
     private val uiLoadTraceEmitter: UiLoadDataListener?,
     private val appStartupDataCollector: AppStartupDataCollector,
     private val navigationTrackingService: NavigationTrackingService,
+    private val viewTrackingApi: ViewTrackingApi,
 ) : InstrumentationApi {
+
+    @Volatile
+    var applicationInitStartMs: Long? = null
 
     override fun appReady() {
         appStartupDataCollector.appReady(timestampMs = clock.now())
@@ -78,6 +83,21 @@ internal class InstrumentationApiDelegate(
 
     override fun observeNavigation(activity: Activity, navigationController: Any) {
         navigationTrackingService.trackNavigation(activity, navigationController)
+    }
+
+    override fun startView(name: String): Boolean = viewTrackingApi.startView(name)
+
+    override fun endView(name: String): Boolean = viewTrackingApi.endView(name)
+
+    override fun applicationInitStart() {
+        if (applicationInitStartMs == null) {
+            applicationInitStartMs = clock.now()
+        }
+    }
+
+    override fun applicationInitEnd() {
+        applicationInitStartMs?.let { appStartupDataCollector.applicationInitStart(it) }
+        appStartupDataCollector.applicationInitEnd()
     }
 
     private fun collect(action: (SpanDsl.() -> Unit)?): ChildSpanDataCollector =

@@ -146,6 +146,37 @@ public interface InstrumentationApi {
      */
     public fun observeNavigation(activity: Activity, navigationController: Any)
 
+    /**
+     * Starts a span for a view. Call this when your app starts displaying an activity, a fragment, a screen, or any
+     * custom UI element. Starting a view with the same name as one already in progress ends the previous one.
+     *
+     * A matching call to [endView] ends the span. By default, a maximum of 100 views are recorded per session part.
+     *
+     * @param name the name of the view
+     */
+    public fun startView(name: String): Boolean
+
+    /**
+     * Ends the span for a view started by [startView]. Call this when your app stops displaying the view.
+     *
+     * @param name the name of the view
+     */
+    public fun endView(name: String): Boolean
+
+    /**
+     * Notify the Embrace SDK that the application is starting to initialize. This is typically called at the beginning of the
+     * Application.onCreate() function, before the Embrace SDK is started. Calling this will allow the SDK to more accurately gauge
+     * when the application began to start.
+     */
+    public fun applicationInitStart()
+
+    /**
+     * Notify the Embrace SDK that the application has been fully created. This is typically called at the end of the
+     * Application.onCreate() function. Calling this will allow the SDK to more accurately gather the details of the
+     * trace recorded for app startup.
+     */
+    public fun applicationInitEnd()
+
     private fun toSpanAction(
         attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent>,

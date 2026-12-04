@@ -906,9 +906,6 @@ internal fun createRealSdkInstance(
                 errorHandler = errorHandler,
                 telemetryService = telemetryService,
             ),
-            viewTrackingApiDelegate = ViewTrackingApiDelegate(
-                registry = instrumentationRegistry,
-            ),
             sdkStateApiDelegate = SdkStateApiDelegate(
                 deviceIdentifier = lazy { configService.deviceId },
                 sessionIdsProvider = sessionIdsProvider,
@@ -927,6 +924,7 @@ internal fun createRealSdkInstance(
                 uiLoadTraceEmitter = uiLoadDataListener,
                 appStartupDataCollector = appStartupDataCollector,
                 navigationTrackingService = navigationTrackingService,
+                viewTrackingApi = ViewTrackingApiDelegate(instrumentationRegistry),
             ),
             experimentApiDelegate = ExperimentApiDelegate(
                 clock = clock,

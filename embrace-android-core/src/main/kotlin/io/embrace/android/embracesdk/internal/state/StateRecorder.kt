@@ -327,8 +327,7 @@ class StateRecorder(
     }
 
     override fun openJournal(sink: StateJournalSink, partStartTimeMs: Long) {
-        val processId = processIdentifierProvider()
-        val replay = replayEmitterProvider()
+        val (processId, replay) = resolveProvidersForPartStart(sink)
         var missedPreviousEnd = false
         var oldStopCount = false
         var newStopCount = false
@@ -357,8 +356,7 @@ class StateRecorder(
     }
 
     override fun rotateJournal(nextSink: StateJournalSink, nextPartStartTimeMs: Long) {
-        val processId = processIdentifierProvider()
-        val replay = replayEmitterProvider()
+        val (processId, replay) = resolveProvidersForPartStart(nextSink)
         var oldStopCount = false
         var newStopCount = false
 
@@ -375,6 +373,21 @@ class StateRecorder(
         if (newStopCount) {
             telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
         }
+    }
+
+    private fun resolveProvidersForPartStart(sink: StateJournalSink): Pair<String, StateReplayEmitter?> = try {
+        processIdentifierProvider() to replayEmitterProvider()
+    } catch (exc: Throwable) {
+        synchronized(recorderLock) {
+            activeJournal = sink
+            activeJournalStopped = true
+            notInSessionCounts.clear()
+            partListedCount = 0
+            partTotalRefused = 0
+            partGlobalLimitRecorded = false
+            partTallies.clear()
+        }
+        throw exc
     }
 
     override fun closeJournal() {

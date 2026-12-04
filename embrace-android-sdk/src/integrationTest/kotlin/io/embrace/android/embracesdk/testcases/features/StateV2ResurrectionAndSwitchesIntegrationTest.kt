@@ -777,6 +777,8 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
     fun `native crash omits stale mark for zero-limit unlisted state and preserves dead journal state order`() {
         var storage: SdkStorage? = null
         var partDir: SessionPartDirectory? = null
+        val launch1LogExporter = FakeLogRecordExporter()
+        var liveLogStateOrder: List<String> = emptyList()
 
         testRule.runTest(
             persistedRemoteConfig = v2RemoteConfig,
@@ -784,6 +786,9 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
                 enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),
                 symbols = symbols,
             ),
+            preSdkStartAction = {
+                embrace.addLogRecordExporter(launch1LogExporter)
+            },
             testCaseAction = {
                 storage = testSdkStorage(testRule.services.appContext)
                 val args = findDataSource<TestStateDataSource>().instrumentationArgs
@@ -791,6 +796,7 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
                     val network = findDataSource<NetworkStateDataSource>()
                     clock.tick(10L)
                     network.onNetworkConnectivityStatusChanged(ConnectivityStatus.Wifi(true))
+                    embrace.logMessage("live-before-zero-limit-kill", Severity.INFO)
                     // Register a zero-limit state after the part opened so its first value is refused (limit record only, never listed)
                     testRule.services.instrumentationRegistry.add { ZeroLimitStateDataSource(args) }
                 }
@@ -798,6 +804,10 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
             },
             assertAction = {
                 partDir = obtainSessionPartDirectory(storage)
+                val liveLog = launch1LogExporter.exportedLogs.single { it.body == "live-before-zero-limit-kill" }
+                liveLogStateOrder = liveLog.attributes.keys
+                    .filter { it.startsWith(StateV2Constants.PREFIX_VALUE) }
+                    .map { it.removePrefix(StateV2Constants.PREFIX_VALUE) }
             },
         )
 
@@ -829,19 +839,13 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
                 assertFalse("Unlisted state must not appear in packed stamp: $packed", packed.contains("zero-limit"))
                 assertNull(crashLog.attributes?.findAttributeValue("${StateV2Constants.PREFIX_STALE}zero-limit"))
 
-                // Packed state names follow opening-record order then first-change order in the change log
-                val expectedOrder = LinkedHashSet<String>().apply {
-                    changeLog.attributes.orEmpty()
-                        .filter { it.key?.startsWith(StateV2Constants.PREFIX_INITIAL_VALUE) == true }
-                        .forEach { add(checkNotNull(it.key).removePrefix(StateV2Constants.PREFIX_INITIAL_VALUE)) }
-                    changeLog.events.orEmpty()
-                        .forEach { add(checkNotNull(it.name).removePrefix(StateV2Constants.CHANGE_LOG_EVENT_PREFIX)) }
-                }.toList()
+                // Crash log's packed order matches the live log emitted in the dead process before the kill
                 val actualOrder = packed.split(";").map { entry ->
                     val sep = entry.indexOfFirst { it == '=' || it == '~' }
                     entry.substring(0, sep)
                 }
-                assertEquals(expectedOrder, actualOrder)
+                assertTrue(liveLogStateOrder.isNotEmpty())
+                assertEquals(liveLogStateOrder, actualOrder)
 
                 val exportedCrash = logExporter.exportedLogs.single {
                     it.attributes[EmbType.System.NativeCrash.key] == EmbType.System.NativeCrash.value

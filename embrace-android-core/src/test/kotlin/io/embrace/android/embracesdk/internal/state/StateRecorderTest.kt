@@ -271,16 +271,23 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `providers run before recorderLock is taken and failed open discards not-in-session counts`() {
-        val decl = StateDeclaration("network", 100)
+    fun `providers run before recorderLock is taken, opening preserves snapshot order, and throws clear counts`() {
+        val declZeta = StateDeclaration("zeta", 100)
+        val declAlpha = StateDeclaration("alpha", 100)
+        val declMiddle = StateDeclaration("middle", 100)
         var recorderRef: StateRecorder? = null
+        var throwOnNextProviderCall = false
         val recorder = StateRecorder(
             clock = clock,
             processIdentifierProvider = {
+                if (throwOnNextProviderCall) {
+                    throwOnNextProviderCall = false
+                    error("provider boom")
+                }
                 // If recorderLock were held here, running an update on another thread would deadlock
                 val latch = java.util.concurrent.CountDownLatch(1)
                 val t = Thread {
-                    recorderRef?.onUpdate(StateUpdate(decl, "wan", false, clock.now()))
+                    recorderRef?.onUpdate(StateUpdate(declZeta, "z2", false, clock.now()))
                     latch.countDown()
                 }
                 t.start()
@@ -294,10 +301,16 @@ internal class StateRecorderTest {
             it.subscribe(eventBus)
         }
 
-        eventBus.emit(StateBusKeys.DECLARATION, decl)
-        // Changes made with no session part before a journal whose open fails
-        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "wifi", false, clock.now()))
+        eventBus.emit(StateBusKeys.DECLARATION, declZeta)
+        eventBus.emit(StateBusKeys.DECLARATION, declAlpha)
+        eventBus.emit(StateBusKeys.DECLARATION, declMiddle)
 
+        // First values reported out of alphabetical order: zeta -> alpha -> middle
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(declZeta, "z1", false, clock.now()))
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(declAlpha, "a1", false, clock.now()))
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(declMiddle, "m1", false, clock.now()))
+
+        // 1. Failed enqueueOpen discards earlier not-in-session counts
         val failingOpenSink = object : StateJournalSink {
             override val isStopped: Boolean = false
             override fun enqueueOpen(data: JournalOpenData): StateJournalRecordHandle? = null
@@ -309,11 +322,24 @@ internal class StateRecorderTest {
         recorder.openJournal(failingOpenSink, clock.now())
         recorder.closeJournal()
 
-        // Next journal that starts does NOT inherit the counts lost with the journal that failed to start
+        // 2. Provider throw during openJournal clears not-in-session counts and keeps stopped sink active for that part
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(declAlpha, "a2", false, clock.now()))
+        throwOnNextProviderCall = true
+        val thrownPartSink = RecordingSink()
+        val threw = runCatching { recorder.openJournal(thrownPartSink, clock.now()) }.isFailure
+        assertTrue(threw)
+        // Changes during the journal-less part do not accumulate not-in-session counts
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(declAlpha, "a3", false, clock.now()))
+        recorder.closeJournal()
+
+        // 3. Next journal opens with empty not-in-session counts and initialValues matching live snapshot order
         val goodSink = RecordingSink()
         recorder.openJournal(goodSink, clock.now())
         assertTrue(goodSink.opened?.notInSessionCounts.orEmpty().isEmpty())
         assertEquals("proc-unlocked", goodSink.opened?.processIdentifier)
+        val expectedOrder = listOf("zeta", "alpha", "middle")
+        assertEquals(expectedOrder, recorder.currentSnapshot().entries.map { it.name })
+        assertEquals(expectedOrder, goodSink.opened?.initialValues?.map { it.name })
     }
 
     private class RecordingSink : StateJournalSink {

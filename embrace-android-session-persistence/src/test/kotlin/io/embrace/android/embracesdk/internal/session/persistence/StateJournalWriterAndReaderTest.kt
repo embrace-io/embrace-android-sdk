@@ -692,22 +692,22 @@ internal class StateJournalWriterAndReaderTest {
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)
         val reader = StateJournalReader(errorHandler)
 
-        // 1. A folder of the journal's name reads as absent with nothing tracked
+        // 1. FileSessionPartSource returns null for a directory at STATE_JOURNAL_FILE_NAME -> Absent
         val partDir = tempFolder.newFolder("journal-is-dir")
         assertTrue(File(partDir, STATE_JOURNAL_FILE_NAME).mkdir())
         assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
 
-        // 2. Open failing after exists reported true (removed between check and open) reads as absent
+        // 2. IOException thrown from SessionPartSource.open() -> Absent
         val failingOpenSource = object : SessionPartSource {
             override fun exists(file: SessionPartFile): Boolean = true
-            override fun open(file: SessionPartFile): okio.BufferedSource = throw IOException("removed before open")
+            override fun open(file: SessionPartFile): okio.BufferedSource = throw IOException("open failed")
             override fun sizeBytes(file: SessionPartFile): Long = 100L
         }
         assertTrue(reader.read(failingOpenSource) is StateJournalReadResult.Absent)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
 
-        // 3. Failure on first read after open succeeds is an unreadable journal, not tracked as decode fail
+        // 3. IOException thrown on first Source.read() after open() -> Unusable without decode error
         val failingFirstReadSource = object : SessionPartSource {
             override fun exists(file: SessionPartFile): Boolean = true
             override fun open(file: SessionPartFile): okio.BufferedSource = object : Source {
@@ -887,7 +887,7 @@ internal class StateJournalWriterAndReaderTest {
         assertEquals("100", truncDupAttrs["${StateV2Constants.PREFIX_CHANGE_LIMIT}state-a"])
         assertEquals("10000", truncDupAttrs[StateV2Constants.ATTR_GLOBAL_CHANGE_LIMIT])
 
-        // 4. Stale marks apply ONLY to states that have a listed value (never to a state named only in a limit record)
+        // 4. staleStates includes only keys present in latestByName
         val emptyOpen = encodeRecord(StateJournalRecord(opening = StateJournalOpen("proc-xyz", 0L, 1L)))
         val zeroLimitOnly = encodeRecord(StateJournalRecord(limit = StateJournalLimit("zero-limit", 0, 1L, 10L)))
         val rOnlyLimit = StateJournalReader(FakeErrorHandler()).readFromSource(

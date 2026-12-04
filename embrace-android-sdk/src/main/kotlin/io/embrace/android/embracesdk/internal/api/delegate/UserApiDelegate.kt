@@ -1,6 +1,6 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
-import io.embrace.android.embracesdk.internal.api.UserApi
+import io.embrace.android.embracesdk.api.UserApi
 import io.embrace.android.embracesdk.internal.capture.user.UserService
 
 internal class UserApiDelegate(

@@ -1,18 +1,18 @@
 package io.embrace.android.embracesdk.internal.instance
 
+import io.embrace.android.embracesdk.api.BreadcrumbApi
+import io.embrace.android.embracesdk.api.EmbraceAndroidApi
+import io.embrace.android.embracesdk.api.ExperimentApi
+import io.embrace.android.embracesdk.api.InstrumentationApi
+import io.embrace.android.embracesdk.api.LoggingApi
+import io.embrace.android.embracesdk.api.NetworkRequestApi
+import io.embrace.android.embracesdk.api.OTelApi
+import io.embrace.android.embracesdk.api.SdkApi
+import io.embrace.android.embracesdk.api.SdkLifecycleApi
+import io.embrace.android.embracesdk.api.SdkStateApi
+import io.embrace.android.embracesdk.api.UserApi
+import io.embrace.android.embracesdk.api.UserSessionApi
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.internal.api.BreadcrumbApi
-import io.embrace.android.embracesdk.internal.api.EmbraceAndroidApi
-import io.embrace.android.embracesdk.internal.api.ExperimentApi
-import io.embrace.android.embracesdk.internal.api.InstrumentationApi
-import io.embrace.android.embracesdk.internal.api.LoggingApi
-import io.embrace.android.embracesdk.internal.api.NetworkRequestApi
-import io.embrace.android.embracesdk.internal.api.OTelApi
-import io.embrace.android.embracesdk.internal.api.SdkApi
-import io.embrace.android.embracesdk.internal.api.SdkLifecycleApi
-import io.embrace.android.embracesdk.internal.api.SdkStateApi
-import io.embrace.android.embracesdk.internal.api.UserApi
-import io.embrace.android.embracesdk.internal.api.UserSessionApi
 import io.embrace.android.embracesdk.spans.TracingApi
 
 /**

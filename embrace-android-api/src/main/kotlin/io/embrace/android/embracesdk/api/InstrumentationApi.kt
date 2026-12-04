@@ -1,6 +1,6 @@
 @file:Suppress("DEPRECATION")
 
-package io.embrace.android.embracesdk.internal.api
+package io.embrace.android.embracesdk.api
 
 import android.app.Activity
 import io.embrace.android.embracesdk.annotation.InternalApi

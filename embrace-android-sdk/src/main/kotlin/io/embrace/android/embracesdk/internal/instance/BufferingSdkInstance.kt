@@ -3,11 +3,11 @@
 package io.embrace.android.embracesdk.internal.instance
 
 import android.content.Context
+import io.embrace.android.embracesdk.api.ExperimentApi
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.experiments.TrackedEntry
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
-import io.embrace.android.embracesdk.internal.api.ExperimentApi
-import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.SdkError

@@ -2,7 +2,7 @@ package io.embrace.android.embracesdk
 
 import android.annotation.SuppressLint
 import android.util.Log
-import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.internal.clock.NormalizedIntervalClock
 import io.embrace.android.embracesdk.internal.injection.PreStartServices
 import io.embrace.android.embracesdk.internal.instance.NoopSdkInstance

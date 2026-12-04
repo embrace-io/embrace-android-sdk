@@ -1,17 +1,17 @@
 package io.embrace.android.embracesdk.internal.network.parent
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.fakes.FakeEmbraceSdkSpan
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
-import io.embrace.android.embracesdk.fakes.FakeSpanContext
 import io.embrace.android.embracesdk.fakes.FakeSpanService
 import io.embrace.android.embracesdk.internal.network.http.MutableHttpRequestInfoImpl
-import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
+import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.network.NetworkSpanStartInfo
 import io.embrace.android.embracesdk.semconv.EmbNetworkSpanParentAttributes
-import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,10 +70,10 @@ internal class NetworkSpanParentServiceImplTest {
     @Test
     fun `a tracked parent is cleared when its span stops but not when another span does`() {
         val span = trackedSpan()
-        service.set(span.spanContext.toOtelSpanContext())
+        service.set(span.spanContext)
 
         service.onSpanStopped(checkNotNull(trackedSpan().spanId))
-        assertEquals(span.spanContext.toOtelSpanContext().spanId, currentParentSpanId())
+        assertEquals(span.spanContext.spanId, currentParentSpanId())
         service.onSpanStopped(checkNotNull(span.spanId))
         assertNull(currentParentSpanId())
     }
@@ -109,10 +109,11 @@ internal class NetworkSpanParentServiceImplTest {
         service.set(context)
         val ended = trackedSpan().apply { end() }
 
-        assertSame(NoopNetworkSpanParentToken, service.set(FakeSpanContext()))
+        assertSame(NoopNetworkSpanParentToken, service.set(invalidEmbraceSpanContext))
         assertSame(NoopNetworkSpanParentToken, service.set(null))
-        assertSame(NoopNetworkSpanParentToken, service.set(ended.spanContext.toOtelSpanContext()))
+        assertSame(NoopNetworkSpanParentToken, service.set(ended.spanContext))
         assertSame(NoopNetworkSpanParentToken, service.set(FakeEmbraceSdkSpan.started().apply { end() }))
+        assertSame(NoopNetworkSpanParentToken, service.set(FakeEmbraceSdkSpan.started().apply { end() } as SpanContext))
         assertEquals(context.spanId, currentParentSpanId())
         assertEquals(1, errorHandler.warningMessages.size)
     }
@@ -121,7 +122,7 @@ internal class NetworkSpanParentServiceImplTest {
     fun `replacing an active parent warns with the name of a tracked span and the span ID of an untracked one`() {
         val checkout = trackedSpan("checkout")
         val untracked = untrackedContext()
-        service.set(checkout.spanContext.toOtelSpanContext())
+        service.set(checkout.spanContext)
         service.set(untracked)
 
         assertEquals(
@@ -144,10 +145,11 @@ internal class NetworkSpanParentServiceImplTest {
     @Test
     fun `setting the active parent again is not a conflict and keeps its token`() {
         val checkout = trackedSpan("checkout")
-        val context = checkout.spanContext.toOtelSpanContext()
+        val context = checkout.spanContext
         val token = service.set(context)
         assertSame(token, service.set(context))
-        assertSame(token, service.set(createSpanContext(context.traceId, context.spanId) { isSampled = true }))
+        val sampled = createSpanContext(context.traceId, context.spanId) { isSampled = true }.toEmbraceSpanContext()
+        assertSame(token, service.set(sampled))
 
         assertTrue(errorHandler.warningMessages.isEmpty())
         assertTrue(checkout.events.isEmpty())
@@ -159,16 +161,16 @@ internal class NetworkSpanParentServiceImplTest {
     fun `a replaced tracked span gets one event naming the replacing span for its first conflict only`() {
         val checkout = trackedSpan("checkout")
         val search = trackedSpan("search")
-        service.set(checkout.spanContext.toOtelSpanContext())
-        service.set(search.spanContext.toOtelSpanContext())
-        service.set(checkout.spanContext.toOtelSpanContext())
-        service.set(trackedSpan("results").spanContext.toOtelSpanContext())
+        service.set(checkout.spanContext)
+        service.set(search.spanContext)
+        service.set(checkout.spanContext)
+        service.set(trackedSpan("results").spanContext)
 
         with(checkout.events.single()) {
             assertEquals("emb-network-span-parent-replaced", name)
             assertEquals(
                 mapOf(
-                    EmbNetworkSpanParentAttributes.EMB_REPLACED_BY_SPAN_ID to search.spanContext.toOtelSpanContext().spanId,
+                    EmbNetworkSpanParentAttributes.EMB_REPLACED_BY_SPAN_ID to search.spanContext.spanId,
                     EmbNetworkSpanParentAttributes.EMB_REPLACED_BY_NAME to "search",
                 ),
                 attributes,
@@ -182,7 +184,7 @@ internal class NetworkSpanParentServiceImplTest {
     fun `the event for an untracked replacing span has its span ID but no name`() {
         val checkout = trackedSpan("checkout")
         val untracked = untrackedContext()
-        service.set(checkout.spanContext.toOtelSpanContext())
+        service.set(checkout.spanContext)
         service.set(untracked)
 
         assertEquals(
@@ -194,7 +196,7 @@ internal class NetworkSpanParentServiceImplTest {
     @Test
     fun `an ended replaced span gets no event`() {
         val checkout = trackedSpan("checkout")
-        service.set(checkout.spanContext.toOtelSpanContext())
+        service.set(checkout.spanContext)
         checkout.end()
         service.set(untrackedContext())
 
@@ -249,7 +251,7 @@ internal class NetworkSpanParentServiceImplTest {
         }
         service.appDecision(request)
         val tracked = trackedSpan()
-        val trackedContext = tracked.spanContext.toOtelSpanContext()
+        val trackedContext = tracked.spanContext
         service.set(trackedContext)
         service.appDecision(request)
         val untracked = untrackedContext()
@@ -324,7 +326,7 @@ internal class NetworkSpanParentServiceImplTest {
     fun `invalid IDs from the app provider are treated as the default and warned about once`() {
         val context = untrackedContext()
         val invalid = listOf(
-            NetworkSpanParent.parent(FakeSpanContext()),
+            NetworkSpanParent.parent(invalidEmbraceSpanContext),
             object : NetworkSpanParent {
                 override val traceId = "4BF92F3577B34DA6A3CE929D0E0E4736"
                 override val spanId = "00f067aa0ba902b7"
@@ -421,7 +423,7 @@ internal class NetworkSpanParentServiceImplTest {
 
     private fun currentParentSpanId(): String? = service.currentParent()?.spanId
 
-    private fun untrackedContext(): SpanContext = checkNotNull(FakeEmbraceSdkSpan.started().spanContext).toOtelSpanContext()
+    private fun untrackedContext(): SpanContext = FakeEmbraceSdkSpan.started().spanContext
 
     private fun trackedSpan(): FakeEmbraceSdkSpan = FakeEmbraceSdkSpan.started().also(spanService::addKnownSpan)
 

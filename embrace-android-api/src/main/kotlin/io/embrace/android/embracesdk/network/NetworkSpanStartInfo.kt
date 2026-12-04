@@ -1,9 +1,9 @@
 package io.embrace.android.embracesdk.network
 
 import io.embrace.android.embracesdk.annotation.InternalApi
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.network.http.HttpRequestInfo
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.opentelemetry.kotlin.tracing.SpanContext
 
 /**
  * What a [NetworkSpanParentProvider] is given about a captured request's network span before it starts. You should not implement the

@@ -1,6 +1,5 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
-import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.config.OTelConfig
 import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.config.UserSessionConfig
@@ -9,6 +8,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardUserCode
 import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
+import io.embrace.android.embracesdk.internal.session.UserSessionListener
 
 /**
  * Applies the [SdkConfig] block passed to `Embrace.start()`. The block and each section in it are guarded separately: an

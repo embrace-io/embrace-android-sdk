@@ -1,7 +1,5 @@
 package io.embrace.android.embracesdk.testcases
 
-import io.embrace.android.embracesdk.SessionStateEvent
-import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.assertions.toMap
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
@@ -10,6 +8,8 @@ import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbTelemetryAttributes
+import io.embrace.android.embracesdk.session.UserSessionEvent
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import org.junit.Assert.assertEquals
@@ -98,8 +98,8 @@ internal class UserSessionApiTest(
 
     @Test
     fun `user session listener added at start receives events once until removed`() {
-        val events = CopyOnWriteArrayList<SessionStateEvent>()
-        val listener = UserSessionListener { events.add(it) }
+        val events = CopyOnWriteArrayList<UserSessionEvent>()
+        val listener = UserSessionEventListener { events.add(it) }
         lateinit var userSessionId: String
         lateinit var nextUserSessionId: String
 
@@ -115,62 +115,18 @@ internal class UserSessionApiTest(
                     userSessionId = checkNotNull(embrace.currentUserSessionId)
                     embrace.endUserSession()
                     nextUserSessionId = checkNotNull(embrace.currentUserSessionId)
-                    embrace.removeUserSessionListener(listener)
+                    embrace.removeUserSessionEventListener(listener)
                     embrace.endUserSession()
                 }
             },
             assertAction = {
                 val sessionEvents = events.filter { it.userSessionId == userSessionId }
-                assertTrue(sessionEvents.first() is SessionStateEvent.UserSessionActive)
-                assertEquals(1, sessionEvents.count { it is SessionStateEvent.UserSessionActive })
-                assertEquals(1, sessionEvents.count { it is SessionStateEvent.UserSessionEnded })
+                assertTrue(sessionEvents.first() is UserSessionEvent.UserSessionActive)
+                assertEquals(1, sessionEvents.count { it is UserSessionEvent.UserSessionActive })
+                assertEquals(1, sessionEvents.count { it is UserSessionEvent.UserSessionEnded })
 
                 // removed before the next user session ended
-                assertTrue(events.none { it is SessionStateEvent.UserSessionEnded && it.userSessionId == nextUserSessionId })
-            }
-        )
-    }
-
-    @Suppress("DEPRECATION")
-    @Test
-    fun `deprecated addUserSessionListener works before and after start until removed`() {
-        val preStartEvents = CopyOnWriteArrayList<SessionStateEvent>()
-        val postStartEvents = CopyOnWriteArrayList<SessionStateEvent>()
-        val removedEvents = CopyOnWriteArrayList<SessionStateEvent>()
-        val preStartListener = UserSessionListener { preStartEvents.add(it) }
-        val postStartListener = UserSessionListener { postStartEvents.add(it) }
-        val removedPreStartListener = UserSessionListener { removedEvents.add(it) }
-        lateinit var userSessionId: String
-        lateinit var nextUserSessionId: String
-
-        testRule.runTest(
-            preSdkStartAction = {
-                embrace.addUserSessionListener(preStartListener)
-                embrace.addUserSessionListener(preStartListener)
-                embrace.addUserSessionListener(removedPreStartListener)
-                embrace.removeUserSessionListener(removedPreStartListener)
-            },
-            testCaseAction = {
-                recordSession {
-                    embrace.addUserSessionListener(postStartListener)
-                    embrace.addUserSessionListener(postStartListener)
-                    userSessionId = checkNotNull(embrace.currentUserSessionId)
-                    embrace.endUserSession()
-                    nextUserSessionId = checkNotNull(embrace.currentUserSessionId)
-                    embrace.removeUserSessionListener(preStartListener)
-                    embrace.removeUserSessionListener(postStartListener)
-                    embrace.endUserSession()
-                }
-            },
-            assertAction = {
-                listOf(preStartEvents, postStartEvents).forEach { events ->
-                    val sessionEvents = events.filter { it.userSessionId == userSessionId }
-                    assertTrue(sessionEvents.first() is SessionStateEvent.UserSessionActive)
-                    assertEquals(1, sessionEvents.count { it is SessionStateEvent.UserSessionActive })
-                    assertEquals(1, sessionEvents.count { it is SessionStateEvent.UserSessionEnded })
-                    assertTrue(events.none { it is SessionStateEvent.UserSessionEnded && it.userSessionId == nextUserSessionId })
-                }
-                assertTrue(removedEvents.isEmpty())
+                assertTrue(events.none { it is UserSessionEvent.UserSessionEnded && it.userSessionId == nextUserSessionId })
             }
         )
     }

@@ -1,12 +1,12 @@
 package io.embrace.android.embracesdk.internal.session.orchestrator
 
-import io.embrace.android.embracesdk.SessionStateEvent
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.logging.guardUserCode
 import io.embrace.android.embracesdk.internal.session.UserSessionListener
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -18,7 +18,7 @@ internal class UserSessionEventDispatcher(
     private val errorHandler: ErrorHandler,
 ) {
     private val listeners = CopyOnWriteArrayList<UserSessionListener>()
-    private val pendingEvents = ArrayDeque<SessionStateEvent>()
+    private val pendingEvents = ArrayDeque<UserSessionEvent>()
     private var delivering = false
 
     /**
@@ -30,13 +30,13 @@ internal class UserSessionEventDispatcher(
         listeners.remove(listener)
     }
 
-    fun notifyListener(listener: UserSessionListener, event: SessionStateEvent) {
+    fun notifyListener(listener: UserSessionListener, event: UserSessionEvent) {
         errorHandler.guardSdkCode(SdkErrorType.UserSessionCallbackFail) {
-            errorHandler.guardUserCode { listener.onSessionStateEvent(event) }
+            errorHandler.guardUserCode { listener.onUserSessionEvent(event) }
         }
     }
 
-    fun enqueue(event: SessionStateEvent) {
+    fun enqueue(event: UserSessionEvent) {
         pendingEvents.addLast(event)
     }
 
@@ -49,7 +49,7 @@ internal class UserSessionEventDispatcher(
             while (pendingEvents.isNotEmpty()) {
                 val event = pendingEvents.removeFirst()
                 errorHandler.guardSdkCodeEach(SdkErrorType.UserSessionCallbackFail, listeners) { listener ->
-                    errorHandler.guardUserCode { listener.onSessionStateEvent(event) }
+                    errorHandler.guardUserCode { listener.onUserSessionEvent(event) }
                 }
             }
         } finally {

@@ -22,13 +22,10 @@ class StateJournalReader(
 ) {
 
     fun read(source: SessionPartSource): StateJournalReadResult {
-        if (!source.exists(SessionPartFile.STATE_JOURNAL)) {
-            return StateJournalReadResult.Absent
-        }
         val stream = try {
             source.open(SessionPartFile.STATE_JOURNAL)
         } catch (_: IOException) {
-            return StateJournalReadResult.Unusable
+            return StateJournalReadResult.Absent
         } ?: return StateJournalReadResult.Absent
 
         return stream.use(::readFromSource)

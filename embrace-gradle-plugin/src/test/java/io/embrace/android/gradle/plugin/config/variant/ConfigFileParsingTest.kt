@@ -114,6 +114,12 @@ class ConfigFileParsingTest {
             AppStateLocalConfig.Rendering.VERBOSE,
             parse("""{"sdk_config": {"app_state": {"rendering": "verbose"}}}""")?.sdkConfig?.appState?.rendering,
         )
+        assertNull(
+            parse("""{"sdk_config": {"app_state": {"rendering": null}}}""")?.sdkConfig?.appState?.rendering,
+        )
+        assertNull(
+            parse("""{"sdk_config": {"app_state": null}}""")?.sdkConfig?.appState,
+        )
     }
 
     @Test

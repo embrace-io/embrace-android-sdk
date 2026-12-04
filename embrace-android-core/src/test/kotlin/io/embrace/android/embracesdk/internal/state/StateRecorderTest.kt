@@ -270,6 +270,52 @@ internal class StateRecorderTest {
         }
     }
 
+    @Test
+    fun `providers run before recorderLock is taken and failed open discards not-in-session counts`() {
+        val decl = StateDeclaration("network", 100)
+        var recorderRef: StateRecorder? = null
+        val recorder = StateRecorder(
+            clock = clock,
+            processIdentifierProvider = {
+                // If recorderLock were held here, running an update on another thread would deadlock
+                val latch = java.util.concurrent.CountDownLatch(1)
+                val t = Thread {
+                    recorderRef?.onUpdate(StateUpdate(decl, "wan", false, clock.now()))
+                    latch.countDown()
+                }
+                t.start()
+                assertTrue("Provider must be invoked outside recorderLock", latch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                "proc-unlocked"
+            },
+            telemetryService = telemetry,
+            errorHandler = errorHandler,
+        ).also {
+            recorderRef = it
+            it.subscribe(eventBus)
+        }
+
+        eventBus.emit(StateBusKeys.DECLARATION, decl)
+        // Changes made with no session part before a journal whose open fails
+        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "wifi", false, clock.now()))
+
+        val failingOpenSink = object : StateJournalSink {
+            override val isStopped: Boolean = false
+            override fun enqueueOpen(data: JournalOpenData): StateJournalRecordHandle? = null
+            override fun enqueueChange(data: JournalChangeData): StateJournalRecordHandle? = null
+            override fun enqueueLimit(data: JournalLimitData): StateJournalRecordHandle? = null
+            override fun enqueueClose(data: JournalCloseData): StateJournalRecordHandle? = null
+            override fun closeFile() {}
+        }
+        recorder.openJournal(failingOpenSink, clock.now())
+        recorder.closeJournal()
+
+        // Next journal that starts does NOT inherit the counts lost with the journal that failed to start
+        val goodSink = RecordingSink()
+        recorder.openJournal(goodSink, clock.now())
+        assertTrue(goodSink.opened?.notInSessionCounts.orEmpty().isEmpty())
+        assertEquals("proc-unlocked", goodSink.opened?.processIdentifier)
+    }
+
     private class RecordingSink : StateJournalSink {
         override val isStopped: Boolean = false
         var opened: JournalOpenData? = null

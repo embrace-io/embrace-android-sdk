@@ -245,5 +245,5 @@ class SessionPartResurrector(
      * exist, this session part span is not valid, so we return null.
      */
     private fun Span.resolveSessionPartIdForCrashMatch(): String? =
-        attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID)
+        attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID)?.takeIf { it.isNotEmpty() }
 }

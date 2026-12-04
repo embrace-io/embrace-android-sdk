@@ -64,7 +64,13 @@ class MultiFileDeadPartResurrector(
             processIdentifier = processIdentifier,
             nativeCrashService = nativeCrashService,
             nativeCrashProvider = { sessionPartId ->
-                nativeCrashService?.getNativeCrashes()?.firstOrNull { it.sessionPartId == sessionPartId }
+                if (sessionPartId.isEmpty()) {
+                    null
+                } else {
+                    nativeCrashService?.getNativeCrashes()?.firstOrNull {
+                        it.sessionPartId.isNotEmpty() && it.sessionPartId == sessionPartId
+                    }
+                }
             },
             onNativeCrashProcessed = { nativeCrash -> nativeCrashService?.deleteNativeCrash(nativeCrash) },
             userSessionTerminationReason = terminationReason,
@@ -92,7 +98,9 @@ class MultiFileDeadPartResurrector(
         if (partId.isEmpty()) {
             return
         }
-        val crash = nativeCrashService.getNativeCrashes().firstOrNull { it.sessionPartId == partId } ?: return
+        val crash = nativeCrashService.getNativeCrashes()
+            .firstOrNull { it.sessionPartId.isNotEmpty() && it.sessionPartId == partId }
+            ?: return
         cachedLogEnvelopeStore?.create(
             storedTelemetryMetadata = createNativeCrashEnvelopeMetadata(
                 sessionPartId = partId,
@@ -130,7 +138,9 @@ class MultiFileDeadPartResurrector(
         val sessionPartId = completedSessionSpan.attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID)
             ?.takeIf { it.isNotEmpty() }
             ?: return
-        val crash = nativeCrashService.getNativeCrashes().firstOrNull { it.sessionPartId == sessionPartId } ?: return
+        val crash = nativeCrashService.getNativeCrashes()
+            .firstOrNull { it.sessionPartId.isNotEmpty() && it.sessionPartId == sessionPartId }
+            ?: return
         cachedLogEnvelopeStore?.create(
             storedTelemetryMetadata = createNativeCrashEnvelopeMetadata(
                 sessionPartId = sessionPartId,

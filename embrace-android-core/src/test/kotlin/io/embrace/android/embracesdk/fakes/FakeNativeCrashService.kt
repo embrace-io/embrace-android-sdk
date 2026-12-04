@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 class FakeNativeCrashService : NativeCrashService {
 
     val nativeCrashesSent = ConcurrentLinkedQueue<Pair<NativeCrashData, Map<String, String>>>()
+    val nativeCrashMetadataSent = mutableListOf<Map<String, String>>()
     val deadProcessStatesSent = mutableListOf<DeadProcessStateStamp?>()
     private val nativeCrashDataBlobs = mutableListOf<Pair<NativeCrashData, Map<String, String>>>()
 
@@ -21,6 +22,7 @@ class FakeNativeCrashService : NativeCrashService {
     ) {
         nativeCrashesSent.add(Pair(nativeCrash, metadata.mapKeys { it.value } + userSessionProperties))
         synchronized(deadProcessStatesSent) {
+            nativeCrashMetadataSent.add(metadata)
             deadProcessStatesSent.add(deadProcessState)
         }
     }

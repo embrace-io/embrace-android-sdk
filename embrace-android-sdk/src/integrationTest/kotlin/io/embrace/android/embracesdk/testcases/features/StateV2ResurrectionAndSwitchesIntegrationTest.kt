@@ -728,6 +728,255 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
         )
     }
 
+    @Test
+    fun `folder named state_journal pb is treated as absent without incrementing unread counter`() {
+        var storage: SdkStorage? = null
+        var partDir: SessionPartDirectory? = null
+
+        testRule.runTest(
+            persistedRemoteConfig = v2RemoteConfig,
+            testCaseAction = {
+                storage = testSdkStorage(testRule.services.appContext)
+                recordSession(isBackgroundActivityEnabled = true, endInBackground = false) {}
+                shutdownSdkWithIncompleteSession()
+            },
+            assertAction = {
+                partDir = obtainSessionPartDirectory(storage)
+                val dir = checkNotNull(partDir)
+                val journalPath = File(
+                    File(checkNotNull(storage).dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS).toFile(), dir.dirName),
+                    "state_journal.pb",
+                )
+                assertTrue(journalPath.delete())
+                assertTrue(journalPath.mkdir())
+            },
+        )
+
+        val deadPartId = checkNotNull(partDir).sessionPartId
+
+        testRule.runTest(
+            persistedRemoteConfig = v2RemoteConfig,
+            testCaseAction = {
+                recordSession {}
+            },
+            assertAction = {
+                val envelopes = getSessionEnvelopes(2, ProcessState.FOREGROUND, assertOrdering = false)
+                val deadEnv = envelopes.single { it.getSessionPartId() == deadPartId }
+                val liveEnv = envelopes.single { it.getSessionPartId() != deadPartId }
+
+                assertTrue(deadEnv.data.spans.orEmpty().none { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME })
+                val liveSessionSpan = checkNotNull(liveEnv.getSessionPartSpan())
+                assertNull(
+                    liveSessionSpan.attributes?.findAttributeValue("emb.private.applied_limit.state_journal_unread.drop"),
+                )
+            },
+        )
+    }
+
+    @Test
+    fun `native crash omits stale mark for zero-limit unlisted state and preserves dead journal state order`() {
+        var storage: SdkStorage? = null
+        var partDir: SessionPartDirectory? = null
+
+        testRule.runTest(
+            persistedRemoteConfig = v2RemoteConfig,
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),
+                symbols = symbols,
+            ),
+            testCaseAction = {
+                storage = testSdkStorage(testRule.services.appContext)
+                val args = findDataSource<TestStateDataSource>().instrumentationArgs
+                recordSession(isBackgroundActivityEnabled = true, endInBackground = false) {
+                    val network = findDataSource<NetworkStateDataSource>()
+                    clock.tick(10L)
+                    network.onNetworkConnectivityStatusChanged(ConnectivityStatus.Wifi(true))
+                    // Register a zero-limit state after the part opened so its first value is refused (limit record only, never listed)
+                    testRule.services.instrumentationRegistry.add { ZeroLimitStateDataSource(args) }
+                }
+                shutdownSdkWithIncompleteSession()
+            },
+            assertAction = {
+                partDir = obtainSessionPartDirectory(storage)
+            },
+        )
+
+        val deadDir = checkNotNull(partDir)
+        val crashData = createCrashForPart(deadDir)
+        val logExporter = FakeLogRecordExporter()
+
+        testRule.runTest(
+            persistedRemoteConfig = v2RemoteConfig,
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),
+                symbols = symbols,
+            ),
+            setupAction = {
+                setupFakeNativeCrash(serializer, crashData)
+            },
+            preSdkStartAction = {
+                embrace.addLogRecordExporter(logExporter)
+            },
+            testCaseAction = {},
+            assertAction = {
+                val resurrected = getSessionEnvelopes(1, ProcessState.FOREGROUND).single()
+                val changeLog = resurrected.data.spans.orEmpty().single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
+                assertEquals("0", changeLog.attributes?.findAttributeValue("${StateV2Constants.PREFIX_CHANGE_LIMIT}zero-limit"))
+
+                val crashLog = getSingleLogEnvelope().getLastLog()
+                val packed = checkNotNull(crashLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
+                assertTrue(packed.contains("network=wifi"))
+                assertFalse("Unlisted state must not appear in packed stamp: $packed", packed.contains("zero-limit"))
+                assertNull(crashLog.attributes?.findAttributeValue("${StateV2Constants.PREFIX_STALE}zero-limit"))
+
+                // Packed state names follow opening-record order then first-change order in the change log
+                val expectedOrder = LinkedHashSet<String>().apply {
+                    changeLog.attributes.orEmpty()
+                        .filter { it.key?.startsWith(StateV2Constants.PREFIX_INITIAL_VALUE) == true }
+                        .forEach { add(checkNotNull(it.key).removePrefix(StateV2Constants.PREFIX_INITIAL_VALUE)) }
+                    changeLog.events.orEmpty()
+                        .forEach { add(checkNotNull(it.name).removePrefix(StateV2Constants.CHANGE_LOG_EVENT_PREFIX)) }
+                }.toList()
+                val actualOrder = packed.split(";").map { entry ->
+                    val sep = entry.indexOfFirst { it == '=' || it == '~' }
+                    entry.substring(0, sep)
+                }
+                assertEquals(expectedOrder, actualOrder)
+
+                val exportedCrash = logExporter.exportedLogs.single {
+                    it.attributes[EmbType.System.NativeCrash.key] == EmbType.System.NativeCrash.value
+                }
+                assertNull(exportedCrash.attributes["${StateV2Constants.PREFIX_VALUE}zero-limit"])
+                assertNull(exportedCrash.attributes["${StateV2Constants.PREFIX_STALE}zero-limit"])
+            },
+        )
+    }
+
+    @Test
+    fun `corrupt close limit or stop record is dropped cleanly and empty crash part id receives no stamp`() {
+        var storage: SdkStorage? = null
+        var partDir: SessionPartDirectory? = null
+
+        testRule.runTest(
+            persistedRemoteConfig = v2RemoteConfig,
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),
+                symbols = symbols,
+            ),
+            testCaseAction = {
+                storage = testSdkStorage(testRule.services.appContext)
+                recordSession(isBackgroundActivityEnabled = true, endInBackground = false) {
+                    val network = findDataSource<NetworkStateDataSource>()
+                    clock.tick(10L)
+                    network.onNetworkConnectivityStatusChanged(ConnectivityStatus.Wifi(true))
+                }
+                shutdownSdkWithIncompleteSession()
+            },
+            assertAction = {
+                partDir = obtainSessionPartDirectory(storage)
+                val dir = checkNotNull(partDir)
+                val journalFile = File(
+                    File(checkNotNull(storage).dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS).toFile(), dir.dirName),
+                    "state_journal.pb",
+                )
+                // Append corrupt Tag-2 records in place of limit, stop, and close records
+                val corruptRecord = byteArrayOf(0x12, 0x01, 0x0E)
+                journalFile.appendBytes(corruptRecord + corruptRecord + corruptRecord)
+            },
+        )
+
+        val deadDir = checkNotNull(partDir)
+        val matchingCrash = createCrashForPart(deadDir)
+        val emptyPartIdCrash = createStoredNativeCrashData(
+            serializer = serializer,
+            resourceFixtureName = "native_crash_1.txt",
+            crashMetadata = fakeNativeCrashStoredTelemetryMetadata.copy(
+                uuid = "empty-part-id-crash",
+                sessionPartId = "",
+                userSessionId = deadDir.userSessionId,
+            ),
+        ).let { base ->
+            base.copy(
+                nativeCrash = base.nativeCrash.copy(
+                    nativeCrashId = "empty-part-id-crash",
+                    sessionPartId = "",
+                    userSessionId = deadDir.userSessionId,
+                ),
+            )
+        }
+
+        testRule.runTest(
+            persistedRemoteConfig = v2RemoteConfig,
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),
+                symbols = symbols,
+            ),
+            setupAction = {
+                getFakeErrorHandler().throwOnSdkError = false
+                setupFakeNativeCrash(serializer, matchingCrash)
+                setupFakeNativeCrash(serializer, emptyPartIdCrash)
+            },
+            testCaseAction = {},
+            assertAction = {
+                val resurrected = getSessionEnvelopes(1, ProcessState.FOREGROUND).single()
+                val changeLog = resurrected.data.spans.orEmpty().single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
+                // Dropped close -> truncated error span, no counts/final values; dropped limit -> no limit attribute
+                assertEquals(Span.Status.ERROR, changeLog.status)
+                assertEquals("true", changeLog.attributes?.findAttributeValue(StateV2Constants.ATTR_TRUNCATED))
+                assertTrue(
+                    changeLog.attributes.orEmpty().none {
+                        it.key?.startsWith(StateV2Constants.PREFIX_CHANGE_LIMIT) == true ||
+                            it.key == StateV2Constants.ATTR_GLOBAL_CHANGE_LIMIT ||
+                            it.key?.startsWith(StateV2Constants.PREFIX_DROPPED_COUNT) == true ||
+                            it.key?.startsWith(StateV2Constants.PREFIX_FINAL_VALUE) == true
+                    },
+                )
+                assertTrue(
+                    setupInterface.getFakeErrorHandler().sdkErrorMessages.any {
+                        it.msg == SdkErrorType.StateJournalDecodeFail.toString()
+                    },
+                )
+
+                val crashLogs = getLogEnvelopes(2, logsOrderedByTimestamp = false).flatMap { it.data.logs.orEmpty() }
+                val matchedLog = crashLogs.single {
+                    it.attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID) == deadDir.sessionPartId
+                }
+                // Dropped stop/limit records leave no stale marks on the matched native crash
+                assertTrue(
+                    checkNotNull(matchedLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
+                        .contains("network=wifi"),
+                )
+                assertTrue(
+                    matchedLog.attributes.orEmpty().none {
+                        it.key?.startsWith(StateV2Constants.PREFIX_STALE) == true
+                    },
+                )
+
+                // Native crash with empty part ID matches no dead part and gets no state attributes
+                val emptyPartLog = crashLogs.single { it !== matchedLog }
+                assertTrue(
+                    emptyPartLog.attributes.orEmpty().none {
+                        it.key?.startsWith(StateV2Constants.STATE_ATTR_STEM) == true
+                    },
+                )
+            },
+        )
+    }
+
+    private class ZeroLimitState(value: String) : io.embrace.android.embracesdk.internal.arch.schema.SchemaType.State<String>(
+        value,
+        "zero-limit",
+    )
+
+    private class ZeroLimitStateDataSource(
+        args: io.embrace.android.embracesdk.internal.arch.InstrumentationArgs,
+    ) : io.embrace.android.embracesdk.internal.arch.datasource.StateDataSource<String>(
+        args = args,
+        stateTypeFactory = ::ZeroLimitState,
+        defaultValue = "init",
+        maxTransitions = 0,
+    )
+
     private fun shutdownSdkWithIncompleteSession() {
         testRule.setup.getFakedWorkerExecutor(Worker.Background.SessionPersistenceWorker).shutdown()
         testRule.services.networkConnectivityService.close()

@@ -56,7 +56,7 @@ internal class ProtoFrameReader(
 
         val tagLong = key.value ushr 3
         val wireType = (key.value and WIRE_TYPE_MASK).toInt()
-        if (tagLong <= 0L || tagLong > Int.MAX_VALUE) {
+        if (tagLong < 1L || tagLong > MAX_FIELD_NUMBER) {
             return ProtoFrame.Malformed("Invalid protobuf field tag: $tagLong")
         }
         return readFrameByWireType(tagLong.toInt(), wireType, key.byteCount, recordTag)
@@ -126,36 +126,94 @@ internal class ProtoFrameReader(
         }
         val declaredLen = lengthResult.value
         val headerBytes = keyBytes.toLong() + lengthResult.byteCount.toLong()
-        if (declaredLen < 0L || declaredLen > Long.MAX_VALUE - headerBytes) {
-            return ProtoFrame.Malformed("Invalid length-delimited frame length: $declaredLen")
+        if (declaredLen < 0L) {
+            return ProtoFrame.Malformed("Invalid negative length-delimited frame length: $declaredLen")
         }
-        val totalBytes = headerBytes + declaredLen
-        val chargedBytes = if (includeFrameInLimits) totalBytes else declaredLen
-        if (tag == recordTag && chargedBytes > maxRecordBytes) {
-            return handleOversizedRecord(tag, declaredLen, totalBytes, chargedBytes)
+        val totalBytes = if (declaredLen > Long.MAX_VALUE - headerBytes) Long.MAX_VALUE else headerBytes + declaredLen
+        if (isOversizedRecord(tag, recordTag, declaredLen, headerBytes)) {
+            return handleOversizedRecord(tag, declaredLen, headerBytes, totalBytes)
         }
-        if ((tag == recordTag || includeFrameInLimits) && exceedsFileLimit(chargedBytes)) {
-            return ProtoFrame.FileLimitReached
+        if (!fitsWithinFileLimit(tag, recordTag, declaredLen, headerBytes)) {
+            return if (includeFrameInLimits) {
+                probeExceedingFileLimit(headerBytes, maxFileBytes - bytesConsumed)
+            } else {
+                ProtoFrame.FileLimitReached
+            }
         }
         if (tag != recordTag) {
             return skipLengthDelimitedFrame(tag, declaredLen, totalBytes)
         }
+        val chargedBytes = if (includeFrameInLimits) totalBytes else declaredLen
         return readLengthDelimitedPayload(tag, declaredLen, totalBytes, chargedBytes)
     }
 
-    private fun handleOversizedRecord(tag: Int, declaredLen: Long, totalBytes: Long, chargedBytes: Long): ProtoFrame {
+    private fun isOversizedRecord(
+        tag: Int,
+        recordTag: Int,
+        declaredLen: Long,
+        headerBytes: Long,
+    ): Boolean {
+        if (tag != recordTag) {
+            return false
+        }
+        return if (includeFrameInLimits) {
+            headerBytes > maxRecordBytes || declaredLen > maxRecordBytes - headerBytes
+        } else {
+            declaredLen > maxRecordBytes
+        }
+    }
+
+    private fun fitsWithinFileLimit(
+        tag: Int,
+        recordTag: Int,
+        declaredLen: Long,
+        headerBytes: Long,
+    ): Boolean = if (includeFrameInLimits) {
+        val remainingBudget = maxFileBytes - bytesConsumed
+        headerBytes <= remainingBudget && declaredLen <= remainingBudget - headerBytes
+    } else {
+        tag != recordTag || !exceedsFileLimit(declaredLen)
+    }
+
+    private fun handleOversizedRecord(
+        tag: Int,
+        declaredLen: Long,
+        headerBytes: Long,
+        totalBytes: Long,
+    ): ProtoFrame {
         if (!skipOversizedRecords) {
             return ProtoFrame.OversizedLengthDelimited(tag = tag, frameBytes = totalBytes)
         }
-        if (includeFrameInLimits && exceedsFileLimit(totalBytes)) {
-            return ProtoFrame.FileLimitReached
+        if (includeFrameInLimits) {
+            val remainingBudget = maxFileBytes - bytesConsumed
+            if (headerBytes > remainingBudget || declaredLen > remainingBudget - headerBytes) {
+                return probeExceedingFileLimit(headerBytes, remainingBudget)
+            }
         }
         val skipError = skipExactly(declaredLen)
         if (skipError != null) {
             return skipError
         }
+        val chargedBytes = if (includeFrameInLimits) totalBytes else declaredLen
         bytesConsumed += chargedBytes
         return ProtoFrame.OversizedLengthDelimited(tag = tag, frameBytes = totalBytes)
+    }
+
+    private fun probeExceedingFileLimit(headerBytes: Long, remainingBudget: Long): ProtoFrame {
+        if (headerBytes > remainingBudget) {
+            return ProtoFrame.FileLimitReached
+        }
+        val bytesLeftToLimit = remainingBudget - headerBytes
+        val skipError = skipExactly(bytesLeftToLimit)
+        if (skipError != null) {
+            return skipError
+        }
+        val eofCheck = checkEndOfStream()
+        return when (eofCheck) {
+            ProtoFrame.EndOfStream -> ProtoFrame.TornTail
+            is ProtoFrame.ReadError -> eofCheck
+            else -> ProtoFrame.FileLimitReached
+        }
     }
 
     private fun skipLengthDelimitedFrame(tag: Int, declaredLen: Long, totalBytes: Long): ProtoFrame {
@@ -244,6 +302,7 @@ internal class ProtoFrameReader(
         const val WIRE_TYPE_FIXED32: Int = 5
 
         private const val WIRE_TYPE_MASK: Long = 0x7L
+        private const val MAX_FIELD_NUMBER: Long = (1L shl 29) - 1L
         private const val FIXED32_BYTES: Long = 4L
         private const val FIXED64_BYTES: Long = 8L
         private const val SKIP_CHUNK_BYTES: Long = 8192L

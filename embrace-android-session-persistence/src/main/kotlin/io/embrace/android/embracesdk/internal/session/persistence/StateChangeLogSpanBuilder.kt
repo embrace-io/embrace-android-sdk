@@ -71,8 +71,12 @@ object StateChangeLogSpanBuilder {
         val map = LinkedHashMap<String, String>()
         addBaseAttributes(map, journal, sessionPartSpan)
         addOpeningAttributes(map, journal)
-        addLimitAttributes(map, journal)
-        journal.close?.let { addCloseAttributes(map, it) }
+        val close = journal.close
+        if (close != null) {
+            addCloseAttributes(map, close)
+        } else {
+            addLimitAttributes(map, journal)
+        }
         return map.entries.map { (key, value) -> Attribute(key, value) }
     }
 
@@ -115,11 +119,13 @@ object StateChangeLogSpanBuilder {
         journal: DecodedStateJournal,
     ) {
         for (limit in journal.limits) {
-            val stateName = limit.stateName
-            if (stateName != null) {
-                map["${StateV2Constants.PREFIX_CHANGE_LIMIT}$stateName"] = limit.limitValue.toString()
+            val key = if (limit.stateName != null) {
+                "${StateV2Constants.PREFIX_CHANGE_LIMIT}${limit.stateName}"
             } else {
-                map[StateV2Constants.ATTR_GLOBAL_CHANGE_LIMIT] = limit.limitValue.toString()
+                StateV2Constants.ATTR_GLOBAL_CHANGE_LIMIT
+            }
+            if (!map.containsKey(key)) {
+                map[key] = limit.limitValue.toString()
             }
         }
     }

@@ -676,9 +676,240 @@ internal class StateJournalWriterAndReaderTest {
         assertEquals("true", attrs[StateV2Constants.ATTR_TRUNCATED])
         assertEquals(ErrorCodeAttribute.Failure.value, attrs[ErrorCodeAttribute.Failure.key])
 
-        // Missing partId or startTime returns null
+        // Missing partId, empty partId, or missing startTime returns null
         assertNull(StateChangeLogSpanBuilder.build(journal, sessionSpan.copy(startTimeNanos = null)))
         assertNull(StateChangeLogSpanBuilder.build(journal, sessionSpan.copy(attributes = emptyList())))
+        assertNull(
+            StateChangeLogSpanBuilder.build(
+                journal,
+                sessionSpan.copy(attributes = listOf(Attribute("emb.session_part_id", ""))),
+            ),
+        )
+    }
+
+    @Test
+    fun `directory named state_journal pb and open IO failure read as absent while post-open read IO failure is unusable`() {
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val reader = StateJournalReader(errorHandler)
+
+        // 1. A folder of the journal's name reads as absent with nothing tracked
+        val partDir = tempFolder.newFolder("journal-is-dir")
+        assertTrue(File(partDir, STATE_JOURNAL_FILE_NAME).mkdir())
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+
+        // 2. Open failing after exists reported true (removed between check and open) reads as absent
+        val failingOpenSource = object : SessionPartSource {
+            override fun exists(file: SessionPartFile): Boolean = true
+            override fun open(file: SessionPartFile): okio.BufferedSource = throw IOException("removed before open")
+            override fun sizeBytes(file: SessionPartFile): Long = 100L
+        }
+        assertTrue(reader.read(failingOpenSource) is StateJournalReadResult.Absent)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+
+        // 3. Failure on first read after open succeeds is an unreadable journal, not tracked as decode fail
+        val failingFirstReadSource = object : SessionPartSource {
+            override fun exists(file: SessionPartFile): Boolean = true
+            override fun open(file: SessionPartFile): okio.BufferedSource = object : Source {
+                override fun read(sink: Buffer, byteCount: Long): Long = throw IOException("disk read error")
+                override fun timeout(): Timeout = Timeout.NONE
+                override fun close() {}
+            }.buffer()
+            override fun sizeBytes(file: SessionPartFile): Long = 100L
+        }
+        assertTrue(reader.read(failingFirstReadSource) is StateJournalReadResult.Unusable)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `invalid protobuf frame bytes stop with decode error while valid huge stated length truncates cleanly`() {
+        val openFrame = encodeRecord(StateJournalRecord(opening = StateJournalOpen("p", 0L, 1L)))
+        val c1 = encodeRecord(
+            StateJournalRecord(change = StateJournalChange(1L, 10L, "network", "wifi")),
+        )
+
+        // 1. Stated length >= 2^63 (varint with bit 63 set: 9x 0x80 + 0x01 = -2^63)
+        val negativeLengthFrame = byteArrayOf(
+            0x12,
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x01,
+        )
+        // 2. Field number 0 (tag = 0x00) and field number 2^29 ((1L << 29) << 3 = 0x1_0000_0000L)
+        val zeroFieldFrame = byteArrayOf(0x00, 0x01)
+        val overMaxFieldFrame = byteArrayOf(0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x10, 0x00)
+        // 3. Varint exceeding 10 bytes (10 continuation bytes) and 10th byte > 1 (0x02)
+        val overTenByteVarintFrame = byteArrayOf(
+            0x12,
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x00,
+        )
+        val tenthByteAboveOneFrame = byteArrayOf(
+            0x12,
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x02,
+        )
+
+        for (malformed in listOf(
+            negativeLengthFrame,
+            zeroFieldFrame,
+            overMaxFieldFrame,
+            overTenByteVarintFrame,
+            tenthByteAboveOneFrame,
+        )) {
+            val errAfterOpen = FakeErrorHandler(throwOnSdkError = false)
+            val afterOpen = StateJournalReader(errAfterOpen).readFromSource(
+                Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + malformed),
+            ) as StateJournalReadResult.Read
+            assertTrue(afterOpen.journal.showsStopped)
+            assertTrue(afterOpen.readErrorMidLaterRecord)
+            assertEquals(1, afterOpen.journal.changes.size)
+            assertEquals(SdkErrorType.StateJournalDecodeFail.toString(), errAfterOpen.sdkErrorMessages.single().msg)
+
+            val errFirst = FakeErrorHandler(throwOnSdkError = false)
+            val asFirst = StateJournalReader(errFirst).readFromSource(
+                Buffer().write(STATE_JOURNAL_VERSION_HEADER + malformed),
+            )
+            assertTrue(asFirst is StateJournalReadResult.Unusable)
+            assertEquals(SdkErrorType.StateJournalDecodeFail.toString(), errFirst.sdkErrorMessages.single().msg)
+        }
+
+        // 4. Valid positive stated length Long.MAX_VALUE (2^63 - 1 = 8x 0xFF + 0x7F) in short file -> torn tail
+        val validHugeLengthFrame = byteArrayOf(
+            0x12,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x7F,
+            0x01, 0x02, 0x03,
+        )
+        val errHugeLater = FakeErrorHandler(throwOnSdkError = false)
+        val hugeLater = StateJournalReader(errHugeLater).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + validHugeLengthFrame),
+        ) as StateJournalReadResult.Read
+        assertFalse(hugeLater.journal.showsStopped)
+        assertFalse(hugeLater.readErrorMidLaterRecord)
+        assertEquals(1, hugeLater.journal.changes.size)
+        assertTrue(errHugeLater.sdkErrorMessages.isEmpty())
+
+        val errHugeFirst = FakeErrorHandler(throwOnSdkError = false)
+        val hugeFirst = StateJournalReader(errHugeFirst).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + validHugeLengthFrame),
+        )
+        assertTrue(hugeFirst is StateJournalReadResult.Absent)
+        assertTrue(errHugeFirst.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `dropped close limit and stop records, close limit precedence, first limit wins, ordering and listed-only stale marks`() {
+        val sessionSpan = Span(
+            traceId = "11111111111111111111111111111111",
+            spanId = "2222222222222222",
+            name = "emb-session",
+            startTimeNanos = 1_000_000L,
+            endTimeNanos = 2_000_000L,
+            attributes = listOf(
+                Attribute("emb.process_identifier", "proc-xyz"),
+                Attribute("emb.session_part_id", "ABCDEF0123456789ABCDEF0123456789"),
+                Attribute("emb.user_session_id", "USER123"),
+            ),
+        )
+        val openFrame = encodeRecord(
+            StateJournalRecord(
+                opening = StateJournalOpen(
+                    process_identifier = "proc-xyz",
+                    initial_seq = 0L,
+                    part_start_time_ms = 1L,
+                    initial_values = listOf(
+                        StateValueEntry("state-b", "b0", false),
+                        StateValueEntry("state-a", "a0", false),
+                    ),
+                ),
+            ),
+        )
+        val c1 = encodeRecord(StateJournalRecord(change = StateJournalChange(1L, 10L, "state-c", "c1")))
+        val c2 = encodeRecord(StateJournalRecord(change = StateJournalChange(2L, 11L, "state-a", "a1")))
+        val c3 = encodeRecord(StateJournalRecord(change = StateJournalChange(3L, 12L, "state-d", "d1")))
+        val c4 = encodeRecord(StateJournalRecord(change = StateJournalChange(4L, 13L, "state-b", "b1")))
+        val corruptRecord = byteArrayOf(0x12, 0x01, 0x0E)
+
+        // 1. Opening order then first-change order; dropped corrupt close/limit/stop yields truncated & not stopped
+        val err1 = FakeErrorHandler(throwOnSdkError = false)
+        val r1 = StateJournalReader(err1).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + c2 + c3 + c4 + corruptRecord),
+        ) as StateJournalReadResult.Read
+        assertEquals(listOf("state-b", "state-a", "state-c", "state-d"), r1.journal.latestValues.map { it.name })
+        assertNull(r1.journal.close)
+        assertFalse(r1.journal.showsStopped)
+        assertTrue(r1.journal.staleStates.isEmpty())
+        val truncatedSpan = checkNotNull(StateChangeLogSpanBuilder.build(r1.journal, sessionSpan))
+        assertEquals(Span.Status.ERROR, truncatedSpan.status)
+        assertEquals("true", truncatedSpan.attributes?.firstOrNull { it.key == StateV2Constants.ATTR_TRUNCATED }?.data)
+
+        // 2. Journal WITH close states ONLY close's limits (ignores extra or conflicting limit records)
+        val limStateA100 = encodeRecord(StateJournalRecord(limit = StateJournalLimit("state-a", 100, 5L, 20L)))
+        val limStateB50 = encodeRecord(StateJournalRecord(limit = StateJournalLimit("state-b", 50, 6L, 21L)))
+        val limGlobal = encodeRecord(StateJournalRecord(limit = StateJournalLimit("", 10_000, 7L, 22L)))
+        val closeWithOwnLimit = encodeRecord(
+            StateJournalRecord(
+                close = StateJournalClose(
+                    last_seq = 7L,
+                    total_refused = 1,
+                    has_global_limit = false,
+                    state_summaries = listOf(
+                        StateFinalEntry(
+                            name = "state-a",
+                            refused_count = 1,
+                            has_state_limit = true,
+                            state_limit = 200,
+                            has_final_value = true,
+                            final_value = "a-final",
+                            final_seq = 7L,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val r2 = StateJournalReader(FakeErrorHandler()).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + limStateA100 + limStateB50 + limGlobal + closeWithOwnLimit),
+        ) as StateJournalReadResult.Read
+        val closedAttrs = checkNotNull(StateChangeLogSpanBuilder.build(r2.journal, sessionSpan))
+            .attributes.orEmpty().associate { it.key to it.data }
+        assertEquals("200", closedAttrs["${StateV2Constants.PREFIX_CHANGE_LIMIT}state-a"])
+        assertNull(closedAttrs["${StateV2Constants.PREFIX_CHANGE_LIMIT}state-b"])
+        assertNull(closedAttrs[StateV2Constants.ATTR_GLOBAL_CHANGE_LIMIT])
+
+        // 3. Truncated journal with duplicate limit records keeps FIRST record's value for each limit
+        val limStateA250 = encodeRecord(StateJournalRecord(limit = StateJournalLimit("state-a", 250, 8L, 23L)))
+        val limGlobal20k = encodeRecord(StateJournalRecord(limit = StateJournalLimit("", 20_000, 9L, 24L)))
+        val r3 = StateJournalReader(FakeErrorHandler()).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + limStateA100 + limStateA250 + limGlobal + limGlobal20k),
+        ) as StateJournalReadResult.Read
+        val truncDupAttrs = checkNotNull(StateChangeLogSpanBuilder.build(r3.journal, sessionSpan))
+            .attributes.orEmpty().associate { it.key to it.data }
+        assertEquals("100", truncDupAttrs["${StateV2Constants.PREFIX_CHANGE_LIMIT}state-a"])
+        assertEquals("10000", truncDupAttrs[StateV2Constants.ATTR_GLOBAL_CHANGE_LIMIT])
+
+        // 4. Stale marks apply ONLY to states that have a listed value (never to a state named only in a limit record)
+        val emptyOpen = encodeRecord(StateJournalRecord(opening = StateJournalOpen("proc-xyz", 0L, 1L)))
+        val zeroLimitOnly = encodeRecord(StateJournalRecord(limit = StateJournalLimit("zero-limit", 0, 1L, 10L)))
+        val rOnlyLimit = StateJournalReader(FakeErrorHandler()).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + emptyOpen + zeroLimitOnly + STATE_JOURNAL_STOP_FRAME),
+        ) as StateJournalReadResult.Read
+        assertTrue(rOnlyLimit.journal.latestValues.isEmpty())
+        assertTrue(rOnlyLimit.journal.staleStates.isEmpty())
+        assertNull(rOnlyLimit.journal.toDeadProcessStateStamp())
+
+        val listedNet = encodeRecord(StateJournalRecord(change = StateJournalChange(2L, 11L, "network", "wifi")))
+        val rListedAndZeroLimit = StateJournalReader(FakeErrorHandler()).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + emptyOpen + zeroLimitOnly + listedNet),
+        ) as StateJournalReadResult.Read
+        assertEquals(listOf("network"), rListedAndZeroLimit.journal.latestValues.map { it.name })
+        assertTrue(rListedAndZeroLimit.journal.staleStates.isEmpty())
+        val stamp = checkNotNull(rListedAndZeroLimit.journal.toDeadProcessStateStamp())
+        assertFalse(stamp.staleStates.contains("zero-limit"))
+
+        val rStoppedWithZeroLimit = StateJournalReader(FakeErrorHandler()).readFromSource(
+            Buffer().write(STATE_JOURNAL_VERSION_HEADER + emptyOpen + zeroLimitOnly + listedNet + STATE_JOURNAL_STOP_FRAME),
+        ) as StateJournalReadResult.Read
+        assertEquals(setOf("network"), rStoppedWithZeroLimit.journal.staleStates)
     }
 
     private fun countLimit(telemetry: FakeInternalTelemetryService, name: String): Int =

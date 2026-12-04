@@ -133,6 +133,18 @@ internal class StatePartBoundaryAndReplayTest {
                 it == (StateV2Constants.LIMIT_JOURNAL_STOPPED to AppliedLimitType.DROP)
             },
         )
+        // Ended part-1 journal has no close (truncated), and part-2 has no journal file at all
+        val part1Folder = sessionsDir.listFiles().orEmpty().single { it.name.contains("part-1") }
+        val part2Folder = sessionsDir.listFiles().orEmpty().single { it.name.contains("part-2") }
+        val part1Dir = checkNotNull(SessionPartDirectory.fromDirName(part1Folder.name))
+        val part1Read = io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService(
+            lazy { sessionsDir },
+            errorHandler,
+        ).readStateJournal(part1Dir)
+        val part1Decoded = (part1Read as io.embrace.android.embracesdk.internal.session.persistence.StateJournalReadResult.Read).journal
+        assertNull(part1Decoded.close)
+        assertTrue(part1Decoded.isTruncated)
+        assertFalse(File(part2Folder, "state_journal.pb").exists())
     }
 
     @Test
@@ -261,10 +273,87 @@ internal class StatePartBoundaryAndReplayTest {
 
         assertEquals(1, env.intakeService.getIntakes<SessionPartPayload>().size)
         assertEquals(1, env.nativeCrashService.nativeCrashesSent.size)
-        // Running launch's process ID must never be stamped onto the dead process's crash
-        val sentMetadataValues = env.nativeCrashService.nativeCrashesSent.single().second.keys
-        assertFalse(sentMetadataValues.contains("running-proc"))
+        // Running launch's process ID must never be stamped onto the dead process's crash with v2 on
+        val sentMetadata = env.nativeCrashService.nativeCrashMetadataSent.single()
+        assertFalse(sentMetadata.containsKey(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER))
         assertEquals("wifi", env.nativeCrashService.deadProcessStatesSent.single()?.entries?.single()?.value)
+    }
+
+    @Test
+    fun `dead part with no process on span takes journal process when v2 on and running process when v2 off`() {
+        // 1. With v2 ON and journal opening naming a process: takes journal's process identifier and stamp
+        val envV2 = ReaderEnv(tempFolder.newFolder("s5-v2"), clock, stateV2Active = true)
+        val dirV2 = SessionPartDirectory(clock.now(), "uuid-5a", "usid-5a", "part-jproc")
+        envV2.writePartFiles(
+            dir = dirV2,
+            completedSpans = emptyList(),
+            snapshots = listOf(sessionSpan(spanId = "span-5a", processId = null, partId = "part-jproc")),
+            journalProcessId = "dead-proc-from-journal",
+            journalValues = listOf(StateEntry("network", "wifi", false)),
+        )
+        envV2.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-5a", "part-jproc", "usid-5a", clock.now(), "dump", null),
+        )
+        envV2.reader.readPersistedSessionParts(performingResurrection = false)
+        assertEquals(1, envV2.nativeCrashService.nativeCrashesSent.size)
+        assertEquals(
+            "dead-proc-from-journal",
+            envV2.nativeCrashService.nativeCrashMetadataSent.single()[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER],
+        )
+        assertEquals("wifi", envV2.nativeCrashService.deadProcessStatesSent.single()?.entries?.single()?.value)
+
+        // 2. With v2 OFF: dead part whose span names no process names the reading launch and carries no state stamp
+        val envV1 = ReaderEnv(tempFolder.newFolder("s5-v1"), clock, stateV2Active = false)
+        val dirV1 = SessionPartDirectory(clock.now(), "uuid-5b", "usid-5b", "part-v1-noproc")
+        envV1.writePartFiles(
+            dir = dirV1,
+            completedSpans = emptyList(),
+            snapshots = listOf(sessionSpan(spanId = "span-5b", processId = null, partId = "part-v1-noproc")),
+            journalProcessId = "dead-proc-ignored",
+            journalValues = listOf(StateEntry("network", "wifi", false)),
+        )
+        envV1.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-5b", "part-v1-noproc", "usid-5b", clock.now(), "dump", null),
+        )
+        envV1.reader.readPersistedSessionParts(performingResurrection = true)
+        assertEquals(1, envV1.nativeCrashService.nativeCrashesSent.size)
+        assertEquals(
+            "running-proc",
+            envV1.nativeCrashService.nativeCrashMetadataSent.single()[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER],
+        )
+        assertNull(envV1.nativeCrashService.deadProcessStatesSent.single())
+    }
+
+    @Test
+    fun `empty part id on span or crash never matches and suppresses change log and unread count`() {
+        val env = ReaderEnv(tempFolder.newFolder("s6-empty"), clock, stateV2Active = true)
+        val partDir = SessionPartDirectory(clock.now(), "uuid-6", "usid-6", "part-folder-6")
+        val spanWithEmptyId = sessionSpan(spanId = "span-6", processId = "dead-proc", partId = "")
+        env.writePartFiles(
+            dir = partDir,
+            completedSpans = emptyList(),
+            snapshots = listOf(spanWithEmptyId),
+            journalProcessId = "dead-proc",
+            journalValues = listOf(StateEntry("network", "wifi", false)),
+        )
+        // Corrupt the journal version header to verify unread count is suppressed when partId is empty
+        File(File(env.sessionsDir, partDir.dirName), "state_journal.pb").writeBytes(byteArrayOf(0x08, 99))
+
+        env.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-empty", "", "usid-6", clock.now(), "dump", null),
+        )
+        env.reader.readPersistedSessionParts(performingResurrection = true)
+
+        assertEquals(1, env.intakeService.getIntakes<SessionPartPayload>().size)
+        val delivered = env.intakeService.getIntakes<SessionPartPayload>().single().envelope.data.spans.orEmpty()
+        assertNull(delivered.firstOrNull { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME })
+        assertTrue(env.nativeCrashService.nativeCrashesSent.isEmpty())
+        assertEquals(
+            0,
+            env.telemetry.appliedLimits.count {
+                it == (StateV2Constants.LIMIT_JOURNAL_UNREAD to AppliedLimitType.DROP)
+            },
+        )
     }
 
     @Test
@@ -324,6 +413,7 @@ internal class StatePartBoundaryAndReplayTest {
     private class ReaderEnv(
         val sessionsDir: File,
         val clock: FakeClock,
+        stateV2Active: Boolean = true,
         changeLogSpanBuilder: (
             io.embrace.android.embracesdk.internal.session.persistence.DecodedStateJournal,
             Span,
@@ -339,7 +429,7 @@ internal class StatePartBoundaryAndReplayTest {
         val directoryStore = SessionPartDirectoryStore(lazy { sessionsDir }, worker, clock, errorHandler)
         val configService = FakeConfigService(
             config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { true }) }),
-            stateV2ActiveOverride = true,
+            stateV2ActiveOverride = stateV2Active,
         )
         val reader = SessionPartReader(
             sessionsDir = lazy { sessionsDir },

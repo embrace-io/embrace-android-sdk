@@ -77,8 +77,7 @@ class ConfigServiceImpl(
     override val otelBehavior = persistedConfig.otelBehavior
 
     override val isStateV2Active: Boolean by lazy {
-        !isOnlyUsingOtelExporters() &&
-            config.autoDataCapture.stateCaptureEnabled &&
+        config.autoDataCapture.stateCaptureEnabled &&
             config.autoDataCapture.stateV2Enabled &&
             config.persistence.multiFileEnabled &&
             otelBehavior.shouldUseKotlinSdk()

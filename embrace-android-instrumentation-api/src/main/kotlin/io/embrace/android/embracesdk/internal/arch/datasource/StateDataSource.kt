@@ -455,7 +455,11 @@ abstract class StateDataSource<T : Any>(
         supplied.isEmpty() -> outgoing
         else -> LinkedHashMap<String, String>(outgoing.size + supplied.size).apply {
             putAll(outgoing)
-            putAll(supplied)
+            supplied.forEach { (key, value) ->
+                if (!containsKey(key)) {
+                    put(key, value)
+                }
+            }
         }
     }
 

@@ -169,7 +169,7 @@ internal fun createRealSdkInstance(
     val workerThreadPool = init("worker-thread-pool") { configLoadServices.workerThreadPool }
     val configService = init("config-service") { configLoadServices.configService }
     val stateV2Active = configService.isStateV2Active
-    val processStartTimeMs = computeProcessStartTimeMs(sdkStartTimeMs, versionChecker)
+    val processStartTimeMs = computeProcessStartTimeMs(clock::now, sdkStartTimeMs, versionChecker)
 
     val eventBus: EventBus by lazy {
         EmbTrace.trace("event-bus-init") { overrides?.eventBus.resolve { EventBus(errorHandler) } }
@@ -992,6 +992,7 @@ private inline fun <T> init(name: String, recordDuration: Boolean = false, suppl
     EmbTrace.trace("$name-init", recordDuration) { supplier() }
 
 private fun computeProcessStartTimeMs(
+    clockNow: () -> Long,
     sdkStartTimeMs: Long,
     versionChecker: VersionChecker,
 ): Long {
@@ -999,7 +1000,9 @@ private fun computeProcessStartTimeMs(
         return sdkStartTimeMs
     }
     return runCatching {
-        val deviceStartTimeMs = sdkStartTimeMs - SystemClock.elapsedRealtime()
-        minOf(deviceStartTimeMs + Process.getStartElapsedRealtime(), sdkStartTimeMs)
+        val nowMs = clockNow()
+        val elapsedNowMs = SystemClock.elapsedRealtime()
+        val processStartMs = nowMs - (elapsedNowMs - Process.getStartElapsedRealtime())
+        minOf(processStartMs, sdkStartTimeMs)
     }.getOrDefault(sdkStartTimeMs)
 }

@@ -46,6 +46,7 @@ import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
 import io.embrace.android.embracesdk.testframework.actions.createStoredNativeCrashData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -169,22 +170,53 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
                 assertNull(changeLog.attributes?.findAttributeValue("${StateV2Constants.PREFIX_DROPPED_COUNT}test"))
                 assertNull(changeLog.attributes?.findAttributeValue("${StateV2Constants.PREFIX_FINAL_VALUE}test"))
 
-                // In-flight span left running by dead process received highest seq as end_seq
-                val inFlight = resurrected.data.spans.orEmpty().single { it.name == "in-flight-at-kill" }
-                assertNotNull(inFlight.attributes?.findAttributeValue(StateV2Constants.ATTR_END_SEQ))
+                // Every change written before the kill is listed in an unbroken sequence from initial_seq up to the limit
+                val initialSeq = checkNotNull(changeLog.attributes?.findAttributeValue(StateV2Constants.ATTR_INITIAL_SEQ)).toLong()
+                val eventSeqs = changeLog.events.orEmpty().map {
+                    checkNotNull(it.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ)).toLong()
+                }
+                assertEquals((initialSeq + 1L..eventSeqs.last()).toList(), eventSeqs)
+                assertEquals(
+                    100,
+                    changeLog.events.orEmpty().count { it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}test" },
+                )
+                assertTrue(
+                    changeLog.events.orEmpty().any {
+                        it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "before-kill"
+                    },
+                )
+                assertTrue(
+                    changeLog.events.orEmpty().any {
+                        it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "flap-98"
+                    },
+                )
+                // Limit record for "test" was written on flap-99 at eventSeqs.last() + 1
+                val expectedHighestSeq = eventSeqs.last() + 1L
 
-                // Native crash carries dead process's wifi (not Launch 2's none) and stale mark for test (past limit)
+                // In-flight span left running by dead process received highest journal seq as end_seq
+                val inFlight = resurrected.data.spans.orEmpty().single { it.name == "in-flight-at-kill" }
+                assertEquals(
+                    expectedHighestSeq.toString(),
+                    inFlight.attributes?.findAttributeValue(StateV2Constants.ATTR_END_SEQ),
+                )
+
+                // Native crash carries dead process's wifi (not Launch 2's none), highest seq, and stale mark for test (past limit)
                 val crashLog = getSingleLogEnvelope().getLastLog()
+                assertEquals(
+                    expectedHighestSeq.toString(),
+                    crashLog.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ),
+                )
                 val packed = checkNotNull(crashLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
                 assertTrue("Expected dead network=wifi in $packed", packed.contains("network=wifi"))
                 assertFalse("Must not carry Launch 2 network=none", packed.contains("network=none"))
                 assertEquals("true", crashLog.attributes?.findAttributeValue("${StateV2Constants.PREFIX_STALE}test"))
                 assertNull(crashLog.attributes?.findAttributeValue("${StateV2Constants.PREFIX_STALE}network"))
 
-                // Customer log exporter sees plain stamp + boolean stale mark, and NO replay events from dead process (pin)
+                // Customer log exporter sees plain stamp, exact seq, boolean stale mark, and no replay events from dead process
                 val exportedCrash = launch2LogExporter.exportedLogs.single {
                     it.attributes[EmbType.System.NativeCrash.key] == EmbType.System.NativeCrash.value
                 }
+                assertEquals(expectedHighestSeq, exportedCrash.attributes[StateV2Constants.ATTR_SEQ])
                 assertEquals("wifi", exportedCrash.attributes["${StateV2Constants.PREFIX_VALUE}network"])
                 assertEquals(true, exportedCrash.attributes["${StateV2Constants.PREFIX_STALE}test"])
                 assertTrue(
@@ -253,7 +285,7 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
             assertAction = {
                 val resurrected = getSessionEnvelopes(1, ProcessState.FOREGROUND).single()
                 val cl = resurrected.data.spans.orEmpty().single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
-                // Pin: corrupt record dropped, gap exists with no truncation mark, tracked via error handler
+                // Corrupt record dropped, leaving a gap with no truncation mark, tracked via error handler
                 assertNull(cl.attributes?.findAttributeValue(StateV2Constants.ATTR_TRUNCATED))
                 assertTrue(
                     cl.events.orEmpty().any {
@@ -270,12 +302,16 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
     }
 
     @Test
-    fun `unreadable journal is counted on reading launch payload and delivers dead part without change log`() {
+    fun `corrupt journal version header increments unread counter and delivers dead part without state span`() {
         var storage: SdkStorage? = null
         var partDir: SessionPartDirectory? = null
 
         testRule.runTest(
             persistedRemoteConfig = v2RemoteConfig,
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),
+                symbols = symbols,
+            ),
             testCaseAction = {
                 storage = testSdkStorage(testRule.services.appContext)
                 recordSession(isBackgroundActivityEnabled = true, endInBackground = false) {}
@@ -293,10 +329,19 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
             },
         )
 
-        val deadPartId = checkNotNull(partDir).sessionPartId
+        val deadDir = checkNotNull(partDir)
+        val deadPartId = deadDir.sessionPartId
+        val crashData = createCrashForPart(deadDir)
 
         testRule.runTest(
             persistedRemoteConfig = v2RemoteConfig,
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),
+                symbols = symbols,
+            ),
+            setupAction = {
+                setupFakeNativeCrash(serializer, crashData)
+            },
             testCaseAction = {
                 // Record a foreground session in the reading launch so applied_limit rides on its ended part
                 recordSession {}
@@ -311,6 +356,13 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
                 assertEquals(
                     "1",
                     liveSessionSpan.attributes?.findAttributeValue("emb.private.applied_limit.state_journal_unread.drop"),
+                )
+                // Native crash matched to a dead part with an unreadable journal carries no state attributes
+                val crashLog = getSingleLogEnvelope().getLastLog()
+                assertTrue(
+                    crashLog.attributes.orEmpty().none {
+                        it.key?.startsWith(StateV2Constants.STATE_ATTR_STEM) == true
+                    },
                 )
             },
         )
@@ -359,12 +411,27 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
 
     @Test
     fun `default config leaves v2 off and ignores reportState`() {
+        val logExporter = FakeLogRecordExporter()
         testRule.runTest(
             persistedRemoteConfig = RemoteConfig(pctMultiFilePersistenceEnabled = 100f),
+            preSdkStartAction = {
+                embrace.addLogRecordExporter(logExporter)
+            },
             testCaseAction = {
                 recordSession {
                     EmbraceInternalApi.internalInterface.reportState("screen-automatic", "Ignored", clock.now())
                     embrace.logMessage("v1-log", Severity.INFO)
+
+                    // App timed log with spoofed observed time: Embrace strips spoof & adds SDK observed time even with v2 off
+                    val logger = embrace.getOpenTelemetryKotlin().loggerProvider.getLogger("app-v1-test")
+                    logger.emit(
+                        body = "v1-timed-app-log",
+                        timestamp = 1_700_000_000_000_000_000L,
+                        observedTimestamp = 1_700_000_000_000_000_123L,
+                        attributes = {
+                            setStringAttribute(StateV2Constants.ATTR_OBSERVED_TIME_UNIX_NANO, "777")
+                        },
+                    )
                 }
             },
             assertAction = {
@@ -372,9 +439,32 @@ internal class StateV2ResurrectionAndSwitchesIntegrationTest {
                 assertTrue(env.data.spans.orEmpty().none { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME })
                 assertTrue(env.findSpansOfType(EmbType.State).any { it.name == "emb-state-network" })
                 assertNull(env.getSessionPartSpan()?.attributes?.findAttributeValue("emb.usage.report_state"))
-                val log = getSingleLogEnvelope().getLastLog()
-                assertNull(log.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
-                assertNotNull(log.attributes?.findAttributeValue("emb.state.network"))
+
+                // No attribute under emb.app.state. anywhere in spans, span events, or logs with v2 off
+                val allSpanAttrs = env.data.spans.orEmpty().flatMap { span ->
+                    span.attributes.orEmpty() + span.events.orEmpty().flatMap { it.attributes.orEmpty() }
+                }
+                assertTrue(allSpanAttrs.none { it.key?.startsWith(StateV2Constants.STATE_ATTR_STEM) == true })
+
+                val embraceLogs = getLogEnvelopes(1, logsOrderedByTimestamp = false).flatMap { it.data.logs.orEmpty() }
+                assertTrue(
+                    embraceLogs.all { log ->
+                        log.attributes.orEmpty().none { it.key?.startsWith(StateV2Constants.STATE_ATTR_STEM) == true }
+                    },
+                )
+                val v1Log = embraceLogs.single { it.body == "v1-log" }
+                assertNotNull(v1Log.attributes?.findAttributeValue("emb.state.network"))
+
+                val exportedV1Log = logExporter.exportedLogs.single { it.body == "v1-log" }
+                assertTrue((exportedV1Log.observedTimestamp ?: 0L) > 0L)
+
+                val timedEmbrace = embraceLogs.single { it.body == "v1-timed-app-log" }
+                val observedAttr = timedEmbrace.attributes?.findAttributeValue(StateV2Constants.ATTR_OBSERVED_TIME_UNIX_NANO)
+                assertNotNull(observedAttr)
+                assertNotEquals("777", observedAttr)
+
+                val timedCustomer = logExporter.exportedLogs.single { it.body == "v1-timed-app-log" }
+                assertEquals("777", timedCustomer.attributes[StateV2Constants.ATTR_OBSERVED_TIME_UNIX_NANO])
             },
         )
     }

@@ -43,8 +43,7 @@ class FakeConfigService(
 ) : ConfigService {
     override val isStateV2Active: Boolean
         get() = stateV2ActiveOverride ?: (
-            !onlyUsingOtelExporters &&
-                config.autoDataCapture.stateCaptureEnabled &&
+            config.autoDataCapture.stateCaptureEnabled &&
                 config.autoDataCapture.stateV2Enabled &&
                 config.persistence.multiFileEnabled &&
                 otelBehavior.shouldUseKotlinSdk()

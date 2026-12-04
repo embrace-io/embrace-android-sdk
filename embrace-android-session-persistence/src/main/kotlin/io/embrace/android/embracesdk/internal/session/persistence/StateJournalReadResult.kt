@@ -7,7 +7,7 @@ sealed class StateJournalReadResult {
 
     /**
      * Returned when no `state_journal.pb` file exists or reading terminates with
-     * [ProtoFrame.EndOfStream] or [ProtoFrame.Truncated] before a complete opening record is read.
+     * [ProtoFrame.EndOfStream] or [ProtoFrame.TornTail] before a complete opening record is read.
      */
     object Absent : StateJournalReadResult()
 

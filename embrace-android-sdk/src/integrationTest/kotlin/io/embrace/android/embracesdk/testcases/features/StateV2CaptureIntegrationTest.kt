@@ -25,6 +25,7 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.instrumentation.navigation.NavigationStateDataSource
 import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkStateDataSource
+import io.embrace.android.embracesdk.internal.instrumentation.powersave.LowPowerDataSource
 import io.embrace.android.embracesdk.internal.instrumentation.powersave.PowerStateDataSource
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
@@ -32,6 +33,9 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.serialization.EmbraceSerializer
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.StateBusKeys
+import io.embrace.android.embracesdk.internal.state.StateDeclaration
+import io.embrace.android.embracesdk.internal.state.StateUpdate
 import io.embrace.android.embracesdk.internal.state.StateV2Constants
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
@@ -98,23 +102,28 @@ internal class StateV2CaptureIntegrationTest {
             testCaseAction = {
                 recordSession {
                     val network = findDataSource<NetworkStateDataSource>()
-                    val power = findDataSource<PowerStateDataSource>()
                     val nav = findDataSource<NavigationStateDataSource>()
+
+                    // Initial values exist as soon as data sources start (including eager power=normal)
+                    embrace.logMessage("initial-log", Severity.INFO)
 
                     clock.tick(10L)
                     network.onNetworkConnectivityStatusChanged(ConnectivityStatus.Wifi(isConnected = true))
                     embrace.logMessage("after-wifi", Severity.INFO)
 
                     clock.tick(10L)
-                    power.onStateChange(SchemaType.PowerState.PowerMode.NORMAL, clock.now())
                     val span = checkNotNull(embrace.startSpan("work-during-change"))
                     clock.tick(1L)
                     nav.onStateChange(SchemaType.NavigationState.Screen.Named("CartActivity"), clock.now())
                     embrace.logMessage("after-cart", Severity.INFO)
+                    val betweenSpan = checkNotNull(embrace.startSpan("between-two-changes"))
+                    betweenSpan.stop()
                     clock.tick(1L)
                     network.onNetworkConnectivityStatusChanged(ConnectivityStatus.None)
                     span.stop()
                 }
+                // Log while backgrounded (system placeholder screen-automatic~Backgrounded)
+                embrace.logMessage("while-backgrounded", Severity.INFO)
                 // Second part opens with latest values from first part
                 recordSession {
                     embrace.logMessage("part-two-log", Severity.INFO)
@@ -155,16 +164,53 @@ internal class StateV2CaptureIntegrationTest {
                     logExporter.exportedLogs.first().resource.attributes[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER],
                 )
 
-                // Verify work span link resolves against change log
+                // Verify Embrace log payloads carry initial eager values (network, power=normal, screen)
+                val embraceLogs = getLogEnvelopes(2, logsOrderedByTimestamp = false).flatMap { it.data.logs.orEmpty() }
+                val initialLog = embraceLogs.single { it.body == "initial-log" }
+                val initialPacked = checkNotNull(initialLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
+                val initialParsed = parsePacked(initialPacked)
+                assertEquals("normal" to false, initialParsed["power"])
+                assertNotNull(initialParsed["network"])
+                assertNotNull(initialParsed["screen-automatic"])
+
+                // Two changes 1 ms apart get distinct consecutive seqs; log and span between them carry first change's seq
+                val cartEvent = changeLog1.events.orEmpty().single {
+                    it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "CartActivity"
+                }
+                val cartEventSeq = checkNotNull(cartEvent.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ)).toLong()
+                val noneEvent = changeLog1.events.orEmpty().single {
+                    it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}network" &&
+                        it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "none"
+                }
+                val noneEventSeq = checkNotNull(noneEvent.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ)).toLong()
+                assertEquals(cartEventSeq + 1L, noneEventSeq)
+
+                val betweenSpan = part1Spans.single { it.name == "between-two-changes" }
+                assertEquals(cartEventSeq.toString(), betweenSpan.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ))
+                assertNull(betweenSpan.attributes?.findAttributeValue(StateV2Constants.ATTR_END_SEQ))
+
+                // Verify work span link resolves against change log to exact start, end, and intermediate changes
                 val workSpan = part1Spans.single { it.name == "work-during-change" }
                 val workStartSeq = checkNotNull(workSpan.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ)).toLong()
                 val workEndSeq = checkNotNull(workSpan.attributes?.findAttributeValue(StateV2Constants.ATTR_END_SEQ)).toLong()
-                assertTrue(workEndSeq > workStartSeq)
+                assertEquals(noneEventSeq, workEndSeq)
+                assertTrue(workStartSeq < cartEventSeq)
+                val replayedAtStart = replayChangeLog(changeLog1, workStartSeq)
+                assertEquals("wifi" to false, replayedAtStart["network"])
+                assertEquals("normal" to false, replayedAtStart["power"])
+                val replayedAtEnd = replayChangeLog(changeLog1, workEndSeq)
+                assertEquals("none" to false, replayedAtEnd["network"])
+                assertEquals("CartActivity" to false, replayedAtEnd["screen-automatic"])
+                val changesDuringWork = changeLog1.events.orEmpty().filter { ev ->
+                    val s = ev.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ)?.toLong() ?: -1L
+                    s in (workStartSeq + 1L)..workEndSeq
+                }.map { it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) }
+                assertEquals(listOf("CartActivity", "none"), changesDuringWork)
 
                 // Verify Embrace log payloads carry packed stamp & seq, no v1 emb.state.<name>, and agree with replay
-                val embraceLogs = getLogEnvelopes(1, logsOrderedByTimestamp = false).flatMap { it.data.logs.orEmpty() }
                 val afterCartLog = embraceLogs.single { it.body == "after-cart" }
                 val cartSeq = checkNotNull(afterCartLog.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ)).toLong()
+                assertEquals(cartEventSeq, cartSeq)
                 val cartPacked = checkNotNull(afterCartLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
                 assertTrue(cartPacked.contains("network=wifi"))
                 assertTrue(cartPacked.contains("power=normal"))
@@ -177,6 +223,21 @@ internal class StateV2CaptureIntegrationTest {
                 assertEquals("wifi", replayed["network"]?.first)
                 assertEquals("normal", replayed["power"]?.first)
                 assertEquals("CartActivity", replayed["screen-automatic"]?.first)
+
+                // Placeholder screen event carries new_value_type=system, and part-two log carries ~ in packed & system on customer log
+                val bgEvent = changeLog1.events.orEmpty().last {
+                    it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}screen-automatic" &&
+                        it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "Backgrounded"
+                }
+                assertEquals(
+                    StateV2Constants.VALUE_TYPE_SYSTEM,
+                    bgEvent.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE_TYPE),
+                )
+                assertNull(noneEvent.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE_TYPE))
+
+                val bgLog = embraceLogs.single { it.body == "while-backgrounded" }
+                val bgPacked = checkNotNull(bgLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
+                assertTrue("Expected screen-automatic~Backgrounded in $bgPacked", bgPacked.contains("screen-automatic~Backgrounded"))
 
                 // Part 2 opens with latest values from Part 1 (including network=none and screen=Backgrounded)
                 val changeLog2 = part2.data.spans.orEmpty().last()
@@ -191,11 +252,45 @@ internal class StateV2CaptureIntegrationTest {
                     changeLog2.attributes?.findAttributeValue("${StateV2Constants.PREFIX_INITIAL_VALUE_TYPE}screen-automatic"),
                 )
 
-                // Customer log exporter sees plain attributes, system value type on screen placeholder only
+                // Customer log exporter sees plain attributes for every state, system value type on screen placeholder only, and never packed
+                assertTrue(logExporter.exportedLogs.none { it.attributes.containsKey(StateV2Constants.ATTR_PACKED) })
                 val customerAfterCart = logExporter.exportedLogs.single { it.body == "after-cart" }
                 assertEquals("wifi", customerAfterCart.attributes["${StateV2Constants.PREFIX_VALUE}network"])
+                assertEquals("normal", customerAfterCart.attributes["${StateV2Constants.PREFIX_VALUE}power"])
+                assertEquals("CartActivity", customerAfterCart.attributes["${StateV2Constants.PREFIX_VALUE}screen-automatic"])
                 assertNull(customerAfterCart.attributes["${StateV2Constants.PREFIX_VALUE_TYPE}network"])
+                assertNull(customerAfterCart.attributes["${StateV2Constants.PREFIX_VALUE_TYPE}screen-automatic"])
                 assertEquals(cartSeq, customerAfterCart.attributes[StateV2Constants.ATTR_SEQ])
+
+                val customerBgLog = logExporter.exportedLogs.single { it.body == "while-backgrounded" }
+                assertEquals("Backgrounded", customerBgLog.attributes["${StateV2Constants.PREFIX_VALUE}screen-automatic"])
+                assertEquals(
+                    StateV2Constants.VALUE_TYPE_SYSTEM,
+                    customerBgLog.attributes["${StateV2Constants.PREFIX_VALUE_TYPE}screen-automatic"],
+                )
+
+                // Association change events match change-log events 1-to-1 and carry no full-state value.<name> attributes
+                val expectedReplayTriples = (changeLog1.events.orEmpty() + changeLog2.events.orEmpty()).map { ev ->
+                    Triple(
+                        ev.name.orEmpty().removePrefix(StateV2Constants.CHANGE_LOG_EVENT_PREFIX),
+                        checkNotNull(ev.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ)).toLong(),
+                        ev.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE),
+                    )
+                }
+                val exportedChangeEvents = logExporter.exportedLogs.filter { it.eventName == StateV2Constants.EVENT_NAME_CHANGE }
+                val actualReplayTriples = exportedChangeEvents.map { ev ->
+                    Triple(
+                        ev.attributes[StateV2Constants.ATTR_NAME] as String,
+                        ev.attributes[StateV2Constants.ATTR_SEQ] as Long,
+                        ev.attributes[StateV2Constants.ATTR_NEW_VALUE] as String?,
+                    )
+                }
+                assertEquals(expectedReplayTriples, actualReplayTriples)
+                assertTrue(
+                    exportedChangeEvents.all { ev ->
+                        ev.attributes.keys.none { it.startsWith(StateV2Constants.PREFIX_VALUE) }
+                    },
+                )
             },
         )
     }
@@ -330,7 +425,7 @@ internal class StateV2CaptureIntegrationTest {
                     testSource.onStateChange("in-part-2", clock.now())
                 }
 
-                // Changes after last session part (pinned: in no count and no change log)
+                // Changes after last session part are not kept in any count or change log
                 clock.tick(10L)
                 testSource.onStateChange("after-last-part", clock.now())
             },
@@ -365,7 +460,7 @@ internal class StateV2CaptureIntegrationTest {
                     cl2.attributes?.findAttributeValue("${StateV2Constants.PREFIX_NOT_IN_SESSION_COUNT}test"),
                 )
 
-                // Chaining check: Part2.initial_seq - sum(not_in_session_count) == Part1 close seq
+                // Chaining check: Part2.initial_seq - sum(not_in_session_count) == Part1 close seq, and initial_seq >= last between change
                 val cl1Initial = checkNotNull(cl1.attributes?.findAttributeValue(StateV2Constants.ATTR_INITIAL_SEQ)).toLong()
                 val cl1Dropped = cl1.attributes?.findAttributeValue(StateV2Constants.ATTR_DROPPED_CHANGES)?.toLong() ?: 0L
                 val cl1CloseSeq = cl1Initial + cl1.events.orEmpty().size + cl1Dropped
@@ -375,8 +470,14 @@ internal class StateV2CaptureIntegrationTest {
                     .filter { it.key?.startsWith(StateV2Constants.PREFIX_NOT_IN_SESSION_COUNT) == true }
                     .sumOf { it.data?.toLong() ?: 0L }
                 assertEquals(cl1CloseSeq, cl2Initial - cl2NotInSessionSum)
+                assertTrue(cl2Initial >= cl1CloseSeq + 3L)
 
                 // Neither change log nor customer change events contain between-part or after-last-part changes
+                val allChangeLogValues = (cl1.events.orEmpty() + cl2.events.orEmpty())
+                    .mapNotNull { it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) }
+                for (omitted in listOf("between-1-a", "between-1-b", "between-1-c", "after-last-part")) {
+                    assertFalse("Expected $omitted absent from change logs", allChangeLogValues.contains(omitted))
+                }
                 val exportedChangeValues = logExporter.exportedLogs
                     .filter { it.eventName == StateV2Constants.EVENT_NAME_CHANGE }
                     .mapNotNull { it.attributes[StateV2Constants.ATTR_NEW_VALUE] }
@@ -407,25 +508,44 @@ internal class StateV2CaptureIntegrationTest {
                 assertTrue(
                     bgChangeLog.attributes.orEmpty().none { it.key?.startsWith(StateV2Constants.PREFIX_INITIAL_VALUE) == true },
                 )
-                assertTrue(bgChangeLog.events.orEmpty().any { it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}network" })
-                assertTrue(bgChangeLog.events.orEmpty().any { it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}power" })
-                assertTrue(bgChangeLog.events.orEmpty().any { it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}screen-automatic" })
+                val networkFirst = bgChangeLog.events.orEmpty().first { it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}network" }
+                assertEquals("unknown", networkFirst.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE))
+                assertNull(networkFirst.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE_TYPE))
+
+                val powerEvents = bgChangeLog.events.orEmpty().filter { it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}power" }
+                assertEquals("unknown", powerEvents.first().attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE))
+                assertNull(powerEvents.first().attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE_TYPE))
+                assertEquals("normal", powerEvents.last().attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE))
+                assertNull(powerEvents.last().attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE_TYPE))
+
+                val screenFirst = bgChangeLog.events.orEmpty().first {
+                    it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}screen-automatic"
+                }
+                assertEquals("Initializing", screenFirst.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE))
+                assertEquals(
+                    StateV2Constants.VALUE_TYPE_SYSTEM,
+                    screenFirst.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE_TYPE),
+                )
 
                 // Background part's own span started before any state had a value -> no start seq, has end_seq
                 val bgSessionSpan = checkNotNull(bgPart.getSessionPartSpan())
                 assertNull(bgSessionSpan.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ))
-                assertNotNull(bgSessionSpan.attributes?.findAttributeValue(StateV2Constants.ATTR_END_SEQ))
+                val bgEndSeq = checkNotNull(bgSessionSpan.attributes?.findAttributeValue(StateV2Constants.ATTR_END_SEQ)).toLong()
+                assertTrue(bgEndSeq > 0L)
 
-                // No snapshot event was emitted for the part that opened at 0
+                // No snapshot event was emitted for the background part that opened at 0; only the later foreground part emits one
                 val snapshots = logExporter.exportedLogs.filter { it.eventName == StateV2Constants.EVENT_NAME_SNAPSHOT }
                 assertTrue(snapshots.none { it.attributes[StateV2Constants.ATTR_SEQ] == 0L })
+                assertTrue(snapshots.all { (it.attributes[StateV2Constants.ATTR_SEQ] as? Long ?: 0L) >= bgEndSeq })
             },
         )
     }
 
     @Test
-    fun `per state limit global limit instrumentation drops late timestamps and attributes behave per spec`() {
+    fun `limits instrumentation drops timestamps hosted reports and attributes follow capture rules`() {
         val logExporter = FakeLogRecordExporter()
+        var pastValidMs = 0L
+        var hostedScreenMs = 0L
         testRule.runTest(
             persistedRemoteConfig = v2RemoteConfig,
             preSdkStartAction = {
@@ -451,39 +571,55 @@ internal class StateV2CaptureIntegrationTest {
                     val nav = findDataSource<NavigationStateDataSource>()
 
                     // 1. Out-of-range timestamps refused (before process start and in future), in-range past kept
-                    val pastValidMs = clock.now()
+                    pastValidMs = clock.now()
                     clock.tick(50L)
                     testSource.onStateChange("valid-past", pastValidMs)
                     testSource.onStateChange("too-early", args.processStartTimeMs - 1L)
                     testSource.onStateChange("too-late", clock.now() + 1000L)
+                    embrace.logMessage("after-out-of-range", Severity.INFO)
 
                     // 2. Empty text first value defers declaration until first non-empty in-range report
                     EmbraceInternalApi.internalInterface.reportState("empty-first", "early-hosted", clock.now())
                     emptyFirstState.onStateChange("first-real", clock.now())
 
                     // 3. Hosted state reporting: valid screen, invalid text on rejecting state, empty value, undeclared, non-hosted state
-                    EmbraceInternalApi.internalInterface.reportState("screen-automatic", "HostedScreen/12345", clock.now())
+                    hostedScreenMs = clock.now() - 10L
+                    EmbraceInternalApi.internalInterface.reportState("screen-automatic", "HostedScreen/12345", hostedScreenMs)
+                    embrace.logMessage("after-hosted-screen", Severity.INFO)
+
                     EmbraceInternalApi.internalInterface.reportState("screen-automatic", "", clock.now())
                     EmbraceInternalApi.internalInterface.reportState("screen-automatic", null, clock.now())
                     EmbraceInternalApi.internalInterface.reportState("hosted-reject", "rejected", clock.now())
-                    EmbraceInternalApi.internalInterface.reportState("hosted-reject", "accepted", clock.now())
                     EmbraceInternalApi.internalInterface.reportState("network", "wifi", clock.now())
                     EmbraceInternalApi.internalInterface.reportState("nonexistent", "x", clock.now())
                     EmbraceInternalApi.internalInterface.reportState(null, "x", clock.now())
+                    embrace.logMessage("after-invalid-hosted", Severity.INFO)
 
-                    // 4. Instrumentation-reported drops (full-SDK observation!)
+                    EmbraceInternalApi.internalInterface.reportState("hosted-reject", "accepted", clock.now())
+
+                    // Undeclared update on event bus adds nothing to any payload
+                    val undeclaredDecl = StateDeclaration("undeclared-bus", 100)
+                    args.eventBus.emit(StateBusKeys.UPDATE, StateUpdate(undeclaredDecl, "ghost", false, clock.now()))
+
+                    // 4. Instrumentation-reported drops
                     testSource.onStateChange("after-drops", clock.now(), droppedTransitions = 4)
 
-                    // 5. Declared attribute filtering & SDK event key override on replay vs change log
+                    // 5. Declared attribute filtering (at most 7 valid keys) & SDK event key override on replay vs change log
                     attrState.onStateChange(
                         newState = "changed",
                         transitionTimeMs = clock.now(),
                         transitionAttributes = mapOf(
                             "custom.ok" to "kept",
+                            "emb.type" to "state-supplied-type",
+                            "k3" to "v3",
+                            "k4" to "v4",
+                            "k5" to "v5",
+                            "k6" to "v6",
+                            "k7" to "v7",
+                            "k8" to "dropped-over-seven",
                             "undeclared.key" to "dropped",
                             "emb.app.state.bad" to "dropped",
                             "emb.state.bad" to "dropped",
-                            "emb.type" to "state-supplied-type",
                         ),
                     )
 
@@ -499,9 +635,13 @@ internal class StateV2CaptureIntegrationTest {
                     nav.onStateChange(SchemaType.NavigationState.Screen.Named(longA), clock.now())
                     nav.onStateChange(SchemaType.NavigationState.Screen.Named(longB), clock.now())
 
-                    // Trigger connectivity service so older emb-network-status span is also recorded
+                    // Trigger older network status and low power sources so both spans are recorded beside state capture
                     findDataSource<io.embrace.android.embracesdk.internal.instrumentation.network.NetworkStatusDataSource>()
                         .onNetworkConnectivityStatusChanged(ConnectivityStatus.Wifi(true))
+                    val lowPower = findDataSource<LowPowerDataSource>()
+                    lowPower.onPowerSaveModeChanged(true)
+                    clock.tick(10L)
+                    lowPower.onPowerSaveModeChanged(false)
                 }
 
                 // Second part: hit the 10,000 global limit with a state declared with limit > 10,000
@@ -522,30 +662,73 @@ internal class StateV2CaptureIntegrationTest {
 
                 val cl1 = part1.data.spans.orEmpty().single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
                 val part1SessionSpan = checkNotNull(part1.getSessionPartSpan())
+                val allLogs = getLogEnvelopes(1, logsOrderedByTimestamp = false).flatMap { it.data.logs.orEmpty() }
 
                 // Per-state limit + instrumentation drops on "test" (1 + 1 + 105 = 107 changes -> 100 listed, 7 refused + 4 drops = 11)
+                assertEquals(
+                    100,
+                    cl1.events.orEmpty().count { it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}test" },
+                )
                 assertEquals("100", cl1.attributes?.findAttributeValue("${StateV2Constants.PREFIX_CHANGE_LIMIT}test"))
                 assertEquals("11", cl1.attributes?.findAttributeValue("${StateV2Constants.PREFIX_DROPPED_COUNT}test"))
                 assertEquals("7", cl1.attributes?.findAttributeValue(StateV2Constants.ATTR_DROPPED_CHANGES))
                 assertEquals("burst-104", cl1.attributes?.findAttributeValue("${StateV2Constants.PREFIX_FINAL_VALUE}test"))
-                assertNotNull(cl1.attributes?.findAttributeValue("${StateV2Constants.PREFIX_FINAL_SEQ}test"))
+                val afterStateLimitLog = allLogs.single { it.body == "after-state-limit" }
+                val afterStateLimitSeq = checkNotNull(afterStateLimitLog.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ))
+                assertEquals(
+                    afterStateLimitSeq,
+                    cl1.attributes?.findAttributeValue("${StateV2Constants.PREFIX_FINAL_SEQ}test"),
+                )
 
-                // Out-of-range timestamps were NOT listed
+                // Valid past timestamp kept reporter time; out-of-range timestamps were refused and state kept previous value
+                val validPastEvent = cl1.events.orEmpty().single {
+                    it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "valid-past"
+                }
+                assertEquals(pastValidMs.millisToNanos(), validPastEvent.timestampNanos)
                 assertTrue(
                     cl1.events.orEmpty().none {
                         val v = it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE)
                         v == "too-early" || v == "too-late"
                     },
                 )
+                val afterOutOfRangeLog = allLogs.single { it.body == "after-out-of-range" }
+                assertTrue(
+                    checkNotNull(afterOutOfRangeLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
+                        .contains("test=valid-past"),
+                )
                 assertEquals("2", part1SessionSpan.attributes?.findAttributeValue("emb.private.applied_limit.state_change_time.drop"))
 
-                // Hosted screen value with ID accepted as given (pin for unvalidated screen names)
+                // Hosted screen value with ID accepted as given at supplied time and stamped on next log
                 val hostedScreenEvent = cl1.events.orEmpty().single {
                     it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}screen-automatic" &&
                         it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "HostedScreen/12345"
                 }
+                assertEquals(hostedScreenMs.millisToNanos(), hostedScreenEvent.timestampNanos)
                 assertNull(hostedScreenEvent.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE_TYPE))
                 assertNotNull(part1SessionSpan.attributes?.findAttributeValue("emb.usage.report_state"))
+
+                val afterHostedScreenLog = allLogs.single { it.body == "after-hosted-screen" }
+                val afterInvalidHostedLog = allLogs.single { it.body == "after-invalid-hosted" }
+                assertTrue(
+                    checkNotNull(afterHostedScreenLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
+                        .contains("screen-automatic=HostedScreen/12345"),
+                )
+                assertEquals(
+                    afterHostedScreenLog.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ),
+                    afterInvalidHostedLog.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ),
+                )
+                assertEquals(
+                    afterHostedScreenLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED),
+                    afterInvalidHostedLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED),
+                )
+
+                // Undeclared event-bus update left no trace in payload or external logs
+                assertTrue(cl1.events.orEmpty().none { it.name?.contains("undeclared-bus") == true })
+                assertTrue(
+                    allLogs.none {
+                        it.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED)?.contains("undeclared-bus") == true
+                    },
+                )
 
                 // Hosted rejecting state accepted "accepted" and dropped "rejected"
                 assertTrue(
@@ -560,13 +743,15 @@ internal class StateV2CaptureIntegrationTest {
                     },
                 )
 
-                // Declared attribute filtering: emb-states keeps state's emb.type, replay keeps SDK's "state"
+                // Declared attribute filtering: at most 7 valid keys; emb-states keeps state's emb.type, replay keeps SDK's "state"
                 val attrEvent = cl1.events.orEmpty().single {
                     it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}attr-state" &&
                         it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "changed"
                 }
                 assertEquals("kept", attrEvent.attributes?.findAttributeValue("custom.ok"))
                 assertEquals("state-supplied-type", attrEvent.attributes?.findAttributeValue("emb.type"))
+                assertEquals("v7", attrEvent.attributes?.findAttributeValue("k7"))
+                assertNull(attrEvent.attributes?.findAttributeValue("k8"))
                 assertNull(attrEvent.attributes?.findAttributeValue("undeclared.key"))
                 assertNull(attrEvent.attributes?.findAttributeValue("emb.app.state.bad"))
                 assertNull(attrEvent.attributes?.findAttributeValue("emb.state.bad"))
@@ -579,6 +764,14 @@ internal class StateV2CaptureIntegrationTest {
                 assertEquals("kept", replayAttrEvent.attributes["custom.ok"])
                 assertEquals(EmbType.State.value, replayAttrEvent.attributes[EmbType.State.key])
 
+                // Limit-refused changes produce no replay change events
+                assertTrue(
+                    logExporter.exportedLogs.none {
+                        it.eventName == StateV2Constants.EVENT_NAME_CHANGE &&
+                            it.attributes[StateV2Constants.ATTR_NEW_VALUE] == "burst-104"
+                    },
+                )
+
                 // Truncation to 1997 + "..." and duplicate past truncation dropped as repeat
                 val truncatedScreenEvents = cl1.events.orEmpty().filter {
                     it.name == "${StateV2Constants.CHANGE_LOG_EVENT_PREFIX}screen-automatic" &&
@@ -587,12 +780,11 @@ internal class StateV2CaptureIntegrationTest {
                 assertEquals(1, truncatedScreenEvents.size)
                 assertEquals(2000, truncatedScreenEvents.single().attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE)?.length)
 
-                // Older network status and low power spans are still sent alongside v2 states (pinned)
+                // Older network status and low power spans are still sent alongside state capture
                 assertTrue(part1.data.spans.orEmpty().any { it.name == "emb-network-status" })
+                assertTrue(part1.findSpansOfType(EmbType.System.LowPower).isNotEmpty())
 
                 // Log after state limit carries true latest value
-                val allLogs = getLogEnvelopes(1, logsOrderedByTimestamp = false).flatMap { it.data.logs.orEmpty() }
-                val afterStateLimitLog = allLogs.single { it.body == "after-state-limit" }
                 assertTrue(
                     checkNotNull(afterStateLimitLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
                         .contains("test=burst-104"),
@@ -609,19 +801,29 @@ internal class StateV2CaptureIntegrationTest {
                 assertTrue("Expected at least 5 refused changes, got $droppedTotal", droppedTotal >= 5)
                 assertTrue("Expected high-limit dropped count >= 5, got $droppedHigh", droppedHigh >= 5)
                 assertEquals("g-10004", cl2.attributes?.findAttributeValue("${StateV2Constants.PREFIX_FINAL_VALUE}high-limit"))
-                assertNotNull(cl2.attributes?.findAttributeValue("${StateV2Constants.PREFIX_FINAL_SEQ}high-limit"))
 
                 val afterGlobalLimitLog = allLogs.single { it.body == "after-global-limit" }
+                val afterGlobalLimitSeq = checkNotNull(afterGlobalLimitLog.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ))
+                assertEquals(
+                    afterGlobalLimitSeq,
+                    cl2.attributes?.findAttributeValue("${StateV2Constants.PREFIX_FINAL_SEQ}high-limit"),
+                )
                 assertTrue(
                     checkNotNull(afterGlobalLimitLog.attributes?.findAttributeValue(StateV2Constants.ATTR_PACKED))
                         .contains("high-limit=g-10004"),
+                )
+                assertTrue(
+                    logExporter.exportedLogs.none {
+                        it.eventName == StateV2Constants.EVENT_NAME_CHANGE &&
+                            it.attributes[StateV2Constants.ATTR_NEW_VALUE] == "g-10004"
+                    },
                 )
             },
         )
     }
 
     @Test
-    fun `fullest declared change log of 1200 changes with 100 char values compresses well under 3MB`() {
+    fun `twelve hundred state changes with 100 char values compress below 3MB`() {
         val random = Random(42L)
         val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         fun randomValue(len: Int): String = buildString(len) {
@@ -755,6 +957,12 @@ internal class StateV2CaptureIntegrationTest {
         override val declaredAttributeKeys: List<String> = listOf(
             "custom.ok",
             "emb.type",
+            "k3",
+            "k4",
+            "k5",
+            "k6",
+            "k7",
+            "k8",
             "emb.app.state.bad",
             "emb.state.bad",
             "   ",

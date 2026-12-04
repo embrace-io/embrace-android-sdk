@@ -1,8 +1,11 @@
 package io.embrace.android.embracesdk.internal.state
 
 import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
+import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.state.journal.JournalChangeData
 import io.embrace.android.embracesdk.internal.state.journal.JournalCloseData
@@ -121,7 +124,7 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `event bus delivers every update through the shared bus`() {
+    fun `event bus delivers every update from a state data source and ignores duplicate enable`() {
         val seenUpdates = mutableListOf<StateUpdate>()
         eventBus.addHandler(StateBusKeys.UPDATE) { seenUpdates.add(it) }
 
@@ -132,12 +135,25 @@ internal class StateRecorderTest {
             errorHandler = errorHandler,
         ).also { it.subscribe(eventBus) }
 
-        val decl = StateDeclaration("network", 100)
-        eventBus.emit(StateBusKeys.DECLARATION, decl)
-        eventBus.emit(StateBusKeys.UPDATE, StateUpdate(decl, "wifi", false, clock.now()))
+        val args = FakeInstrumentationArgs(
+            clock = clock,
+            errorHandler = errorHandler,
+            configService = FakeConfigService(stateV2ActiveOverride = true),
+            eventBus = eventBus,
+            telemetryService = telemetry,
+            processStartTimeMs = clock.now(),
+        )
+        val dataSource = TestStateDataSource(args)
+        dataSource.onDataCaptureEnabled()
+        // Calling onDataCaptureEnabled a second time is a no-op and emits no duplicate initial value
+        dataSource.onDataCaptureEnabled()
+        clock.tick(10L)
+        dataSource.onStateChange("v1", clock.now())
+        clock.tick(10L)
+        dataSource.onStateChange("v2", clock.now())
 
-        assertEquals(1, seenUpdates.size)
-        assertEquals("wifi", recorder.currentSnapshot().findEntry("network")?.value)
+        assertEquals(listOf("UNKNOWN", "v1", "v2"), seenUpdates.map { it.value })
+        assertEquals("v2", recorder.currentSnapshot().findEntry("test")?.value)
     }
 
     @Test
@@ -190,7 +206,7 @@ internal class StateRecorderTest {
     }
 
     @Test
-    fun `shut down sdk worker and throwing worker never throw out of reporter and mark journal stopped`() {
+    fun `rejected or failing background worker stops journal without throwing to callers`() {
         val pool = io.embrace.android.embracesdk.internal.injection.WorkerThreadPoolImpl(errorHandler)
         val sdkWorker = pool.backgroundWorker(io.embrace.android.embracesdk.internal.worker.Worker.Background.SessionPersistenceWorker)
         pool.close()

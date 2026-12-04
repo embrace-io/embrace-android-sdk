@@ -131,10 +131,16 @@ internal class StateV2OtelIntegrationTest {
                 assertNotNull(quiet.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ))
                 assertNull(quiet.attributes?.findAttributeValue(StateV2Constants.ATTR_END_SEQ))
 
-                // External exporter gets whole-number Longs for seq/end_seq
+                // External exporter gets whole-number Longs for seq/end_seq and NO verbose values in association rendering
                 val exportedInWindow = spanExporter.exportedSpans.single { it.name == "past-in-window" }
                 assertEquals(startSeq, exportedInWindow.attributes[StateV2Constants.ATTR_SEQ])
                 assertEquals(endSeq, exportedInWindow.attributes[StateV2Constants.ATTR_END_SEQ])
+                assertTrue(
+                    exportedInWindow.attributes.keys.none {
+                        it.startsWith(StateV2Constants.PREFIX_VALUE) || it.startsWith(StateV2Constants.PREFIX_END_VALUE)
+                    },
+                )
+                assertTrue(spanExporter.exportedSpans.all { it.events.size <= 128 })
             },
         )
     }
@@ -209,6 +215,11 @@ internal class StateV2OtelIntegrationTest {
                 assertEquals("none", retained.attributes["${StateV2Constants.PREFIX_END_VALUE}network"])
                 assertEquals("none", retained.toSpanData().attributes["${StateV2Constants.PREFIX_END_VALUE}network"])
 
+                // onEnd callback also observed verbose start and end values
+                val onEndTracked = checkNotNull(endedSpans["verbose-tracked"])
+                assertEquals("wifi", onEndTracked.attributes["${StateV2Constants.PREFIX_VALUE}network"])
+                assertEquals("none", onEndTracked.attributes["${StateV2Constants.PREFIX_END_VALUE}network"])
+
                 // Discarded span's retained start wrapper still shows start values and no end values
                 val retainedDiscarded = checkNotNull(retainedStartSpans["verbose-discarded"])
                 assertEquals("none", retainedDiscarded.attributes["${StateV2Constants.PREFIX_VALUE}network"])
@@ -235,6 +246,7 @@ internal class StateV2OtelIntegrationTest {
                     val network = findDataSource<NetworkStateDataSource>()
                     clock.tick(5L)
                     network.onNetworkConnectivityStatusChanged(ConnectivityStatus.Wifi(true))
+                    embrace.logMessage("verbose-customer-log", Severity.INFO)
                     val span = checkNotNull(embrace.startSpan("explicit-verbose-span"))
                     clock.tick(5L)
                     network.onNetworkConnectivityStatusChanged(ConnectivityStatus.None)
@@ -246,6 +258,14 @@ internal class StateV2OtelIntegrationTest {
                 assertEquals("wifi", exportedSpan.attributes["${StateV2Constants.PREFIX_VALUE}network"])
                 assertEquals("none", exportedSpan.attributes["${StateV2Constants.PREFIX_END_VALUE}network"])
 
+                // Customer log in verbose rendering carries plain attributes for every state and never packed form
+                val customerLog = logExporter.exportedLogs.single { it.body == "verbose-customer-log" }
+                assertEquals("wifi", customerLog.attributes["${StateV2Constants.PREFIX_VALUE}network"])
+                assertNotNull(customerLog.attributes["${StateV2Constants.PREFIX_VALUE}power"])
+                assertNotNull(customerLog.attributes["${StateV2Constants.PREFIX_VALUE}screen-automatic"])
+                assertNull(customerLog.attributes[StateV2Constants.ATTR_PACKED])
+                assertTrue(logExporter.exportedLogs.none { it.attributes.containsKey(StateV2Constants.ATTR_PACKED) })
+
                 val changeEvent = logExporter.exportedLogs.last {
                     it.eventName == StateV2Constants.EVENT_NAME_CHANGE &&
                         it.attributes[StateV2Constants.ATTR_NAME] == "network"
@@ -254,6 +274,7 @@ internal class StateV2OtelIntegrationTest {
                 assertEquals("wifi", changeEvent.attributes[StateV2Constants.ATTR_PREVIOUS_VALUE])
                 assertEquals("none", changeEvent.attributes["${StateV2Constants.PREFIX_VALUE}network"])
                 assertNotNull(changeEvent.attributes["${StateV2Constants.PREFIX_VALUE}power"])
+                assertNotNull(changeEvent.attributes["${StateV2Constants.PREFIX_VALUE}screen-automatic"])
                 assertNotNull(changeEvent.attributes[LogAttributes.LOG_RECORD_UID])
                 assertNull(changeEvent.attributes[EmbSessionAttributes.EMB_SESSION_PART_ID])
                 assertNull(changeEvent.attributes[EmbSessionAttributes.EMB_USER_SESSION_ID])
@@ -264,11 +285,15 @@ internal class StateV2OtelIntegrationTest {
                 assertEquals(StateV2Constants.ENTITY_TYPE_PROCESS, changeEvent.attributes[StateV2Constants.ATTR_ENTITY_TYPE])
                 assertNotNull(changeEvent.attributes[StateV2Constants.ATTR_ENTITY_ID])
 
-                // Snapshot event emitted when part opens with values
+                // Snapshot event emitted when part opens with values carries every state's value
                 val snapshots = logExporter.exportedLogs.filter { it.eventName == StateV2Constants.EVENT_NAME_SNAPSHOT }
                 assertTrue(snapshots.isNotEmpty())
-                assertNotNull(snapshots.first().attributes[LogAttributes.LOG_RECORD_UID])
-                assertNull(snapshots.first().attributes[EmbSessionAttributes.EMB_SESSION_PART_ID])
+                val firstSnapshot = snapshots.first()
+                assertNotNull(firstSnapshot.attributes[LogAttributes.LOG_RECORD_UID])
+                assertNull(firstSnapshot.attributes[EmbSessionAttributes.EMB_SESSION_PART_ID])
+                assertNotNull(firstSnapshot.attributes["${StateV2Constants.PREFIX_VALUE}network"])
+                assertNotNull(firstSnapshot.attributes["${StateV2Constants.PREFIX_VALUE}power"])
+                assertNotNull(firstSnapshot.attributes["${StateV2Constants.PREFIX_VALUE}screen-automatic"])
             },
         )
     }
@@ -406,6 +431,7 @@ internal class StateV2OtelIntegrationTest {
     fun `held journal write does not delay stamps or links while replay waits and drops past 1000 waiting changes`() {
         val logExporter = FakeLogRecordExporter()
         val seenLogRecordsByProcessor = mutableListOf<ReadWriteLogRecord>()
+        val seenEndedSpansByProcessor = mutableListOf<SpanData>()
         val logProcessor = object : LogRecordProcessor {
             override fun onEmit(log: ReadWriteLogRecord, context: Context) {
                 seenLogRecordsByProcessor.add(log)
@@ -414,9 +440,23 @@ internal class StateV2OtelIntegrationTest {
             override suspend fun forceFlush(): OperationResultCode = OperationResultCode.Success
             override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
         }
+        val spanProcessor = object : SpanProcessor {
+            override fun onStart(span: ReadWriteSpan, parentContext: Context) {}
+            override fun onEnding(span: ReadWriteSpan) {}
+            override fun onEnd(span: ReadableSpan) {
+                seenEndedSpansByProcessor.add(span.toSpanData())
+            }
+
+            override fun isStartRequired(): Boolean = false
+            override fun isEndRequired(): Boolean = true
+            override fun isOnEndingRequired(): Boolean = false
+            override suspend fun forceFlush(): OperationResultCode = OperationResultCode.Success
+            override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
+        }
 
         var immediateStampHadNewValue = false
-        var immediateSpanHadNewSeq = false
+        var immediateLogSeq = -1L
+        var immediateSpanSeq = -1L
         var replayEventsBeforeWrite = -1
         var replayEventsWhilePartStillOpen = -1
 
@@ -425,6 +465,7 @@ internal class StateV2OtelIntegrationTest {
             preSdkStartAction = {
                 embrace.addLogRecordExporter(logExporter)
                 embrace.addLogRecordProcessor(logProcessor)
+                embrace.addSpanProcessor(spanProcessor)
             },
             testCaseAction = {
                 val args = findDataSource<TestStateDataSource>().instrumentationArgs
@@ -446,7 +487,9 @@ internal class StateV2OtelIntegrationTest {
 
                     val logRecord = seenLogRecordsByProcessor.single { it.body == "log-while-write-held" }
                     immediateStampHadNewValue = logRecord.attributes["${StateV2Constants.PREFIX_VALUE}replay-burst"] == "held-value"
-                    immediateSpanHadNewSeq = (logRecord.attributes[StateV2Constants.ATTR_SEQ] as? Long ?: 0L) > 0L
+                    immediateLogSeq = logRecord.attributes[StateV2Constants.ATTR_SEQ] as? Long ?: -1L
+                    val endedSpanWhileHeld = seenEndedSpansByProcessor.single { it.name == "span-while-write-held" }
+                    immediateSpanSeq = endedSpanWhileHeld.attributes[StateV2Constants.ATTR_SEQ] as? Long ?: -1L
                     replayEventsBeforeWrite = seenLogRecordsByProcessor.count {
                         it.eventName == StateV2Constants.EVENT_NAME_CHANGE &&
                             it.attributes[StateV2Constants.ATTR_NEW_VALUE] == "held-value"
@@ -470,12 +513,24 @@ internal class StateV2OtelIntegrationTest {
                 }
             },
             assertAction = {
+                val env = getSingleSessionEnvelope()
+                val changeLog = env.data.spans.orEmpty().single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
+                val heldEventSeq = checkNotNull(
+                    changeLog.events.orEmpty().single {
+                        it.attributes?.findAttributeValue(StateV2Constants.ATTR_NEW_VALUE) == "held-value"
+                    }.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ),
+                ).toLong()
+                val storedHeldSpan = env.data.spans.orEmpty().single { it.name == "span-while-write-held" }
+                val storedSpanSeq = checkNotNull(storedHeldSpan.attributes?.findAttributeValue(StateV2Constants.ATTR_SEQ)).toLong()
+
                 assertTrue("Stamp must reflect change before disk write", immediateStampHadNewValue)
-                assertTrue("Span seq must reflect change before disk write", immediateSpanHadNewSeq)
+                assertEquals("Log seq must equal held change seq before disk write", heldEventSeq, immediateLogSeq)
+                assertEquals("Span seq must equal held change seq before disk write", heldEventSeq, immediateSpanSeq)
+                assertEquals("Stored span seq must equal held change seq", heldEventSeq, storedSpanSeq)
                 assertEquals("Replay event must wait for disk write", 0, replayEventsBeforeWrite)
                 assertEquals("Replay event must arrive while part is open", 1, replayEventsWhilePartStillOpen)
 
-                val sessionSpan = checkNotNull(getSingleSessionEnvelope().getSessionPartSpan())
+                val sessionSpan = checkNotNull(env.getSessionPartSpan())
                 val droppedEvents = sessionSpan.attributes?.findAttributeValue("emb.private.applied_limit.state_change_event.drop")
                     ?.toInt()
                 assertNotNull("Expected state_change_event drops to be counted", droppedEvents)

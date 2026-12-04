@@ -110,7 +110,14 @@ internal class StatePartBoundaryAndReplayTest {
             stateJournalLifecycle = throwingLifecycle,
         )
 
+        // Part start makes no file calls on the calling thread; files appear only once the worker runs
+        executor.blockingMode = true
         writer.onSessionPartStarted(clock.now(), "usid-1", "part-1")
+        assertTrue(sessionsDir.listFiles().orEmpty().isEmpty())
+        executor.blockingMode = false
+        executor.runCurrentlyBlocked()
+        assertTrue(sessionsDir.listFiles().orEmpty().isNotEmpty())
+
         writer.onSessionPartEnded("part-1", crashing = false, mayStartNextPart = true)
         writer.onSessionPartStarted(clock.now() + 100L, "usid-1", "part-2")
 

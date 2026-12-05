@@ -91,9 +91,9 @@ class SessionPartWriterImpl(
     private val carriedOverSpans = ArrayDeque<Span>()
 
     /**
-     * Parts that have ended and whose state journal is still open, guarded by [bufferLock]. A part's journal stays
-     * open until the one for the following part starts, so that no state change falls between two parts that follow each other,
-     * and the part is only handed on for delivery once its journal has what it closes with.
+     * Parts that have ended and whose state journal is still open, guarded by [bufferLock]. An ended part keeps its
+     * journal until the next part's journal opens, which leaves no moment without a journal while one part hands over
+     * to the next, and it is only passed on for delivery once that journal has its closing record.
      */
     private val endedWithOpenJournal = ArrayList<EndedPart>()
 

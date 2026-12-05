@@ -231,8 +231,8 @@ internal fun createRealSdkInstance(
         }
     }
 
-    // the switch is read once, here: a process records state one way from its start to its end. The recorder is
-    // made before anything is built that stamps a log or a span from it
+    // whether state is journaled is settled here, a single time, so that one process never records state both ways.
+    // The recorder is made before anything is built that stamps a log or a span from it
     val stateRecorder: StateRecorder? = init("state-recorder") {
         if (configService.isStateJournalEnabled()) {
             StateRecorder(

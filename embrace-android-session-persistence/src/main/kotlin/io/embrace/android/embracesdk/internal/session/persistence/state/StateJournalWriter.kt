@@ -23,8 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Writes one session part's journal. Records are taken on any thread, in the order the recorder gives them, and
- * appended by the [worker] alone, so the file always holds the start of what was handed over with nothing missing
- * before its last record.
+ * appended by the [worker] alone. What a dead process leaves behind is therefore a prefix of the records it was
+ * given: the tail may be lost, never a record in between.
  *
  * The first record that cannot be appended stops this part's journal for good: later records are refused even if they
  * would fit, as a file with a hole in it would give wrong values without saying so.

@@ -70,8 +70,8 @@ internal class EmbraceLogRecordProcessor(
         if (stamp == null) {
             logRecordExporter.exportInline(listOf(log))
         } else {
-            // Embrace's copy is stored first, so that what is then put on the record for the app's receivers
-            // can never be in it
+            // the copy for Embrace is taken before the record gets its attributes for the app's receivers, which
+            // keeps those out of the copy
             logRecordExporter.exportInline(log, log.toEmbracePayload(stamp)) { stamp.stamp(log, attributes) }
         }
     }

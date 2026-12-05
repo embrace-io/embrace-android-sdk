@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.otel.logs.SdkLogMark
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
@@ -19,6 +20,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.DeadProcessStamp
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
@@ -44,18 +46,31 @@ class TelemetryDestinationImpl(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        deadProcessState: DeadProcessStamp?,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        // a single clock read feeds both the logged-at attribute and observedTimestamp
+        val loggedAtMs = clock.now()
+        val logTimeMs = timestampMs ?: loggedAtMs
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
-        val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
+        val mark = SdkLogMark(
+            loggedAtMs = loggedAtMs,
+            givenTime = timestampMs != null,
+            kind = when (schemaType) {
+                is SchemaType.NativeCrash -> SdkLogMark.Kind.NATIVE_CRASH
+                is SchemaType.AeiLog -> SdkLogMark.Kind.EXIT_RECORD
+                else -> SdkLogMark.Kind.ORDINARY
+            },
+            deadProcessState = deadProcessState,
+        )
         loggerSupplier().emit(
             body = message,
-            timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            timestamp = TimeUnit.MILLISECONDS.toNanos(logTimeMs),
+            observedTimestamp = TimeUnit.MILLISECONDS.toNanos(loggedAtMs),
+            context = mark.toContext(),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

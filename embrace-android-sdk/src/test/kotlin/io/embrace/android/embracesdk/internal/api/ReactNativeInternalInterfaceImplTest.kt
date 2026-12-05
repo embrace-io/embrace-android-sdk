@@ -58,6 +58,7 @@ internal class ReactNativeInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = FakeInternalTelemetryService(),
+            stateRecorder = null,
         )
     }
 
@@ -107,6 +108,7 @@ internal class ReactNativeInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = FakeInternalTelemetryService(),
+            stateRecorder = null,
         )
 
         impl.setJavaScriptBundleUrl(context, "index.android.bundle")

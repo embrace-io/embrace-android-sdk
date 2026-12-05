@@ -441,6 +441,10 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                // no successor part: the ended part goes to delivery here, after its journal close is queued
+                errorHandler.guardSdkCode(SdkErrorType.StateJournalLifecycleFail) {
+                    sessionPartWriter?.onPartChangeComplete()
+                }
                 userSessionEvents.deliverPending()
             }
         }

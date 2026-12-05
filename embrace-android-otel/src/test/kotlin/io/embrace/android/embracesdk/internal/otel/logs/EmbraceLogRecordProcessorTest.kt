@@ -2,6 +2,7 @@
 
 package io.embrace.android.embracesdk.internal.otel.logs
 
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.fakes.TestUuidSource
@@ -32,6 +33,7 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA },
             logRecordExporter = logRecordExporter,
+            stamper = LogStamper(FakeClock(), { null }, plainFormWanted = false),
         )
     }
 
@@ -75,6 +77,7 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA - EmbCommonAttributes.EMB_EXPERIMENTS },
             logRecordExporter = logRecordExporter,
+            stamper = LogStamper(FakeClock(), { null }, plainFormWanted = false),
         )
         val log = FakeReadWriteLogRecord().apply {
             setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoofed")

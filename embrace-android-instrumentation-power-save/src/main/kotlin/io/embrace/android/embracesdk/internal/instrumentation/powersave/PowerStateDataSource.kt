@@ -38,7 +38,8 @@ class PowerStateDataSource(
 
     private fun onPowerSaveModeChanged(powerSaveMode: Boolean) {
         val timestamp = clock.now()
-        if (getCurrentStateValue() != PowerMode.UNKNOWN || powerSaveMode) {
+        // where state capture v2 runs, normal is reported as well as low, so every log says which
+        if (stateCaptureV2 || getCurrentStateValue() != PowerMode.UNKNOWN || powerSaveMode) {
             onStateChange(
                 newState = if (powerSaveMode) {
                     PowerMode.LOW

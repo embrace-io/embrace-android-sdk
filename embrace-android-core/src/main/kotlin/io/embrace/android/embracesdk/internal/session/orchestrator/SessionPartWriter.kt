@@ -19,6 +19,12 @@ interface SessionPartWriter {
     fun onSessionPartEnded(sessionPartId: String, crashing: Boolean = false)
 
     /**
+     * Called once a session part transition finishes. When no new part followed, the ended part's state journal is closed here
+     * and the part is passed on for delivery.
+     */
+    fun onPartChangeComplete()
+
+    /**
      * User information has changed and should be persisted.
      */
     fun onMetadataChanged()

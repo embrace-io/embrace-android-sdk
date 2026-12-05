@@ -3,6 +3,7 @@
 package io.embrace.android.embracesdk.internal.resurrection
 
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStore
 import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStore.Companion.createNativeCrashEnvelopeMetadata
@@ -21,6 +22,9 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.getUserSessionProperties
+import io.embrace.android.embracesdk.internal.state.DeadProcessStamp
+import io.embrace.android.embracesdk.internal.state.StateAttributes
+import io.embrace.android.embracesdk.internal.state.delivery.DeadPartState
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
@@ -55,16 +59,19 @@ class SessionPartResurrector(
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long? = null,
         sendNativeCrash: (send: () -> Unit) -> Unit = { send -> send() },
+        deadState: DeadPartState? = null,
     ): Envelope<SessionPartPayload>? {
         val deadSessionPartSpan = deadPart.getSessionPartSpan()
         val sessionPartId = deadSessionPartSpan?.resolveSessionPartIdForCrashMatch()
+        // with state capture v2 the crash names the process its part's span or journal names, and none where neither does
+        val crashProcessIdentifier = if (deadState != null) deadState.processIdentifier else processIdentifier
 
         val nativeCrash = if (nativeCrashService != null && sessionPartId != null) {
             nativeCrashProvider(sessionPartId)?.also { crash ->
                 sendNativeCrash {
                     val nativeCrashEnvelopeMetadata = createNativeCrashEnvelopeMetadata(
                         sessionPartId = sessionPartId,
-                        processIdentifier = processIdentifier,
+                        processIdentifier = crashProcessIdentifier,
                         userSessionId = crash.userSessionId,
                     )
 
@@ -78,7 +85,7 @@ class SessionPartResurrector(
                         nativeCrash = crash,
                         userSessionProperties = deadPart.getUserSessionProperties(),
                         metadata = buildMap {
-                            put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
+                            crashProcessIdentifier?.let { put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, it) }
                             deadSessionPartSpan.attributes?.findAttributeValues(
                                 setOf(
                                     EmbSessionAttributes.EMB_STATE,
@@ -86,6 +93,8 @@ class SessionPartResurrector(
                                 ),
                             )?.let(::putAll)
                         },
+                        // an empty part id names no part, so nothing ties the crash to this part's journal
+                        deadProcessState = deadState?.stamp?.takeIf { sessionPartId.isNotEmpty() },
                     )
 
                     onNativeCrashProcessed(crash)
@@ -100,7 +109,46 @@ class SessionPartResurrector(
             userSessionTerminationReason = userSessionTerminationReason,
             isBackgroundOnly = isBackgroundOnly,
             lastWrittenMs = lastWrittenMs,
+            endSeq = deadState?.endSeq,
         )
+    }
+
+    /**
+     * Sends the native crash matched by the folder's [sessionPartId] when the dead part has no session part span. Its log uses the
+     * journal's [processIdentifier], background process state and [stamp], plus the part's persisted resource and metadata.
+     */
+    fun sendCrashOfPartWithoutSpan(
+        deadPart: Envelope<SessionPartPayload>,
+        sessionPartId: String,
+        processIdentifier: String,
+        stamp: DeadProcessStamp?,
+        nativeCrashService: NativeCrashService,
+        nativeCrashProvider: (String) -> NativeCrashData?,
+        onNativeCrashProcessed: (NativeCrashData) -> Unit,
+    ) {
+        if (sessionPartId.isEmpty()) {
+            return
+        }
+        val crash = nativeCrashProvider(sessionPartId) ?: return
+        cachedLogEnvelopeStore.create(
+            storedTelemetryMetadata = createNativeCrashEnvelopeMetadata(
+                sessionPartId = sessionPartId,
+                processIdentifier = processIdentifier,
+                userSessionId = crash.userSessionId,
+            ),
+            resource = deadPart.resource ?: EnvelopeResource(),
+            metadata = deadPart.metadata ?: EnvelopeMetadata(),
+        )
+        nativeCrashService.sendNativeCrash(
+            nativeCrash = crash,
+            userSessionProperties = emptyMap(),
+            metadata = mapOf(
+                EmbSessionAttributes.EMB_PROCESS_IDENTIFIER to processIdentifier,
+                EmbSessionAttributes.EMB_STATE to ProcessState.BACKGROUND.description,
+            ),
+            deadProcessState = stamp,
+        )
+        onNativeCrashProcessed(crash)
     }
 
     /**
@@ -112,6 +160,7 @@ class SessionPartResurrector(
         userSessionTerminationReason: String?,
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long?,
+        endSeq: Long?,
     ): Envelope<SessionPartPayload>? {
         val completedSpanIds = data.spans?.map { it.spanId }?.toSet() ?: emptySet()
         val snapshots = data.spanSnapshots
@@ -129,7 +178,7 @@ class SessionPartResurrector(
         // span times.
         val estimatedEndTimeMs = lastWrittenMs ?: estimateEndTimeMs(persistedSpans, snapshots.orEmpty())
         val failedSpans = snapshots
-            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())) }
+            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())).withEndSeq(endSeq) }
             ?: emptyList()
         val completedSpans = persistedSpans + failedSpans
         val sessionPartSpan = completedSpans.singleOrNull { it.hasEmbraceAttribute(EmbType.Ux.Session) } ?: return null
@@ -179,6 +228,19 @@ class SessionPartResurrector(
     }
 
     private fun Span.startTimeMs(): Long = (startTimeNanos ?: 0L).nanosToMillis()
+
+    /**
+     * Adds [endSeq] (the journal's highest sequence number) to a span left open by a dead process, but only when it exceeds the span's
+     * start sequence, taken as 0 when absent.
+     */
+    private fun Span.withEndSeq(endSeq: Long?): Span {
+        val startSeq = attributes?.findAttributeValue(StateAttributes.SEQ)?.toLongOrNull() ?: 0L
+        return if (endSeq != null && endSeq > startSeq) {
+            copy(attributes = attributes.orEmpty() + Attribute(StateAttributes.END_SEQ, endSeq.toString()))
+        } else {
+            this
+        }
+    }
 
     /**
      * Attribute marking this session part as belonging to a background-only user session.

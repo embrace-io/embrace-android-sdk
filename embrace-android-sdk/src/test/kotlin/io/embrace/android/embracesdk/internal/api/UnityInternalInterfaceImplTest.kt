@@ -35,6 +35,7 @@ internal class UnityInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = FakeInternalTelemetryService(),
+            stateRecorder = null,
         )
     }
 

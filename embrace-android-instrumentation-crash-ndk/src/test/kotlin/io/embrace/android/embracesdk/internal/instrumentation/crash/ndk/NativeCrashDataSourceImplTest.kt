@@ -58,6 +58,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = testNativeCrashData,
             userSessionProperties = mapOf(sessionPropertyName to "value"),
             metadata = mapOf(EmbSessionAttributes.EMB_STATE to "background"),
+            deadProcessState = null,
         )
 
         with(args.destination.logEvents.single()) {
@@ -101,6 +102,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = crash,
             userSessionProperties = emptyMap(),
             metadata = emptyMap(),
+            deadProcessState = null,
         )
 
         with(args.destination.logEvents.single()) {
@@ -129,6 +131,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = crash,
             userSessionProperties = emptyMap(),
             metadata = emptyMap(),
+            deadProcessState = null,
         )
 
         with(args.destination.logEvents.single()) {
@@ -165,6 +168,7 @@ internal class NativeCrashDataSourceImplTest {
                 nativeCrash = testNativeCrashData.copy(nativeCrashId = id, crash = null, symbols = null),
                 userSessionProperties = emptyMap(),
                 metadata = emptyMap(),
+                deadProcessState = null,
             )
         }
 
@@ -181,6 +185,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = testNativeCrashData.copy(crash = null, symbols = null),
             userSessionProperties = emptyMap(),
             metadata = emptyMap(),
+            deadProcessState = null,
         )
 
         val attributes = args.destination.logEvents.single().schemaType.attributes()
@@ -197,6 +202,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = testNativeCrashData.copy(crash = null, symbols = null),
             userSessionProperties = emptyMap(),
             metadata = emptyMap(),
+            deadProcessState = null,
         )
 
         assertTrue(args.destination.logEvents.isEmpty())

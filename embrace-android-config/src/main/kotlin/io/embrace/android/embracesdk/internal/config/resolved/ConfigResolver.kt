@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.config.resolved
 import io.embrace.android.embracesdk.internal.config.instrumented.PersistenceLocalConfigImpl
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.InstrumentedConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.state.StateRendering
 
 fun resolveConfig(local: InstrumentedConfig, remote: RemoteConfig?, bucket: Lazy<Float>): EmbraceConfig = EmbraceConfig(
     breadcrumb = { resolveBreadcrumb(local, remote) },
@@ -118,6 +119,11 @@ fun resolveAutoDataCapture(
         uiLoadTracingTraceAll = { features.isUiLoadTracingTraceAll() && uiLoadEnabledRemotely },
         endStartupWithAppReadyEnabled = features::isEndStartupWithAppReadyEnabled,
         stateCaptureEnabled = { rolloutEnabled(remote?.pctStateCaptureEnabledV2, bucket) },
+        stateCaptureV2Enabled = { rolloutEnabled(remote?.pctStateCaptureV2Enabled, bucket) },
+        stateRendering = {
+            // unrecognized text falls back to the default rendering
+            features.getStateRendering()?.let { text -> StateRendering.values().firstOrNull { it.configValue == text } }
+        },
         networkCallbackConnectivityServiceEnabled = {
             rolloutEnabled(remote?.pctNetworkCallbackConnectivityServiceEnabled, bucket)
         },

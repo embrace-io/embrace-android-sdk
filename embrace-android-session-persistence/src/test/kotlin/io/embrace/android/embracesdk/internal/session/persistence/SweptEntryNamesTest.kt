@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.session.persistence
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
+import io.embrace.android.embracesdk.internal.session.persistence.journal.STATE_JOURNAL_FILE_NAME
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,6 +59,7 @@ internal class SweptEntryNamesTest {
                 SessionPartFile.entries.forEach { file ->
                     assertTrue("${file.fileName} rejected", allowed(listOf(dirName, file.fileName)))
                 }
+                assertTrue("$STATE_JOURNAL_FILE_NAME rejected", allowed(listOf(dirName, STATE_JOURNAL_FILE_NAME)))
             }
         }
     }

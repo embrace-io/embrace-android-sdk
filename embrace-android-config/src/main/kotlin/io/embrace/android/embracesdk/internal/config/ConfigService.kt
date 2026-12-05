@@ -51,6 +51,12 @@ interface ConfigService {
     val enabledPctRollouts: List<String>
 
     /**
+     * True when state capture v2 is active for this process. Requires the v2 remote flag, v1 state capture, per-file session part
+     * storage and the Kotlin OTel implementation; resolved once at startup.
+     */
+    val stateCaptureV2Enabled: Boolean
+
+    /**
      * The app framework that is currently in use.
      */
     val appFramework: AppFramework

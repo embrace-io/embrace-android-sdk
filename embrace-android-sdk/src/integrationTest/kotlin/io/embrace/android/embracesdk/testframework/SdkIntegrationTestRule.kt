@@ -147,6 +147,7 @@ internal class SdkIntegrationTestRule(
         testCaseAction: EmbraceActionInterface.() -> Unit,
         assertAction: EmbracePayloadAssertionInterface.() -> Unit = {},
         otelExportAssertion: EmbraceOtelExportAssertionInterface.() -> Unit = {},
+        harnessLogExporter: Boolean = true,
     ) {
         val localConfig = otelSdkMode.applyTo(instrumentedConfig)
         val persistedConfig = otelSdkMode.applyTo(persistedRemoteConfig)
@@ -193,7 +194,10 @@ internal class SdkIntegrationTestRule(
             preSdkStartAction(preSdkStart)
             //TODO: Filtered span and log exporters should be migrated to Kotlin.
             sdkStateHolder.api.addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
-            sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            // a test of an app with no log exporter of its own leaves the harness's out as well
+            if (harnessLogExporter) {
+                sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            }
 
             // persist config here before the SDK starts up: the SDK reads it during start()
             persistConfig(persistedConfig)

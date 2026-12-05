@@ -27,6 +27,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.otel.state.OtelStateCapture
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.UuidSource
@@ -35,10 +36,14 @@ import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
 /**
  * [useKotlinSdk] selects the opentelemetry-kotlin implementation that backs the OTel module.
  * [clock] supplies every timestamp the recorded telemetry carries.
+ * [eventMetadataProvider] adds to every log what the SDK adds from its state, and [stateCaptureProvider] gives state capture v2's
+ * stamp and link where it runs.
  */
 internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
+    private val eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
+    private val stateCaptureProvider: () -> OtelStateCapture? = { null },
 ) {
 
     private val initServices = TestInitServices(clock)
@@ -63,6 +68,9 @@ internal class TelemetryDestinationHarness(
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
+                eventMetadataProvider = eventMetadataProvider,
+                clock = initServices.clock,
+                stateCaptureProvider = stateCaptureProvider,
             ),
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,
@@ -151,7 +159,7 @@ internal class TelemetryDestinationHarness(
         val instrumentedConfig: InstrumentedConfig = InstrumentedConfigImpl
     }
 
-    private object NoopInternalTelemetryService : InternalTelemetryService {
+    internal object NoopInternalTelemetryService : InternalTelemetryService {
         override fun onPublicApiCalled(name: String) {
         }
 

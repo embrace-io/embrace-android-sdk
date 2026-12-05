@@ -201,4 +201,11 @@ interface EnabledFeatureConfig {
      * sdk_config.automatic_data_capture.activity_process_lifecycle_tracker_enabled
      */
     fun isActivityProcessLifecycleTrackerEnabled(): Boolean = false
+
+    /**
+     * The rendering of state an app's own exporters are given, as the text the config file holds, or null where it holds none.
+     *
+     * sdk_config.app_state.rendering
+     */
+    fun getStateRendering(): String? = null
 }

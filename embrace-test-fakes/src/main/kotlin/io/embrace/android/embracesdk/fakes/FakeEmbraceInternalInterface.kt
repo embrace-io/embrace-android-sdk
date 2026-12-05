@@ -19,4 +19,10 @@ class FakeEmbraceInternalInterface(
 
     override fun setHostedPlatformVersion(version: String?) {
     }
+
+    val reportedStates: MutableList<Triple<String?, String?, Long>> = mutableListOf()
+
+    override fun reportState(name: String?, value: String?, timestampMs: Long) {
+        reportedStates.add(Triple(name, value, timestampMs))
+    }
 }

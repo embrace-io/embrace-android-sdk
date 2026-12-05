@@ -4,34 +4,42 @@ package io.embrace.android.embracesdk.internal.otel.logs
 
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
-import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.export.OperationResultCode
-import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecord
 import io.opentelemetry.kotlin.semconv.LogAttributes
 
 /**
  * A [LogRecordProcessor] that adds the attributes Embrace requires on every log record, then exports it.
+ *
+ * A record the SDK made for an app's own exporters alone, which the mark in its context says, carries nothing of the SDK's but its
+ * record id and is kept from Embrace. Any other is stamped with state, and with when it was logged, as [stamper] works out.
  */
 internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
-    private val logRecordExporter: InlineExporter<LogRecordData>,
+    private val logRecordExporter: StampingLogExporter,
+    private val stamper: LogStamper,
 ) : LogRecordProcessor {
 
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
 
     override fun onEmit(log: ReadWriteLogRecord, context: Context) {
         val attributes = log.attributes
+        val mark = context.get(SdkLogMark.KEY)
 
         if (!attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
             log.setStringAttribute(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
+        }
+
+        if (mark?.kind == SdkLogMark.Kind.STATE_EVENT) {
+            logRecordExporter.exportToAppOnly(log)
+            return
         }
 
         if (!attributes.ignoreCurrentProcessMetadata()) {
@@ -58,7 +66,12 @@ internal class EmbraceLogRecordProcessor(
 
         // exported on the calling thread: a crash log has to reach the sink before crash teardown
         // persists the payload and the process dies. See [InlineExporter].
-        logRecordExporter.exportInline(listOf(log))
+        val stamp = stamper.stamp(log, mark)
+        if (stamp == null) {
+            logRecordExporter.exportInline(listOf(log))
+        } else {
+            logRecordExporter.exportStamped(log, stamp)
+        }
     }
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success

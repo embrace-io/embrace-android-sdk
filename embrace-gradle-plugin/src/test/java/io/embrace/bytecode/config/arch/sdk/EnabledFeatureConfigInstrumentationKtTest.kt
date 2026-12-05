@@ -2,6 +2,7 @@ package io.embrace.bytecode.config.arch.sdk
 
 import io.embrace.bytecode.config.model.AppExitInfoLocalConfig
 import io.embrace.bytecode.config.model.AppLocalConfig
+import io.embrace.bytecode.config.model.AppStateLocalConfig
 import io.embrace.bytecode.config.model.AutomaticDataCaptureLocalConfig
 import io.embrace.bytecode.config.model.BackgroundActivityLocalConfig
 import io.embrace.bytecode.config.model.ComposeLocalConfig
@@ -240,5 +241,25 @@ class EnabledFeatureConfigInstrumentationKtTest {
         ).forEach { method ->
             verifyConfigMethodVisitor(instrumentation, method)
         }
+    }
+
+    @Test
+    fun `the state rendering reaches the SDK as its name, and none where it is not set`() {
+        verifyConfigMethodVisitor(
+            createEnabledFeatureConfigInstrumentation(cfg),
+            ConfigMethod("getStateRendering", "()Ljava/lang/String;", null),
+        )
+        val instrumentation = createEnabledFeatureConfigInstrumentation(
+            cfg.copy(
+                embraceConfig = EmbraceVariantConfig(
+                    null,
+                    null,
+                    true,
+                    SdkLocalConfig(appState = AppStateLocalConfig(rendering = AppStateLocalConfig.Rendering.VERBOSE)),
+                    null,
+                ),
+            ),
+        )
+        verifyConfigMethodVisitor(instrumentation, ConfigMethod("getStateRendering", "()Ljava/lang/String;", "verbose"))
     }
 }

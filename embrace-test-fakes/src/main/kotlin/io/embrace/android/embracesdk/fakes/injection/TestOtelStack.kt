@@ -19,12 +19,14 @@ import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.spans.TracingApiDelegate
+import io.embrace.android.embracesdk.internal.state.snapshot.StateSnapshots
 import io.embrace.android.embracesdk.spans.TracingApi
 
 class TestOtelStack(
     initServices: TestInitServices,
     configService: ConfigService,
     externalOtelConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    stateSnapshots: StateSnapshots? = null,
 ) {
     private val openTelemetryClock = EmbClock(initServices.clock)
 
@@ -41,6 +43,9 @@ class TestOtelStack(
             uuidSource = initServices.uuidSource,
             errorHandler = initServices.errorHandler,
             externalOtelConfig = externalOtelConfig,
+            clock = initServices.clock,
+            stateSnapshotsProvider = { stateSnapshots },
+            configuredStateRendering = configService.config.appState.rendering,
         )
     }
 

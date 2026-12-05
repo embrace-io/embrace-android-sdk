@@ -18,7 +18,9 @@ import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
+import io.embrace.android.embracesdk.internal.otel.state.SdkLogContexts
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.snapshot.DeadProcessStamp
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
@@ -35,6 +37,8 @@ class TelemetryDestinationImpl(
     private val currentSessionPartSpan: CurrentSessionPartSpan,
 ) : TelemetryDestination {
 
+    private val sdkLogContexts = SdkLogContexts()
+
     override var sessionUpdateAction: (() -> Unit)? = null
     override var currentStatesProvider: () -> Map<String, Any> = { emptyMap() }
 
@@ -44,18 +48,21 @@ class TelemetryDestinationImpl(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        aboutProcess: DeadProcessStamp?,
     ) {
-        val logTimeMs = timestampMs ?: clock.now()
+        // one reading says when the log was logged, whatever time it was given
+        val loggedAtMs = clock.now()
+        val logTimeMs = timestampMs ?: loggedAtMs
         val severityNumber = when (severity) {
             LogSeverity.INFO -> SeverityNumber.INFO
             LogSeverity.WARNING -> SeverityNumber.WARN
             LogSeverity.ERROR -> SeverityNumber.ERROR
         }
-        val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
         loggerSupplier().emit(
             body = message,
-            timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
+            timestamp = TimeUnit.MILLISECONDS.toNanos(logTimeMs),
+            observedTimestamp = TimeUnit.MILLISECONDS.toNanos(loggedAtMs),
+            context = sdkLogContexts.contextFor(givenTime = timestampMs != null, aboutProcess = aboutProcess),
             severityNumber = severityNumber,
             severityText = getSeverityText(severityNumber),
         ) {

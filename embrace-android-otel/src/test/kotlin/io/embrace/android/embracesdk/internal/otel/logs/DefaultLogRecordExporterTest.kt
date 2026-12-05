@@ -6,6 +6,8 @@ import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
+import io.embrace.android.embracesdk.internal.otel.sdk.StoreDataResult
+import io.embrace.android.embracesdk.internal.payload.Log
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
@@ -128,5 +130,52 @@ internal class DefaultLogRecordExporterTest {
 
         assertTrue(logSink.logsForNextBatch().isEmpty())
         assertTrue(externalExporter.exportedLogs.isEmpty())
+    }
+
+    @Test
+    fun `the stored copy is stored before the record is changed for the app's exporters`() {
+        val logSink: LogSink = LogSinkImpl(FakeErrorHandler())
+        val external = FakeLogRecordExporter()
+        val record = FakeReadWriteLogRecord(body = "log")
+        val embraceCopy = record.toEmbracePayload()
+        var storedWhenChanged = -1
+
+        val result = exporter(logSink, listOf(external)).exportInline(record, embraceCopy) {
+            storedWhenChanged = logSink.storedLogCount()
+            record.setStringAttribute("added-after-store", "value")
+        }
+
+        assertEquals(OperationResultCode.Success, result)
+        assertEquals(1, storedWhenChanged)
+        assertEquals(listOf(embraceCopy), logSink.logsForNextBatch())
+        assertEquals("value", external.exportedLogs.single().attributes["added-after-store"])
+    }
+
+    @Test
+    fun `a record whose copy is not stored is still changed and is withheld from the app's exporters`() {
+        val failingSink = object : LogSink by LogSinkImpl(FakeErrorHandler()) {
+            override fun storeLogs(logs: List<Log>): StoreDataResult = StoreDataResult.FAILURE
+        }
+        val external = FakeLogRecordExporter()
+        val record = FakeReadWriteLogRecord(body = "log")
+
+        val result = exporter(failingSink, listOf(external)).exportInline(record, record.toEmbracePayload()) {
+            record.setStringAttribute("added-after-store", "value")
+        }
+
+        assertEquals(OperationResultCode.Failure, result)
+        assertEquals("value", record.attributes["added-after-store"])
+        assertTrue(external.exportedLogs.isEmpty())
+    }
+
+    @Test
+    fun `a record for the app's exporters alone is never stored`() {
+        val logSink: LogSink = LogSinkImpl(FakeErrorHandler())
+        val external = FakeLogRecordExporter()
+
+        exporter(logSink, listOf(external)).exportToApp(FakeReadWriteLogRecord(body = "for the app"))
+
+        assertEquals(0, logSink.storedLogCount())
+        assertEquals("for the app", external.exportedLogs.single().body)
     }
 }

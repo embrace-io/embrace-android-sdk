@@ -16,6 +16,11 @@ class DeadProcessStamp private constructor(
     companion object {
 
         /**
+         * For a log about another process that carries none of that process's values, and never this one's.
+         */
+        val NO_VALUES: DeadProcessStamp = DeadProcessStamp(StateSnapshot.EMPTY, emptySet())
+
+        /**
          * @param values each state's last known value, ordered as the dead process's own stamps were
          */
         fun of(sequence: Long, values: Map<String, StateValue>, staleNames: Set<String>): DeadProcessStamp {

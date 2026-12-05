@@ -55,11 +55,13 @@ class StateJournalWriter internal constructor(
     private val stopCounted = AtomicBoolean(false)
     private val drainRunnable = Runnable(::drainQueue)
 
+    // Refuses new records once true; already-queued records continue draining unless discardQueued is also true.
     @Volatile
     private var stopped: Boolean = false
 
+    // Set only after a worker write failure or hand-over failure so the worker drops remaining queued records.
     @Volatile
-    private var workerStopped: Boolean = false
+    private var discardQueued: Boolean = false
 
     @Volatile
     var closeAttempted: Boolean = false
@@ -88,7 +90,10 @@ class StateJournalWriter internal constructor(
         return enqueue(PendingEntry.Close(data, StateJournalRecordHandle()))
     }
 
-    fun markStoppedWithoutWrite() {
+    /**
+     * Refuses further records without writing a stop record; any record already queued still drains.
+     */
+    fun stopAcceptingRecords() {
         stopped = true
     }
 
@@ -135,7 +140,7 @@ class StateJournalWriter internal constructor(
         }
         if (!submitted) {
             stopped = true
-            workerStopped = true
+            discardQueued = true
             dropAllPending()
             draining.set(false)
             return false
@@ -162,7 +167,7 @@ class StateJournalWriter internal constructor(
     private fun drainPendingOnWorker() {
         var entry = queue.poll()
         while (entry != null) {
-            if (workerStopped || closedRecordWritten) {
+            if (discardQueued || closedRecordWritten) {
                 entry.handle.markDropped()
             } else {
                 processEntry(entry)
@@ -316,7 +321,7 @@ class StateJournalWriter internal constructor(
 
     private fun stopFromWorker(handle: StateJournalRecordHandle) {
         stopped = true
-        workerStopped = true
+        discardQueued = true
         handle.markDropped()
         recordStopCount()
     }

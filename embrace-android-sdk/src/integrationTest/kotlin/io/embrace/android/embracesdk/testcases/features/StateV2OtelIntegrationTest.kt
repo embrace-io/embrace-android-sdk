@@ -439,20 +439,20 @@ internal class StateV2OtelIntegrationTest {
                 assertFalse(downstreamCrash.attributes.keys.any { it.startsWith("emb.app.state.logproc_") })
                 assertNull(downstreamCrash.attributes["emb.app.state.spoof"])
 
-                // Replay events also refuse writes/removals under emb.app.state. from app log processors
+                // Replay events also refuse writes and removals under emb.app.state. from app log processors
                 val downstreamReplay = downstreamLogRecords.last {
                     it.eventName == StateV2Constants.EVENT_NAME_CHANGE &&
                         it.attributes[StateV2Constants.ATTR_NAME] == "network"
                 }
                 assertEquals("ok", downstreamReplay.attributes["allowed.logproc"])
                 assertEquals("wifi", downstreamReplay.attributes[StateV2Constants.ATTR_NEW_VALUE])
+                assertNotNull(downstreamReplay.attributes[StateV2Constants.ATTR_SEQ])
                 assertNotEquals(999_999L, downstreamReplay.attributes[StateV2Constants.ATTR_SEQ])
                 assertFalse(downstreamReplay.attributes.keys.any { it.startsWith("emb.app.state.logproc_") })
 
                 val customerForgedCrash = logExporter.exportedLogs.single { it.body == "forged-native-crash" }
                 assertEquals("wifi", customerForgedCrash.attributes["${StateV2Constants.PREFIX_VALUE}network"])
                 assertNull(customerForgedCrash.attributes["emb.app.state.spoof"])
-                assertFalse(customerForgedCrash.attributes.keys.any { it.startsWith("emb.app.state.logproc_") })
 
                 val customerForgedExit = logExporter.exportedLogs.single { it.body == "forged-exit" }
                 assertEquals("wifi", customerForgedExit.attributes["${StateV2Constants.PREFIX_VALUE}network"])

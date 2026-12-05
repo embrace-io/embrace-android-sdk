@@ -6,14 +6,16 @@ package io.embrace.android.embracesdk.internal.session.persistence
 sealed class StateJournalReadResult {
 
     /**
-     * Returned when no `state_journal.pb` file exists or reading terminates with
-     * [ProtoFrame.EndOfStream] or [ProtoFrame.TornTail] before a complete opening record is read.
+     * Returned when no `state_journal.pb` file exists, the file is empty, reading terminates
+     * mid-varint inside the version header, or reading terminates with [ProtoFrame.EndOfStream] or
+     * [ProtoFrame.TornTail] after a valid version header before a complete opening record is read.
      */
     object Absent : StateJournalReadResult()
 
     /**
-     * Returned when a file is present with an unsupported or missing version header, a non-opening
-     * first record, an undecodable first record, or an I/O error before the opening record finishes.
+     * Returned when a file begins with bytes that are not a supported version header or its start,
+     * has a non-opening or undecodable first record, or fails with an I/O error before the opening
+     * record finishes.
      */
     object Unusable : StateJournalReadResult()
 

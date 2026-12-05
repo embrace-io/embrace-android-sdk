@@ -57,7 +57,7 @@ class StateJournalReader(
     private fun readVersionHeader(frameReader: ProtoFrameReader): StateJournalReadResult? {
         return when (val versionFrame = frameReader.nextFrame(STATE_JOURNAL_RECORD_TAG)) {
             ProtoFrame.EndOfStream -> StateJournalReadResult.Absent
-            is ProtoFrame.TornTail -> if (versionFrame.isVersionHeaderPrefix) {
+            is ProtoFrame.TornTail -> if (versionFrame.varintTag == STATE_JOURNAL_VERSION_TAG) {
                 StateJournalReadResult.Absent
             } else {
                 StateJournalReadResult.Unusable

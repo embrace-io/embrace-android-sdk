@@ -148,7 +148,7 @@ internal class StatePartBoundaryAndReplayTest {
     }
 
     @Test
-    fun `recorder throw after new opening is handed over keeps opening, writes no stop record, and delivers truncated`() {
+    fun `lifecycle throw after opening record is queued keeps opening without stop record and reads back truncated`() {
         val sessionsDir = tempFolder.newFolder("sessions-throw-after-open")
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)
         val telemetry = FakeInternalTelemetryService()
@@ -461,6 +461,41 @@ internal class StatePartBoundaryAndReplayTest {
             envBothEmpty.nativeCrashService.nativeCrashMetadataSent.single()
                 .containsKey(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER),
         )
+
+        // 4. Truncated version header [0x08] is not counted as unread; non-version leading byte [0x12] is counted once and not tracked
+        val envVersion = ReaderEnv(tempFolder.newFolder("s5-ver-count"), clock, stateV2Active = true)
+        val dirTruncVer = SessionPartDirectory(clock.now(), "uuid-5e", "usid-5e", "part-trunc-ver")
+        envVersion.writePartFiles(
+            dir = dirTruncVer,
+            completedSpans = listOf(sessionSpan(spanId = "span-5e", processId = "dead-proc", partId = "part-trunc-ver")),
+            snapshots = emptyList(),
+            journalProcessId = "dead-proc",
+            journalValues = emptyList(),
+        )
+        File(File(envVersion.sessionsDir, dirTruncVer.dirName), "state_journal.pb").writeBytes(byteArrayOf(0x08))
+        envVersion.reader.readPersistedSessionParts(performingResurrection = true)
+        assertEquals(
+            0,
+            envVersion.telemetry.appliedLimits.count { it == (StateV2Constants.LIMIT_JOURNAL_UNREAD to AppliedLimitType.DROP) },
+        )
+        assertTrue(envVersion.errorHandler.sdkErrorMessages.isEmpty())
+
+        val envNonVer = ReaderEnv(tempFolder.newFolder("s5-non-ver"), clock, stateV2Active = true)
+        val dirNonVer = SessionPartDirectory(clock.now() + 1L, "uuid-5f", "usid-5f", "part-non-ver")
+        envNonVer.writePartFiles(
+            dir = dirNonVer,
+            completedSpans = listOf(sessionSpan(spanId = "span-5f", processId = "dead-proc", partId = "part-non-ver")),
+            snapshots = emptyList(),
+            journalProcessId = "dead-proc",
+            journalValues = emptyList(),
+        )
+        File(File(envNonVer.sessionsDir, dirNonVer.dirName), "state_journal.pb").writeBytes(byteArrayOf(0x12))
+        envNonVer.reader.readPersistedSessionParts(performingResurrection = true)
+        assertEquals(
+            1,
+            envNonVer.telemetry.appliedLimits.count { it == (StateV2Constants.LIMIT_JOURNAL_UNREAD to AppliedLimitType.DROP) },
+        )
+        assertTrue(envNonVer.errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test

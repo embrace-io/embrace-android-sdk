@@ -215,6 +215,12 @@ internal class StateJournalWriterAndReaderTest {
         file.writeBytes(byteArrayOf())
         assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
 
+        // Cut short inside version header
+        for (truncatedVersion in listOf(byteArrayOf(0x08), byteArrayOf(0x08, 0x81.toByte()))) {
+            file.writeBytes(truncatedVersion)
+            assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
+        }
+
         // Version only
         file.writeBytes(STATE_JOURNAL_VERSION_HEADER)
         assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
@@ -239,44 +245,70 @@ internal class StateJournalWriterAndReaderTest {
 
     @Test
     fun `unusable first frames follow decode tracking rules`() {
+        val (partDir, _) = setupPartDir()
+        val file = File(partDir, STATE_JOURNAL_FILE_NAME)
         val readerErrors = FakeErrorHandler(throwOnSdkError = false)
         val reader = StateJournalReader(readerErrors)
 
         // Unsupported version -> Unusable, not tracked
-        val badVersion = byteArrayOf(0x08, 0x02)
-        assertTrue(reader.readFromSource(Buffer().write(badVersion)) is StateJournalReadResult.Unusable)
+        file.writeBytes(byteArrayOf(0x08, 0x02))
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Unusable)
         assertTrue(readerErrors.sdkErrorMessages.isEmpty())
+
+        // Non-version or malformed leading bytes (including overlong key prefix) -> Unusable, not tracked
+        val overTenByteAtStart = byteArrayOf(
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x00,
+        )
+        val overMaxFieldAtStart = byteArrayOf(0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x10, 0x00)
+        for (invalidStart in listOf(
+            byteArrayOf(0x12),
+            byteArrayOf(0x12, 0x05, 0x01),
+            byteArrayOf(0x09),
+            byteArrayOf(0x10),
+            byteArrayOf(0x80.toByte()),
+            byteArrayOf(0x88.toByte()),
+            byteArrayOf(0x88.toByte(), 0x80.toByte()),
+            byteArrayOf(0x88.toByte(), 0x81.toByte()),
+            byteArrayOf(0x00),
+            byteArrayOf(0x0B),
+            overTenByteAtStart,
+            overMaxFieldAtStart,
+        )) {
+            file.writeBytes(invalidStart)
+            assertTrue(
+                "Expected Unusable for ${invalidStart.toList()}",
+                reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Unusable,
+            )
+            assertTrue(readerErrors.sdkErrorMessages.isEmpty())
+        }
 
         // Missing version before record -> Unusable, not tracked
         val openFrame = encodeRecord(
             StateJournalRecord(opening = StateJournalOpen(process_identifier = "p", initial_seq = 0L)),
         )
-        assertTrue(reader.readFromSource(Buffer().write(openFrame)) is StateJournalReadResult.Unusable)
+        file.writeBytes(openFrame)
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Unusable)
         assertTrue(readerErrors.sdkErrorMessages.isEmpty())
 
         // First record is another known kind (change) -> Unusable, not tracked
         val changeFrame = encodeRecord(
             StateJournalRecord(change = StateJournalChange(seq = 1L, state_name = "network", new_value = "wifi")),
         )
-        assertTrue(
-            reader.readFromSource(Buffer().write(STATE_JOURNAL_VERSION_HEADER + changeFrame)) is StateJournalReadResult.Unusable,
-        )
+        file.writeBytes(STATE_JOURNAL_VERSION_HEADER + changeFrame)
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Unusable)
         assertTrue(readerErrors.sdkErrorMessages.isEmpty())
 
         // Second version frame where first record belongs -> Unusable AND tracked as decode error
-        assertTrue(
-            reader.readFromSource(
-                Buffer().write(STATE_JOURNAL_VERSION_HEADER + STATE_JOURNAL_VERSION_HEADER),
-            ) is StateJournalReadResult.Unusable,
-        )
+        file.writeBytes(STATE_JOURNAL_VERSION_HEADER + STATE_JOURNAL_VERSION_HEADER)
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Unusable)
         assertEquals(1, readerErrors.sdkErrorMessages.size)
         assertEquals(SdkErrorType.StateJournalDecodeFail.toString(), readerErrors.sdkErrorMessages[0].msg)
 
         // First record undecodable -> Unusable AND tracked
         val corruptRecord = byteArrayOf(0x12, 0x01, 0x0E)
-        assertTrue(
-            reader.readFromSource(Buffer().write(STATE_JOURNAL_VERSION_HEADER + corruptRecord)) is StateJournalReadResult.Unusable,
-        )
+        file.writeBytes(STATE_JOURNAL_VERSION_HEADER + corruptRecord)
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Unusable)
         assertEquals(2, readerErrors.sdkErrorMessages.size)
     }
 
@@ -913,54 +945,18 @@ internal class StateJournalWriterAndReaderTest {
     }
 
     @Test
-    fun `version header truncation vs invalid version bytes and unchecked decoded record fields`() {
-        // 1. Cut short inside version header -> Absent with zero errors tracked
-        for (truncatedVersion in listOf(
-            byteArrayOf(0x08),
-            byteArrayOf(0x08, 0x81.toByte()),
-            byteArrayOf(0x88.toByte()),
-            byteArrayOf(0x88.toByte(), 0x80.toByte()),
-        )) {
-            val err = FakeErrorHandler(throwOnSdkError = false)
-            val result = StateJournalReader(err).readFromSource(Buffer().write(truncatedVersion))
-            assertTrue("Expected Absent for ${truncatedVersion.toList()}, got $result", result is StateJournalReadResult.Absent)
-            assertTrue(err.sdkErrorMessages.isEmpty())
-        }
-
-        // 2. Non-version bytes (truncated or malformed) at byte 0 -> Unusable with zero decode errors tracked
-        val overTenByteAtStart = byteArrayOf(
-            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
-            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x00,
-        )
-        val overMaxFieldAtStart = byteArrayOf(0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x10, 0x00)
-        for (invalidVersion in listOf(
-            byteArrayOf(0x12),
-            byteArrayOf(0x12, 0x05, 0x01),
-            byteArrayOf(0x09),
-            byteArrayOf(0x10),
-            byteArrayOf(0x80.toByte()),
-            byteArrayOf(0x88.toByte(), 0x81.toByte()),
-            byteArrayOf(0x00),
-            byteArrayOf(0x0B),
-            overTenByteAtStart,
-            overMaxFieldAtStart,
-        )) {
-            val err = FakeErrorHandler(throwOnSdkError = false)
-            val result = StateJournalReader(err).readFromSource(Buffer().write(invalidVersion))
-            assertTrue("Expected Unusable for ${invalidVersion.toList()}, got $result", result is StateJournalReadResult.Unusable)
-            assertTrue("Expected no tracked errors for ${invalidVersion.toList()}", err.sdkErrorMessages.isEmpty())
-        }
-
-        // 3. Decoded record fields outside write-side constraints (non-conforming state name, negative limit) are kept as stored
-        val err3 = FakeErrorHandler(throwOnSdkError = false)
+    fun `decoded record fields outside write-side constraints are kept as stored`() {
+        val (partDir, _) = setupPartDir()
+        val file = File(partDir, STATE_JOURNAL_FILE_NAME)
+        val err = FakeErrorHandler(throwOnSdkError = false)
         val openFrame = encodeRecord(StateJournalRecord(opening = StateJournalOpen("proc-1", 0L, 1L)))
         val weirdChange = encodeRecord(StateJournalRecord(change = StateJournalChange(1L, 10L, "BAD_NAME!", "val")))
         val negStateLimit = encodeRecord(StateJournalRecord(limit = StateJournalLimit("BAD_NAME!", -5, 2L, 11L)))
         val negGlobalLimit = encodeRecord(StateJournalRecord(limit = StateJournalLimit("", -1, 3L, 12L)))
-        val read = StateJournalReader(err3).readFromSource(
-            Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + weirdChange + negStateLimit + negGlobalLimit),
-        ) as StateJournalReadResult.Read
-        assertTrue(err3.sdkErrorMessages.isEmpty())
+        file.writeBytes(STATE_JOURNAL_VERSION_HEADER + openFrame + weirdChange + negStateLimit + negGlobalLimit)
+
+        val read = StateJournalReader(err).read(FileSessionPartSource(partDir)) as StateJournalReadResult.Read
+        assertTrue(err.sdkErrorMessages.isEmpty())
         assertEquals("BAD_NAME!", read.journal.changes.single().stateName)
         assertEquals(listOf(-5, -1), read.journal.limits.map { it.limitValue })
 

@@ -167,7 +167,7 @@ class SessionPartWriterImpl(
             }
             null
         } catch (exc: Throwable) {
-            newJournal.markStoppedWithoutWrite()
+            newJournal.stopAcceptingRecords()
             val countNew = newJournal.claimStopCount()
             val countEnded = closingJournal != null && !closingJournal.closeAttempted && closingJournal.claimStopCount()
             JournalFailure(exc, countNew, countEnded)

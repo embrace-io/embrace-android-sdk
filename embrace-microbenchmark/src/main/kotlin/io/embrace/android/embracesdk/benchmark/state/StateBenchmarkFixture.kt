@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.benchmark.state
 import io.embrace.android.embracesdk.benchmark.BenchmarkConfigService
 import io.embrace.android.embracesdk.benchmark.TelemetryDestinationHarness
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
+import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.clock.Clock
@@ -12,14 +13,24 @@ import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.ErrorHandlerImpl
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
+import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
 import io.embrace.android.embracesdk.internal.otel.state.OtelStateCapture
 import io.embrace.android.embracesdk.internal.payload.Attribute
+import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
+import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.session.persistence.CompletedSpansWriter
+import io.embrace.android.embracesdk.internal.session.persistence.DecodedSessionPart
+import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadataWriter
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
+import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
 import io.embrace.android.embracesdk.internal.session.persistence.journal.JournalReadOutcome
 import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalReader
 import io.embrace.android.embracesdk.internal.session.persistence.journal.StateJournalWriter
+import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.embrace.android.embracesdk.internal.state.changelog.ChangeLogBuilder
 import io.embrace.android.embracesdk.internal.state.declaration.StateChannels
 import io.embrace.android.embracesdk.internal.state.recorder.StateRecorder
@@ -59,6 +70,12 @@ internal class StateBenchmarkFixture(
     private val logType = SchemaType.Log(TelemetryAttributes())
     private var parts = 0
     private var preparedJournal: StateJournalWriter? = null
+    private val reconstruction = SessionReconstructionService(lazy { dir }, errorHandler)
+    private val v1SnapshotDirectory: SessionPartDirectory by lazy { newPartDirectory() }
+    private val spanSnapshotsWriter: SpanSnapshotsWriter by lazy {
+        SpanSnapshotsWriter(SessionPartWriteTarget(lazy { dir }, clock) { v1SnapshotDirectory }, errorHandler)
+    }
+    private var v1StateSpans: List<EmbraceSdkSpan> = emptyList()
 
     /** The journal of each part this fixture has opened, in order. */
     val journals: MutableList<File> = mutableListOf()
@@ -91,15 +108,8 @@ internal class StateBenchmarkFixture(
         if (recorder == null) {
             return
         }
-        parts++
-        val directory = SessionPartDirectory(
-            timestamp = clock.now(),
-            uuid = "c2610cd1-389f-422a-bfbc-${"%012d".format(parts)}",
-            userSessionId = USER_SESSION_ID,
-            sessionPartId = "%032d".format(parts),
-        )
-        val partDir = File(dir, directory.dirName).apply { mkdirs() }
-        journals.add(File(partDir, JOURNAL_FILE_NAME))
+        val directory = newPartDirectory()
+        journals.add(File(File(dir, directory.dirName), JOURNAL_FILE_NAME))
         preparedJournal = StateJournalWriter(
             target = SessionPartWriteTarget(lazy { dir }, clock) { directory },
             directory = directory,
@@ -135,8 +145,75 @@ internal class StateBenchmarkFixture(
         return ChangeLogBuilder().build(outcome.journal, PART_SPAN)
     }
 
+    /** Starts a span of the app's, which v2 links to state as it starts. */
+    fun startSpan(): EmbraceSdkSpan = harness.spanService.startSpan(
+        name = SPAN_NAME,
+        parent = null,
+        startTimeMs = null,
+        type = EmbType.Performance.Default,
+        internal = false,
+        private = false,
+        terminationMode = SpanTerminationMode.None,
+        parentSpanContext = null,
+    )
+
+    /** True when [span] has the `emb.app.state.seq` attribute v2 sets at span start. */
+    fun carriesStateLink(span: EmbraceSdkSpan): Boolean = span.snapshot()?.attributes.orEmpty().any { it.key == StateAttributes.SEQ }
+
+    /** Caches each v1 state's current span so that a measured persist does no lookup. */
+    fun findV1StateSpans() {
+        val active = harness.spanRepository.getActiveEmbraceSpans()
+        v1StateSpans = dataSources.indices.map { index ->
+            active.single { it.snapshot()?.name?.endsWith("-state-$index") == true }
+        }
+    }
+
+    /** Appends the v1 span of the state at [index] to its part's span snapshots, as v1 persists a change of that state. */
+    fun persistV1Change(index: Int) {
+        spanSnapshotsWriter.append(listOf(checkNotNull(v1StateSpans[index].snapshot()))) {
+            harness.spanRepository.getActiveEmbraceSpans().mapNotNull { it.snapshot() }
+        }
+    }
+
+    /**
+     * Writes the files of a part as v1 leaves them once the part has ended, holding the state spans that ended at the last part
+     * change where [withStates] and no span otherwise, and returns the part's directory.
+     */
+    fun writeEndedV1Part(withStates: Boolean): SessionPartDirectory {
+        val directory = newPartDirectory()
+        val target = SessionPartWriteTarget(lazy { dir }, clock) { directory }
+        SessionMetadataWriter(
+            target = target,
+            metadataSource = { EnvelopeMetadata() },
+            resourceSource = { EnvelopeResource() },
+            envelopeVersion = ENVELOPE_VERSION,
+            envelopeType = ENVELOPE_TYPE,
+            sharedLibSymbolMappingSource = { null },
+            errorHandler = errorHandler,
+        ).write()
+        // the spans that ended last are the state spans of the part that just ended
+        val ended = if (withStates) harness.spanRepository.completedOtelSpans().takeLast(dataSources.size) else emptyList()
+        CompletedSpansWriter(target, errorHandler).write(ended)
+        return directory
+    }
+
+    /** Reads a part's files back as delivery does. */
+    fun readBackV1(directory: SessionPartDirectory): DecodedSessionPart? = reconstruction.reconstruct(directory)
+
     override fun close() {
         executor.shutdownNow()
+    }
+
+    private fun newPartDirectory(): SessionPartDirectory {
+        parts++
+        val directory = SessionPartDirectory(
+            timestamp = clock.now(),
+            uuid = "c2610cd1-389f-422a-bfbc-${"%012d".format(parts)}",
+            userSessionId = USER_SESSION_ID,
+            sessionPartId = "%032d".format(parts),
+        )
+        File(dir, directory.dirName).mkdirs()
+        return directory
     }
 
     // what v1 adds to every log, as the SDK's log metadata does
@@ -149,6 +226,11 @@ internal class StateBenchmarkFixture(
         const val DEVICE_ID = "benchmark-device"
         const val USER_SESSION_ID = "FEDCBA9876543210FEDCBA9876543210"
         const val JOURNAL_FILE_NAME = "state_journal.pb"
+        const val SPAN_NAME = "benchmark-span"
+
+        // the envelope version and type the SDK writes for a session part
+        const val ENVELOPE_VERSION = "0.1.0"
+        const val ENVELOPE_TYPE = "spans"
 
         val PART_SPAN = Span(
             traceId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

@@ -13,6 +13,7 @@ import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.config.behavior.SensitiveKeysBehavior
 import io.embrace.android.embracesdk.internal.injection.createCurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.injection.createOtelSdkConfig
+import io.embrace.android.embracesdk.internal.otel.config.OtelSdkConfig
 import io.embrace.android.embracesdk.internal.injection.createRedactionFunction
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
@@ -58,20 +59,24 @@ internal class TelemetryDestinationHarness(
     val logSink: LogSink = LogSinkImpl(initServices.errorHandler)
     val spanRepository: SpanRepository = SpanRepository(initServices.errorHandler)
 
+    private val otelSdkConfig: OtelSdkConfig by lazy {
+        createOtelSdkConfig(
+            spanRepository = spanRepository,
+            logSink = logSink,
+            instrumentedConfig = initServices.instrumentedConfig,
+            systemInfo = initServices.systemInfo,
+            uuidSource = initServices.uuidSource,
+            errorHandler = initServices.errorHandler,
+            eventMetadataProvider = eventMetadataProvider,
+            clock = initServices.clock,
+            stateCaptureProvider = stateCaptureProvider,
+        )
+    }
+
     private val otelSdkWrapper: OtelSdkWrapper by lazy {
         OtelSdkWrapper(
             otelClock = openTelemetryClock,
-            configuration = createOtelSdkConfig(
-                spanRepository = spanRepository,
-                logSink = logSink,
-                instrumentedConfig = initServices.instrumentedConfig,
-                systemInfo = initServices.systemInfo,
-                uuidSource = initServices.uuidSource,
-                errorHandler = initServices.errorHandler,
-                eventMetadataProvider = eventMetadataProvider,
-                clock = initServices.clock,
-                stateCaptureProvider = stateCaptureProvider,
-            ),
+            configuration = otelSdkConfig,
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,
             useKotlinSdk = configService.otelBehavior.shouldUseKotlinSdk(),
@@ -104,6 +109,8 @@ internal class TelemetryDestinationHarness(
         redactionFunction = createRedactionFunction(SensitiveKeysBehavior(configService.config.sensitiveKeys)),
         telemetryService = initServices.telemetryService,
         errorHandler = initServices.errorHandler,
+        // as the SDK wires it, so that state capture v2 links spans to state
+        stateLink = { otelSdkConfig.stateSpanLink },
     )
 
     val spanService: SpanService by lazy {

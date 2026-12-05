@@ -13,6 +13,9 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY"
+
+        // lets a run install its tests under an id of its own, beside another checkout's tests on one device
+        providers.gradleProperty("benchmarkTestApplicationId").orNull?.let { testApplicationId = it }
     }
 
     testBuildType = "release"

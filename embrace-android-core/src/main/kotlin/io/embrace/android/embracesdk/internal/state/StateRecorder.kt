@@ -28,7 +28,7 @@ class StateRecorder(
     private val processIdentifierProvider: Provider<String>,
     private val telemetryService: InternalTelemetryService,
     private val errorHandler: ErrorHandler,
-    private val replayEmitterProvider: Provider<StateReplaySink?> = { null },
+    private val replaySinkProvider: Provider<StateReplaySink?> = { null },
     private val globalChangeLimit: Int = StateV2Constants.GLOBAL_CHANGE_LIMIT,
 ) : StateSnapshotReader, StateJournalLifecycle {
 
@@ -120,12 +120,12 @@ class StateRecorder(
     }
 
     internal fun onUpdate(update: StateUpdate) {
-        val replay = replayEmitterProvider()
+        val replay = replaySinkProvider()
         val outcome = synchronized(recorderLock) {
             processUpdateLocked(update, replay)
         }
-        outcome.limit1?.let { telemetryService.trackAppliedLimit(it, AppliedLimitType.DROP) }
-        outcome.limit2?.let { telemetryService.trackAppliedLimit(it, AppliedLimitType.DROP) }
+        outcome.countedLimit?.let { telemetryService.trackAppliedLimit(it, AppliedLimitType.DROP) }
+        outcome.journalStopLimit?.let { telemetryService.trackAppliedLimit(it, AppliedLimitType.DROP) }
         outcome.rethrow?.let { throw it }
     }
 
@@ -136,11 +136,13 @@ class StateRecorder(
         val name = update.declaration.name
         val registered = registeredStates[name]
         if (registered == null || registered.declaration !== update.declaration) {
-            return UpdateOutcome(limit1 = StateV2Constants.LIMIT_UNDECLARED_UPDATE)
+            return UpdateOutcome(countedLimit = StateV2Constants.LIMIT_UNDECLARED_UPDATE)
         }
 
-        // Read the SDK clock before changing any recorder state so a throw leaves drops, sequence, and snapshot untouched.
+        // Read the SDK clock and materialize caller-supplied values before mutating recorder state.
         val recordedAtMs = clock.now()
+        val cutValue = StateValidation.truncateStateValue(update.value)
+        val filteredAttributes = StateValidation.filterChangeAttributes(update.attributes, registered.declaredKeys)
 
         val drops = update.droppedByInstrumentation.coerceAtLeast(0)
         if (drops > 0 && !isActiveJournalStoppedLocked()) {
@@ -148,16 +150,23 @@ class StateRecorder(
             tally.reportedDropCount = StateValidation.saturatingAdd(tally.reportedDropCount, drops)
         }
 
-        val cutValue = StateValidation.truncateStateValue(update.value)
         val prevSnapshot = current
         val existingIdx = prevSnapshot.indexOf(name)
         val previousEntry = if (existingIdx >= 0) prevSnapshot.entries[existingIdx] else null
         if (previousEntry != null && previousEntry.value == cutValue && previousEntry.isSystem == update.isSystem) {
-            return UpdateOutcome(limit1 = if (drops == 0) StateV2Constants.LIMIT_REPEAT else null)
+            return UpdateOutcome(countedLimit = if (drops == 0) StateV2Constants.LIMIT_REPEAT else null)
         }
 
         val newSnapshot = advanceSnapshotLocked(registered, existingIdx, cutValue, update.isSystem, recordedAtMs)
-        return recordChangeInJournalLocked(registered, update, cutValue, newSnapshot, previousEntry, replay)
+        return recordChangeInJournalLocked(
+            registered = registered,
+            update = update,
+            cutValue = cutValue,
+            filteredAttributes = filteredAttributes,
+            newSnapshot = newSnapshot,
+            previousEntry = previousEntry,
+            replay = replay,
+        )
     }
 
     private fun advanceSnapshotLocked(
@@ -200,6 +209,7 @@ class StateRecorder(
         registered: RegisteredState,
         update: StateUpdate,
         cutValue: String,
+        filteredAttributes: Map<String, String>,
         newSnapshot: StateSnapshot,
         previousEntry: StateEntry?,
         replay: StateReplaySink?,
@@ -223,7 +233,17 @@ class StateRecorder(
             return refuseByGlobalLimitLocked(journal, tally, cutValue, update, newSnapshot.seq)
         }
 
-        return appendListedChangeLocked(journal, tally, registered, update, cutValue, newSnapshot, previousEntry, replay)
+        return appendListedChangeLocked(
+            journal = journal,
+            tally = tally,
+            registered = registered,
+            update = update,
+            cutValue = cutValue,
+            filteredAttributes = filteredAttributes,
+            newSnapshot = newSnapshot,
+            previousEntry = previousEntry,
+            replay = replay,
+        )
     }
 
     private fun refuseByStateLimitLocked(
@@ -251,7 +271,7 @@ class StateRecorder(
                 }
             }
         }
-        return UpdateOutcome(limit1 = StateV2Constants.LIMIT_STATE_CHANGE, limit2 = stopLimit)
+        return UpdateOutcome(countedLimit = StateV2Constants.LIMIT_STATE_CHANGE, journalStopLimit = stopLimit)
     }
 
     private fun refuseByGlobalLimitLocked(
@@ -278,7 +298,7 @@ class StateRecorder(
                 }
             }
         }
-        return UpdateOutcome(limit1 = StateV2Constants.LIMIT_GLOBAL_CHANGE, limit2 = stopLimit)
+        return UpdateOutcome(countedLimit = StateV2Constants.LIMIT_GLOBAL_CHANGE, journalStopLimit = stopLimit)
     }
 
     private fun recordRefusalOnTally(
@@ -294,12 +314,14 @@ class StateRecorder(
         partTotalRefused = StateValidation.saturatingAdd(partTotalRefused, 1)
     }
 
+    @Suppress("LongParameterList")
     private fun appendListedChangeLocked(
         journal: StateJournalSink,
         tally: StatePartTally,
         registered: RegisteredState,
         update: StateUpdate,
         cutValue: String,
+        filteredAttributes: Map<String, String>,
         newSnapshot: StateSnapshot,
         previousEntry: StateEntry?,
         replay: StateReplaySink?,
@@ -313,23 +335,23 @@ class StateRecorder(
             stateName = registered.declaration.name,
             newValue = cutValue,
             isSystem = update.isSystem,
-            attributes = StateValidation.filterChangeAttributes(update.attributes, registered.declaredKeys),
+            attributes = filteredAttributes,
         )
         val handle = enqueueChangeGuarded(journal, changeData)
         if (handle == null) {
             activeJournalStopped = true
             val stopLimit = if (claimJournalStop(journal)) StateV2Constants.LIMIT_JOURNAL_STOPPED else null
-            return UpdateOutcome(limit1 = stopLimit)
+            return UpdateOutcome(journalStopLimit = stopLimit)
         }
 
         if (replay != null) {
             val enqueued = try {
                 replay.enqueueChange(changeData, newSnapshot, previousEntry, handle)
             } catch (exc: Throwable) {
-                return UpdateOutcome(limit1 = StateV2Constants.LIMIT_CHANGE_EVENT, rethrow = exc)
+                return UpdateOutcome(countedLimit = StateV2Constants.LIMIT_CHANGE_EVENT, rethrow = exc)
             }
             if (!enqueued) {
-                return UpdateOutcome(limit1 = StateV2Constants.LIMIT_CHANGE_EVENT)
+                return UpdateOutcome(countedLimit = StateV2Constants.LIMIT_CHANGE_EVENT)
             }
         }
         return UpdateOutcome()
@@ -389,7 +411,7 @@ class StateRecorder(
     }
 
     private fun resolveProvidersForPartStart(sink: StateJournalSink): Pair<String, StateReplaySink?> = try {
-        processIdentifierProvider() to replayEmitterProvider()
+        processIdentifierProvider() to replaySinkProvider()
     } catch (exc: Throwable) {
         synchronized(recorderLock) {
             activeJournal = sink
@@ -536,8 +558,8 @@ class StateRecorder(
     }
 
     private class UpdateOutcome(
-        val limit1: String? = null,
-        val limit2: String? = null,
+        val countedLimit: String? = null,
+        val journalStopLimit: String? = null,
         val rethrow: Throwable? = null,
     )
 

@@ -389,7 +389,7 @@ internal class StateRecorderTest {
             processIdentifierProvider = { "proc-throw" },
             telemetryService = tel,
             errorHandler = err,
-            replayEmitterProvider = { flakeyReplay },
+            replaySinkProvider = { flakeyReplay },
         ).also { it.subscribe(bus) }
 
         val sink = RecordingSink()
@@ -450,7 +450,7 @@ internal class StateRecorderTest {
             processIdentifierProvider = { "proc-replay-throw" },
             telemetryService = tel2,
             errorHandler = err2,
-            replayEmitterProvider = { flakeyReplay },
+            replaySinkProvider = { flakeyReplay },
         ).also { it.subscribe(bus2) }
         val sink2 = RecordingSink()
         recorder2.openJournal(sink2, clock.now())
@@ -465,6 +465,17 @@ internal class StateRecorderTest {
         val dataSource2 = TestStateDataSource(args2)
         dataSource2.onDataCaptureEnabled()
         assertEquals(1L, recorder2.currentSnapshot().seq)
+
+        // Throwing attributes map is materialized before sequence or drops change, leaving state untouched
+        val throwingMap = object : AbstractMap<String, String>() {
+            override val entries: Set<Map.Entry<String, String>>
+                get() = error("bad attributes map")
+        }
+        val declTest = StateDeclaration("attr-throw", 100, listOf("k"))
+        bus2.emit(StateBusKeys.DECLARATION, declTest)
+        bus2.emit(StateBusKeys.UPDATE, StateUpdate(declTest, "bad", false, clock.now(), throwingMap, droppedByInstrumentation = 5))
+        assertEquals(1L, recorder2.currentSnapshot().seq)
+        assertNull(recorder2.currentSnapshot().findEntry("attr-throw"))
 
         clock.tick(10L)
         throwReplayChange = true
@@ -485,15 +496,53 @@ internal class StateRecorderTest {
         assertEquals(3L, sink2.changes.last().seq)
         assertEquals("after-replay-throw", flakeyReplay.changes.last().newValue)
 
-        // 3. Replay throws on enqueueSnapshot: throw leaves openJournal and counts no change event drop
+        // 3. Replay throws on enqueueSnapshot: openJournal and rotateJournal still report oldStopCount and SessionPartEndMissed via finally
         val eventsBeforeSnapshotThrow = tel2.appliedLimits.count {
             it == (StateV2Constants.LIMIT_CHANGE_EVENT to AppliedLimitType.DROP)
         }
+        val failingCloseSink = object : StateJournalSink {
+            override val isStopped: Boolean = false
+            override fun enqueueOpen(data: JournalOpenData): StateJournalRecordHandle =
+                StateJournalRecordHandle().apply { markWritten() }
+            override fun enqueueChange(data: JournalChangeData): StateJournalRecordHandle =
+                StateJournalRecordHandle().apply { markWritten() }
+            override fun enqueueLimit(data: JournalLimitData): StateJournalRecordHandle =
+                StateJournalRecordHandle().apply { markWritten() }
+            override fun enqueueClose(data: JournalCloseData): StateJournalRecordHandle? = null
+            override fun closeFile() {}
+        }
+        recorder2.closeJournal()
+        recorder2.openJournal(failingCloseSink, clock.now())
+
         throwReplaySnapshot = true
         val nextSink = RecordingSink()
-        val snapshotThrew = runCatching { recorder2.openJournal(nextSink, clock.now()) }.isFailure
-        assertTrue(snapshotThrew)
+        val openErr = runCatching { recorder2.openJournal(nextSink, clock.now()) }.exceptionOrNull()
+        assertEquals("snapshot replay boom", openErr?.message)
         assertNotNull(nextSink.opened)
+        assertEquals(
+            1,
+            err2.sdkErrorMessages.count { it.msg == SdkErrorType.SessionPartEndMissed.toString() },
+        )
+        assertEquals(
+            1,
+            tel2.appliedLimits.count { it == (StateV2Constants.LIMIT_JOURNAL_STOPPED to AppliedLimitType.DROP) },
+        )
+        assertEquals(
+            eventsBeforeSnapshotThrow,
+            tel2.appliedLimits.count { it == (StateV2Constants.LIMIT_CHANGE_EVENT to AppliedLimitType.DROP) },
+        )
+
+        recorder2.closeJournal()
+        recorder2.openJournal(failingCloseSink, clock.now())
+        throwReplaySnapshot = true
+        val rotatedSink = RecordingSink()
+        val rotateErr = runCatching { recorder2.rotateJournal(rotatedSink, clock.now()) }.exceptionOrNull()
+        assertEquals("snapshot replay boom", rotateErr?.message)
+        assertNotNull(rotatedSink.opened)
+        assertEquals(
+            2,
+            tel2.appliedLimits.count { it == (StateV2Constants.LIMIT_JOURNAL_STOPPED to AppliedLimitType.DROP) },
+        )
         assertEquals(
             eventsBeforeSnapshotThrow,
             tel2.appliedLimits.count { it == (StateV2Constants.LIMIT_CHANGE_EVENT to AppliedLimitType.DROP) },

@@ -201,7 +201,7 @@ internal fun createRealSdkInstance(
                 processIdentifierProvider = { otelSdkConfig.value.processIdentifier },
                 telemetryService = telemetryService,
                 errorHandler = errorHandler,
-                replayEmitterProvider = { stateReplayEmitter.value },
+                replaySinkProvider = { stateReplayEmitter.value },
             ).also { it.subscribe(eventBus) }
         }
     } else {

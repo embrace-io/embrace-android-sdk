@@ -269,7 +269,7 @@ internal class StateJournalWriterAndReaderTest {
         assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Unusable)
         assertTrue(readerErrors.sdkErrorMessages.isEmpty())
 
-        // Non-version or malformed leading bytes (including overlong key prefix) -> Unusable, not tracked
+        // Non-version or malformed leading bytes (including key prefixes that cannot end as the version key) -> Unusable, not tracked
         val overTenByteAtStart = byteArrayOf(
             0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
             0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x00,

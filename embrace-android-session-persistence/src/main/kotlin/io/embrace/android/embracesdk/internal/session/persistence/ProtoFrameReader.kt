@@ -14,6 +14,13 @@ internal sealed class ProtoFrame {
     data class OversizedLengthDelimited(val tag: Int, val frameBytes: Long) : ProtoFrame()
     data class Skipped(val tag: Int, val wireType: Int, val frameBytes: Long) : ProtoFrame()
     object EndOfStream : ProtoFrame()
+
+    /**
+     * The stream ended mid-frame. [tornKeyValue] holds the bits accumulated before EOF when a
+     * frame's key varint was cut short (matching a whole key iff those bytes start an overlong
+     * encoding of that key); [tornVarintTag] holds the field number of a varint frame whose value
+     * varint was cut short.
+     */
     data class TornTail(
         val tornKeyValue: Long? = null,
         val tornVarintTag: Int? = null,

@@ -451,6 +451,34 @@ internal class StateJournalWriterAndReaderTest {
         assertTrue(decoded1.isTruncated)
         assertEquals(1, countLimit(tel1, StateV2Constants.LIMIT_JOURNAL_STOPPED))
 
+        // 1b. Oversized change record stops writer with stop record; oversized opening writes nothing
+        val (partDir1b, target1b) = setupPartDir()
+        val err1b = FakeErrorHandler(throwOnSdkError = true)
+        val tel1b = FakeInternalTelemetryService()
+        val smallRecordLimit = openFrameSize.toLong() + 4L
+        val oversizedChange = JournalChangeData(1L, 101L, "network", "v".repeat(200), false, emptyMap())
+        val writer1b = StateJournalWriter(target1b, directWorker(), err1b, tel1b, maxRecordBytes = smallRecordLimit)
+        assertEquals(StateJournalRecordSettlement.WRITTEN, writer1b.enqueueOpen(openData)?.settlement)
+        assertEquals(StateJournalRecordSettlement.DROPPED, writer1b.enqueueChange(oversizedChange)?.settlement)
+        assertTrue(writer1b.isStopped)
+        writer1b.closeFile()
+        val decoded1b = (StateJournalReader(err1b).read(FileSessionPartSource(partDir1b)) as StateJournalReadResult.Read).journal
+        assertTrue(decoded1b.showsStopped)
+        assertTrue(decoded1b.isTruncated)
+        assertTrue(decoded1b.changes.isEmpty())
+        assertEquals(1, countLimit(tel1b, StateV2Constants.LIMIT_JOURNAL_STOPPED))
+
+        val (partDir1c, target1c) = setupPartDir()
+        val err1c = FakeErrorHandler(throwOnSdkError = true)
+        val tel1c = FakeInternalTelemetryService()
+        val writer1c = StateJournalWriter(target1c, directWorker(), err1c, tel1c, maxRecordBytes = 4L)
+        assertEquals(StateJournalRecordSettlement.DROPPED, writer1c.enqueueOpen(openData)?.settlement)
+        assertTrue(writer1c.isStopped)
+        writer1c.closeFile()
+        assertFalse(File(partDir1c, STATE_JOURNAL_FILE_NAME).exists())
+        assertTrue(StateJournalReader(err1c).read(FileSessionPartSource(partDir1c)) is StateJournalReadResult.Absent)
+        assertEquals(1, countLimit(tel1c, StateV2Constants.LIMIT_JOURNAL_STOPPED))
+
         // 2. Partial write failure truncates back to last whole record and appends stop record
         val (partDir2, target2) = setupPartDir()
         val err2 = FakeErrorHandler(throwOnSdkError = false)

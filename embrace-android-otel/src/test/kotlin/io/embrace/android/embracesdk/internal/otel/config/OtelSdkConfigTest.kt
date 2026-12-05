@@ -10,11 +10,13 @@ import io.embrace.android.embracesdk.fakes.FakeReadWriteSpan
 import io.embrace.android.embracesdk.fakes.FakeSpan
 import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
+import io.embrace.android.embracesdk.fakes.FakeStateSnapshots
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.SystemInfo
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
+import io.embrace.android.embracesdk.internal.state.snapshot.StateSnapshots
 import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.semconv.AndroidAttributes
 import io.opentelemetry.kotlin.semconv.DeviceAttributes
@@ -114,7 +116,24 @@ internal class OtelSdkConfigTest {
         assertEquals(1, logProcessor.shutdownCount)
     }
 
-    private fun config(externalConfig: ExternalOtelConfig) = OtelSdkConfig(
+    @Test
+    fun `the sdk's process identifier replaces a resource attribute of that name set by the app only when state is journaled`() {
+        val externalConfig = ExternalOtelConfig().apply { setResourceAttribute(PROCESS_IDENTIFIER_KEY, "set-by-the-app") }
+
+        val journaled = config(externalConfig, stateSnapshots = FakeStateSnapshots())
+        assertEquals(
+            journaled.processIdentifier,
+            FakeAttributesMutator().apply(journaled.resourceAction).attributes[PROCESS_IDENTIFIER_KEY],
+        )
+
+        val notJournaled = config(externalConfig)
+        assertEquals(
+            "set-by-the-app",
+            FakeAttributesMutator().apply(notJournaled.resourceAction).attributes[PROCESS_IDENTIFIER_KEY],
+        )
+    }
+
+    private fun config(externalConfig: ExternalOtelConfig, stateSnapshots: StateSnapshots? = null) = OtelSdkConfig(
         spanRepository = SpanRepository(FakeErrorHandler()),
         logSink = LogSinkImpl(FakeErrorHandler()),
         sdkName = "sdk",
@@ -125,8 +144,12 @@ internal class OtelSdkConfigTest {
         uuidSource = TestUuidSource(),
         externalExportDispatcher = immediateExportDispatcher(),
         clock = FakeClock(),
-        stateSnapshotsProvider = { null },
+        stateSnapshotsProvider = { stateSnapshots },
         configuredStateRendering = "",
         externalConfig = externalConfig,
     )
+
+    private companion object {
+        const val PROCESS_IDENTIFIER_KEY = "emb.process_identifier"
+    }
 }

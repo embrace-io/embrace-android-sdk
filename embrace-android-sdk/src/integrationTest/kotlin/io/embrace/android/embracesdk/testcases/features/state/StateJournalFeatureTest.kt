@@ -267,7 +267,9 @@ internal class StateJournalFeatureTest {
             assertAction = {
                 val stamp = getSingleLogEnvelope().getLastLog().packedValues()
                 assertEquals("UNKNOWN", stamp["test"])
-                assertTrue(stamp.keys.containsAll(listOf("test", "network")))
+                assertTrue(stamp.keys.containsAll(listOf("test", "network", "power", "screen-automatic")))
+                // power saving is reported whichever mode was read, not only when it is on
+                assertEquals("normal", stamp["power"])
 
                 // every state the stamp has is one the part opened with, or changed to in the part
                 val changeLog = getSingleSessionEnvelope().findChangeLog()

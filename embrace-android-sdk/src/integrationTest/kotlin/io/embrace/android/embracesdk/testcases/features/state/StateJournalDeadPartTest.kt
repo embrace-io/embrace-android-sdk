@@ -39,6 +39,7 @@ import io.embrace.android.embracesdk.testframework.assertions.journaledRemoteCon
 import io.embrace.android.embracesdk.testframework.assertions.packedValues
 import io.embrace.android.embracesdk.testframework.assertions.sequence
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -96,6 +97,30 @@ internal class StateJournalDeadPartTest {
                 assertEquals(last, attribute(StateAttributes.SEQUENCE))
                 assertNull(attribute(StateAttributes.END_SEQUENCE))
             }
+        }
+    }
+
+    @Test
+    fun `a part ended by a jvm crash reaches the next launch with a closed journal and a whole change log`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            testCaseAction = {
+                recordSession {
+                    runDueWrites()
+                    val test = findDataSource<TestStateDataSource>()
+                    test.onStateChange("first", clock.now())
+                    clock.tick(5)
+                    test.onStateChange("second", clock.now())
+                    simulateJvmUncaughtException(RuntimeException("boom"))
+                }
+            },
+        )
+
+        relaunch {
+            val changeLog = getSessionEnvelopes(1).single().findChangeLog()
+            assertEquals(listOf("first", "second"), changeLog.changesOf("test").map { it.attribute(StateAttributes.NEW_VALUE) })
+            assertNull(changeLog.attribute(StateAttributes.TRUNCATED))
+            assertNotEquals(Span.Status.ERROR, changeLog.status)
         }
     }
 

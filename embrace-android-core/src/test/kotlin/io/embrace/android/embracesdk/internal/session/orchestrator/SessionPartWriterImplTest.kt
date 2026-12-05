@@ -23,6 +23,9 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadat
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SpanCollection
 import io.embrace.android.embracesdk.internal.session.persistence.SpanProto
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalProto
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalRecordProto
+import io.embrace.android.embracesdk.internal.state.recorder.StateRecorder
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
@@ -50,6 +53,8 @@ internal class SessionPartWriterImplTest {
         private const val METADATA_FILE_NAME = "metadata.pb"
         private const val SPAN_SNAPSHOTS_FILE_NAME = "span_snapshots.pb"
         private const val COMPLETED_SPANS_FILE_NAME = "completed_spans.pb"
+        private const val STATE_JOURNAL_FILE_NAME = "state_journal.pb"
+        private const val GLOBAL_CHANGE_LIMIT = 10_000
         private const val ENVELOPE_VERSION = "0.1.0"
         private const val ENVELOPE_TYPE = "spans"
         private val SYMBOLS = mapOf("armeabi-v7a" to "my-symbols")
@@ -127,6 +132,54 @@ internal class SessionPartWriterImplTest {
         assertEquals(startedAt, directory.timestamp)
         assertEquals(USER_SESSION_ID, directory.userSessionId)
         assertEquals(SESSION_PART_ID, directory.sessionPartId)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `a state recorder that throws as a part starts is tracked and the part is still written`() {
+        val writer = createWriter(stateRecorder = stateRecorder { error("no process identifier") })
+
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        assertNotNull(partFile(SESSION_PART_ID, METADATA_FILE_NAME))
+        assertEquals(0L, partFile(SESSION_PART_ID, STATE_JOURNAL_FILE_NAME)?.length() ?: 0L)
+        assertSdkErrors("StateJournalLifecycleFail")
+    }
+
+    @Test
+    fun `a state recorder that throws between two parts is tracked and both parts are still written`() {
+        var failure: Throwable? = null
+        val writer = createWriter(stateRecorder = stateRecorder { failure?.let { throw it } ?: "process" })
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        failure = IllegalStateException("no process identifier")
+        clock.tick(10000)
+        writer.endPart()
+        writer.onSessionPartEnded(SESSION_PART_ID)
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, OTHER_SESSION_PART_ID)
+        drain()
+
+        // the first part's journal opened and never got its close; the second part's never started
+        assertNotNull(journalRecords(SESSION_PART_ID).single().opening)
+        assertEquals(0L, partFile(OTHER_SESSION_PART_ID, STATE_JOURNAL_FILE_NAME)?.length() ?: 0L)
+        assertNotNull(partFile(OTHER_SESSION_PART_ID, METADATA_FILE_NAME))
+        assertSdkErrors("StateJournalLifecycleFail")
+    }
+
+    @Test
+    fun `closing the writer gives the open state journal its close record`() {
+        val writer = createWriter(stateRecorder = stateRecorder { "process" })
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        writer.close()
+        drain()
+
+        val records = journalRecords(SESSION_PART_ID)
+        assertNotNull(records.first().opening)
+        assertNotNull(records.last().close)
         assertNoSdkErrors()
     }
 
@@ -1734,6 +1787,7 @@ internal class SessionPartWriterImplTest {
         sessionsDir: File = this.sessionsDir,
         worker: BackgroundWorker = BackgroundWorker(executor),
         onWritesComplete: () -> Unit = {},
+        stateRecorder: StateRecorder? = null,
     ) = SessionPartWriterImpl(
         lazy { sessionsDir },
         worker,
@@ -1749,6 +1803,7 @@ internal class SessionPartWriterImplTest {
             activeSpans()
         },
         telemetryService,
+        stateRecorder = stateRecorder,
         onWritesComplete = onWritesComplete,
     )
 
@@ -1858,6 +1913,13 @@ internal class SessionPartWriterImplTest {
         val directory = partDirs().single { it.sessionPartId == sessionPartId }
         return File(File(sessionsDir, directory.dirName), fileName).takeIf(File::isFile)
     }
+
+    private fun stateRecorder(processIdentifier: () -> String) =
+        StateRecorder(clock, processIdentifier, telemetryService, null, GLOBAL_CHANGE_LIMIT)
+
+    private fun journalRecords(sessionPartId: String): List<StateJournalRecordProto> =
+        checkNotNull(partFile(sessionPartId, STATE_JOURNAL_FILE_NAME)).inputStream()
+            .use(StateJournalProto.ADAPTER::decode).records
 
     private fun assertSdkErrors(vararg expected: String) {
         assertEquals(expected.sorted(), errorHandler.sdkErrorMessages.map { it.msg }.sorted())

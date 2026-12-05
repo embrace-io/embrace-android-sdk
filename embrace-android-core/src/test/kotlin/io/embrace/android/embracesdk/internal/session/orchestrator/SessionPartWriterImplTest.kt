@@ -184,6 +184,27 @@ internal class SessionPartWriterImplTest {
     }
 
     @Test
+    fun `an ended part that no part follows is held until the transition is over, then closed and finished`() {
+        var finished = 0
+        val writer = createWriter(stateRecorder = stateRecorder { "process" }, onWritesComplete = { finished++ })
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        clock.tick(10000)
+        writer.endPart()
+        writer.onSessionPartEnded(SESSION_PART_ID)
+        drain()
+        assertNull(journalRecords(SESSION_PART_ID).last().close)
+        assertEquals(0, finished)
+
+        writer.onSessionPartChangeEnded()
+        drain()
+        assertNotNull(journalRecords(SESSION_PART_ID).last().close)
+        assertEquals(1, finished)
+        assertNoSdkErrors()
+    }
+
+    @Test
     fun `closing the writer gives the open state journal its close record`() {
         val writer = createWriter(stateRecorder = stateRecorder { "process" })
         writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)

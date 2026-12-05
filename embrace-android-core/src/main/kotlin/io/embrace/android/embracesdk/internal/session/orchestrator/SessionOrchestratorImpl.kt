@@ -438,11 +438,15 @@ internal class SessionOrchestratorImpl(
                             // in case a native crash needs to be sent in the future after the current process dies
                             payloadStore?.cacheEmptyCrashEnvelope(payloadFactory.createEmptyLogEnvelope())
                         }
-                        sessionPartWriter?.onSessionPartChangeEnded()
                     }
                 }
             } finally {
-                userSessionEvents.deliverPending()
+                try {
+                    // also after a throw partway: the writer keeps hold of an ended part until it hears this or a new part starts
+                    sessionPartWriter?.onSessionPartChangeEnded()
+                } finally {
+                    userSessionEvents.deliverPending()
+                }
             }
         }
     }

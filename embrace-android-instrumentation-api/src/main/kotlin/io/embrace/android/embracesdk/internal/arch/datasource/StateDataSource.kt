@@ -6,6 +6,8 @@ import io.embrace.android.embracesdk.internal.arch.SessionPartChangeListener
 import io.embrace.android.embracesdk.internal.arch.SessionPartEndListener
 import io.embrace.android.embracesdk.internal.arch.limits.UpToLimitStrategy
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
+import io.embrace.android.embracesdk.internal.config.isStateJournalEnabled
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import java.util.concurrent.atomic.AtomicBoolean
@@ -23,7 +25,7 @@ abstract class StateDataSource<T : Any>(
     private val args: InstrumentationArgs,
     private val stateTypeFactory: (initialValue: T) -> SchemaType.State<T>,
     defaultValue: T,
-    maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
+    private val maxTransitions: Int = DEFAULT_MAX_TRANSITIONS,
 ) : SessionPartEndListener, SessionPartChangeListener, DataSourceImpl(
     args = args,
     limitStrategy = UpToLimitStrategy { maxTransitions },
@@ -42,6 +44,40 @@ abstract class StateDataSource<T : Any>(
      */
     protected open val captureStateOnCreation: Boolean = true
 
+    /**
+     * Which attribute keys are allowed on this state's changes when they are journaled; the attributes describe the value
+     * being left. Attributes with other keys are dropped.
+     */
+    protected open val changeAttributeKeys: List<String> = emptyList()
+
+    /**
+     * Whether a hosted SDK may report this state, through [hostedValueOf].
+     */
+    protected open val takesHostedReports: Boolean = false
+
+    /**
+     * Reports the state to the journal's recorder when state changes are journaled, in place of the span this
+     * data source otherwise cuts for each session part. Then nothing below about spans applies: a state has a
+     * value from the moment capture is enabled, and nothing happens at a session part's boundary.
+     */
+    private val journalReporter: StateReporter<T>? by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        if (!args.configService.isStateJournalEnabled()) {
+            return@lazy null
+        }
+        StateReporter(
+            name = stateTypeFactory(defaultValue).stateName,
+            changeLimit = maxTransitions,
+            attributeKeys = changeAttributeKeys,
+            takesHostedReports = takesHostedReports,
+            source = JournaledState(),
+            eventBus = args.eventBus,
+            clock = args.clock,
+            telemetry = args.telemetryService,
+            processStartTimeMs = args.processStartTimeMs,
+        )
+    }
+
+    private val defaultState: T = defaultValue
     private val currentState: AtomicReference<T> = AtomicReference(defaultValue)
     private val partStateToken: AtomicReference<SessionPartStateToken<T>?> = AtomicReference()
     private val unrecordedTransitions = AtomicReference(noUnrecordedTransitions)
@@ -65,6 +101,9 @@ abstract class StateDataSource<T : Any>(
     /**
      * Notify that the state has changed at the given time to the given value, with the given number of transitions dropped by the
      * instrumentation since the last time this data source was notified of a state change.
+     *
+     * Where state changes are journaled, [transitionAttributes] is ignored: a change then carries only what
+     * [outgoingValueAttributes] gives for the outgoing value, under [changeAttributeKeys].
      */
     fun onStateChange(
         newState: T,
@@ -72,6 +111,10 @@ abstract class StateDataSource<T : Any>(
         transitionAttributes: Map<String, String> = emptyMap(),
         droppedTransitions: Int = 0,
     ) {
+        journalReporter?.let { reporter ->
+            reporter.report(newState, transitionTimeMs, droppedTransitions)
+            return
+        }
         if (!stateCaptureActive.get()) {
             startStateCapture()
         }
@@ -124,7 +167,7 @@ abstract class StateDataSource<T : Any>(
     /**
      * Return the current state value
      */
-    fun getCurrentStateValue(): T = currentState.get()
+    fun getCurrentStateValue(): T = journalReporter?.let { it.currentValue() ?: defaultState } ?: currentState.get()
 
     /**
      * Return the attributes that represent the current state value, i.e. the literal value and type, if applicable.
@@ -149,8 +192,22 @@ abstract class StateDataSource<T : Any>(
      */
     protected open fun outgoingValueAttributes(value: T): Map<String, String> = emptyMap()
 
+    /**
+     * The value a hosted SDK's [text] stands for, or null if this state cannot take it.
+     */
+    protected open fun hostedValueOf(text: String): T? = null
+
+    /**
+     * Whether state changes are journaled, in which case this data source reports every value it learns of.
+     */
+    protected fun isJournaled(): Boolean = journalReporter != null
+
     @CallSuper
     override fun onDataCaptureEnabled() {
+        journalReporter?.let { reporter ->
+            reporter.start(defaultState)
+            return
+        }
         if (captureStateOnCreation) {
             startStateCapture()
         }
@@ -158,6 +215,9 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPreSessionEnd() {
+        if (journalReporter != null) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = true
             partStateToken.getAndSet(null)
@@ -168,6 +228,9 @@ abstract class StateDataSource<T : Any>(
 
     @CallSuper
     override fun onPostSessionChange() {
+        if (journalReporter != null) {
+            return
+        }
         synchronized(partStateLock) {
             partEnding = false
             createSessionStateSpan(currentState.get())
@@ -193,6 +256,16 @@ abstract class StateDataSource<T : Any>(
                 partStateToken.getAndSet(token)?.end()
             }
         }
+    }
+
+    private inner class JournaledState : ReportedState<T> {
+        override fun textOf(value: T): String = value.toString()
+
+        override fun isGenerated(value: T): Boolean = value is SystemStateValue
+
+        override fun attributesOfValueBeingLeft(value: T): Map<String, String> = outgoingValueAttributes(value)
+
+        override fun hostedValueOf(text: String): T? = this@StateDataSource.hostedValueOf(text)
     }
 
     private fun AtomicReference<UnrecordedTransitions>.updateNotInSession(count: Int) {

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSemconv::class)
+
 package io.embrace.android.embracesdk.internal.instrumentation.navigation
 
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
@@ -6,6 +8,8 @@ import io.embrace.android.embracesdk.internal.arch.navigation.CurrentScreen
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.NavigationState
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.NavigationState.Screen
 import io.embrace.android.embracesdk.internal.arch.schema.SystemStateValue
+import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
+import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 
 /**
  * Reports the screen published against [CurrentScreen.KEY] as navigation state, knowing nothing about where it was resolved.
@@ -19,6 +23,17 @@ class NavigationStateDataSource(
     defaultValue = Screen.Initializing,
     maxTransitions = MAX_NAVIGATION_STATE_TRANSITIONS,
 ) {
+
+    // frame statistics accumulated for the outgoing screen
+    override val changeAttributeKeys: List<String> = listOf(
+        EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES,
+        EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES,
+    )
+
+    // hosted frameworks own navigation, so they must be able to supply the screen
+    override val takesHostedReports: Boolean = true
+
+    override fun hostedValueOf(text: String): Screen = Screen.Named(text)
 
     override fun onDataCaptureEnabled() {
         super.onDataCaptureEnabled()

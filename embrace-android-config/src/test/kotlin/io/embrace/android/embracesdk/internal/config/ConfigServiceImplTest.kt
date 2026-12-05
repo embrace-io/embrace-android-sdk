@@ -74,6 +74,40 @@ internal class ConfigServiceImplTest {
         }
     }
 
+    @Test
+    fun `the state journal is off by default and runs only where its rollout and all it is built on are on`() {
+        val allOn = RemoteConfig(
+            pctStateJournalEnabled = 100f,
+            pctMultiFilePersistenceEnabled = 100f,
+            otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100f),
+        )
+        assertTrue(createService(persisted = allOn).isStateJournalEnabled())
+        assertFalse(service.isStateJournalEnabled())
+        listOf(
+            allOn.copy(pctStateJournalEnabled = null),
+            allOn.copy(pctStateJournalEnabled = 0f),
+            allOn.copy(pctStateCaptureEnabledV2 = 0f),
+            allOn.copy(pctMultiFilePersistenceEnabled = 0f),
+            allOn.copy(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 0f)),
+        ).forEach { config ->
+            assertFalse(config.toString(), createService(persisted = config).isStateJournalEnabled())
+        }
+    }
+
+    @Test
+    fun `the state journal's rollout is reported only while partial, and only by a device that runs the journal`() {
+        val others = RemoteConfig(
+            pctMultiFilePersistenceEnabled = 100f,
+            otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100f),
+        )
+        mapOf(1f to false, 50f to true, 100f to false).forEach { (pct, expected) ->
+            val service = createService(persisted = others.copy(pctStateJournalEnabled = pct))
+            assertEquals("pct=$pct", expected, "ast" in service.enabledPctRollouts)
+        }
+        val withoutMultiFile = others.copy(pctStateJournalEnabled = 50f, pctMultiFilePersistenceEnabled = 0f)
+        assertFalse("ast" in createService(persisted = withoutMultiFile).enabledPctRollouts)
+    }
+
     /**
      * Create a new instance of the [ConfigServiceImpl]
      */

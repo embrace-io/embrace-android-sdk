@@ -10,6 +10,8 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.NativeC
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.NativeCrash.embNativeCrashSymbols
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.state.model.StateValue
+import io.embrace.android.embracesdk.internal.state.snapshot.DeadProcessStamp
 import io.embrace.android.embracesdk.internal.utils.toUTF8String
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -20,6 +22,7 @@ import kotlinx.serialization.builtins.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -51,6 +54,37 @@ internal class NativeCrashDataSourceImplTest {
     }
 
     @Test
+    fun `the log for a native crash has the state left by its process`() {
+        val left = DeadProcessStamp.of(
+            sequence = 4,
+            values = mapOf("network" to StateValue.of("wifi", generated = false)),
+            staleNames = emptySet(),
+        )
+        crashProcessor.addNativeCrashData(testNativeCrashData)
+        nativeCrashDataSource.sendNativeCrash(
+            nativeCrash = testNativeCrashData,
+            userSessionProperties = emptyMap(),
+            metadata = emptyMap(),
+            stateStamp = left,
+        )
+
+        assertSame(left, args.destination.logEvents.single().aboutProcess)
+    }
+
+    @Test
+    fun `a native crash's log is about another process also where that process left no state`() {
+        crashProcessor.addNativeCrashData(testNativeCrashData)
+        nativeCrashDataSource.sendNativeCrash(
+            nativeCrash = testNativeCrashData,
+            userSessionProperties = emptyMap(),
+            metadata = emptyMap(),
+            stateStamp = null,
+        )
+
+        assertSame(DeadProcessStamp.NO_VALUES, args.destination.logEvents.single().aboutProcess)
+    }
+
+    @Test
     fun `native crash sent with session properties and metadata`() {
         val sessionPropertyName = "prop".toEmbraceAttributeName()
         crashProcessor.addNativeCrashData(testNativeCrashData)
@@ -58,6 +92,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = testNativeCrashData,
             userSessionProperties = mapOf(sessionPropertyName to "value"),
             metadata = mapOf(EmbSessionAttributes.EMB_STATE to "background"),
+            stateStamp = null,
         )
 
         with(args.destination.logEvents.single()) {
@@ -101,6 +136,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = crash,
             userSessionProperties = emptyMap(),
             metadata = emptyMap(),
+            stateStamp = null,
         )
 
         with(args.destination.logEvents.single()) {
@@ -129,6 +165,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = crash,
             userSessionProperties = emptyMap(),
             metadata = emptyMap(),
+            stateStamp = null,
         )
 
         with(args.destination.logEvents.single()) {
@@ -165,6 +202,7 @@ internal class NativeCrashDataSourceImplTest {
                 nativeCrash = testNativeCrashData.copy(nativeCrashId = id, crash = null, symbols = null),
                 userSessionProperties = emptyMap(),
                 metadata = emptyMap(),
+                stateStamp = null,
             )
         }
 
@@ -181,6 +219,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = testNativeCrashData.copy(crash = null, symbols = null),
             userSessionProperties = emptyMap(),
             metadata = emptyMap(),
+            stateStamp = null,
         )
 
         val attributes = args.destination.logEvents.single().schemaType.attributes()
@@ -197,6 +236,7 @@ internal class NativeCrashDataSourceImplTest {
             nativeCrash = testNativeCrashData.copy(crash = null, symbols = null),
             userSessionProperties = emptyMap(),
             metadata = emptyMap(),
+            stateStamp = null,
         )
 
         assertTrue(args.destination.logEvents.isEmpty())

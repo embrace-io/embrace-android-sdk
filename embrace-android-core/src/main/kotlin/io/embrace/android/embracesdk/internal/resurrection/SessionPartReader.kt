@@ -12,11 +12,14 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
+import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.session.state.PartStateJournal
+import io.embrace.android.embracesdk.internal.session.state.PartStateJournals
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import java.io.File
@@ -60,6 +63,7 @@ class SessionPartReader(
     private val processIdProvider: () -> String,
     private val configService: ConfigService,
     private val errorHandler: ErrorHandler,
+    private val stateJournals: PartStateJournals?,
 ) {
     /**
      * The session parts whose intake attempt has failed at least once.
@@ -83,6 +87,10 @@ class SessionPartReader(
      *
      * [performingResurrection] is set by the pass at launch, before this process has persisted any
      * part of its own. Only then is a part that does not record its process treated as dead.
+     *
+     * Where state is journaled in this launch, [stateJournals] reads each part's journal of state changes, which
+     * gives the part its record of them. An earlier launch's journal is left unread, and removed with its part,
+     * where state is not journaled in this one.
      */
     fun readPersistedSessionParts(performingResurrection: Boolean = false) {
         if (!configService.config.persistence.multiFileEnabled) {
@@ -275,44 +283,86 @@ class SessionPartReader(
         performingResurrection: Boolean,
         lastWrittenMs: Long?,
     ): Deliverable? {
-        val recordedProcessIdentifier = envelope.findProcessIdentifier()
+        val sessionPartSpan = envelope.getSessionPartSpan()
+        val stateJournal = stateJournals?.read(directory, sessionPartSpan)
+        val spanProcessIdentifier = sessionPartSpan?.attributes?.findAttributeValue(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER)
+
+        // where state is journaled, an empty text names no process, and the journal says which process wrote the
+        // part where the part's span does not
+        val recordedProcessIdentifier = if (stateJournal == null) {
+            spanProcessIdentifier
+        } else {
+            spanProcessIdentifier?.takeIf(String::isNotEmpty) ?: stateJournal.processIdentifier
+        }
         val processIdentifier = recordedProcessIdentifier ?: processIdProvider()
         val isDead = if (recordedProcessIdentifier == null) {
             performingResurrection
         } else {
             recordedProcessIdentifier != processIdProvider()
         }
-        return if (isDead) {
-            resurrect(envelope, directory, processIdentifier, isLastPartOfUserSession, lastWrittenMs)?.let {
+        return when {
+            !isDead -> Deliverable(envelope.withChangeLog(stateJournal, sessionPartSpan), processIdentifier)
+
+            sessionPartSpan == null && stateJournal?.wasRead == true -> {
+                // only the journal says this part is dead, and since it lacks a session span it cannot be delivered. Its
+                // crash is sent before the journal goes with the part
+                errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail) {
+                    deadPartResurrector.sendCrashOfPartWithNoSpan(envelope, directory, stateJournal)
+                }
+                deleteSessionPartData(directory, UNRESURRECTABLE_PART_MSG)
+                null
+            }
+
+            else -> resurrect(
+                deadPart = envelope,
+                directory = directory,
+                // where state is journaled, a crash of a process nothing names is not said to be this one's
+                crashProcessIdentifier = if (stateJournal == null) processIdentifier else recordedProcessIdentifier,
+                isLastPartOfUserSession = isLastPartOfUserSession,
+                lastWrittenMs = lastWrittenMs,
+                stateJournal = stateJournal,
+            )?.let {
                 Deliverable(it.envelope, processIdentifier, it.afterStored)
             }
-        } else {
-            Deliverable(envelope, processIdentifier)
         }
     }
 
     /**
+     * The part with its record of state changes as the last of its spans, where its journal gives it one.
+     */
+    private fun Envelope<SessionPartPayload>.withChangeLog(
+        stateJournal: PartStateJournal?,
+        sessionPartSpan: Span?,
+    ): Envelope<SessionPartPayload> {
+        val changeLog = sessionPartSpan?.let { stateJournal?.changeLog(it) } ?: return this
+        return copy(data = data.copy(spans = data.spans.orEmpty() + changeLog))
+    }
+
+    /**
      * Resurrects [deadPart], or deletes it and returns null if it cannot be resurrected. [lastWrittenMs] is
-     * when its files were last written, if they record it.
+     * when its files were last written, if they record it. [crashProcessIdentifier] is the process the part's
+     * native crash is said to be of, or null if it is said to be of none.
      */
     private fun resurrect(
         deadPart: Envelope<SessionPartPayload>,
         directory: SessionPartDirectory,
-        processIdentifier: String,
+        crashProcessIdentifier: String?,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: PartStateJournal?,
     ): MultiFileDeadPartResurrector.ResurrectedPart? {
         val resurrected = errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, null) {
             deadPartResurrector.resurrect(
                 deadPart = deadPart,
                 directory = directory,
-                processIdentifier = processIdentifier,
+                processIdentifier = crashProcessIdentifier,
                 isLastPartOfUserSession = isLastPartOfUserSession,
                 lastWrittenMs = lastWrittenMs,
+                stateJournal = stateJournal,
             )
         }
         if (resurrected == null) {
-            deleteSessionPartData(directory, "dead session part could not be resurrected")
+            deleteSessionPartData(directory, UNRESURRECTABLE_PART_MSG)
         }
         return resurrected
     }
@@ -327,9 +377,6 @@ class SessionPartReader(
         userSessionId = userSessionId,
         sessionPartId = sessionPartId,
     )
-
-    private fun Envelope<SessionPartPayload>.findProcessIdentifier(): String? =
-        getSessionPartSpan()?.attributes?.findAttributeValue(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER)
 
     /**
      * An intake of a session part, the work for the reader to do once it has stored the part, and
@@ -353,5 +400,6 @@ class SessionPartReader(
 
     private companion object {
         private const val INTAKE_TIMEOUT_MS = 5_000L
+        private const val UNRESURRECTABLE_PART_MSG = "dead session part could not be resurrected"
     }
 }

@@ -22,6 +22,8 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.internal.payload.JsException
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.state.StateCount
+import io.embrace.android.embracesdk.internal.state.recorder.StateRecorder
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.encodeToUTF8String
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
@@ -38,6 +40,7 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
+    private val stateRecorder: StateRecorder?,
 ) : EmbraceInternalInterface,
     ReactNativeInternalInterface,
     UnityInternalInterface,
@@ -63,6 +66,20 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun setHostedPlatformVersion(version: String?) = record("set_hosted_platform_version") {
         updateHostedPlatformVersion(version)
+    }
+
+    override fun reportState(name: String?, value: String?, timestampMs: Long) {
+        // with the journal off this is a no-op that the interface's usage tally leaves out
+        val recorder = stateRecorder ?: return
+        record("report_state") {
+            // routed to the owning data source, which applies its usual change detection
+            val receiver = recorder.hostedReceiver(name.orEmpty())
+            if (receiver == null) {
+                StateCount.UNDECLARED_UPDATE.track(telemetryService)
+            } else {
+                receiver.onHostedReport(value.orEmpty(), timestampMs)
+            }
+        }
     }
 
     override fun logUnhandledJsException(

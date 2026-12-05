@@ -8,6 +8,7 @@ class FakeSessionPartWriter : SessionPartWriter {
 
     var metadataChangeCount: Int = 0
     var crashCount: Int = 0
+    var changeEndedCount: Int = 0
 
     val completedSpanCalls: MutableList<List<Span>> = mutableListOf()
     val spanSnapshotCalls: MutableList<EmbraceSdkSpan> = mutableListOf()
@@ -22,6 +23,10 @@ class FakeSessionPartWriter : SessionPartWriter {
         val session = inProgressSessions.single { it.sessionPartId == sessionPartId }
         inProgressSessions.remove(session)
         completedSessions.add(session)
+    }
+
+    override fun onSessionPartChangeEnded() {
+        changeEndedCount++
     }
 
     override fun onMetadataChanged() {

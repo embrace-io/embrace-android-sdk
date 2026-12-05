@@ -4,6 +4,7 @@ import io.embrace.android.gradle.ResourceReader
 import io.embrace.android.gradle.fakes.FakeConfigFileDirectory
 import io.embrace.android.gradle.plugin.model.AndroidCompactedVariantData
 import io.embrace.android.gradle.plugin.util.serialization.JsonSerializer
+import io.embrace.bytecode.config.model.AppStateLocalConfig
 import io.embrace.bytecode.config.model.EmbraceVariantConfig
 import io.embrace.bytecode.config.model.WebViewLocalConfig
 import org.junit.After
@@ -97,6 +98,19 @@ class ConfigFileParsingTest {
     @Test
     fun `unknown enum value is rejected`() {
         assertRejected("""{"sdk_config": {"webview": {"fragment_capture": "bogus"}}}""")
+        assertRejected("""{"sdk_config": {"app_state": {"rendering": "bogus"}}}""")
+        assertRejected("""{"sdk_config": {"app_state": {"rendering": "Verbose"}}}""")
+        assertRejected("""{"sdk_config": {"app_state": {"rendering": ""}}}""")
+    }
+
+    @Test
+    fun `app state rendering takes either of its values and a null leaves it unset`() {
+        fun rendering(json: String) =
+            parse("""{"sdk_config": {"app_state": {"rendering": $json}}}""")?.sdkConfig?.appState?.rendering
+
+        assertEquals(AppStateLocalConfig.Rendering.ASSOCIATION, rendering("\"association\""))
+        assertEquals(AppStateLocalConfig.Rendering.VERBOSE, rendering("\"verbose\""))
+        assertNull(rendering("null"))
     }
 
     @Test

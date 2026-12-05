@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.internal.config.resolved.AeiConfig
 import io.embrace.android.embracesdk.internal.config.resolved.AutoDataCaptureConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.state.snapshot.DeadProcessStamp
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
 import io.embrace.android.embracesdk.internal.utils.Provider
@@ -23,6 +24,7 @@ import io.embrace.android.embracesdk.semconv.EmbAeiAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -112,6 +114,15 @@ internal class AeiDataSourceImplTest {
 
         val logEventData = args.destination.logEvents.single()
         assertEquals(TRACE, logEventData.message)
+    }
+
+    @Test
+    fun `exit info logs are emitted as about another process and with no state stamp`() {
+        records = { listOf(aeiRecord) }
+
+        startApplicationExitInfoService()
+
+        assertSame(DeadProcessStamp.NO_VALUES, args.destination.logEvents.single().aboutProcess)
     }
 
     @Test

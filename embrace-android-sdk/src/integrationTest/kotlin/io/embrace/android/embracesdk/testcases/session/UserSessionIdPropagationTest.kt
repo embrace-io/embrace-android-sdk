@@ -293,6 +293,7 @@ internal class UserSessionIdPropagationTest(
                         nativeCrash = nativeCrash,
                         userSessionProperties = emptyMap(),
                         metadata = emptyMap(),
+                        stateStamp = null,
                     )
                 }
             },

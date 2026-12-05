@@ -14,7 +14,7 @@ internal class PrivateTelemetryFilteringSpanProcessorTest {
     @Test
     fun `only non-private spans are forwarded`() {
         val delegate = FakeSpanProcessor()
-        val processor = PrivateTelemetryFilteringSpanProcessor(delegate) { true }
+        val processor = PrivateTelemetryFilteringSpanProcessor(delegate, stateLinker = null) { true }
         listOf(
             FakeReadWriteSpan(FakeSpan(name = "public")),
             FakeReadWriteSpan(FakeSpan(name = "private").apply { attrs[PrivateSpan.key] = PrivateSpan.value }),
@@ -31,7 +31,7 @@ internal class PrivateTelemetryFilteringSpanProcessorTest {
     @Test
     fun `nothing is forwarded when the export check fails`() {
         val delegate = FakeSpanProcessor()
-        val processor = PrivateTelemetryFilteringSpanProcessor(delegate) { false }
+        val processor = PrivateTelemetryFilteringSpanProcessor(delegate, stateLinker = null) { false }
         val span = FakeReadWriteSpan(FakeSpan(name = "public"))
         processor.onStart(span, currentContext())
         processor.onEnding(span)

@@ -27,6 +27,8 @@ dependencies {
     implementation(project(":embrace-android-infra"))
     implementation(project(":embrace-android-instrumentation-schema"))
     implementation(project(":embrace-android-limits"))
+    implementation(project(":embrace-android-semconv"))
+    api(project(":embrace-android-state"))
     implementation(project(":embrace-android-telemetry-persistence"))
 
     testImplementation(project(":embrace-test-common"))

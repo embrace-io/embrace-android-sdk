@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.fakes.FakeSpan
 import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateLinker
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.tracing.data.SpanData
 import io.opentelemetry.kotlin.tracing.export.SpanExporter
@@ -24,11 +25,13 @@ internal class DefaultSpanExporterTest {
         externalExporters: List<SpanExporter> = emptyList(),
         exportCheck: () -> Boolean = { true },
         dispatcher: ExternalExportDispatcher = immediateExportDispatcher(),
+        stateLinker: SpanStateLinker? = null,
     ) = DefaultSpanExporter(
         spanRepository = spanRepository,
         externalExporters = externalExporters,
         exportCheck = exportCheck,
         externalExportDispatcher = dispatcher,
+        stateLinker = stateLinker,
     )
 
     private fun threadRecordingExporter(threads: MutableList<String>) = object : SpanExporter {

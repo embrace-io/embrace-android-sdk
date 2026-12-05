@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
+import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.rootContext
@@ -50,14 +51,23 @@ class OtelSpanStartArgs(
         }
     }
 
-    fun startSpan(startTimeMs: Long): Span {
+    /**
+     * [stateNumber] is the latest state change's number as of the span's start, or 0 if there was none or it
+     * is not known. The span carries it from before any processor is told of its start.
+     */
+    fun startSpan(startTimeMs: Long, stateNumber: Long): Span {
         return tracer.startSpan(
             name = initialSpanName,
             parentContext = parentContext,
             spanKind = spanKind ?: SpanKind.INTERNAL,
             startTimestamp = startTimeMs.millisToNanos(),
-            action = spanCreationAction,
+            action = if (stateNumber > 0) linkedTo(stateNumber) else spanCreationAction,
         )
+    }
+
+    private fun linkedTo(stateNumber: Long): SpanCreationAction.() -> Unit = {
+        spanCreationAction?.invoke(this)
+        setLongAttribute(StateAttributes.SEQUENCE, stateNumber)
     }
 
     private companion object {

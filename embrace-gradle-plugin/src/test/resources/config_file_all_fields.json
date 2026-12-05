@@ -77,7 +77,10 @@
     "app_exit_info": {
       "aei_enabled": true
     },
-    "app_framework": "native"
+    "app_framework": "native",
+    "app_state": {
+      "rendering": "verbose"
+    }
   },
   "unity": {
     "symbols_archive_name": "symbols.zip"

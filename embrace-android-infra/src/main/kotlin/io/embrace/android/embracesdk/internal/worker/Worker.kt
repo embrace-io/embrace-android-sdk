@@ -59,5 +59,11 @@ sealed class Worker(val threadName: String) {
          * latency-sensitive registration tasks such as [IoRegWorker].
          */
         object HttpRequestWorker : Background("http-request")
+
+        /**
+         * Dedicated worker for emitting state replay events to external OpenTelemetry log receivers,
+         * keeping slow app processors isolated from the rest of the SDK.
+         */
+        object StateReplayWorker : Background("state-replay")
     }
 }

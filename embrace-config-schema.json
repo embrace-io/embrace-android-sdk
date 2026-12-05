@@ -65,6 +65,20 @@
           "default": false,
           "type": "boolean"
         },
+        "app_state": {
+          "type": "object",
+          "properties": {
+            "rendering": {
+              "description": "Controls how app state is rendered for external OpenTelemetry exporters. One of association or verbose.",
+              "type": "string",
+              "enum": [
+                "association",
+                "verbose"
+              ]
+            }
+          },
+          "minProperties": 1
+        },
         "view_config": {
           "type": "object",
           "properties": {

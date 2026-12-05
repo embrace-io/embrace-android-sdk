@@ -130,6 +130,9 @@ data class RemoteConfig(
     @SerialName("pct_state_enabled_v2")
     val pctStateCaptureEnabledV2: Float? = null,
 
+    @SerialName("pct_state_v2_enabled")
+    val pctStateV2Enabled: Float? = null,
+
     /**
      * Percentage of devices for which the NetworkCallback-based NetworkConnectivityService implementation is enabled.
      */

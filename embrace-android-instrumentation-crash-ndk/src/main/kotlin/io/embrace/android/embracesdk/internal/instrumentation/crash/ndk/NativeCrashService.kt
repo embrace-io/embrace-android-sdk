@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.instrumentation.crash.ndk
 
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
+import io.embrace.android.embracesdk.internal.state.DeadProcessStateStamp
 
 /**
  * Service to retrieve and delivery native crash data
@@ -20,6 +21,7 @@ interface NativeCrashService {
         nativeCrash: NativeCrashData,
         userSessionProperties: Map<String, String>,
         metadata: Map<String, String>,
+        deadProcessState: DeadProcessStateStamp? = null,
     )
 
     /**

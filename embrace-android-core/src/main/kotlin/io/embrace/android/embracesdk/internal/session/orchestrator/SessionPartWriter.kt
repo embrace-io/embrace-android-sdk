@@ -14,9 +14,21 @@ interface SessionPartWriter {
     fun onSessionPartStarted(timestamp: Long, userSessionId: String, sessionPartId: String)
 
     /**
-     * A session part has ended. Persists any necessary information.
+     * A session part has ended. Persists any necessary information. When [mayStartNextPart] is true,
+     * the writer may keep the part's state journal open until either [onSessionPartStarted] rotates
+     * it atomically into the next part or [onSessionPartTransitionFinished] closes it.
      */
-    fun onSessionPartEnded(sessionPartId: String, crashing: Boolean = false)
+    fun onSessionPartEnded(
+        sessionPartId: String,
+        crashing: Boolean = false,
+        mayStartNextPart: Boolean = false,
+    )
+
+    /**
+     * Called once a session part transition finishes, closing any ended part whose journal stayed
+     * open waiting for a directly following part that did not start.
+     */
+    fun onSessionPartTransitionFinished() {}
 
     /**
      * User information has changed and should be persisted.

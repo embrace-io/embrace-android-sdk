@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpanImpl
+import io.embrace.android.embracesdk.internal.state.StateSnapshotReader
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.opentelemetry.kotlin.Clock
@@ -34,6 +35,10 @@ fun createOtelSdkConfig(
     sessionIdsProvider: () -> SessionIdsProvider? = { null },
     userIdProvider: () -> String? = { null },
     eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
+    clock: io.embrace.android.embracesdk.internal.clock.Clock =
+        io.embrace.android.embracesdk.internal.clock.Clock(System::currentTimeMillis),
+    stateSnapshotReader: StateSnapshotReader? = null,
+    configuredAppStateRendering: String? = null,
 ): OtelSdkConfig = OtelSdkConfig(
     spanRepository = spanRepository,
     logSink = logSink,
@@ -49,6 +54,9 @@ fun createOtelSdkConfig(
     processIdentifierProvider = IdGenerator.Companion::generateLaunchInstanceId,
     externalExportDispatcher = ExternalExportDispatcher(errorHandler),
     externalConfig = externalOtelConfig,
+    clock = clock,
+    stateSnapshotReader = stateSnapshotReader,
+    configuredAppStateRendering = configuredAppStateRendering,
 )
 
 fun createCurrentSessionPartSpan(

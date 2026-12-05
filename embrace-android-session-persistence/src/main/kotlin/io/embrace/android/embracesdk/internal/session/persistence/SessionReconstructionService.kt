@@ -17,6 +17,7 @@ class SessionReconstructionService(
 ) {
 
     private val decoder = SessionPartDecoder(errorHandler)
+    private val stateJournalReader = StateJournalReader(errorHandler)
 
     /**
      * Reconstructs the envelope for the given session part, along with when its files were last
@@ -32,5 +33,17 @@ class SessionReconstructionService(
                 }
                 decoder.decode(FileSessionPartSource(partDir))
             }
+        }
+
+    /**
+     * Reads the state journal persisted in [directory], if any.
+     */
+    fun readStateJournal(directory: SessionPartDirectory): StateJournalReadResult =
+        SystemTrace.trace("mf-read-state-journal") {
+            val partDir = File(sessionsDir.value, directory.dirName)
+            if (!partDir.isDirectory) {
+                return@trace StateJournalReadResult.Absent
+            }
+            stateJournalReader.read(FileSessionPartSource(partDir))
         }
 }

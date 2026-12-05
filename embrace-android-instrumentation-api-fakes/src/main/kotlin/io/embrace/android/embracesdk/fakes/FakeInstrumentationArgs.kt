@@ -36,6 +36,7 @@ class FakeInstrumentationArgs(
     override val destination: FakeTelemetryDestination = FakeTelemetryDestination(),
     override val errorHandler: FakeErrorHandler = FakeErrorHandler(),
     override val clock: FakeClock = FakeClock(),
+    override val processStartTimeMs: Long = clock.now(),
     override val versionChecker: VersionChecker = BuildVersionChecker,
     override val systemInfo: SystemInfo = SystemInfo(),
     override val deliveredAeiStore: FakeDeliveredAeiStore = FakeDeliveredAeiStore(),

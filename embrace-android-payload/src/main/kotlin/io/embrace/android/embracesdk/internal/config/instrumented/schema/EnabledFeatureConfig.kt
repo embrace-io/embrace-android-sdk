@@ -201,4 +201,11 @@ interface EnabledFeatureConfig {
      * sdk_config.automatic_data_capture.activity_process_lifecycle_tracker_enabled
      */
     fun isActivityProcessLifecycleTrackerEnabled(): Boolean = false
+
+    /**
+     * Controls how app state is rendered for external OpenTelemetry exporters.
+     *
+     * sdk_config.app_state.rendering
+     */
+    fun getAppStateRendering(): String? = null
 }

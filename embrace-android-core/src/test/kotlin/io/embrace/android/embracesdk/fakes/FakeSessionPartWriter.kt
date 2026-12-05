@@ -18,7 +18,11 @@ class FakeSessionPartWriter : SessionPartWriter {
         inProgressSessions.add(SessionInfo(timestamp, userSessionId, sessionPartId))
     }
 
-    override fun onSessionPartEnded(sessionPartId: String, crashing: Boolean) {
+    override fun onSessionPartEnded(
+        sessionPartId: String,
+        crashing: Boolean,
+        mayStartNextPart: Boolean,
+    ) {
         val session = inProgressSessions.single { it.sessionPartId == sessionPartId }
         inProgressSessions.remove(session)
         completedSessions.add(session)

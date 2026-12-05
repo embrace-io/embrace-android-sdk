@@ -13,6 +13,9 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY"
+        providers.gradleProperty("embrace.benchmark.testApplicationId").orNull?.let {
+            testApplicationId = it
+        }
     }
 
     testBuildType = "release"
@@ -66,7 +69,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.benchmark.junit4)
-    androidTestImplementation(project(":embrace-android-otel-fakes"))
+    androidTestImplementation(project(":embrace-android-otel-fakes")) {
+        exclude(group = "org.robolectric")
+    }
 
     testImplementation(libs.junit)
     testImplementation(project(":embrace-test-common"))

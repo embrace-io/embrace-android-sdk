@@ -118,6 +118,8 @@ fun resolveAutoDataCapture(
         uiLoadTracingTraceAll = { features.isUiLoadTracingTraceAll() && uiLoadEnabledRemotely },
         endStartupWithAppReadyEnabled = features::isEndStartupWithAppReadyEnabled,
         stateCaptureEnabled = { rolloutEnabled(remote?.pctStateCaptureEnabledV2, bucket) },
+        stateV2Enabled = { rolloutEnabled(remote?.pctStateV2Enabled, bucket) },
+        appStateRendering = features::getAppStateRendering,
         networkCallbackConnectivityServiceEnabled = {
             rolloutEnabled(remote?.pctNetworkCallbackConnectivityServiceEnabled, bucket)
         },

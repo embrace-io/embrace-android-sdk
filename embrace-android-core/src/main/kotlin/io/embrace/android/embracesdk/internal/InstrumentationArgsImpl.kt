@@ -40,6 +40,7 @@ internal class InstrumentationArgsImpl(
     override val destination: TelemetryDestination,
     override val errorHandler: ErrorHandler,
     override val clock: Clock,
+    override val processStartTimeMs: Long,
     override val versionChecker: VersionChecker,
     override val systemInfo: SystemInfo,
     override val context: Context,

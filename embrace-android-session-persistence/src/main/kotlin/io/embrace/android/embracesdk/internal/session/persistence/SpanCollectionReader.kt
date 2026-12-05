@@ -1,29 +1,29 @@
 package io.embrace.android.embracesdk.internal.session.persistence
 
-import com.squareup.wire.FieldEncoding
-import com.squareup.wire.ProtoReader
 import okio.BufferedSource
 import okio.ByteString
-import java.io.EOFException
 import java.io.IOException
 
 /**
- * Reads the records of an append-only collection of spans. Frames are pulled one at a time, so
- * each caller can apply its own limits before the next is consumed.
+ * Reads the records of an append-only collection of spans on top of [ProtoFrameReader]. Frames are
+ * pulled one at a time, so each caller can apply its own limits before the next is consumed.
  *
  * Reading stops at the end of the collection, at a limit, or at a frame that cannot be followed.
  */
 internal class SpanCollectionReader(
-    private val source: BufferedSource,
-    private val maxBytes: Long,
-    private val maxRecordBytes: Long,
+    source: BufferedSource,
+    maxBytes: Long,
+    maxRecordBytes: Long,
 ) {
+    private val frameReader = ProtoFrameReader(
+        source = source,
+        maxFileBytes = maxBytes,
+        maxRecordBytes = maxRecordBytes,
+        includeFrameInLimits = false,
+        skipOversizedRecords = false,
+    )
 
-    private val reader = ProtoReader(source)
-    private var remaining = maxBytes
-
-    /** The length the frame just announced declares, or -1 if it could not be peeked. */
-    private var declaredLength = -1L
+    private var currentFrame: ProtoFrame? = null
 
     /** Whether reading stopped at a limit rather than at the end of what was written. */
     var stoppedAtLimit: Boolean = false
@@ -33,110 +33,86 @@ internal class SpanCollectionReader(
     var corruption: IOException? = null
         private set
 
-    init {
-        reader.beginMessage()
-    }
-
     /** The tag of the next frame, or null once there is no further frame to read. */
-    fun nextTag(): Int? = try {
-        declaredLength = peekDeclaredLength()
-        reader.nextTag().takeIf { it != -1 }
-    } catch (exc: EOFException) {
-        null
-    } catch (exc: IOException) {
-        recordCorruption(exc)
-        null
+    fun nextTag(): Int? {
+        val frame = frameReader.nextFrame(SPAN_COLLECTION_RECORD_TAG)
+        currentFrame = frame
+        return when (frame) {
+            is ProtoFrame.Varint -> frame.tag
+            is ProtoFrame.LengthDelimited -> frame.tag
+            is ProtoFrame.OversizedLengthDelimited -> frame.tag
+            is ProtoFrame.Skipped -> frame.tag
+            ProtoFrame.EndOfStream, is ProtoFrame.TornTail -> null
+            ProtoFrame.FileLimitReached -> {
+                stoppedAtLimit = true
+                null
+            }
+            is ProtoFrame.Malformed -> {
+                recordCorruption(IOException(frame.reason))
+                null
+            }
+            is ProtoFrame.ReadError -> {
+                recordCorruption(frame.error)
+                null
+            }
+        }
     }
 
     /** Skips the frame just announced, which is not charged against the size budget. */
-    fun skipFrame(): Boolean = try {
-        reader.skip()
-        true
-    } catch (exc: EOFException) {
-        false
-    } catch (exc: IOException) {
-        recordCorruption(exc)
-        false
+    fun skipFrame(): Boolean {
+        val frame = currentFrame ?: return false
+        currentFrame = null
+        return frame is ProtoFrame.Varint ||
+            frame is ProtoFrame.LengthDelimited ||
+            frame is ProtoFrame.Skipped
     }
 
     /** The varint held by the frame just announced. */
-    fun readVarint32(): Int? = try {
-        reader.readVarint32()
-    } catch (exc: EOFException) {
-        null
-    } catch (exc: IOException) {
-        recordCorruption(exc)
-        null
+    fun readVarint32(): Int? {
+        val frame = currentFrame
+        currentFrame = null
+        return when (frame) {
+            is ProtoFrame.Varint -> frame.value.toInt()
+            else -> {
+                recordCorruption(IOException("Expected varint frame"))
+                null
+            }
+        }
     }
 
     /** The 64-bit varint held by the frame just announced. */
-    fun readVarint64(): Long? = try {
-        reader.readVarint64()
-    } catch (exc: EOFException) {
-        null
-    } catch (exc: IOException) {
-        recordCorruption(exc)
-        null
+    fun readVarint64(): Long? {
+        val frame = currentFrame
+        currentFrame = null
+        return when (frame) {
+            is ProtoFrame.Varint -> frame.value
+            else -> {
+                recordCorruption(IOException("Expected 64-bit varint frame"))
+                null
+            }
+        }
     }
 
     /**
      * The record held by the frame just announced, or null if it is torn, corrupt, or past a limit.
      */
     fun readRecord(): ByteString? {
-        val record = try {
-            if (reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED && declaredLength !in 0..maxRecordBytes) {
-                return stopAtLimit()
+        val frame = currentFrame
+        currentFrame = null
+        return when (frame) {
+            is ProtoFrame.LengthDelimited -> frame.bytes
+            is ProtoFrame.OversizedLengthDelimited -> {
+                stoppedAtLimit = true
+                null
             }
-            reader.readBytes()
-        } catch (exc: EOFException) {
-            return null
-        } catch (exc: IOException) {
-            recordCorruption(exc)
-            return null
-        }
-        remaining -= record.size
-        return if (remaining < 0) stopAtLimit() else record
-    }
-
-    /**
-     * Wire caps nextFieldMinLengthInBytes() at the bytes buffered, so the declared length is read
-     * from the frame header before ProtoReader consumes it.
-     */
-    private fun peekDeclaredLength(): Long {
-        val header = source.peek()
-        val key = header.readVarint()
-        if (key < 0 || (key and WIRE_TYPE_MASK) != WIRE_TYPE_LENGTH_DELIMITED) {
-            return -1
-        }
-        return header.readVarint()
-    }
-
-    /** A varint read from the source, or -1 if it is torn or malformed. */
-    private fun BufferedSource.readVarint(): Long {
-        var result = 0L
-        var shift = 0
-        while (shift < Long.SIZE_BITS && !exhausted()) {
-            val byte = readByte().toLong()
-            result = result or ((byte and 0x7F) shl shift)
-            if (byte and 0x80 == 0L) {
-                return result
+            else -> {
+                recordCorruption(IOException("Expected length-delimited record frame"))
+                null
             }
-            shift += 7
         }
-        return -1
-    }
-
-    private fun stopAtLimit(): ByteString? {
-        stoppedAtLimit = true
-        return null
     }
 
     private fun recordCorruption(exc: IOException) {
         corruption = corruption ?: exc
-    }
-
-    private companion object {
-        const val WIRE_TYPE_MASK = 0x7L
-        const val WIRE_TYPE_LENGTH_DELIMITED = 2L
     }
 }

@@ -2,6 +2,7 @@ package io.embrace.bytecode.config.arch.sdk
 
 import io.embrace.bytecode.config.model.AppExitInfoLocalConfig
 import io.embrace.bytecode.config.model.AppLocalConfig
+import io.embrace.bytecode.config.model.AppStateLocalConfig
 import io.embrace.bytecode.config.model.AutomaticDataCaptureLocalConfig
 import io.embrace.bytecode.config.model.BackgroundActivityLocalConfig
 import io.embrace.bytecode.config.model.ComposeLocalConfig
@@ -58,6 +59,7 @@ class EnabledFeatureConfigInstrumentationKtTest {
         ConfigMethod("isUiLoadTracingTraceAll", "()Z", true),
         ConfigMethod("isEndStartupWithAppReadyEnabled", "()Z", true),
         ConfigMethod("isActivityProcessLifecycleTrackerEnabled", "()Z", true),
+        ConfigMethod("getAppStateRendering", "()Ljava/lang/String;", "verbose"),
     )
 
     @Test
@@ -128,6 +130,9 @@ class EnabledFeatureConfigInstrumentationKtTest {
                         ),
                         viewConfig = ViewLocalConfig(
                             enableAutomaticActivityCapture = true,
+                        ),
+                        appState = AppStateLocalConfig(
+                            rendering = AppStateLocalConfig.Rendering.VERBOSE,
                         ),
                     ),
                     null,

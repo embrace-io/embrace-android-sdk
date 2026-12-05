@@ -21,6 +21,8 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.getUserSessionProperties
+import io.embrace.android.embracesdk.internal.session.persistence.DecodedStateJournal
+import io.embrace.android.embracesdk.internal.state.StateV2Constants
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
@@ -47,13 +49,14 @@ class SessionPartResurrector(
      */
     fun resurrect(
         deadPart: Envelope<SessionPartPayload>,
-        processIdentifier: String,
+        processIdentifier: String?,
         nativeCrashService: NativeCrashService?,
         nativeCrashProvider: (String) -> NativeCrashData?,
         onNativeCrashProcessed: (NativeCrashData) -> Unit,
         userSessionTerminationReason: String?,
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long? = null,
+        stateJournal: DecodedStateJournal? = null,
         sendNativeCrash: (send: () -> Unit) -> Unit = { send -> send() },
     ): Envelope<SessionPartPayload>? {
         val deadSessionPartSpan = deadPart.getSessionPartSpan()
@@ -78,7 +81,7 @@ class SessionPartResurrector(
                         nativeCrash = crash,
                         userSessionProperties = deadPart.getUserSessionProperties(),
                         metadata = buildMap {
-                            put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
+                            processIdentifier?.let { put(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, it) }
                             deadSessionPartSpan.attributes?.findAttributeValues(
                                 setOf(
                                     EmbSessionAttributes.EMB_STATE,
@@ -86,6 +89,7 @@ class SessionPartResurrector(
                                 ),
                             )?.let(::putAll)
                         },
+                        deadProcessState = stateJournal?.toDeadProcessStateStamp(),
                     )
 
                     onNativeCrashProcessed(crash)
@@ -100,6 +104,7 @@ class SessionPartResurrector(
             userSessionTerminationReason = userSessionTerminationReason,
             isBackgroundOnly = isBackgroundOnly,
             lastWrittenMs = lastWrittenMs,
+            stateJournal = stateJournal,
         )
     }
 
@@ -112,6 +117,7 @@ class SessionPartResurrector(
         userSessionTerminationReason: String?,
         isBackgroundOnly: Boolean,
         lastWrittenMs: Long?,
+        stateJournal: DecodedStateJournal?,
     ): Envelope<SessionPartPayload>? {
         val completedSpanIds = data.spans?.map { it.spanId }?.toSet() ?: emptySet()
         val snapshots = data.spanSnapshots
@@ -128,8 +134,12 @@ class SessionPartResurrector(
         // For multi-file parts whose files don't record when they were written, estimate the end from the payload's
         // span times.
         val estimatedEndTimeMs = lastWrittenMs ?: estimateEndTimeMs(persistedSpans, snapshots.orEmpty())
+        val highestSeq = stateJournal?.highestSeq ?: 0L
         val failedSpans = snapshots
-            ?.map { it.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, it.startTimeMs())) }
+            ?.map { snapshot ->
+                val failed = snapshot.toFailedSpan(endTimeMs = maxOf(estimatedEndTimeMs, snapshot.startTimeMs()))
+                failed.withResurrectedEndSeq(highestSeq)
+            }
             ?: emptyList()
         val completedSpans = persistedSpans + failedSpans
         val sessionPartSpan = completedSpans.singleOrNull { it.hasEmbraceAttribute(EmbType.Ux.Session) } ?: return null
@@ -215,6 +225,19 @@ class SessionPartResurrector(
         }
     }
 
+    private fun Span.withResurrectedEndSeq(highestSeq: Long): Span {
+        if (highestSeq <= 0L) {
+            return this
+        }
+        val existingAttrs = attributes.orEmpty()
+        val startSeq = existingAttrs.findAttributeValue(StateV2Constants.ATTR_SEQ)?.toLongOrNull() ?: 0L
+        if (startSeq >= highestSeq) {
+            return this
+        }
+        val filtered = existingAttrs.filterNot { it.key == StateV2Constants.ATTR_END_SEQ }
+        return copy(attributes = filtered + Attribute(StateV2Constants.ATTR_END_SEQ, highestSeq.toString()))
+    }
+
     /**
      * Resolves the session part id used to match a native crash to this session part.
      *
@@ -222,5 +245,5 @@ class SessionPartResurrector(
      * exist, this session part span is not valid, so we return null.
      */
     private fun Span.resolveSessionPartIdForCrashMatch(): String? =
-        attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID)
+        attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID)?.takeIf { it.isNotEmpty() }
 }

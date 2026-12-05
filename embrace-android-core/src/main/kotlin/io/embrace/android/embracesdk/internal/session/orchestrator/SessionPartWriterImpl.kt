@@ -22,7 +22,10 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.state.StateV2Constants
+import io.embrace.android.embracesdk.internal.state.journal.StateJournalLifecycle
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
@@ -51,6 +54,7 @@ class SessionPartWriterImpl(
         SessionPartDirectoryStore(sessionsDir, worker, clock, errorHandler),
     private val writeTracker: SessionPartWriteTracker = SessionPartWriteTracker(),
     private val onWritesComplete: () -> Unit = {},
+    private val stateJournalLifecycle: StateJournalLifecycle? = null,
 ) : SessionPartWriter {
 
     internal companion object {
@@ -86,12 +90,14 @@ class SessionPartWriterImpl(
 
     private val bufferLock = Any()
     private val carriedOverSpans = ArrayDeque<Span>()
+    private var pendingJournalClose: PartWriters? = null
 
     override fun onSessionPartStarted(timestamp: Long, userSessionId: String, sessionPartId: String) {
         if (!acceptingWrites()) {
             return
         }
         EmbTrace.trace("mf-part-started") {
+            val partStartTimeMs = currentSessionPartSpan.current()?.getStartTimeMs() ?: timestamp
             val writers = PartWriters(
                 SessionPartDirectory(
                     timestamp = timestamp,
@@ -104,57 +110,167 @@ class SessionPartWriterImpl(
             writeTracker.markWriting(writers.directory)
             directoryStore.create(writers.directory)
 
-            synchronized(bufferLock) {
-                // a part should always end before the next one starts. the orphan is dropped before
-                // it is finished, so a failure to finish it cannot leave it as the current part
-                current?.let { orphan ->
-                    current = null
-                    reportMissedEnd("Session part started before the previous one ended")
-                    finish(orphan, crashing = false)
-                }
-                // Change what `current` is and queue the metadata write for the new session part, then the spans to be carried over
-                current = writers
-                queueMetadataWrite(writers, WriteStrategy.IMMEDIATE)
-                if (carriedOverSpans.isNotEmpty()) {
-                    writers.completedSpanWrites.write(WriteStrategy.IMMEDIATE, carriedOverSpans.toList())
-                    carriedOverSpans.clear()
-                }
+            val outcome = synchronized(bufferLock) {
+                activatePartWritersLocked(writers, partStartTimeMs)
             }
+            reportJournalFailure(outcome.journalFailure)
+
+            outcome.orphanToFinish?.let { finish(it, crashing = false) }
+            outcome.endedToSeal?.let { sealAndDeliver(it, crashing = false) }
 
             queueSpanSnapshotsSeed(writers)
             registerResourceChangeListener()
         }
     }
 
-    override fun onSessionPartEnded(sessionPartId: String, crashing: Boolean) {
+    private fun activatePartWritersLocked(writers: PartWriters, partStartTimeMs: Long): StartPartOutcome {
+        val pending = pendingJournalClose
+        pendingJournalClose = null
+
+        val orphan = current
+        if (orphan != null) {
+            current = null
+            reportMissedEnd("Session part started before the previous one ended")
+            orphan.flushPendingWrites()
+        }
+
+        val closingPart = orphan ?: pending
+        current = writers
+        queueMetadataWrite(writers, WriteStrategy.IMMEDIATE)
+        if (carriedOverSpans.isNotEmpty()) {
+            writers.completedSpanWrites.write(WriteStrategy.IMMEDIATE, carriedOverSpans.toList())
+            carriedOverSpans.clear()
+        }
+
+        val journalFailure = openOrRotateJournalLocked(writers.stateJournal, closingPart?.stateJournal, partStartTimeMs)
+        return StartPartOutcome(
+            orphanToFinish = orphan,
+            endedToSeal = if (orphan == null) pending else null,
+            journalFailure = journalFailure,
+        )
+    }
+
+    private fun openOrRotateJournalLocked(
+        newJournal: StateJournalWriter?,
+        closingJournal: StateJournalWriter?,
+        partStartTimeMs: Long,
+    ): JournalFailure? {
+        val lifecycle = stateJournalLifecycle ?: return null
+        if (newJournal == null) {
+            return null
+        }
+        return try {
+            if (closingJournal != null) {
+                lifecycle.rotateJournal(newJournal, partStartTimeMs)
+            } else {
+                lifecycle.openJournal(newJournal, partStartTimeMs)
+            }
+            null
+        } catch (exc: Throwable) {
+            newJournal.stopAcceptingRecords()
+            val countNew = newJournal.claimStopCount()
+            val countEnded = closingJournal != null && !closingJournal.closeAttempted && closingJournal.claimStopCount()
+            JournalFailure(exc, countNew, countEnded)
+        }
+    }
+
+    private fun closeJournalLocked(journal: StateJournalWriter?): JournalFailure? {
+        val lifecycle = stateJournalLifecycle ?: return null
+        return try {
+            lifecycle.closeJournal()
+            null
+        } catch (exc: Throwable) {
+            val countClose = journal != null && !journal.closeAttempted && journal.claimStopCount()
+            JournalFailure(exc, countFirst = countClose, countSecond = false)
+        }
+    }
+
+    private fun reportJournalFailure(failure: JournalFailure?) {
+        if (failure == null) {
+            return
+        }
+        errorHandler.trackSdkError(SdkErrorType.StateJournalLifecycleFail, failure.throwable)
+        if (failure.countFirst) {
+            telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
+        }
+        if (failure.countSecond) {
+            telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
+        }
+    }
+
+    override fun onSessionPartEnded(sessionPartId: String, crashing: Boolean, mayStartNextPart: Boolean) {
         if (!acceptingWrites()) {
             return
         }
         EmbTrace.trace("mf-part-ended") {
-            val writers = synchronized(bufferLock) {
-                val ref = current ?: run {
-                    if (!closed) {
-                        errorHandler.trackSdkError(
-                            SdkErrorType.SessionPartEndUnexpected,
-                            IllegalStateException("Session part ended with no current part"),
-                        )
-                    }
-                    return
-                }
-                if (ref.directory.sessionPartId != sessionPartId) {
-                    reportMissedEnd("Session part ended after another had started")
-                    return
-                }
-                current = null
-                ref
-            }
-            finish(writers, crashing)
+            val outcome = synchronized(bufferLock) {
+                endPartWritersLocked(sessionPartId, crashing, mayStartNextPart)
+            } ?: return@trace
+            reportJournalFailure(outcome.journalFailure)
+            finish(outcome.writers, crashing)
         }
     }
 
+    private fun endPartWritersLocked(
+        sessionPartId: String,
+        crashing: Boolean,
+        mayStartNextPart: Boolean,
+    ): EndPartOutcome? {
+        val ref = current ?: run {
+            if (!closed) {
+                errorHandler.trackSdkError(
+                    SdkErrorType.SessionPartEndUnexpected,
+                    IllegalStateException("Session part ended with no current part"),
+                )
+            }
+            return null
+        }
+        if (ref.directory.sessionPartId != sessionPartId) {
+            reportMissedEnd("Session part ended after another had started")
+            return null
+        }
+        current = null
+        if (mayStartNextPart && !crashing && stateJournalLifecycle != null) {
+            ref.flushPendingWrites()
+            pendingJournalClose = ref
+            return null
+        }
+        return EndPartOutcome(ref, closeJournalLocked(ref.stateJournal))
+    }
+
+    override fun onSessionPartTransitionFinished() {
+        val outcome = synchronized(bufferLock) {
+            val ref = pendingJournalClose ?: return
+            pendingJournalClose = null
+            EndPartOutcome(ref, closeJournalLocked(ref.stateJournal))
+        }
+        reportJournalFailure(outcome.journalFailure)
+        sealAndDeliver(outcome.writers, crashing = false)
+    }
+
+    private class StartPartOutcome(
+        val orphanToFinish: PartWriters?,
+        val endedToSeal: PartWriters?,
+        val journalFailure: JournalFailure?,
+    )
+
+    private class EndPartOutcome(
+        val writers: PartWriters,
+        val journalFailure: JournalFailure?,
+    )
+
+    private class JournalFailure(
+        val throwable: Throwable,
+        val countFirst: Boolean,
+        val countSecond: Boolean,
+    )
+
     private fun finish(writers: PartWriters, crashing: Boolean) {
         writers.flushPendingWrites()
+        sealAndDeliver(writers, crashing)
+    }
 
+    private fun sealAndDeliver(writers: PartWriters, crashing: Boolean) {
         if (processTerminating) {
             return
         }
@@ -226,6 +342,11 @@ class SessionPartWriterImpl(
         EmbTrace.trace("mf-flush-writes") {
             processTerminating = true
 
+            val journalFailure = synchronized(bufferLock) {
+                val pending = pendingJournalClose.also { pendingJournalClose = null }
+                pending?.let { closeJournalLocked(it.stateJournal) }
+            }
+            reportJournalFailure(journalFailure)
             // flush then wait for pending writes
             current?.flushPendingWrites()
             worker.shutdownAndWait(CRASH_DRAIN_TIMEOUT_MS)
@@ -234,7 +355,23 @@ class SessionPartWriterImpl(
 
     override fun close() {
         closed = true
-        val writers = synchronized(bufferLock) { current.also { current = null } } ?: return
+        var journalFailure: JournalFailure? = null
+        val (pending, writers) = synchronized(bufferLock) {
+            val p = pendingJournalClose.also { pendingJournalClose = null }
+            val c = current.also { current = null }
+            val active = c ?: p
+            if (active != null) {
+                journalFailure = closeJournalLocked(active.stateJournal)
+            }
+            p to c
+        }
+        reportJournalFailure(journalFailure)
+        pending?.let { p ->
+            if (!processTerminating) {
+                worker.submit { p.seal() }
+            }
+        }
+        writers ?: return
         writers.flushPendingWrites()
         if (!processTerminating) {
             worker.submit { writers.seal() }
@@ -390,6 +527,11 @@ class SessionPartWriterImpl(
 
         val completedSpans = CompletedSpansWriter(target, errorHandler)
         val spanSnapshots = SpanSnapshotsWriter(target, errorHandler)
+        val stateJournal: StateJournalWriter? = if (stateJournalLifecycle != null) {
+            StateJournalWriter(target, worker, errorHandler, telemetryService)
+        } else {
+            null
+        }
 
         val metadataWrites = TelemetryWriteScheduler(
             worker = worker,
@@ -450,6 +592,7 @@ class SessionPartWriterImpl(
             sealed = true
             completedSpans.close()
             spanSnapshots.close()
+            stateJournal?.closeFile()
         }
     }
 }

@@ -142,10 +142,12 @@ internal class StateJournalDeadPartTest {
 
     @Test
     fun `an unusable record leaves the numbers with a hole that the change log does not flag`() {
-        dieInAPart {
+        val exporter = FakeLogRecordExporter()
+        dieInAPart(preSdkStartAction = { embrace.addLogRecordExporter(exporter) }) {
             val test = findDataSource<TestStateDataSource>()
             test.onStateChange("first", clock.now())
             test.onStateChange("unreadable", clock.now())
+            embrace.logInfo("made after the unreadable change")
             test.onStateChange("third", clock.now())
         }
         journalHolding("unreadable").makeRecordUnusable("unreadable")
@@ -157,6 +159,80 @@ internal class StateJournalDeadPartTest {
             assertEquals(2L, changes[1].sequence() - changes[0].sequence())
             // no limit is stated that would explain the missing number
             assertTrue(changeLog.attributes.orEmpty().none { it.key.orEmpty().contains("change_limit") })
+
+            // the log the dead process made in between had the true value, under the number that is missing here, and
+            // this change log gives no hint that it trails for that state
+            val log = exporter.exportedLogs.single { it.body == "made after the unreadable change" }
+            assertEquals("unreadable", log.attributes[StateAttributes.VALUE_PREFIX + "test"])
+            assertEquals(changes[0].sequence() + 1, log.attributes[StateAttributes.SEQUENCE])
+            assertNull(changeLog.attribute(StateAttributes.FINAL_SEQUENCE_PREFIX + "test"))
+            assertNull(changeLog.attribute(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX + "test"))
+        }
+    }
+
+    @Test
+    fun `an unusable closing record makes a finished part arrive marked as cut short`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            testCaseAction = {
+                recordSession {
+                    runDueWrites()
+                    val narrow = addDataSource { args ->
+                        ConfigurableStateDataSource(args, name = "narrow", defaultValue = "start", maxTransitions = 2)
+                    }
+                    listOf("listed", "left-out").forEach { narrow.onStateChange(it, clock.now()) }
+                    simulateJvmUncaughtException(RuntimeException("boom"))
+                }
+            },
+        )
+        // the value of a change that was left out is written nowhere but in the closing record
+        journalHolding("left-out").makeRecordUnusable("left-out")
+
+        relaunch(setupAction = { getFakeErrorHandler().throwOnSdkError = false }) {
+            val changeLog = getSessionEnvelopes(1).single().findChangeLog()
+            assertEquals(listOf("start", "listed"), changeLog.changesOf("narrow").map { it.attribute(StateAttributes.NEW_VALUE) })
+            assertEquals("true", changeLog.attribute(StateAttributes.TRUNCATED))
+            assertEquals(Span.Status.ERROR, changeLog.status)
+
+            // what only the closing record held is gone, while the limit is still known from its own record
+            assertNull(changeLog.attribute(StateAttributes.DROPPED_CHANGES))
+            assertNull(changeLog.attribute(StateAttributes.DROPPED_COUNT_PREFIX + "narrow"))
+            assertNull(changeLog.attribute(StateAttributes.FINAL_VALUE_PREFIX + "narrow"))
+            assertNull(changeLog.attribute(StateAttributes.FINAL_SEQUENCE_PREFIX + "narrow"))
+            assertEquals("2", changeLog.attribute(StateAttributes.CHANGE_LIMIT_PREFIX + "narrow"))
+        }
+    }
+
+    @Test
+    fun `where the record of a limit is unusable a cut-short part states no limit and its native crash log flags no state`() {
+        lateinit var deadPart: SessionIdsSnapshot
+        dieInAPart(instrumentedConfig = nativeCrashConfig) {
+            deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+            val narrow = addDataSource { args ->
+                ConfigurableStateDataSource(args, name = "narrow", defaultValue = "start", maxTransitions = 2)
+            }
+            listOf("listed", "left-out").forEach { narrow.onStateChange(it, clock.now()) }
+        }
+        journalHolding("listed").makeRecordUnusable { kind, _ -> kind == LIMIT_KIND_TAG }
+        val crash = nativeCrashOf(deadPart)
+
+        relaunch(
+            instrumentedConfig = nativeCrashConfig,
+            setupAction = {
+                getFakeErrorHandler().throwOnSdkError = false
+                setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now()))
+            },
+        ) {
+            val changeLog = getSessionEnvelopes(1).single().findChangeLog()
+            assertEquals(listOf("start", "listed"), changeLog.changesOf("narrow").map { it.attribute(StateAttributes.NEW_VALUE) })
+            assertEquals("true", changeLog.attribute(StateAttributes.TRUNCATED))
+            assertTrue(changeLog.attributes.orEmpty().none { it.key.orEmpty().contains("change_limit") })
+
+            // the crash's log has the last value the journal lists, with nothing to say that a later one was left out
+            val crashLog = getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash)
+            assertEquals("listed", crashLog.packedValues()["narrow"])
+            assertNull(crashLog.attribute(StateAttributes.STALE_PREFIX + "narrow"))
+            assertEquals(changeLog.events.orEmpty().last().sequence().toString(), crashLog.attribute(StateAttributes.SEQUENCE))
         }
     }
 
@@ -218,18 +294,13 @@ internal class StateJournalDeadPartTest {
             // value listed for it is not its last
             listOf("listed", "not-listed", "nor-this").forEach { narrow.onStateChange(it, clock.now()) }
         }
-        val crash = NativeCrashData(
-            nativeCrashId = "dead-process-crash",
-            sessionPartId = deadPart.sessionPartId,
-            userSessionId = deadPart.userSessionId,
-            timestamp = 0L,
-            crash = "crash",
-            symbols = null,
-        )
+        val crash = nativeCrashOf(deadPart)
+        val exporter = FakeLogRecordExporter()
 
         relaunch(
             instrumentedConfig = nativeCrashConfig,
             setupAction = { setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now())) },
+            preSdkStartAction = { embrace.addLogRecordExporter(exporter) },
             testCaseAction = {
                 // the launch that sends the crash has values of its own, which the crash's log must not get
                 findDataSource<TestStateDataSource>().onStateChange("of-the-next-launch", clock.now())
@@ -247,6 +318,20 @@ internal class StateJournalDeadPartTest {
             val lastListed = changeLog.events.orEmpty().last().sequence()
             assertEquals((lastListed + 1).toString(), crashLog.attribute(StateAttributes.SEQUENCE))
             assertEquals("2", changeLog.attribute(StateAttributes.CHANGE_LIMIT_PREFIX + "narrow"))
+
+            // the app's exporter gets the same values and the same flag, one attribute each
+            val exported = exporter.exportedLogs.single {
+                it.attributes[EmbType.System.NativeCrash.key] == EmbType.System.NativeCrash.value
+            }
+            with(exported.attributes) {
+                assertEquals("at-the-crash", get(StateAttributes.VALUE_PREFIX + "test"))
+                assertEquals("listed", get(StateAttributes.VALUE_PREFIX + "narrow"))
+                assertEquals(true, get(StateAttributes.STALE_PREFIX + "narrow"))
+                assertEquals(lastListed + 1, get(StateAttributes.SEQUENCE))
+                assertTrue(keys.none { it == StateAttributes.STALE_PREFIX + "test" || it == StateAttributes.PACKED })
+            }
+            // the sdk gave this log a time, so its moment of logging is there too: as text for Embrace, and in otel's own field
+            assertEquals(exported.observedTimestamp.toString(), crashLog.attribute(StateAttributes.OBSERVED_TIME))
         }
     }
 
@@ -333,10 +418,22 @@ internal class StateJournalDeadPartTest {
     private fun journalHolding(text: String): File =
         journals().single { String(it.readBytes(), Charsets.ISO_8859_1).contains(text) }
 
+    private fun nativeCrashOf(deadPart: SessionIdsSnapshot) = NativeCrashData(
+        nativeCrashId = "dead-process-crash",
+        sessionPartId = deadPart.sessionPartId,
+        userSessionId = deadPart.userSessionId,
+        timestamp = 0L,
+        crash = "crash",
+        symbols = null,
+    )
+
+    private fun File.makeRecordUnusable(text: String) = makeRecordUnusable { _, content -> content.contains(text) }
+
     /**
-     * Rewrites the record that holds [text] so that it is still a whole record and is of no kind the reader knows.
+     * Rewrites the first record that [isTheRecord] picks, by the tag of its kind and its bytes as text, so that it is
+     * still a whole record and is of no kind the reader knows.
      */
-    private fun File.makeRecordUnusable(text: String) {
+    private fun File.makeRecordUnusable(isTheRecord: (kind: Byte, content: String) -> Boolean) {
         val bytes = readBytes()
         var position = 2
         while (position < bytes.size) {
@@ -349,14 +446,14 @@ internal class StateJournalDeadPartTest {
                 length = length or ((byte and 0x7F) shl shift)
                 shift += 7
             } while (byte and 0x80 != 0)
-            if (String(bytes, cursor, length, Charsets.ISO_8859_1).contains(text)) {
+            if (isTheRecord(bytes[cursor], String(bytes, cursor, length, Charsets.ISO_8859_1))) {
                 bytes[cursor] = UNKNOWN_KIND_TAG
                 writeBytes(bytes)
                 return
             }
             position = cursor + length
         }
-        error("no record holds $text")
+        error("no such record")
     }
 
     private fun storedNativeCrash(crash: NativeCrashData, nowMs: Long) = StoredNativeCrashData(
@@ -383,6 +480,9 @@ internal class StateJournalDeadPartTest {
 
         // field 15 with a length, which no kind of record uses
         const val UNKNOWN_KIND_TAG: Byte = 0x7A
+
+        // field 3 with a length: the kind of record written when a limit first leaves a change out
+        const val LIMIT_KIND_TAG: Byte = 0x1A
 
         val persistenceWorkers = listOf(
             Worker.Background.SessionPersistenceWorker,

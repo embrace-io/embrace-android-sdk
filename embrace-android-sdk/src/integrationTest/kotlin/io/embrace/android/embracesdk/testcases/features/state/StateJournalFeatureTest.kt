@@ -15,6 +15,7 @@ import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.fakes.TestStateValue
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectivityStatus
 import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRemoteConfig
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSourceImpl
@@ -546,6 +547,175 @@ internal class StateJournalFeatureTest {
         )
     }
 
+    @Test
+    fun `each of the sdk's own states is listed up to the limit it declared and only counted beyond it`() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            testCaseAction = {
+                val hosted = EmbraceInternalApi.internalInterface
+                val powerManager = Shadows.shadowOf(application.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                recordSession {
+                    repeat(SCREEN_LIMIT + PAST_OWN_LIMIT) { index ->
+                        hosted.reportState("screen-automatic", "screen-$index", clock.now())
+                    }
+                    repeat(STATE_LIMIT + PAST_OWN_LIMIT) { index ->
+                        simulateConnectivityChange(ConnectivityStatus.Wifi(index % 2 == 0))
+                        powerManager.setIsPowerSaveMode(index % 2 == 0)
+                        application.sendBroadcast(Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+                        Shadows.shadowOf(Looper.getMainLooper()).idle()
+                    }
+                }
+            },
+            assertAction = {
+                val changeLog = getSingleSessionEnvelope().findChangeLog()
+                mapOf("screen-automatic" to SCREEN_LIMIT, "network" to STATE_LIMIT, "power" to STATE_LIMIT).forEach { (name, limit) ->
+                    assertEquals(name, limit, changeLog.changesOf(name).size)
+                    assertEquals(name, limit.toString(), changeLog.attribute(StateAttributes.CHANGE_LIMIT_PREFIX + name))
+                    // at least those made past the limit above, less one that may repeat the value the state already had
+                    val leftOut = checkNotNull(changeLog.attribute(StateAttributes.DROPPED_COUNT_PREFIX + name)).toInt()
+                    assertTrue("$name: $leftOut", leftOut >= PAST_OWN_LIMIT - 1)
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `the stamp and the list of changes both flag the screen's starting value as the sdk's own, unlike the network's`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            testCaseAction = {
+                // no activity has started yet, so the screen still has the value the sdk gave it
+                embrace.logInfo("before any screen")
+                recordSession()
+            },
+            assertAction = {
+                val log = getSingleLogEnvelope().getLastLog()
+                assertEquals("Initializing", log.packedValues()["screen-automatic"])
+                assertTrue(log.generatedIn("screen-automatic"))
+                assertFalse(log.generatedIn("network"))
+                assertFalse(log.generatedIn("power"))
+
+                // the background part the process began with lists each state's first value
+                val firstPart = getSessionEnvelopes(1, ProcessState.BACKGROUND).single().findChangeLog()
+                val screenStart = firstPart.changesOf("screen-automatic").first()
+                assertEquals("Initializing", screenStart.attribute(StateAttributes.NEW_VALUE))
+                assertEquals("system", screenStart.attribute(StateAttributes.NEW_VALUE_TYPE))
+                assertNull(firstPart.changesOf("network").first().attribute(StateAttributes.NEW_VALUE_TYPE))
+            },
+        )
+    }
+
+    @Test
+    fun `a log made between two parts is stamped with the value of its moment, which the next part can only count`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig().copy(backgroundActivityConfig = BackgroundActivityRemoteConfig(0f)),
+            testCaseAction = {
+                val test = findDataSource<TestStateDataSource>()
+                recordSession { test.onStateChange("in-first-part", clock.now()) }
+                test.onStateChange("between-once", clock.now())
+                embrace.logInfo("between the parts")
+                test.onStateChange("between-twice", clock.now())
+                recordSession()
+            },
+            assertAction = {
+                val (first, second) = getSessionEnvelopes(2).map { it.findChangeLog() }
+                val log = getSingleLogEnvelope().getLastLog()
+                assertEquals("between-once", log.packedValues()["test"])
+
+                // its number is past everything the first part lists and short of where the second opens
+                val number = checkNotNull(log.attribute(StateAttributes.SEQUENCE)).toLong()
+                val opensAt = checkNotNull(second.attribute(StateAttributes.INITIAL_SEQUENCE)).toLong()
+                assertTrue(number > first.events.orEmpty().maxOf { it.sequence() })
+                assertTrue(number < opensAt)
+
+                // neither part lists that value: the second says only that the state changed twice unlisted
+                listOf(first, second).forEach { changeLog ->
+                    assertTrue(changeLog.events.orEmpty().none { it.attribute(StateAttributes.NEW_VALUE) == "between-once" })
+                }
+                assertEquals("2", second.attribute(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX + "test"))
+                assertEquals("between-twice", second.attribute(StateAttributes.INITIAL_VALUE_PREFIX + "test"))
+            },
+        )
+    }
+
+    @Test
+    fun `the first part a process records counts what changed before it began and opens at that total`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig().copy(backgroundActivityConfig = BackgroundActivityRemoteConfig(0f)),
+            testCaseAction = {
+                val test = findDataSource<TestStateDataSource>()
+                // the state was given its starting value as the sdk started, and changes once more with no part open
+                test.onStateChange("before-the-first-part", clock.now())
+                recordSession()
+            },
+            assertAction = {
+                val changeLog = getSingleSessionEnvelope().findChangeLog()
+                assertEquals("2", changeLog.attribute(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX + "test"))
+                assertEquals("before-the-first-part", changeLog.attribute(StateAttributes.INITIAL_VALUE_PREFIX + "test"))
+                assertTrue(changeLog.events.orEmpty().none { it.attribute(StateAttributes.NEW_VALUE) == "before-the-first-part" })
+                assertEquals(changeLog.unlistedBefore(), checkNotNull(changeLog.attribute(StateAttributes.INITIAL_SEQUENCE)).toLong())
+            },
+        )
+    }
+
+    @Test
+    fun `a part's opening number follows on from the part before it, also where that part left changes out`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig().copy(backgroundActivityConfig = BackgroundActivityRemoteConfig(0f)),
+            testCaseAction = {
+                val test = findDataSource<TestStateDataSource>()
+                recordSession {
+                    repeat(CHANGES_PAST_LIMIT) { index -> test.onStateChange("value-$index", clock.now()) }
+                }
+                test.onStateChange("between-parts", clock.now())
+                recordSession()
+            },
+            assertAction = {
+                val (first, second) = getSessionEnvelopes(2).map { it.findChangeLog() }
+                val leftOut = checkNotNull(first.attribute(StateAttributes.DROPPED_CHANGES)).toLong()
+                assertEquals((CHANGES_PAST_LIMIT - STATE_LIMIT).toLong(), leftOut)
+
+                // every change made in the first part took a number, whether it is listed or was left out
+                val firstOpensAt = checkNotNull(first.attribute(StateAttributes.INITIAL_SEQUENCE)).toLong()
+                val firstEndsAt = firstOpensAt + first.events.orEmpty().size + leftOut
+                val secondOpensAt = checkNotNull(second.attribute(StateAttributes.INITIAL_SEQUENCE)).toLong()
+                assertEquals(firstEndsAt, secondOpensAt - second.unlistedBefore())
+            },
+        )
+    }
+
+    @Test
+    fun `a part that turned spans away for want of room still carries its change log`() {
+        var turnedAway = 0
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            testCaseAction = {
+                val test = findDataSource<TestStateDataSource>()
+                recordSession {
+                    test.onStateChange("first", clock.now())
+                    repeat(SPANS_PAST_ROOM) { index ->
+                        val span = embrace.startSpan("span-$index")
+                        if (span.isRecording) span.stop() else turnedAway++
+                    }
+                }
+            },
+            assertAction = {
+                assertTrue(turnedAway > 0)
+                val part = getSingleSessionEnvelope()
+                assertEquals(SPANS_PAST_ROOM - turnedAway, part.data.spans.orEmpty().count { it.name.orEmpty().startsWith("span-") })
+                assertEquals(listOf("first"), part.findChangeLog().changesOf("test").map { it.attribute(StateAttributes.NEW_VALUE) })
+            },
+        )
+    }
+
+    /**
+     * Sums the between-parts counters found on a change log, across all states.
+     */
+    private fun Span.unlistedBefore(): Long = attributes.orEmpty()
+        .filter { it.key.orEmpty().startsWith(StateAttributes.NOT_IN_SESSION_COUNT_PREFIX) }
+        .sumOf { checkNotNull(it.data).toLong() }
+
     /**
      * Every state's value at [number], from what the part opened with and the changes it lists up to that number.
      */
@@ -569,6 +739,9 @@ internal class StateJournalFeatureTest {
         const val STATE_LIMIT = 100
         const val CHANGES_PAST_LIMIT = 104
         const val GLOBAL_LIMIT = 10_000
+        const val SCREEN_LIMIT = 1_000
+        const val PAST_OWN_LIMIT = 5
+        const val SPANS_PAST_ROOM = 520
         const val REPORTING_THREADS = 4
         const val CHANGES_PER_THREAD = 50
         const val CONCURRENT_LOGS = 40

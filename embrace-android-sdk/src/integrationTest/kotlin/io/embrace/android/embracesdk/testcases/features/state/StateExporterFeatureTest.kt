@@ -1,13 +1,17 @@
 package io.embrace.android.embracesdk.testcases.features.state
 
+import android.app.ApplicationExitInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.embrace.android.embracesdk.assertions.getLogsOfType
 import io.embrace.android.embracesdk.assertions.findSpansByName
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeSpanExporter
+import io.embrace.android.embracesdk.fakes.TestAeiData
 import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.fakes.TestStateValue
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.config.FakeProjectConfig
+import io.embrace.android.embracesdk.fakes.setupFakeAeiData
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.embrace.android.embracesdk.internal.worker.Worker
@@ -44,6 +48,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowActivityManager
 
 /**
  * How state shows up for the processors and exporters an app registers when state changes are journaled, on the whole SDK.
@@ -435,6 +441,187 @@ internal class StateExporterFeatureTest {
         )
     }
 
+    @Test
+    fun `where values are shown a log the app's exporter gets still has a plain value per state`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            setupAction = { stateRendering = "verbose" },
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                val test = findDataSource<TestStateDataSource>()
+                recordSession {
+                    test.onStateChange("first", clock.now())
+                    embrace.logInfo("stamped")
+                }
+            },
+            assertAction = {
+                val changeNumber = getSingleSessionEnvelope().findChangeLog().changesOf("test").last().sequence()
+                with(logExporter.exportedLogs.single { it.body == "stamped" }.attributes) {
+                    assertEquals("first", get(StateAttributes.VALUE_PREFIX + "test"))
+                    assertEquals(changeNumber, get(StateAttributes.SEQUENCE))
+                    assertTrue(containsKey(StateAttributes.VALUE_PREFIX + "network"))
+                    assertFalse(containsKey(StateAttributes.PACKED))
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `the app's exporter is told that the screen's starting value is the sdk's own, by a log's attributes and by the change's event`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                // no activity has started yet, so the screen still has the value the sdk gave it
+                embrace.logInfo("before any screen")
+                recordSession()
+            },
+            assertAction = {
+                with(logExporter.exportedLogs.single { it.body == "before any screen" }.attributes) {
+                    assertEquals("Initializing", get(StateAttributes.VALUE_PREFIX + "screen-automatic"))
+                    assertEquals("system", get(StateAttributes.VALUE_TYPE_PREFIX + "screen-automatic"))
+                    assertFalse(containsKey(StateAttributes.VALUE_TYPE_PREFIX + "network"))
+                    assertFalse(containsKey(StateAttributes.VALUE_TYPE_PREFIX + "power"))
+                }
+                val firstValues = logExporter.eventsNamed(StateAttributes.CHANGE_EVENT_NAME)
+                    .groupBy { it.attributes[StateAttributes.STATE_NAME] }
+                    .mapValues { (_, events) -> events.first().attributes }
+                assertEquals("Initializing", firstValues.getValue("screen-automatic")[StateAttributes.NEW_VALUE])
+                assertEquals("system", firstValues.getValue("screen-automatic")[StateAttributes.NEW_VALUE_TYPE])
+                assertFalse(firstValues.getValue("network").containsKey(StateAttributes.NEW_VALUE_TYPE))
+            },
+        )
+    }
+
+    @Test
+    fun `a timestamped log from the app records when the sdk handled it, and the app's value for that key stays out of embrace's copy`() {
+        var handledAtMs = 0L
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                val logger = embrace.getOpenTelemetryKotlin().loggerProvider.getLogger(name = "app-logger")
+                recordSession {
+                    clock.tick(1_000)
+                    handledAtMs = clock.now()
+                    logger.emit(
+                        body = "given-a-time",
+                        timestamp = (handledAtMs - 400) * NANOS_IN_MILLI,
+                        severityNumber = SeverityNumber.INFO,
+                    ) {
+                        setStringAttribute(StateAttributes.OBSERVED_TIME, "forged")
+                    }
+                    logger.emit(body = "given-no-time", severityNumber = SeverityNumber.INFO)
+                }
+            },
+            assertAction = {
+                val stored = getSingleLogEnvelope().data.logs.orEmpty()
+                assertEquals(
+                    (handledAtMs * NANOS_IN_MILLI).toString(),
+                    stored.single { it.body == "given-a-time" }.attribute(StateAttributes.OBSERVED_TIME),
+                )
+                assertNull(stored.single { it.body == "given-no-time" }.attribute(StateAttributes.OBSERVED_TIME))
+                // the record itself keeps what the app wrote there
+                assertEquals(
+                    "forged",
+                    logExporter.exportedLogs.single { it.body == "given-a-time" }.attributes[StateAttributes.OBSERVED_TIME],
+                )
+            },
+        )
+    }
+
+    @Test
+    fun `the change log goes to embrace alone, and no span the app receives has more events than otel allows`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            preSdkStartAction = {
+                embrace.addSpanProcessor(spanProcessor)
+                embrace.addSpanExporter(spanExporter)
+            },
+            testCaseAction = {
+                val wide = addDataSource { args ->
+                    ConfigurableStateDataSource(args, name = "wide", defaultValue = "start", maxTransitions = 1_000)
+                }
+                recordSession {
+                    repeat(MORE_THAN_A_SPAN_HOLDS) { index -> wide.onStateChange("value-$index", clock.now()) }
+                }
+            },
+            assertAction = {
+                val changeLog = getSingleSessionEnvelope().findChangeLog()
+                assertTrue(checkNotNull(changeLog.events).size >= MORE_THAN_A_SPAN_HOLDS)
+
+                val received = spanExporter.exportedSpans.map { it.name } + spanProcessor.handedAtStart.map { it.name } +
+                    spanProcessor.shownAtEnd.keys
+                assertTrue(received.isNotEmpty())
+                assertFalse(received.contains(StateAttributes.CHANGE_LOG_SPAN_NAME))
+                assertTrue(spanExporter.exportedSpans.all { it.events.size <= OTEL_EVENTS_PER_SPAN })
+            },
+        )
+    }
+
+    @Test
+    fun `an app that receives spans only has no state events made for it, so none is ever counted as left out`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            preSdkStartAction = { embrace.addSpanExporter(spanExporter) },
+            testCaseAction = {
+                val wide = addDataSource { args ->
+                    ConfigurableStateDataSource(args, name = "wide", defaultValue = "start", maxTransitions = 5_000)
+                }
+                recordSession {
+                    // with a log receiver, this many changes behind a held write leave some events out
+                    val writer = testRule.setup.getFakedWorkerExecutor(Worker.Background.SessionPersistenceWorker)
+                    writer.blockingMode = true
+                    repeat(WAITING_LIMIT + LEFT_OUT) { index -> wide.onStateChange("value-$index", clock.now()) }
+                    writer.blockingMode = false
+                    writer.runCurrentlyBlocked()
+                }
+                recordSession()
+            },
+            assertAction = {
+                val parts = getSessionEnvelopes(2)
+                val listed = parts[0].findChangeLog().events.orEmpty().filter { it.name == "emb-state-wide" }
+                assertEquals(WAITING_LIMIT + LEFT_OUT, listed.size)
+                val counted = parts.mapNotNull {
+                    it.findSpansByName("emb-session").single().attribute("emb.private.applied_limit.state_change_event.drop")
+                }
+                assertTrue(counted.isEmpty())
+                assertTrue(spanExporter.exportedSpans.isNotEmpty())
+            },
+        )
+    }
+
+    @Config(shadows = [ShadowActivityManager::class])
+    @Test
+    fun `the record of an earlier process's exit has no state on it, for embrace or for the app's exporter`() {
+        val earlierExit = TestAeiData(ApplicationExitInfo.REASON_CRASH, 1, "jvmCrash", "someJvmCrashDetails")
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            setupAction = { setupFakeAeiData(listOf(earlierExit.toAeiObject())) },
+            preSdkStartAction = { embrace.addLogRecordExporter(logExporter) },
+            testCaseAction = {
+                val test = findDataSource<TestStateDataSource>()
+                recordSession {
+                    test.onStateChange("of-this-process", clock.now())
+                    embrace.logInfo("stamped")
+                }
+            },
+            assertAction = {
+                val stored = getLogEnvelopes(2).flatMap { it.getLogsOfType(EmbType.System.Exit) }.single()
+                assertTrue(stored.attributes.orEmpty().none { it.key.orEmpty().isStateKey() })
+
+                val exported = logExporter.exportedLogs.single { it.attributes[EmbType.System.Exit.key] == EmbType.System.Exit.value }
+                assertTrue(exported.attributes.keys.none { it.isStateKey() })
+
+                // a log this process makes about itself, exported in the same launch, does have its values
+                val own = logExporter.exportedLogs.single { it.body == "stamped" }
+                assertEquals("of-this-process", own.attributes[StateAttributes.VALUE_PREFIX + "test"])
+            },
+        )
+    }
+
+    private fun String.isStateKey(): Boolean = startsWith(StateAttributes.STEM) || startsWith(StateAttributes.LEGACY_STEM)
+
     private fun EmbraceActionInterface.recordSpanAcrossAChange() {
         val test = findDataSource<TestStateDataSource>()
         recordSession {
@@ -522,6 +709,9 @@ internal class StateExporterFeatureTest {
         const val FORGED = StateAttributes.STEM + "forged"
         const val WAITING_LIMIT = 1_000
         const val LEFT_OUT = 5
+        const val NANOS_IN_MILLI = 1_000_000L
+        const val MORE_THAN_A_SPAN_HOLDS = 200
+        const val OTEL_EVENTS_PER_SPAN = 128
 
         val inlineWorkers = listOf(
             Worker.Background.SessionPersistenceWorker,

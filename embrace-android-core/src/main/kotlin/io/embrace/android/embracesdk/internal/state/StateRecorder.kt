@@ -28,7 +28,7 @@ class StateRecorder(
     private val processIdentifierProvider: Provider<String>,
     private val telemetryService: InternalTelemetryService,
     private val errorHandler: ErrorHandler,
-    private val replayEmitterProvider: Provider<StateReplayEmitter?> = { null },
+    private val replayEmitterProvider: Provider<StateReplaySink?> = { null },
     private val globalChangeLimit: Int = StateV2Constants.GLOBAL_CHANGE_LIMIT,
 ) : StateSnapshotReader, StateJournalLifecycle {
 
@@ -124,19 +124,23 @@ class StateRecorder(
         val outcome = synchronized(recorderLock) {
             processUpdateLocked(update, replay)
         }
-        outcome.first?.let { telemetryService.trackAppliedLimit(it, AppliedLimitType.DROP) }
-        outcome.second?.let { telemetryService.trackAppliedLimit(it, AppliedLimitType.DROP) }
+        outcome.limit1?.let { telemetryService.trackAppliedLimit(it, AppliedLimitType.DROP) }
+        outcome.limit2?.let { telemetryService.trackAppliedLimit(it, AppliedLimitType.DROP) }
+        outcome.rethrow?.let { throw it }
     }
 
     private fun processUpdateLocked(
         update: StateUpdate,
-        replay: StateReplayEmitter?,
-    ): Pair<String?, String?> {
+        replay: StateReplaySink?,
+    ): UpdateOutcome {
         val name = update.declaration.name
         val registered = registeredStates[name]
         if (registered == null || registered.declaration !== update.declaration) {
-            return StateV2Constants.LIMIT_UNDECLARED_UPDATE to null
+            return UpdateOutcome(limit1 = StateV2Constants.LIMIT_UNDECLARED_UPDATE)
         }
+
+        // Read the SDK clock before changing any recorder state so a throw leaves drops, sequence, and snapshot untouched.
+        val recordedAtMs = clock.now()
 
         val drops = update.droppedByInstrumentation.coerceAtLeast(0)
         if (drops > 0 && !isActiveJournalStoppedLocked()) {
@@ -149,10 +153,10 @@ class StateRecorder(
         val existingIdx = prevSnapshot.indexOf(name)
         val previousEntry = if (existingIdx >= 0) prevSnapshot.entries[existingIdx] else null
         if (previousEntry != null && previousEntry.value == cutValue && previousEntry.isSystem == update.isSystem) {
-            return (if (drops == 0) StateV2Constants.LIMIT_REPEAT else null) to null
+            return UpdateOutcome(limit1 = if (drops == 0) StateV2Constants.LIMIT_REPEAT else null)
         }
 
-        val newSnapshot = advanceSnapshotLocked(registered, existingIdx, cutValue, update.isSystem)
+        val newSnapshot = advanceSnapshotLocked(registered, existingIdx, cutValue, update.isSystem, recordedAtMs)
         return recordChangeInJournalLocked(registered, update, cutValue, newSnapshot, previousEntry, replay)
     }
 
@@ -161,9 +165,9 @@ class StateRecorder(
         existingIdx: Int,
         cutValue: String,
         isSystem: Boolean,
+        recordedAtMs: Long,
     ): StateSnapshot {
         val newSeq = ++sequence
-        val recordedAtMs = clock.now()
         val prevEntries = current.entries
         val newEntry = StateEntry(
             name = registered.declaration.name,
@@ -198,17 +202,17 @@ class StateRecorder(
         cutValue: String,
         newSnapshot: StateSnapshot,
         previousEntry: StateEntry?,
-        replay: StateReplayEmitter?,
-    ): Pair<String?, String?> {
+        replay: StateReplaySink?,
+    ): UpdateOutcome {
         val name = registered.declaration.name
         val journal = activeJournal
         if (journal == null) {
             val prevCount = notInSessionCounts[name] ?: 0
             notInSessionCounts[name] = StateValidation.saturatingAdd(prevCount, 1)
-            return null to null
+            return UpdateOutcome()
         }
         if (isActiveJournalStoppedLocked()) {
-            return null to null
+            return UpdateOutcome()
         }
 
         val tally = getOrCreateTally(name, registered.maxChanges)
@@ -229,7 +233,7 @@ class StateRecorder(
         cutValue: String,
         update: StateUpdate,
         seq: Long,
-    ): Pair<String?, String?> {
+    ): UpdateOutcome {
         recordRefusalOnTally(tally, cutValue, update.isSystem, seq)
         var stopLimit: String? = null
         if (!tally.stateLimitRecorded) {
@@ -247,7 +251,7 @@ class StateRecorder(
                 }
             }
         }
-        return StateV2Constants.LIMIT_STATE_CHANGE to stopLimit
+        return UpdateOutcome(limit1 = StateV2Constants.LIMIT_STATE_CHANGE, limit2 = stopLimit)
     }
 
     private fun refuseByGlobalLimitLocked(
@@ -256,7 +260,7 @@ class StateRecorder(
         cutValue: String,
         update: StateUpdate,
         seq: Long,
-    ): Pair<String?, String?> {
+    ): UpdateOutcome {
         recordRefusalOnTally(tally, cutValue, update.isSystem, seq)
         var stopLimit: String? = null
         if (!partGlobalLimitRecorded) {
@@ -274,7 +278,7 @@ class StateRecorder(
                 }
             }
         }
-        return StateV2Constants.LIMIT_GLOBAL_CHANGE to stopLimit
+        return UpdateOutcome(limit1 = StateV2Constants.LIMIT_GLOBAL_CHANGE, limit2 = stopLimit)
     }
 
     private fun recordRefusalOnTally(
@@ -298,8 +302,8 @@ class StateRecorder(
         cutValue: String,
         newSnapshot: StateSnapshot,
         previousEntry: StateEntry?,
-        replay: StateReplayEmitter?,
-    ): Pair<String?, String?> {
+        replay: StateReplaySink?,
+    ): UpdateOutcome {
         tally.listedCount = StateValidation.saturatingAdd(tally.listedCount, 1)
         partListedCount = StateValidation.saturatingAdd(partListedCount, 1)
 
@@ -315,15 +319,20 @@ class StateRecorder(
         if (handle == null) {
             activeJournalStopped = true
             val stopLimit = if (claimJournalStop(journal)) StateV2Constants.LIMIT_JOURNAL_STOPPED else null
-            return stopLimit to null
+            return UpdateOutcome(limit1 = stopLimit)
         }
 
-        val replayLimit = if (replay != null && !replay.enqueueChange(changeData, newSnapshot, previousEntry, handle)) {
-            StateV2Constants.LIMIT_CHANGE_EVENT
-        } else {
-            null
+        if (replay != null) {
+            val enqueued = try {
+                replay.enqueueChange(changeData, newSnapshot, previousEntry, handle)
+            } catch (exc: Throwable) {
+                return UpdateOutcome(limit1 = StateV2Constants.LIMIT_CHANGE_EVENT, rethrow = exc)
+            }
+            if (!enqueued) {
+                return UpdateOutcome(limit1 = StateV2Constants.LIMIT_CHANGE_EVENT)
+            }
         }
-        return replayLimit to null
+        return UpdateOutcome()
     }
 
     override fun openJournal(sink: StateJournalSink, partStartTimeMs: Long) {
@@ -332,26 +341,28 @@ class StateRecorder(
         var oldStopCount = false
         var newStopCount = false
 
-        synchronized(recorderLock) {
-            val previous = activeJournal
-            if (previous != null) {
-                missedPreviousEnd = true
-                oldStopCount = closeActiveJournalLocked()
+        try {
+            synchronized(recorderLock) {
+                val previous = activeJournal
+                if (previous != null) {
+                    missedPreviousEnd = true
+                    oldStopCount = closeActiveJournalLocked()
+                }
+                newStopCount = openNewJournalLocked(sink, partStartTimeMs, processId, replay)
             }
-            newStopCount = openNewJournalLocked(sink, partStartTimeMs, processId, replay)
-        }
-
-        if (missedPreviousEnd) {
-            errorHandler.trackSdkError(
-                SdkErrorType.SessionPartEndMissed,
-                IllegalStateException("State journal opened while previous journal was still open"),
-            )
-        }
-        if (oldStopCount) {
-            telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
-        }
-        if (newStopCount) {
-            telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
+        } finally {
+            if (missedPreviousEnd) {
+                errorHandler.trackSdkError(
+                    SdkErrorType.SessionPartEndMissed,
+                    IllegalStateException("State journal opened while previous journal was still open"),
+                )
+            }
+            if (oldStopCount) {
+                telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
+            }
+            if (newStopCount) {
+                telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
+            }
         }
     }
 
@@ -360,22 +371,24 @@ class StateRecorder(
         var oldStopCount = false
         var newStopCount = false
 
-        synchronized(recorderLock) {
-            if (activeJournal != null) {
-                oldStopCount = closeActiveJournalLocked()
+        try {
+            synchronized(recorderLock) {
+                if (activeJournal != null) {
+                    oldStopCount = closeActiveJournalLocked()
+                }
+                newStopCount = openNewJournalLocked(nextSink, nextPartStartTimeMs, processId, replay)
             }
-            newStopCount = openNewJournalLocked(nextSink, nextPartStartTimeMs, processId, replay)
-        }
-
-        if (oldStopCount) {
-            telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
-        }
-        if (newStopCount) {
-            telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
+        } finally {
+            if (oldStopCount) {
+                telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
+            }
+            if (newStopCount) {
+                telemetryService.trackAppliedLimit(StateV2Constants.LIMIT_JOURNAL_STOPPED, AppliedLimitType.DROP)
+            }
         }
     }
 
-    private fun resolveProvidersForPartStart(sink: StateJournalSink): Pair<String, StateReplayEmitter?> = try {
+    private fun resolveProvidersForPartStart(sink: StateJournalSink): Pair<String, StateReplaySink?> = try {
         processIdentifierProvider() to replayEmitterProvider()
     } catch (exc: Throwable) {
         synchronized(recorderLock) {
@@ -403,7 +416,7 @@ class StateRecorder(
         sink: StateJournalSink,
         partStartTimeMs: Long,
         processId: String,
-        replay: StateReplayEmitter?,
+        replay: StateReplaySink?,
     ): Boolean {
         val snapshot = current
         val notInSession = if (notInSessionCounts.isEmpty()) {
@@ -521,6 +534,12 @@ class StateRecorder(
         var finalIsSystem: Boolean = false
         var finalSeq: Long = 0L
     }
+
+    private class UpdateOutcome(
+        val limit1: String? = null,
+        val limit2: String? = null,
+        val rethrow: Throwable? = null,
+    )
 
     private companion object {
         private const val WINDOW_SIZE: Int = StateV2Constants.SNAPSHOT_WINDOW_SIZE

@@ -342,6 +342,164 @@ internal class StateRecorderTest {
         assertEquals(expectedOrder, goodSink.opened?.initialValues?.map { it.name })
     }
 
+    @Test
+    fun `update throwing in clock leaves state untouched and throwing in replay keeps change and counts event drop`() {
+        var throwClock = false
+        val flakeyClock = io.embrace.android.embracesdk.internal.clock.Clock {
+            if (throwClock) {
+                throwClock = false
+                error("clock boom")
+            }
+            clock.now()
+        }
+        var throwReplayChange = false
+        var throwReplaySnapshot = false
+        val flakeyReplay = object : StateReplaySink {
+            val changes = mutableListOf<JournalChangeData>()
+            override fun enqueueSnapshot(
+                partStartTimeMs: Long,
+                snapshot: StateSnapshot,
+                journalHandle: StateJournalRecordHandle,
+            ) {
+                if (throwReplaySnapshot) {
+                    throwReplaySnapshot = false
+                    error("snapshot replay boom")
+                }
+            }
+
+            override fun enqueueChange(
+                change: JournalChangeData,
+                snapshot: StateSnapshot,
+                previousEntry: StateEntry?,
+                journalHandle: StateJournalRecordHandle,
+            ): Boolean {
+                if (throwReplayChange) {
+                    throwReplayChange = false
+                    error("change replay boom")
+                }
+                changes.add(change)
+                return true
+            }
+        }
+        val err = FakeErrorHandler(throwOnSdkError = false)
+        val tel = FakeInternalTelemetryService()
+        val bus = EventBus(err)
+        val recorder = StateRecorder(
+            clock = flakeyClock,
+            processIdentifierProvider = { "proc-throw" },
+            telemetryService = tel,
+            errorHandler = err,
+            replayEmitterProvider = { flakeyReplay },
+        ).also { it.subscribe(bus) }
+
+        val sink = RecordingSink()
+        recorder.openJournal(sink, clock.now())
+
+        val args = FakeInstrumentationArgs(
+            clock = clock,
+            errorHandler = err,
+            configService = FakeConfigService(stateV2ActiveOverride = true),
+            eventBus = bus,
+            telemetryService = tel,
+            processStartTimeMs = clock.now(),
+        )
+        val dataSource = TestStateDataSource(args)
+        dataSource.onDataCaptureEnabled()
+        assertEquals(1L, recorder.currentSnapshot().seq)
+
+        // 1. Clock throws during update with drops: bus catches, no seq spent, no drop counted, value stays UNKNOWN
+        clock.tick(10L)
+        throwClock = true
+        dataSource.onStateChange("lost-v2", clock.now(), droppedTransitions = 3)
+        assertEquals(1, err.sdkErrorMessages.size)
+        assertEquals(1L, recorder.currentSnapshot().seq)
+        assertEquals("UNKNOWN", recorder.currentSnapshot().findEntry("test")?.value)
+        assertEquals(1, sink.changes.size)
+
+        // Data source holds "lost-v2" while recorder holds "UNKNOWN"; repeat-with-drops from data source records "lost-v2" as seq 2
+        clock.tick(10L)
+        dataSource.onStateChange("lost-v2", clock.now(), droppedTransitions = 2)
+        assertEquals(2L, recorder.currentSnapshot().seq)
+        assertEquals("lost-v2", recorder.currentSnapshot().findEntry("test")?.value)
+        assertEquals(listOf(1L, 2L), sink.changes.map { it.seq })
+
+        // Repeat the throw case and recover via the old value: guard counts state_repeat and spends no seq
+        clock.tick(10L)
+        throwClock = true
+        dataSource.onStateChange("lost-v3", clock.now())
+        assertEquals(2L, recorder.currentSnapshot().seq)
+        clock.tick(10L)
+        dataSource.onStateChange("lost-v2", clock.now())
+        assertEquals(2L, recorder.currentSnapshot().seq)
+        assertEquals(
+            1,
+            tel.appliedLimits.count { it == (StateV2Constants.LIMIT_REPEAT to AppliedLimitType.DROP) },
+        )
+
+        // Verify only the 2 drops from the recorded update appear on close (the 3 from the thrown update were not counted)
+        recorder.closeJournal()
+        val testSummary = sink.closed?.stateSummaries?.single { it.name == "test" }
+        assertEquals(2, testSummary?.reportedDropCount)
+
+        // 2. Replay throws on enqueueChange (fresh bus so handler error tracking is strictly asserted)
+        val err2 = FakeErrorHandler(throwOnSdkError = false)
+        val tel2 = FakeInternalTelemetryService()
+        val bus2 = EventBus(err2)
+        val recorder2 = StateRecorder(
+            clock = clock,
+            processIdentifierProvider = { "proc-replay-throw" },
+            telemetryService = tel2,
+            errorHandler = err2,
+            replayEmitterProvider = { flakeyReplay },
+        ).also { it.subscribe(bus2) }
+        val sink2 = RecordingSink()
+        recorder2.openJournal(sink2, clock.now())
+        val args2 = FakeInstrumentationArgs(
+            clock = clock,
+            errorHandler = err2,
+            configService = FakeConfigService(stateV2ActiveOverride = true),
+            eventBus = bus2,
+            telemetryService = tel2,
+            processStartTimeMs = clock.now(),
+        )
+        val dataSource2 = TestStateDataSource(args2)
+        dataSource2.onDataCaptureEnabled()
+        assertEquals(1L, recorder2.currentSnapshot().seq)
+
+        clock.tick(10L)
+        throwReplayChange = true
+        dataSource2.onStateChange("replay-threw", clock.now())
+        assertEquals(1, err2.sdkErrorMessages.size)
+        assertEquals(2L, recorder2.currentSnapshot().seq)
+        assertEquals("replay-threw", recorder2.currentSnapshot().findEntry("test")?.value)
+        assertEquals(2L, sink2.changes.last().seq)
+        assertEquals(
+            1,
+            tel2.appliedLimits.count { it == (StateV2Constants.LIMIT_CHANGE_EVENT to AppliedLimitType.DROP) },
+        )
+
+        // Journal was not stopped; subsequent change still records and replays
+        clock.tick(10L)
+        dataSource2.onStateChange("after-replay-throw", clock.now())
+        assertEquals(3L, recorder2.currentSnapshot().seq)
+        assertEquals(3L, sink2.changes.last().seq)
+        assertEquals("after-replay-throw", flakeyReplay.changes.last().newValue)
+
+        // 3. Replay throws on enqueueSnapshot: throw leaves openJournal and counts no change event drop
+        val eventsBeforeSnapshotThrow = tel2.appliedLimits.count {
+            it == (StateV2Constants.LIMIT_CHANGE_EVENT to AppliedLimitType.DROP)
+        }
+        throwReplaySnapshot = true
+        val nextSink = RecordingSink()
+        val snapshotThrew = runCatching { recorder2.openJournal(nextSink, clock.now()) }.isFailure
+        assertTrue(snapshotThrew)
+        assertNotNull(nextSink.opened)
+        assertEquals(
+            eventsBeforeSnapshotThrow,
+            tel2.appliedLimits.count { it == (StateV2Constants.LIMIT_CHANGE_EVENT to AppliedLimitType.DROP) },
+        )
+    }
+
     private class RecordingSink : StateJournalSink {
         override val isStopped: Boolean = false
         var opened: JournalOpenData? = null

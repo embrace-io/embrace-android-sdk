@@ -215,17 +215,23 @@ internal class StateJournalWriterAndReaderTest {
         file.writeBytes(byteArrayOf())
         assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
 
-        // Cut short inside version header
-        for (truncatedVersion in listOf(byteArrayOf(0x08), byteArrayOf(0x08, 0x81.toByte()))) {
+        // Cut short inside version header (canonical and overlong forms accepted by the reader)
+        for (truncatedVersion in listOf(
+            byteArrayOf(0x08),
+            byteArrayOf(0x08, 0x81.toByte()),
+            byteArrayOf(0x88.toByte()),
+            byteArrayOf(0x88.toByte(), 0x80.toByte()),
+            byteArrayOf(0x88.toByte(), 0x00),
+            byteArrayOf(0x88.toByte(), 0x00, 0x81.toByte()),
+        )) {
             file.writeBytes(truncatedVersion)
-            assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
+            assertTrue(
+                "Expected Absent for ${truncatedVersion.toList()}",
+                reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent,
+            )
         }
 
-        // Version only
-        file.writeBytes(STATE_JOURNAL_VERSION_HEADER)
-        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
-
-        // Torn first record
+        // Complete overlong version header followed by valid opening is accepted as version 1
         val validOpen = ProtoFrameReader.encodeLengthDelimitedFrame(
             STATE_JOURNAL_RECORD_TAG,
             StateJournalRecord.ADAPTER.encode(
@@ -238,6 +244,14 @@ internal class StateJournalWriterAndReaderTest {
                 ),
             ),
         )
+        file.writeBytes(byteArrayOf(0x88.toByte(), 0x00, 0x81.toByte(), 0x00) + validOpen)
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Read)
+
+        // Version only
+        file.writeBytes(STATE_JOURNAL_VERSION_HEADER)
+        assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
+
+        // Torn first record
         file.writeBytes(STATE_JOURNAL_VERSION_HEADER + validOpen.copyOf(validOpen.size - 2))
         assertTrue(reader.read(FileSessionPartSource(partDir)) is StateJournalReadResult.Absent)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
@@ -267,8 +281,6 @@ internal class StateJournalWriterAndReaderTest {
             byteArrayOf(0x09),
             byteArrayOf(0x10),
             byteArrayOf(0x80.toByte()),
-            byteArrayOf(0x88.toByte()),
-            byteArrayOf(0x88.toByte(), 0x80.toByte()),
             byteArrayOf(0x88.toByte(), 0x81.toByte()),
             byteArrayOf(0x00),
             byteArrayOf(0x0B),

@@ -57,7 +57,10 @@ class StateJournalReader(
     private fun readVersionHeader(frameReader: ProtoFrameReader): StateJournalReadResult? {
         return when (val versionFrame = frameReader.nextFrame(STATE_JOURNAL_RECORD_TAG)) {
             ProtoFrame.EndOfStream -> StateJournalReadResult.Absent
-            is ProtoFrame.TornTail -> if (versionFrame.varintTag == STATE_JOURNAL_VERSION_TAG) {
+            is ProtoFrame.TornTail -> if (
+                versionFrame.tornKeyValue == VERSION_FRAME_KEY ||
+                versionFrame.tornVarintTag == STATE_JOURNAL_VERSION_TAG
+            ) {
                 StateJournalReadResult.Absent
             } else {
                 StateJournalReadResult.Unusable
@@ -335,5 +338,10 @@ class StateJournalReader(
         data class Open(val data: JournalOpenData) : FirstRecordOutcome()
         object Absent : FirstRecordOutcome()
         object Unusable : FirstRecordOutcome()
+    }
+
+    private companion object {
+        private const val VERSION_FRAME_KEY: Long =
+            ((STATE_JOURNAL_VERSION_TAG shl 3) or ProtoFrameReader.WIRE_TYPE_VARINT).toLong()
     }
 }

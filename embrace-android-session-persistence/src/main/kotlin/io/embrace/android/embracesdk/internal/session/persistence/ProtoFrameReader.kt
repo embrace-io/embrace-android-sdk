@@ -14,7 +14,10 @@ internal sealed class ProtoFrame {
     data class OversizedLengthDelimited(val tag: Int, val frameBytes: Long) : ProtoFrame()
     data class Skipped(val tag: Int, val wireType: Int, val frameBytes: Long) : ProtoFrame()
     object EndOfStream : ProtoFrame()
-    data class TornTail(val varintTag: Int? = null) : ProtoFrame()
+    data class TornTail(
+        val tornKeyValue: Long? = null,
+        val tornVarintTag: Int? = null,
+    ) : ProtoFrame()
     object FileLimitReached : ProtoFrame()
     data class Malformed(val reason: String) : ProtoFrame()
     data class ReadError(val error: IOException) : ProtoFrame()
@@ -80,7 +83,9 @@ internal class ProtoFrameReader(
 
     private fun VarintResult.toFrame(isFirstByte: Boolean): ProtoFrame = when (this) {
         VarintResult.CleanEof -> if (isFirstByte) ProtoFrame.EndOfStream else ProtoFrame.TornTail()
-        VarintResult.TornTail -> ProtoFrame.TornTail()
+        is VarintResult.TornTail -> ProtoFrame.TornTail(
+            tornKeyValue = if (isFirstByte) partialValue else null,
+        )
         is VarintResult.Malformed -> ProtoFrame.Malformed(reason)
         is VarintResult.ReadError -> ProtoFrame.ReadError(error)
         is VarintResult.Value -> ProtoFrame.Malformed("Unexpected varint value")
@@ -90,7 +95,7 @@ internal class ProtoFrameReader(
         val valRead = readVarint(firstByteOfFrame = false)
         val value = when (valRead) {
             is VarintResult.Value -> valRead
-            VarintResult.CleanEof, VarintResult.TornTail -> return ProtoFrame.TornTail(varintTag = tag)
+            VarintResult.CleanEof, is VarintResult.TornTail -> return ProtoFrame.TornTail(tornVarintTag = tag)
             is VarintResult.Malformed -> return ProtoFrame.Malformed(valRead.reason)
             is VarintResult.ReadError -> return ProtoFrame.ReadError(valRead.error)
         }
@@ -269,7 +274,7 @@ internal class ProtoFrameReader(
                 return if (firstByteOfFrame && count == 0) {
                     VarintResult.CleanEof
                 } else {
-                    VarintResult.TornTail
+                    VarintResult.TornTail(result)
                 }
             } catch (exc: IOException) {
                 return VarintResult.ReadError(exc)
@@ -290,7 +295,7 @@ internal class ProtoFrameReader(
     private sealed class VarintResult {
         data class Value(val value: Long, val byteCount: Int) : VarintResult()
         object CleanEof : VarintResult()
-        object TornTail : VarintResult()
+        data class TornTail(val partialValue: Long) : VarintResult()
         data class Malformed(val reason: String) : VarintResult()
         data class ReadError(val error: IOException) : VarintResult()
     }

@@ -35,7 +35,7 @@ class StateReplayEmitter(
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
     private val maxWaitingEvents: Int = StateV2Constants.MAX_WAITING_REPLAY_EVENTS,
-) {
+) : StateReplaySink {
     private val queue = ConcurrentLinkedQueue<ReplayTicket>()
     private val waitingCount = AtomicInteger(0)
     private val draining = AtomicBoolean(false)
@@ -45,7 +45,7 @@ class StateReplayEmitter(
      * Queues a session-part snapshot event. Snapshots are never dropped for [maxWaitingEvents],
      * though they do count toward the waiting total while queued.
      */
-    fun enqueueSnapshot(
+    override fun enqueueSnapshot(
         partStartTimeMs: Long,
         snapshot: StateSnapshot,
         journalHandle: StateJournalRecordHandle,
@@ -60,7 +60,7 @@ class StateReplayEmitter(
      * [maxWaitingEvents] events are already waiting; the caller reports the drop count after
      * releasing its own lock.
      */
-    fun enqueueChange(
+    override fun enqueueChange(
         change: JournalChangeData,
         snapshot: StateSnapshot,
         previousEntry: StateEntry?,

@@ -459,6 +459,12 @@ internal class StatePartBoundaryAndReplayTest {
             envV2.nativeCrashService.nativeCrashMetadataSent.single()[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER],
         )
         assertEquals("wifi", envV2.nativeCrashService.deadProcessStatesSent.single()?.entries?.single()?.value)
+        // Change log carries no emb.process_identifier, and session span stays as it was (none added from journal)
+        val v2Spans = envV2.intakeService.getIntakes<SessionPartPayload>().single().envelope.data.spans.orEmpty()
+        val v2ChangeLog = v2Spans.single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
+        val v2SessionSpan = v2Spans.single { it.spanId == "span-5a" }
+        assertNull(v2ChangeLog.attributes?.firstOrNull { it.key == EmbSessionAttributes.EMB_PROCESS_IDENTIFIER })
+        assertNull(v2SessionSpan.attributes?.firstOrNull { it.key == EmbSessionAttributes.EMB_PROCESS_IDENTIFIER })
 
         // 2. With v2 OFF: dead part whose span names no process names the reading launch and carries no state stamp
         val envV1 = ReaderEnv(tempFolder.newFolder("s5-v1"), clock, stateV2Active = false)
@@ -498,6 +504,15 @@ internal class StatePartBoundaryAndReplayTest {
         assertEquals(
             "dead-proc-fallback",
             envEmptySpanProc.nativeCrashService.nativeCrashMetadataSent.single()[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER],
+        )
+        // Change log omits emb.process_identifier while session span keeps its original empty attribute unchanged
+        val emptyProcSpans = envEmptySpanProc.intakeService.getIntakes<SessionPartPayload>().single().envelope.data.spans.orEmpty()
+        val emptyProcChangeLog = emptyProcSpans.single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
+        val emptyProcSessionSpan = emptyProcSpans.single { it.spanId == "span-5c" }
+        assertNull(emptyProcChangeLog.attributes?.firstOrNull { it.key == EmbSessionAttributes.EMB_PROCESS_IDENTIFIER })
+        assertEquals(
+            "",
+            emptyProcSessionSpan.attributes?.firstOrNull { it.key == EmbSessionAttributes.EMB_PROCESS_IDENTIFIER }?.data,
         )
 
         val envBothEmpty = ReaderEnv(tempFolder.newFolder("s5-both-empty"), clock, stateV2Active = true)

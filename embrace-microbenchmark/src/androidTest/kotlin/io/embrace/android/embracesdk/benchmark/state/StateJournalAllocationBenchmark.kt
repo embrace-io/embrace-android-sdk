@@ -162,9 +162,19 @@ internal class StateJournalAllocationBenchmark(private val stateCount: Int) {
         repeat(WARM_UP) { held.change(it, TEXTS[it]) }
         report("journal.report.worker_held", allocations.perOperation(MEASURED) { held.change(it, TEXTS[WARM_UP + it]) })
 
-        val idle = journaledHarness(newWorker())
+        // each change waits for the worker to catch up first, outside the count, so that it finds the worker idle and
+        // has to wake it: a tight loop would keep the worker busy and measure the held path a second time
+        val idleWorker = newWorker()
+        val idle = journaledHarness(idleWorker)
         repeat(WARM_UP) { idle.change(it, TEXTS[it]) }
-        report("journal.report.worker_idle", allocations.perOperation(MEASURED) { idle.change(it, TEXTS[WARM_UP + it]) })
+        var objects = 0
+        repeat(MEASURED) {
+            idleWorker.submit {}.get()
+            val before = allocations.count()
+            idle.change(it, TEXTS[WARM_UP + it])
+            objects += allocations.count() - before
+        }
+        report("journal.report.worker_idle", objects.toDouble() / MEASURED)
     }
 
     @Test

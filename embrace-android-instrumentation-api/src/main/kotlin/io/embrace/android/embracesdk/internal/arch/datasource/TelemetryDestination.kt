@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.arch.datasource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.state.DeadProcessStamp
 
 /**
  * Declares functions for capturing telemetry.
@@ -18,6 +19,7 @@ interface TelemetryDestination {
         message: String,
         isPrivate: Boolean = false,
         timestampMs: Long? = null,
+        deadProcessState: DeadProcessStamp? = null,
     )
 
     /**

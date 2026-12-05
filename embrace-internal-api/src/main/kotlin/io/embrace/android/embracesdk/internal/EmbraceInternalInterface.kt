@@ -31,4 +31,10 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * Sets state [name] to [value] as of [timestampMs] (milliseconds, same clock as `getSdkCurrentTimeMs()`). Delivered to the native
+     * data source owning the state, if that source accepts hosted values; null arguments are treated as empty strings.
+     */
+    fun reportState(name: String?, value: String?, timestampMs: Long)
 }

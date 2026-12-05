@@ -163,6 +163,7 @@ internal class UserSessionGoldenFileTest(
                         nativeCrash = nativeCrash,
                         userSessionProperties = emptyMap(),
                         metadata = emptyMap(),
+                        deadProcessState = null,
                     )
                 }
             },
@@ -200,6 +201,7 @@ internal class UserSessionGoldenFileTest(
                         nativeCrash = nativeCrash,
                         userSessionProperties = emptyMap(),
                         metadata = emptyMap(),
+                        deadProcessState = null,
                     )
                 }
             },

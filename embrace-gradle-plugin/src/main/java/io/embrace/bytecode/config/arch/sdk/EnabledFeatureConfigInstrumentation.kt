@@ -3,6 +3,7 @@ package io.embrace.bytecode.config.arch.sdk
 import io.embrace.bytecode.config.arch.boolMethod
 import io.embrace.bytecode.config.arch.enumMethod
 import io.embrace.bytecode.config.arch.modelSdkConfigClass
+import io.embrace.bytecode.config.arch.stringMethod
 import io.embrace.bytecode.config.model.VariantConfig
 
 private const val WEB_VIEW_FRAGMENT_CAPTURE_CLASS =
@@ -50,5 +51,7 @@ fun createEnabledFeatureConfigInstrumentation(cfg: VariantConfig) = modelSdkConf
         boolMethod("isActivityProcessLifecycleTrackerEnabled") {
             automaticDataCaptureConfig?.activityProcessLifecycleTrackerEnabled
         }
+        // handed to the SDK as text, which takes a value it does not know as the default
+        stringMethod("getStateRendering") { appState?.rendering?.value }
     }
 }

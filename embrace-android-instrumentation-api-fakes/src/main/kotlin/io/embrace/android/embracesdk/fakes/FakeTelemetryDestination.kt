@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestinati
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.state.DeadProcessStamp
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 
 class FakeTelemetryDestination(
@@ -29,6 +30,7 @@ class FakeTelemetryDestination(
         message: String,
         isPrivate: Boolean,
         timestampMs: Long?,
+        deadProcessState: DeadProcessStamp?,
     ) {
         logEvents.add(FakeLogData(schemaType, severity, message))
     }

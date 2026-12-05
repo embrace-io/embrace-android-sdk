@@ -39,6 +39,7 @@ internal class HostedSdkInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = telemetryService,
+            stateRecorder = null,
         )
     }
 
@@ -101,6 +102,7 @@ internal class HostedSdkInternalInterfaceImplTest {
             hostedSdkVersionInfo = unimplemented(),
             errorHandler = errorHandler,
             telemetryService = telemetryService,
+            stateRecorder = null,
         )
         assertFalse(throwingImpl.isNetworkSpanForwardingEnabled())
         assertEquals(1, errorHandler.sdkErrorMessages.size)

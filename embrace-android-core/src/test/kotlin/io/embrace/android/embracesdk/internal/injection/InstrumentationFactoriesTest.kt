@@ -44,6 +44,7 @@ internal class InstrumentationFactoriesTest {
             destination = destination,
             errorHandler = initServices.errorHandler,
             clock = initServices.clock,
+            processStartTimeMs = 0,
             versionChecker = FakeVersionChecker(true),
             systemInfo = initServices.systemInfo,
             context = context,

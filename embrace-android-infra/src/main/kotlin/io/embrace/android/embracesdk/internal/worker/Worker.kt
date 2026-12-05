@@ -44,6 +44,11 @@ sealed class Worker(val threadName: String) {
         object SessionPersistenceWorker : Background("session-persistence")
 
         /**
+         * Dedicated to state replay into app log processors and exporters, isolating the SDK from slow app code.
+         */
+        object StateReplayWorker : Background("state-replay")
+
+        /**
          * Monitor thread that checks the main thread for thread blockages
          */
         object ThreadBlockageWatchdogWorker : Background("thread-blockage-watchdog")

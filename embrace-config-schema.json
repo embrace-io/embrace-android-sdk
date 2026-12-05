@@ -263,6 +263,23 @@
         "app_framework": {
           "type": "string",
           "description": "Project's app framework, one of react_native, unity, flutter or native."
+        },
+        "app_state": {
+          "type": "object",
+          "properties": {
+            "rendering": {
+              "description": "Controls how runtime state is attached to telemetry sent to the app's own OpenTelemetry exporters and processors. 'association': logs get per-state attributes, spans get start and end sequence numbers, and state changes are emitted as events. 'verbose': additionally adds state values to spans and change events. Defaults to 'association' when a log exporter or processor is registered, otherwise 'verbose'.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "association",
+                "verbose",
+                null
+              ]
+            }
+          }
         }
       },
       "minProperties": 1

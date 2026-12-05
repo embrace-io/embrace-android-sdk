@@ -5,6 +5,8 @@ import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.state.DeadProcessStamp
+import io.embrace.android.embracesdk.internal.state.delivery.DeadPartState
 import io.embrace.android.embracesdk.internal.utils.Provider
 
 /**
@@ -37,6 +39,7 @@ class MultiFileDeadPartResurrector(
         processIdentifier: String,
         isLastPartOfUserSession: Boolean,
         lastWrittenMs: Long?,
+        deadState: DeadPartState?,
     ): ResurrectedPart? {
         val restoreDecision = restoreDecisionProvider()?.takeIf { it.userSessionId == directory.userSessionId }
         val terminationReason = if (isLastPartOfUserSession) {
@@ -58,8 +61,40 @@ class MultiFileDeadPartResurrector(
             isBackgroundOnly = restoreDecision?.backgroundOnly == true,
             lastWrittenMs = lastWrittenMs,
             sendNativeCrash = { send -> sendNativeCrash = send },
-        ) ?: return null
+            deadState = deadState,
+        )
+        if (envelope == null) {
+            // an unassemblable part still sends its crash, with journal state when the journal was read
+            if (deadState?.journalRead == true) {
+                sendNativeCrash?.invoke()
+            }
+            return null
+        }
         return ResurrectedPart(envelope) { sendNativeCrash?.invoke() }
+    }
+
+    /**
+     * Sends the native crash for a span-less dead part in [directory], attributed to the journal's [processIdentifier] and
+     * carrying [stamp].
+     */
+    fun sendCrashOfPartWithoutSpan(
+        deadPart: Envelope<SessionPartPayload>,
+        directory: SessionPartDirectory,
+        processIdentifier: String,
+        stamp: DeadProcessStamp?,
+    ) {
+        val nativeCrashService = nativeCrashServiceProvider() ?: return
+        resurrector.sendCrashOfPartWithoutSpan(
+            deadPart = deadPart,
+            sessionPartId = directory.sessionPartId,
+            processIdentifier = processIdentifier,
+            stamp = stamp,
+            nativeCrashService = nativeCrashService,
+            nativeCrashProvider = { sessionPartId ->
+                nativeCrashService.getNativeCrashes().firstOrNull { it.sessionPartId == sessionPartId }
+            },
+            onNativeCrashProcessed = { nativeCrash -> nativeCrashService.deleteNativeCrash(nativeCrash) },
+        )
     }
 
     /**

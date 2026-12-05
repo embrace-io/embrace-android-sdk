@@ -195,6 +195,7 @@ internal class PayloadResurrectionServiceImpl(
                     metadata = mapOf(
                         EmbSessionAttributes.EMB_STATE to ProcessState.BACKGROUND.description,
                     ),
+                    deadProcessState = null,
                 )
             }
             if (sessionlessNativeCrashes.size > 1) {

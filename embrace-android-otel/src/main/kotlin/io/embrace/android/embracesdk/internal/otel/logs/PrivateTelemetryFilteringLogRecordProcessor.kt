@@ -7,16 +7,18 @@ import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecord
 
 /**
  * Wraps a [LogRecordProcessor] supplied by the SDK user so that it never sees log records that are private
- * to Embrace, and sees nothing at all once [exportCheck] fails.
+ * to Embrace, and sees nothing at all once [exportCheck] fails. Where [refuseStateStem], it is handed a record that refuses any write
+ * under the stem of state's keys.
  */
 internal class PrivateTelemetryFilteringLogRecordProcessor(
     private val delegate: LogRecordProcessor,
+    private val refuseStateStem: Boolean,
     private val exportCheck: () -> Boolean,
 ) : LogRecordProcessor by delegate {
 
     override fun onEmit(log: ReadWriteLogRecord, context: Context) {
         if (exportCheck() && !log.attributes.containsKey(PrivateSpan.key)) {
-            delegate.onEmit(log, context)
+            delegate.onEmit(if (refuseStateStem) StemGuardedLogRecord(log) else log, context)
         }
     }
 }

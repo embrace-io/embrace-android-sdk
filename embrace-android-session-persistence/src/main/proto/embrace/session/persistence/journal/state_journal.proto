@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package embrace.session.persistence.journal;
+
+option java_package = "io.embrace.android.embracesdk.internal.session.persistence.journal";
+
+// Per-session-part state journal, stored as state_journal.pb in the part's directory.
+//
+// Layout: a format_version frame, then length-delimited record frames in recorder order.
+message StateJournalFile {
+  uint32 format_version = 1;
+  repeated StateJournalRecordProto records = 2;
+}
+
+// One record. Exactly one kind is set.
+message StateJournalRecordProto {
+  oneof kind {
+    JournalOpeningProto opening = 1;
+    JournalChangeProto change = 2;
+    JournalLimitProto limit = 3;
+    JournalCloseProto close = 4;
+    JournalStopProto stop = 5;
+  }
+}
+
+message JournalValueProto {
+  string name = 1;
+  string value = 2;
+  bool generated = 3;
+}
+
+message JournalCountProto {
+  string name = 1;
+  uint32 count = 2;
+}
+
+message JournalAttributeProto {
+  string key = 1;
+  string value = 2;
+}
+
+// Opening record. An empty process_identifier means unknown.
+message JournalOpeningProto {
+  string process_identifier = 1;
+  int64 seq = 2;
+  int64 part_start_ms = 3;
+  repeated JournalValueProto values = 4;
+  repeated JournalCountProto not_in_session_counts = 5;
+}
+
+message JournalChangeProto {
+  int64 seq = 1;
+  int64 timestamp_ms = 2;
+  string name = 3;
+  string value = 4;
+  bool generated = 5;
+  repeated JournalAttributeProto attributes = 6;
+}
+
+// The first change a limit refused in a part. An unset name is the global limit.
+message JournalLimitProto {
+  optional string name = 1;
+  int32 limit = 2;
+  int64 refused_seq = 3;
+  int64 refused_timestamp_ms = 4;
+}
+
+message JournalStateCloseProto {
+  string name = 1;
+  uint32 refused = 2;
+  uint32 dropped = 3;
+  optional int32 own_limit = 4;
+  JournalValueProto final_value = 5;
+  optional int64 final_seq = 6;
+}
+
+message JournalCloseProto {
+  int64 last_seq = 1;
+  uint32 refused_total = 2;
+  repeated JournalStateCloseProto states = 3;
+  optional int32 global_limit = 4;
+}
+
+message JournalStopProto {
+}

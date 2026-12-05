@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.internal.config.resolved
 
+import io.embrace.android.embracesdk.internal.state.StateRendering
+
 /**
  * Resolved config for features that automatically capture data.
  */
@@ -72,6 +74,16 @@ interface AutoDataCaptureConfig {
     val stateCaptureEnabled: Boolean
 
     /**
+     * Whether state capture v2 is switched on for this device. It runs only where [stateCaptureEnabled] too.
+     */
+    val stateCaptureV2Enabled: Boolean
+
+    /**
+     * State rendering for the app's own exporters from its config file; null when unset or unrecognized.
+     */
+    val stateRendering: StateRendering?
+
+    /**
      * Whether the NetworkCallback-based connectivity service implementation is enabled.
      */
     val networkCallbackConnectivityServiceEnabled: Boolean
@@ -136,6 +148,8 @@ inline fun AutoDataCaptureConfig(
     crossinline uiLoadTracingTraceAll: () -> Boolean? = { null },
     crossinline endStartupWithAppReadyEnabled: () -> Boolean? = { null },
     crossinline stateCaptureEnabled: () -> Boolean? = { null },
+    crossinline stateCaptureV2Enabled: () -> Boolean? = { null },
+    crossinline stateRendering: () -> StateRendering? = { null },
     crossinline networkCallbackConnectivityServiceEnabled: () -> Boolean? = { null },
     crossinline navigationStateCaptureEnabled: () -> Boolean? = { null },
     crossinline smoothnessCaptureEnabled: () -> Boolean? = { null },
@@ -159,6 +173,8 @@ inline fun AutoDataCaptureConfig(
     override val uiLoadTracingTraceAll: Boolean = uiLoadTracingTraceAll() ?: true
     override val endStartupWithAppReadyEnabled: Boolean = endStartupWithAppReadyEnabled() ?: false
     override val stateCaptureEnabled: Boolean = stateCaptureEnabled() ?: true
+    override val stateCaptureV2Enabled: Boolean = stateCaptureV2Enabled() ?: false
+    override val stateRendering: StateRendering? = stateRendering()
     override val networkCallbackConnectivityServiceEnabled: Boolean = networkCallbackConnectivityServiceEnabled() ?: false
     override val navigationStateCaptureEnabled: Boolean = navigationStateCaptureEnabled() ?: true
     override val smoothnessCaptureEnabled: Boolean = smoothnessCaptureEnabled() ?: false

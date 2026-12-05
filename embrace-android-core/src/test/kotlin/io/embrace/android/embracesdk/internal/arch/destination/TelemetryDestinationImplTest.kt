@@ -25,14 +25,22 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.Log
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
+import io.embrace.android.embracesdk.internal.otel.state.SdkLogMark
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.state.model.StateValue
+import io.embrace.android.embracesdk.internal.state.snapshot.DeadProcessStamp
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
+import io.opentelemetry.kotlin.attributes.AttributesMutator
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.logging.Logger
+import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.tracing.StatusCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -85,6 +93,56 @@ internal class TelemetryDestinationImplTest {
             expectedIsPrivate = false,
         )
         verifyAndResetSessionUpdate()
+    }
+
+    @Test
+    fun `every log is marked as the sdk's own, along with whether its caller supplied a time`() {
+        clock.setCurrentTime(LOGGED_AT_MS)
+        impl.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "logged now")
+        impl.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "given a time", timestampMs = GIVEN_TIME_MS)
+
+        val (loggedNow, givenTime) = logger.logs
+        assertEquals(false, checkNotNull(loggedNow.context).get(SdkLogMark.KEY)?.givenTime)
+        assertEquals(LOGGED_AT_MS.millisToNanos(), loggedNow.timestamp)
+        assertEquals(LOGGED_AT_MS.millisToNanos(), loggedNow.observedTimestamp)
+
+        // the supplied time becomes the log's timestamp, with the moment of logging kept beside it
+        assertEquals(true, checkNotNull(givenTime.context).get(SdkLogMark.KEY)?.givenTime)
+        assertEquals(GIVEN_TIME_MS.millisToNanos(), givenTime.timestamp)
+        assertEquals(LOGGED_AT_MS.millisToNanos(), givenTime.observedTimestamp)
+    }
+
+    @Test
+    fun `what a dead process left reaches only the log written about it, also where that log fails`() {
+        val left = DeadProcessStamp.of(
+            sequence = 3,
+            values = mapOf("network" to StateValue.of("wifi", generated = false)),
+            staleNames = emptySet(),
+        )
+        val failing = object : Logger by logger {
+            override fun emit(
+                body: Any?,
+                eventName: String?,
+                timestamp: Long,
+                observedTimestamp: Long,
+                context: Context?,
+                severityNumber: SeverityNumber?,
+                severityText: String?,
+                exception: Throwable?,
+                attributes: (AttributesMutator.() -> Unit)?,
+            ) {
+                check(checkNotNull(context).get(SdkLogMark.KEY)?.aboutProcess == null) { "the send fails" }
+                logger.emit(body, eventName, timestamp, observedTimestamp, context, severityNumber, severityText, exception, attributes)
+            }
+        }
+        val destination = TelemetryDestinationImpl(clock, spanService, { failing }, currentSessionPartSpan)
+
+        assertThrows(IllegalStateException::class.java) {
+            destination.addLog(Log(TelemetryAttributes()), LogSeverity.ERROR, "about the dead process", aboutProcess = left)
+        }
+        destination.addLog(Log(TelemetryAttributes()), LogSeverity.INFO, "about this process")
+
+        assertNull(checkNotNull(logger.logs.single().context).get(SdkLogMark.KEY)?.aboutProcess)
     }
 
     @Test
@@ -468,5 +526,7 @@ internal class TelemetryDestinationImplTest {
     private companion object {
         const val REMOTE_TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
         const val REMOTE_SPAN_ID = "b7ad6b7169203331"
+        const val LOGGED_AT_MS = 1_700_000_005_000L
+        const val GIVEN_TIME_MS = 1_700_000_000_000L
     }
 }

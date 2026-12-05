@@ -1,5 +1,11 @@
 package io.embrace.android.embracesdk.testcases.features.state
 
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.os.Looper
+import android.os.PowerManager
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.findSpansByName
@@ -9,6 +15,7 @@ import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.fakes.TestStateValue
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectivityStatus
 import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRemoteConfig
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSourceImpl
 import io.embrace.android.embracesdk.internal.payload.Span
@@ -33,6 +40,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
@@ -468,6 +476,70 @@ internal class StateJournalFeatureTest {
                 }
                 // there is no per-state span, and no other span is of the type
                 assertEquals(listOf(StateAttributes.CHANGE_LOG_SPAN_NAME), part.findSpansOfType(EmbType.State).map(Span::name))
+            },
+        )
+    }
+
+    @Test
+    fun `the earlier telemetry about low power and network status still goes out next to the states`() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            testCaseAction = {
+                recordSession {
+                    simulateConnectivityChange(ConnectivityStatus.Wifi(false))
+                    clock.tick(5)
+                    simulateConnectivityChange(ConnectivityStatus.Wifi(true))
+                    val powerManager = Shadows.shadowOf(application.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                    listOf(true, false).forEach { lowPower ->
+                        powerManager.setIsPowerSaveMode(lowPower)
+                        application.sendBroadcast(Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+                        Shadows.shadowOf(Looper.getMainLooper()).idle()
+                        clock.tick(5)
+                    }
+                }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                val changeLog = part.findChangeLog()
+                // one condition, sent twice: as a state, and by the source that was there before states
+                assertTrue(changeLog.changesOf("network").isNotEmpty())
+                assertTrue(part.findSpansOfType(EmbType.System.NetworkStatus).isNotEmpty())
+                assertTrue(changeLog.changesOf("power").isNotEmpty())
+                assertTrue(part.findSpansOfType(EmbType.System.LowPower).isNotEmpty())
+            },
+        )
+    }
+
+    @Test
+    fun `a screen name with an id inside it is recorded unaltered`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig(),
+            testCaseAction = {
+                recordSession {
+                    EmbraceInternalApi.internalInterface.reportState("screen-automatic", "product/8843021", clock.now())
+                }
+            },
+            assertAction = {
+                val values = getSingleSessionEnvelope().findChangeLog().changesOf("screen-automatic")
+                    .map { it.attribute(StateAttributes.NEW_VALUE) }
+                assertTrue(values.toString(), values.contains("product/8843021"))
+            },
+        )
+    }
+
+    @Test
+    fun `nothing is journaled where state capture itself is switched off`() {
+        testRule.runTest(
+            persistedRemoteConfig = journaledRemoteConfig().copy(pctStateCaptureEnabledV2 = 0f),
+            testCaseAction = {
+                recordSession { embrace.logInfo("no state at all") }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                assertTrue(part.findSpansOfType(EmbType.State).isEmpty())
+                val keys = getSingleLogEnvelope().getLastLog().attributes.orEmpty().mapNotNull { it.key }
+                assertTrue(keys.none { it.startsWith(StateAttributes.STEM) || it.startsWith("emb.state.") })
             },
         )
     }

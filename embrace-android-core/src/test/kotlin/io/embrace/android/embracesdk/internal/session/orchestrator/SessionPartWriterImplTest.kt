@@ -169,6 +169,21 @@ internal class SessionPartWriterImplTest {
     }
 
     @Test
+    fun `a part that starts while another is still open has that part's state journal closed first`() {
+        val writer = createWriter(stateRecorder = stateRecorder { "process" })
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        clock.tick(10000)
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, OTHER_SESSION_PART_ID)
+        drain()
+
+        assertNotNull(journalRecords(SESSION_PART_ID).last().close)
+        assertNotNull(journalRecords(OTHER_SESSION_PART_ID).single().opening)
+        assertTrue(errorHandler.sdkErrorMessages.any { it.msg == "SessionPartEndMissed" })
+    }
+
+    @Test
     fun `closing the writer gives the open state journal its close record`() {
         val writer = createWriter(stateRecorder = stateRecorder { "process" })
         writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)

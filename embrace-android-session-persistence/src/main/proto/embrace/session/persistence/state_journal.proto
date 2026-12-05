@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+package embrace.session.persistence;
+
+import "embrace/session/persistence/span.proto";
+
+option java_package = "io.embrace.android.embracesdk.internal.session.persistence";
+
+// The changes of every state made during one session part, held in state_journal.pb.
+//
+// The file is the fields of this message one after another: format_version once, at its head, then
+// a record for each append. Nothing in it is rewritten, so what a process leaves when it dies is
+// the start of what it wrote, with at most its last record cut short.
+message StateJournalProto {
+  uint32 format_version = 1;
+  repeated StateJournalRecordProto records = 2;
+}
+
+message StateJournalRecordProto {
+  oneof kind {
+    StateJournalOpeningProto opening = 1;
+    StateJournalChangeProto change = 2;
+    StateJournalLimitProto limit = 3;
+    StateJournalCloseProto close = 4;
+    StateJournalStopProto stop = 5;
+  }
+}
+
+message StateValueProto {
+  string name = 1;
+  string text = 2;
+
+  // Whether the SDK made the text up where an app could have given the same one.
+  bool generated = 3;
+}
+
+message StateCountProto {
+  string name = 1;
+  uint32 count = 2;
+}
+
+// The first record of a journal: enough to read the part with no other.
+message StateJournalOpeningProto {
+  // Identifies the writing process, as its spans do.
+  string process_identifier = 1;
+
+  // The latest change number when the journal opened; the values are as of that change.
+  uint64 sequence = 2;
+  int64 part_start_ms = 3;
+  repeated StateValueProto values = 4;
+
+  // Per state: changes that fell outside any journal since the previous one ended.
+  repeated StateCountProto not_in_session_counts = 5;
+}
+
+message StateJournalChangeProto {
+  uint64 sequence = 1;
+
+  // The effective time of the value according to its reporter.
+  int64 timestamp_ms = 2;
+  string name = 3;
+  string text = 4;
+  bool generated = 5;
+
+  // Details about the outgoing value.
+  repeated AttributeProto attributes = 6;
+}
+
+// Written when a limit first keeps a change out of a part's journal.
+message StateJournalLimitProto {
+  // The state whose own limit it was. Unset for the limit across every state.
+  optional string name = 1;
+  uint32 limit = 2;
+
+  // The excluded change's number and its time.
+  uint64 sequence = 3;
+  int64 timestamp_ms = 4;
+}
+
+message StateTallyProto {
+  string name = 1;
+  uint32 refused_changes = 2;
+  uint32 reported_drops = 3;
+
+  // Present only when one of the state's changes was kept out.
+  optional uint32 own_limit = 4;
+  optional string final_text = 5;
+  bool final_generated = 6;
+  optional uint64 final_sequence = 7;
+}
+
+// The last record of a journal that the process which opened it also closed.
+message StateJournalCloseProto {
+  uint64 last_sequence = 1;
+  uint32 refused_changes = 2;
+  optional uint32 global_limit = 3;
+  repeated StateTallyProto tallies = 4;
+}
+
+// The last record of a journal whose writer stopped writing it while its part ran on.
+message StateJournalStopProto {
+}

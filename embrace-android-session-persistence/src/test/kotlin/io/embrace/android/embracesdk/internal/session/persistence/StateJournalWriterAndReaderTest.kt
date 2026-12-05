@@ -372,12 +372,18 @@ internal class StateJournalWriterAndReaderTest {
             StateJournalRecord(change = StateJournalChange(seq = 1L, timestamp_ms = 100L, state_name = "network", new_value = "wifi")),
         )
 
-        // Malformed wire type after c1 -> stops, showsStopped=true, readErrorMidLaterRecord=true, tracks DecodeFail
+        // Malformed wire type after c1 -> stops before c2, showsStopped=true, readErrorMidLaterRecord=true, tracks DecodeFail
         val malformed = byteArrayOf(0x0E)
+        val c2AfterMalformed = encodeRecord(
+            StateJournalRecord(change = StateJournalChange(seq = 2L, timestamp_ms = 101L, state_name = "network", new_value = "none")),
+        )
         val malformedRes = StateJournalReader(errorHandler)
-            .readFromSource(Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + malformed)) as StateJournalReadResult.Read
+            .readFromSource(
+                Buffer().write(STATE_JOURNAL_VERSION_HEADER + openFrame + c1 + malformed + c2AfterMalformed),
+            ) as StateJournalReadResult.Read
         assertTrue(malformedRes.readErrorMidLaterRecord)
         assertTrue(malformedRes.journal.showsStopped)
+        assertEquals(listOf(1L), malformedRes.journal.changes.map { it.seq })
         assertEquals(setOf("network"), malformedRes.journal.staleStates)
         assertEquals(SdkErrorType.StateJournalDecodeFail.toString(), errorHandler.sdkErrorMessages.single().msg)
 

@@ -37,7 +37,10 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionReconst
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalWriter
 import io.embrace.android.embracesdk.internal.state.journal.JournalChangeData
+import io.embrace.android.embracesdk.internal.state.journal.JournalCloseData
+import io.embrace.android.embracesdk.internal.state.journal.JournalLimitData
 import io.embrace.android.embracesdk.internal.state.journal.JournalOpenData
+import io.embrace.android.embracesdk.internal.state.journal.JournalStateSummary
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalLifecycle
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecordHandle
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalSink
@@ -145,6 +148,59 @@ internal class StatePartBoundaryAndReplayTest {
         assertNull(part1Decoded.close)
         assertTrue(part1Decoded.isTruncated)
         assertFalse(File(part2Folder, "state_journal.pb").exists())
+
+        // Also verify closeJournal throwing on direct end (mayStartNextPart=false), transition finish, and close()
+        val endDir = tempFolder.newFolder("sessions-close-throws")
+        val endErrors = FakeErrorHandler(throwOnSdkError = false)
+        val endTel = FakeInternalTelemetryService()
+        val closeThrowLifecycle = object : StateJournalLifecycle {
+            override fun openJournal(sink: StateJournalSink, partStartTimeMs: Long) {
+                sink.enqueueOpen(JournalOpenData("proc", 0L, partStartTimeMs, emptyList(), emptyMap()))
+            }
+
+            override fun rotateJournal(nextSink: StateJournalSink, nextPartStartTimeMs: Long) {}
+            override fun closeJournal() {
+                error("close boom")
+            }
+        }
+        val endWriter = SessionPartWriterImpl(
+            sessionsDir = lazy { endDir },
+            worker = worker,
+            configService = configService,
+            uuidSource = TestUuidSource(),
+            clock = clock,
+            errorHandler = endErrors,
+            resourceSource = FakeEnvelopeResourceSource(),
+            metadataSource = FakeEnvelopeMetadataSource(),
+            currentSessionPartSpan = FakeCurrentSessionPartSpan(),
+            inFlightSpanSource = { emptyList() },
+            telemetryService = endTel,
+            onWritesComplete = {},
+            stateJournalLifecycle = closeThrowLifecycle,
+        )
+        endWriter.onSessionPartStarted(clock.now(), "usid-e1", "part-end-direct")
+        endWriter.onSessionPartEnded("part-end-direct", crashing = false, mayStartNextPart = false)
+
+        endWriter.onSessionPartStarted(clock.now() + 1L, "usid-e2", "part-end-transition")
+        endWriter.onSessionPartEnded("part-end-transition", crashing = false, mayStartNextPart = true)
+        endWriter.onSessionPartTransitionFinished()
+
+        endWriter.onSessionPartStarted(clock.now() + 2L, "usid-e3", "part-end-close")
+        endWriter.close()
+
+        assertEquals(3, endErrors.sdkErrorMessages.count { it.msg == SdkErrorType.StateJournalLifecycleFail.toString() })
+        assertEquals(
+            3,
+            endTel.appliedLimits.count { it == (StateV2Constants.LIMIT_JOURNAL_STOPPED to AppliedLimitType.DROP) },
+        )
+        val recon = SessionReconstructionService(lazy { endDir }, endErrors)
+        for (partName in listOf("part-end-direct", "part-end-transition", "part-end-close")) {
+            val folder = endDir.listFiles().orEmpty().single { it.name.contains(partName) }
+            val dir = checkNotNull(SessionPartDirectory.fromDirName(folder.name))
+            val read = recon.readStateJournal(dir) as io.embrace.android.embracesdk.internal.session.persistence.StateJournalReadResult.Read
+            assertNull(read.journal.close)
+            assertTrue(read.journal.isTruncated)
+        }
     }
 
     @Test
@@ -461,8 +517,11 @@ internal class StatePartBoundaryAndReplayTest {
             envBothEmpty.nativeCrashService.nativeCrashMetadataSent.single()
                 .containsKey(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER),
         )
+    }
 
-        // 4. Truncated version header [0x08] is not counted as unread; non-version leading byte [0x12] is counted once and not tracked
+    @Test
+    fun `journal read faults, bad version headers, dropped close, and no-stop hand-over failure`() {
+        // 1. Truncated version header [0x08] is not counted as unread; non-version leading byte [0x12] is counted once and not tracked
         val envVersion = ReaderEnv(tempFolder.newFolder("s5-ver-count"), clock, stateV2Active = true)
         val dirTruncVer = SessionPartDirectory(clock.now(), "uuid-5e", "usid-5e", "part-trunc-ver")
         envVersion.writePartFiles(
@@ -497,7 +556,7 @@ internal class StatePartBoundaryAndReplayTest {
         )
         assertTrue(envNonVer.errorHandler.sdkErrorMessages.isEmpty())
 
-        // 5. Mid-later-record read failure and dropped close deliver truncated without counting state_journal_stopped
+        // 2. Mid-later-record read failure before a later change and close delivers truncated without later change or close counts
         val envMidFail = ReaderEnv(tempFolder.newFolder("s5-mid-fail"), clock, stateV2Active = true)
         val dirMidFail = SessionPartDirectory(clock.now() + 2L, "uuid-5g", "usid-5g", "part-mid-fail")
         envMidFail.writePartFiles(
@@ -507,16 +566,50 @@ internal class StatePartBoundaryAndReplayTest {
             journalProcessId = "dead-proc",
             journalValues = listOf(StateEntry("network", "wifi", false)),
         )
-        // Malformed wire type after valid change record causes a mid-later-record read failure
-        File(File(envMidFail.sessionsDir, dirMidFail.dirName), "state_journal.pb").appendBytes(byteArrayOf(0x13))
+        val midFailFile = File(File(envMidFail.sessionsDir, dirMidFail.dirName), "state_journal.pb")
+        val c2Frame = io.embrace.android.embracesdk.internal.session.persistence.StateJournalRecord.ADAPTER.encode(
+            io.embrace.android.embracesdk.internal.session.persistence.StateJournalRecord(
+                change = io.embrace.android.embracesdk.internal.session.persistence.StateJournalChange(
+                    seq = 2L,
+                    timestamp_ms = clock.now(),
+                    state_name = "network",
+                    new_value = "none",
+                ),
+            ),
+        ).let { byteArrayOf(0x12, it.size.toByte()) + it }
+        val closeAfterFaultFrame = io.embrace.android.embracesdk.internal.session.persistence.StateJournalRecord.ADAPTER.encode(
+            io.embrace.android.embracesdk.internal.session.persistence.StateJournalRecord(
+                close = io.embrace.android.embracesdk.internal.session.persistence.StateJournalClose(
+                    last_seq = 2L,
+                    total_refused = 3,
+                    state_summaries = listOf(
+                        io.embrace.android.embracesdk.internal.session.persistence.StateFinalEntry(
+                            name = "network",
+                            refused_count = 3,
+                            has_state_limit = true,
+                            state_limit = 1,
+                            has_final_value = true,
+                            final_value = "final-net",
+                            final_seq = 2L,
+                        ),
+                    ),
+                ),
+            ),
+        ).let { byteArrayOf(0x12, it.size.toByte()) + it }
+        midFailFile.appendBytes(byteArrayOf(0x13) + c2Frame + closeAfterFaultFrame)
         envMidFail.nativeCrashService.addNativeCrashData(
             NativeCrashData("crash-5g", "part-mid-fail", "usid-5g", clock.now(), "dump", null),
         )
         envMidFail.reader.readPersistedSessionParts(performingResurrection = true)
         val midFailSpan = envMidFail.intakeService.getIntakes<SessionPartPayload>().single()
             .envelope.data.spans.orEmpty().single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
+        val midFailAttrs = midFailSpan.attributes.orEmpty().associate { it.key to it.data }
         assertEquals(Span.Status.ERROR, midFailSpan.status)
-        assertEquals("true", midFailSpan.attributes?.firstOrNull { it.key == StateV2Constants.ATTR_TRUNCATED }?.data)
+        assertEquals("true", midFailAttrs[StateV2Constants.ATTR_TRUNCATED])
+        assertEquals(1, midFailSpan.events.orEmpty().size)
+        assertNull(midFailAttrs["${StateV2Constants.PREFIX_DROPPED_COUNT}network"])
+        assertNull(midFailAttrs["${StateV2Constants.PREFIX_FINAL_VALUE}network"])
+        assertNull(midFailAttrs["${StateV2Constants.PREFIX_FINAL_SEQ}network"])
         assertEquals(
             1,
             envMidFail.telemetry.appliedLimits.count {
@@ -531,29 +624,57 @@ internal class StatePartBoundaryAndReplayTest {
         )
         assertEquals(setOf("network"), envMidFail.nativeCrashService.deadProcessStatesSent.single()?.staleStates)
 
+        // 3. Ended part whose real close record is corrupted in place delivers truncated without close counts or stop count
         val envDroppedClose = ReaderEnv(tempFolder.newFolder("s5-drop-close"), clock, stateV2Active = true)
         val dirDropClose = SessionPartDirectory(clock.now() + 3L, "uuid-5h", "usid-5h", "part-drop-close")
+        val closeForDrop = JournalCloseData(
+            lastSeq = 4L,
+            totalRefused = 2,
+            globalLimit = null,
+            stateSummaries = listOf(
+                JournalStateSummary(
+                    name = "state-a",
+                    refusedCount = 2,
+                    reportedDropCount = 0,
+                    stateLimit = 1,
+                    finalValue = "a-final",
+                    finalIsSystem = false,
+                    finalSeq = 4L,
+                ),
+            ),
+        )
         envDroppedClose.writePartFiles(
             dir = dirDropClose,
             completedSpans = listOf(sessionSpan(spanId = "span-5h", processId = "dead-proc", partId = "part-drop-close")),
             snapshots = emptyList(),
             journalProcessId = "dead-proc",
             journalValues = listOf(StateEntry("state-a", "a1", false), StateEntry("state-b", "b1", false)),
-            journalLimits = listOf(
-                io.embrace.android.embracesdk.internal.state.journal.JournalLimitData("state-a", 1, 3L, clock.now()),
-            ),
+            journalLimits = listOf(JournalLimitData("state-a", 1, 3L, clock.now())),
+            journalClose = closeForDrop,
         )
-        // Corrupt record in place of close, with no stop record: state-a marked stale for limit, state-b not marked for stop
-        File(File(envDroppedClose.sessionsDir, dirDropClose.dirName), "state_journal.pb")
-            .appendBytes(byteArrayOf(0x12, 0x01, 0x0E))
+        val dropCloseFile = File(File(envDroppedClose.sessionsDir, dirDropClose.dirName), "state_journal.pb")
+        val dropCloseBytes = dropCloseFile.readBytes()
+        // Corrupt the final close record's protobuf payload in place (flip its inner field tag byte to invalid wire type)
+        val lastTagIdx = dropCloseBytes.indices.last { idx ->
+            idx >= 2 && dropCloseBytes[idx] == 0x12.toByte() && idx + 2 < dropCloseBytes.size &&
+                idx + 2 + (dropCloseBytes[idx + 1].toInt() and 0xFF) == dropCloseBytes.size
+        }
+        dropCloseBytes[lastTagIdx + 2] = 0x0E
+        dropCloseFile.writeBytes(dropCloseBytes)
+
         envDroppedClose.nativeCrashService.addNativeCrashData(
             NativeCrashData("crash-5h", "part-drop-close", "usid-5h", clock.now(), "dump", null),
         )
         envDroppedClose.reader.readPersistedSessionParts(performingResurrection = true)
         val dropCloseSpan = envDroppedClose.intakeService.getIntakes<SessionPartPayload>().single()
             .envelope.data.spans.orEmpty().single { it.name == StateV2Constants.CHANGE_LOG_SPAN_NAME }
+        val dropCloseAttrs = dropCloseSpan.attributes.orEmpty().associate { it.key to it.data }
         assertEquals(Span.Status.ERROR, dropCloseSpan.status)
-        assertEquals("true", dropCloseSpan.attributes?.firstOrNull { it.key == StateV2Constants.ATTR_TRUNCATED }?.data)
+        assertEquals("true", dropCloseAttrs[StateV2Constants.ATTR_TRUNCATED])
+        assertEquals("1", dropCloseAttrs["${StateV2Constants.PREFIX_CHANGE_LIMIT}state-a"])
+        assertNull(dropCloseAttrs["${StateV2Constants.PREFIX_DROPPED_COUNT}state-a"])
+        assertNull(dropCloseAttrs["${StateV2Constants.PREFIX_FINAL_VALUE}state-a"])
+        assertNull(dropCloseAttrs["${StateV2Constants.PREFIX_FINAL_SEQ}state-a"])
         assertEquals(
             0,
             envDroppedClose.telemetry.appliedLimits.count {
@@ -571,6 +692,24 @@ internal class StatePartBoundaryAndReplayTest {
             envDroppedClose.errorHandler.sdkErrorMessages.single().msg,
         )
         assertEquals(setOf("state-a"), envDroppedClose.nativeCrashService.deadProcessStatesSent.single()?.staleStates)
+
+        // 4. Journal stopped by hand-over failure (no stop record written) keeps limit stale mark on state-a and leaves state-b unmarked
+        val envHandover = ReaderEnv(tempFolder.newFolder("s5-handover-stop"), clock, stateV2Active = true)
+        val dirHandover = SessionPartDirectory(clock.now() + 4L, "uuid-5i", "usid-5i", "part-handover-stop")
+        envHandover.writePartFiles(
+            dir = dirHandover,
+            completedSpans = listOf(sessionSpan(spanId = "span-5i", processId = "dead-proc", partId = "part-handover-stop")),
+            snapshots = emptyList(),
+            journalProcessId = "dead-proc",
+            journalValues = listOf(StateEntry("state-a", "a1", false), StateEntry("state-b", "b1", false)),
+            journalLimits = listOf(JournalLimitData("state-a", 1, 3L, clock.now())),
+            failHandoverAfter = true,
+        )
+        envHandover.nativeCrashService.addNativeCrashData(
+            NativeCrashData("crash-5i", "part-handover-stop", "usid-5i", clock.now(), "dump", null),
+        )
+        envHandover.reader.readPersistedSessionParts(performingResurrection = true)
+        assertEquals(setOf("state-a"), envHandover.nativeCrashService.deadProcessStatesSent.single()?.staleStates)
     }
 
     @Test
@@ -705,7 +844,9 @@ internal class StatePartBoundaryAndReplayTest {
             snapshots: List<Span>,
             journalProcessId: String,
             journalValues: List<StateEntry>,
-            journalLimits: List<io.embrace.android.embracesdk.internal.state.journal.JournalLimitData> = emptyList(),
+            journalLimits: List<JournalLimitData> = emptyList(),
+            journalClose: JournalCloseData? = null,
+            failHandoverAfter: Boolean = false,
         ) {
             File(sessionsDir, dir.dirName).mkdirs()
             val target = SessionPartWriteTarget(lazy { sessionsDir }, clock) { dir }
@@ -734,6 +875,13 @@ internal class StatePartBoundaryAndReplayTest {
                 )
             }
             journalLimits.forEach { jw.enqueueLimit(it) }
+            if (failHandoverAfter) {
+                executor.shutdown()
+                assertNull(
+                    jw.enqueueChange(JournalChangeData(99L, clock.now(), "state-b", "b2", false, emptyMap())),
+                )
+            }
+            journalClose?.let { jw.enqueueClose(it) }
             jw.closeFile()
         }
     }

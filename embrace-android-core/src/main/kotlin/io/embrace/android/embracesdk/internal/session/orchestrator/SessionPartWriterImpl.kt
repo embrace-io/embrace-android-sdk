@@ -342,12 +342,11 @@ class SessionPartWriterImpl(
         EmbTrace.trace("mf-flush-writes") {
             processTerminating = true
 
-            val pending = synchronized(bufferLock) {
-                pendingJournalClose.also { pendingJournalClose = null }
+            val journalFailure = synchronized(bufferLock) {
+                val pending = pendingJournalClose.also { pendingJournalClose = null }
+                pending?.let { closeJournalLocked(it.stateJournal) }
             }
-            if (pending != null) {
-                runCatching { stateJournalLifecycle?.closeJournal() }
-            }
+            reportJournalFailure(journalFailure)
             // flush then wait for pending writes
             current?.flushPendingWrites()
             worker.shutdownAndWait(CRASH_DRAIN_TIMEOUT_MS)
@@ -356,14 +355,17 @@ class SessionPartWriterImpl(
 
     override fun close() {
         closed = true
+        var journalFailure: JournalFailure? = null
         val (pending, writers) = synchronized(bufferLock) {
             val p = pendingJournalClose.also { pendingJournalClose = null }
             val c = current.also { current = null }
-            if (p != null || c != null) {
-                runCatching { stateJournalLifecycle?.closeJournal() }
+            val active = c ?: p
+            if (active != null) {
+                journalFailure = closeJournalLocked(active.stateJournal)
             }
             p to c
         }
+        reportJournalFailure(journalFailure)
         pending?.let { p ->
             if (!processTerminating) {
                 worker.submit { p.seal() }

@@ -115,6 +115,7 @@ internal class UserSessionOrchestrationFactoriesTest {
             sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.SessionPersistenceWorker),
             sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
             sessionPartReader = sessionPartReader,
+            stateRecorder = null,
         )
     }
 }

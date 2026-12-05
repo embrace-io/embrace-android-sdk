@@ -255,7 +255,10 @@ internal class StateJournalDeadPartTest {
             assertNull(deadPart.findSessionPartSpan().attribute(StateAttributes.END_SEQUENCE))
 
             // the launch that left it unread says so, once, in what it delivers of its own
-            val ownParts = parts + getSessionEnvelopes(1, ProcessState.BACKGROUND)
+            // the dead process's first background part also goes out now, if the kill came before it was sent
+            val backgroundParts = runCatching { getSessionEnvelopes(1, ProcessState.BACKGROUND) }
+                .getOrElse { getSessionEnvelopes(2, ProcessState.BACKGROUND) }
+            val ownParts = parts + backgroundParts
             val counted = ownParts.mapNotNull {
                 it.findSessionPartSpan().attribute("emb.private.applied_limit.state_journal_unread.drop")
             }

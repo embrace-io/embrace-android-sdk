@@ -13,4 +13,5 @@ dependencies {
     implementation(project(":embrace-android-infra"))
 
     testImplementation(project(":embrace-test-common"))
+    testImplementation(libs.robolectric)
 }

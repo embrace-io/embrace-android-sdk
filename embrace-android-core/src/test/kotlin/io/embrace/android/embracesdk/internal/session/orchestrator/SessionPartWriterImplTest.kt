@@ -6,15 +6,23 @@ import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeCurrentSessionPartSpan
 import io.embrace.android.embracesdk.fakes.FakeEmbraceSdkSpan
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeSectionRecorder
+import io.embrace.android.embracesdk.fakes.TestStateDataSource
 import io.embrace.android.embracesdk.fakes.TestUuidSource
+import io.embrace.android.embracesdk.fakes.createOtelBehavior
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
+import io.embrace.android.embracesdk.internal.config.remote.OtelKotlinSdkConfig
+import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.config.resolved.AppStateConfig
+import io.embrace.android.embracesdk.internal.config.resolved.AutoDataCaptureConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
 import io.embrace.android.embracesdk.internal.envelope.metadata.EnvelopeMetadataSource
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
+import io.embrace.android.embracesdk.internal.injection.WorkerThreadPoolImpl
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
@@ -29,6 +37,7 @@ import io.embrace.android.embracesdk.internal.state.recorder.StateRecorder
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
+import io.embrace.android.embracesdk.internal.worker.Worker
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +67,7 @@ internal class SessionPartWriterImplTest {
         private const val ENVELOPE_VERSION = "0.1.0"
         private const val ENVELOPE_TYPE = "spans"
         private val SYMBOLS = mapOf("armeabi-v7a" to "my-symbols")
+        private const val WORKER_WAIT_SECONDS = 5L
     }
 
     @get:Rule
@@ -201,6 +211,43 @@ internal class SessionPartWriterImplTest {
         drain()
         assertNotNull(journalRecords(SESSION_PART_ID).last().close)
         assertEquals(1, finished)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `a state reported once the sdk's own workers are shut down returns normally and its part's journal counts as stopped`() {
+        val pool = WorkerThreadPoolImpl(errorHandler)
+        val persistence = pool.backgroundWorker(Worker.Background.SessionPersistenceWorker)
+        val args = FakeInstrumentationArgs(
+            configService = FakeConfigService(
+                config = EmbraceConfig(
+                    appState = { AppStateConfig(journalRolloutEnabled = { true }) },
+                    autoDataCapture = { AutoDataCaptureConfig(stateCaptureEnabled = { true }) },
+                    persistence = { PersistenceConfig(multiFileEnabled = { true }) },
+                ),
+                otelBehavior = createOtelBehavior(
+                    remoteCfg = RemoteConfig(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100.0f)),
+                ),
+            ),
+            errorHandler = errorHandler,
+            clock = clock,
+            telemetryService = telemetryService,
+        )
+        val stateRecorder = stateRecorder { "process" }.apply { listenOn(args.eventBus) }
+        val source = TestStateDataSource(args).apply { onDataCaptureEnabled() }
+        val writer = createWriter(worker = persistence, stateRecorder = stateRecorder)
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        // the worker's own thread writes what the journal opens with
+        persistence.submit { }.get(WORKER_WAIT_SECONDS, TimeUnit.SECONDS)
+        pool.close()
+
+        source.onStateChange("after the shutdown", clock.now())
+        source.onStateChange("and once more", clock.now())
+
+        // both reports came back and both values took hold, while the journal stopped at the first of them
+        assertEquals("test=and once more", stateRecorder.current().packed())
+        assertEquals(1, telemetryService.appliedLimits.count { it.first == "state_journal_stopped" })
+        assertNotNull(journalRecords(SESSION_PART_ID).single().opening)
         assertNoSdkErrors()
     }
 

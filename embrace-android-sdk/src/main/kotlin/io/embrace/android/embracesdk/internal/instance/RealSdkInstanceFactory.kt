@@ -96,7 +96,9 @@ import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycl
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
 import io.embrace.android.embracesdk.internal.spans.TracingApiDelegate
+import io.embrace.android.embracesdk.internal.state.StateRendering
 import io.embrace.android.embracesdk.internal.state.recorder.StateRecorder
+import io.embrace.android.embracesdk.internal.state.replay.LogStateReplay
 import io.embrace.android.embracesdk.internal.state.snapshot.StateSnapshots
 import io.embrace.android.embracesdk.internal.storage.EmbraceStorageService
 import io.embrace.android.embracesdk.internal.storage.SdkDir
@@ -215,23 +217,6 @@ internal fun createRealSdkInstance(
         }
     }
 
-    // the switch is read once, here: a process records state one way from its start to its end. The recorder is
-    // made before anything is built that stamps a log or a span from it
-    val stateRecorder: StateRecorder? = init("state-recorder") {
-        if (configService.isStateJournalEnabled()) {
-            StateRecorder(
-                clock = clock,
-                processIdentifier = { otelSdkConfig.value.processIdentifier },
-                telemetry = telemetryService,
-                replay = null,
-                globalChangeLimit = StateRecorder.GLOBAL_CHANGE_LIMIT,
-            )
-        } else {
-            null
-        }
-    }
-    stateSnapshots = stateRecorder
-
     val otelSdkWrapper = lazy {
         EmbTrace.trace("otel-sdk-wrapper-init") {
             overrides?.otelSdkWrapper.resolve {
@@ -245,6 +230,37 @@ internal fun createRealSdkInstance(
             }
         }
     }
+
+    // the switch is read once, here: a process records state one way from its start to its end. The recorder is
+    // made before anything is built that stamps a log or a span from it
+    val stateRecorder: StateRecorder? = init("state-recorder") {
+        if (configService.isStateJournalEnabled()) {
+            StateRecorder(
+                clock = clock,
+                processIdentifier = { otelSdkConfig.value.processIdentifier },
+                telemetry = telemetryService,
+                // changes are replayed only where something of the app's receives logs
+                replay = if (otelSdkConfig.value.appReceivesLogs) {
+                    LogStateReplay(
+                        worker = workerThreadPool.backgroundWorker(Worker.Background.StateReplayWorker),
+                        logger = { otelSdkWrapper.value.sdkLogger },
+                        processIdentifier = { otelSdkConfig.value.processIdentifier },
+                        clock = clock,
+                        showsValues = otelSdkConfig.value.stateRendering == StateRendering.VERBOSE,
+                        telemetry = telemetryService,
+                        errorHandler = errorHandler,
+                        maxWaiting = LogStateReplay.MAX_WAITING_EVENTS,
+                    )
+                } else {
+                    null
+                },
+                globalChangeLimit = StateRecorder.GLOBAL_CHANGE_LIMIT,
+            )
+        } else {
+            null
+        }
+    }
+    stateSnapshots = stateRecorder
 
     val dataValidator = init("data-validator") {
         DataValidator(

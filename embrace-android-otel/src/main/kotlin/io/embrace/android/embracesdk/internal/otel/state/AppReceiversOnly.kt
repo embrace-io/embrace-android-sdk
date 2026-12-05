@@ -10,7 +10,7 @@ import io.opentelemetry.kotlin.context.rootContext
  * payload. The mark is in the context the record is emitted with, where no app can set or forge it, and not in the
  * record's name or attributes, which an app's own log could share.
  */
-internal object AppReceiversOnly {
+object AppReceiversOnly {
     val KEY: ContextKey<Boolean> = createContextKey("emb-app-receivers-only")
 
     /**

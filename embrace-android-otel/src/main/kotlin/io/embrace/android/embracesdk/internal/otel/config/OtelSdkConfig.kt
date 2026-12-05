@@ -67,19 +67,15 @@ class OtelSdkConfig(
         get() = appReceivers.receivesLogs
 
     /**
-     * How state is shown to the app's processors and exporters, or null where state is not journaled or the app has
-     * none of them.
+     * How state is shown to the app's processors and exporters where state is journaled, or null where the app has
+     * none of them. It depends only on what the app set and added, so it can be asked for before state is recorded.
      */
     val stateRendering: StateRendering? by lazy {
-        if (stateSnapshots == null) {
-            null
-        } else {
-            StateRendering.resolve(
-                configured = configuredStateRendering,
-                receivesLogs = appReceivers.receivesLogs,
-                receivesSpans = appReceivers.receivesSpans,
-            )
-        }
+        StateRendering.resolve(
+            configured = configuredStateRendering,
+            receivesLogs = appReceivers.receivesLogs,
+            receivesSpans = appReceivers.receivesSpans,
+        )
     }
 
     val resourceAction: AttributesMutator.() -> Unit

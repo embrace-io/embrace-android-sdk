@@ -16,6 +16,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteri
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.state.AppReceivers
 import io.embrace.android.embracesdk.internal.otel.state.LogStamper
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateLinker
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.state.StateRendering
 import io.embrace.android.embracesdk.internal.state.snapshot.StateSnapshots
@@ -115,6 +116,18 @@ class OtelSdkConfig(
         EmbTrace.trace(sectionName = "process-identifier-init", code = processIdentifierProvider)
     }
 
+    /**
+     * Links spans to the changes of state, or null where state is not journaled.
+     */
+    val spanStateLinker: SpanStateLinker? by lazy {
+        stateSnapshots?.let { snapshots ->
+            SpanStateLinker(
+                stateSnapshots = snapshots,
+                showsValues = stateRendering == StateRendering.VERBOSE && appReceivers.receivesSpans,
+            )
+        }
+    }
+
     @Volatile
     private var exportEnabled: Boolean = true
     private val exportCheck: () -> Boolean = { exportEnabled }
@@ -141,6 +154,7 @@ class OtelSdkConfig(
             externalExporters = appReceivers.spanExporters.map(::PrivateTelemetryFilteringSpanExporter),
             exportCheck = exportCheck,
             externalExportDispatcher = externalExportDispatcher,
+            stateLinker = spanStateLinker,
         )
     }
     val spanProcessor: SpanProcessor by lazy {
@@ -175,7 +189,7 @@ class OtelSdkConfig(
     }
 
     val externalSpanProcessors: List<SpanProcessor> by lazy {
-        appReceivers.spanProcessors.map { PrivateTelemetryFilteringSpanProcessor(it, exportCheck) }
+        appReceivers.spanProcessors.map { PrivateTelemetryFilteringSpanProcessor(it, spanStateLinker, exportCheck) }
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {

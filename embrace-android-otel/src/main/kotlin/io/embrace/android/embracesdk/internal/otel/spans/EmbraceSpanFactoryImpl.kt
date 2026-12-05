@@ -18,9 +18,12 @@ import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateLink
+import io.embrace.android.embracesdk.internal.otel.state.SpanStateLinker
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Link
+import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.truncatedStacktraceText
@@ -48,6 +51,7 @@ class EmbraceSpanFactoryImpl(
     redactionFunction: ((key: String, value: String) -> String)? = null,
     telemetryService: InternalTelemetryService,
     errorHandler: ErrorHandler,
+    stateLinkerProvider: () -> SpanStateLinker? = { null },
 ) : EmbraceSpanFactory {
 
     private val deps = SpanDependencies(
@@ -58,6 +62,7 @@ class EmbraceSpanFactoryImpl(
         redactionFunction = redactionFunction,
         telemetryService = telemetryService,
         errorHandler = errorHandler,
+        stateLinkerProvider = stateLinkerProvider,
     )
 
     override fun create(otelSpanStartArgs: OtelSpanStartArgs): EmbraceSdkSpan = EmbraceSpanImpl(
@@ -78,7 +83,14 @@ private class SpanDependencies(
     val redactionFunction: ((key: String, value: String) -> String)?,
     val telemetryService: InternalTelemetryService,
     val errorHandler: ErrorHandler,
-)
+    stateLinkerProvider: () -> SpanStateLinker?,
+) {
+    /**
+     * Links spans to the changes of state, or null where state is not journaled. It is asked for when the first
+     * span starts, as what makes it is built after this is.
+     */
+    val stateLinker: SpanStateLinker? by lazy(stateLinkerProvider)
+}
 
 private const val SPAN_LINK_TELEMETRY_TYPE = "span_link"
 private const val SPAN_EVENT_TELEMETRY_TYPE = "span_event"
@@ -87,6 +99,12 @@ private const val SPAN_EVENT_TELEMETRY_TYPE = "span_event"
  * Sentinel for a start/end time that has not been recorded.
  */
 private const val UNSET_TIME = 0L
+
+/**
+ * Sentinel for a span that is not linked to the changes of state: it has not started, state is not journaled, or
+ * what held at its start is not known.
+ */
+private const val NOT_LINKED = -1L
 
 /**
  * Initial capacity for the lazily created event/link collections that aims
@@ -119,6 +137,14 @@ private class EmbraceSpanImpl(
 
     @Volatile
     private var discarded: Boolean = false
+
+    // the latest state change's number as of this span's start, where 0 is a start before the first change
+    @Volatile
+    private var stateStartNumber: Long = NOT_LINKED
+
+    // held only while the span runs, and only where the app is shown each state's value on a span
+    @Volatile
+    private var stateLink: SpanStateLink? = null
 
     override val terminationMode: SpanTerminationMode = otelSpanStartArgs.terminationMode
 
@@ -225,12 +251,24 @@ private class EmbraceSpanImpl(
             deps.openTelemetryClock.now().nanosToMillis()
         }
 
+        // one reading says which change the span started under, for its number and for any values it shows
+        val stateLinker = deps.stateLinker
+        val startState = stateLinker?.snapshotAt(attemptedStartTimeMs)
+        val link = if (startState != null && stateLinker.showsValues) SpanStateLink(startState) else null
+
         synchronized(startedSpan) {
             val args = startArgs ?: return@guard false
-            val newSpan = args.startSpan(attemptedStartTimeMs)
+            val stateNumber = startState?.sequence ?: 0
+            val newSpan = if (link != null && stateLinker != null) {
+                stateLinker.handOver(link) { args.startSpan(attemptedStartTimeMs, stateNumber) }
+            } else {
+                args.startSpan(attemptedStartTimeMs, stateNumber)
+            }
             if (newSpan.isRecording()) {
                 startedSpan.set(newSpan)
                 startArgs = null
+                stateStartNumber = startState?.sequence ?: NOT_LINKED
+                stateLink = link
             } else {
                 return@guard false
             }
@@ -300,7 +338,13 @@ private class EmbraceSpanImpl(
                 populateEvents(spanToStop)
                 populateLinks(spanToStop)
 
-                spanToStop.end(attemptedEndTimeMs.millisToNanos())
+                val link = linkToStateAtEnd(spanToStop, attemptedEndTimeMs)
+                val stateLinker = deps.stateLinker
+                if (link != null && stateLinker != null) {
+                    stateLinker.handOver(link) { spanToStop.end(attemptedEndTimeMs.millisToNanos()) }
+                } else {
+                    spanToStop.end(attemptedEndTimeMs.millisToNanos())
+                }
 
                 successful = !isRecording
                 if (successful) {
@@ -331,11 +375,31 @@ private class EmbraceSpanImpl(
     }
 
     /**
+     * Gives a span that is linked to the changes of state the latest change number preceding [endTimeMs], while
+     * the span can still be written to. It gets one only if a state changed after it started.
+     *
+     * @return what the span shows of state to the app, now with what held at its end, or null if it shows nothing
+     */
+    private fun linkToStateAtEnd(spanToStop: Span, endTimeMs: Long): SpanStateLink? {
+        val stateLinker = deps.stateLinker ?: return null
+        val startNumber = stateStartNumber
+        if (startNumber == NOT_LINKED) {
+            return null
+        }
+        val endState = stateLinker.snapshotAt(endTimeMs)
+        if (endState != null && endState.sequence > startNumber) {
+            spanToStop.setLongAttribute(StateAttributes.END_SEQUENCE, endState.sequence)
+        }
+        return stateLink?.also { it.end = endState }
+    }
+
+    /**
      * Once a span has stopped it has been exported to an independent [Span] payload, so its own
      * event/link collections are redundant. Drop the references to allow GC on the collections during
-     * the remainder of the session part.
+     * the remainder of the session part. What the span showed of state is let go with them.
      */
     private fun releaseRetainedData() {
+        stateLink = null
         synchronized(collectionLock) {
             systemEvents = null
             customEvents = null
@@ -412,6 +476,11 @@ private class EmbraceSpanImpl(
         // Reserved attribute that can't be set by customers.
         // In the future, this should be expanded to more reserved attributes.
         if (key == EmbCommonAttributes.EMB_EXPERIMENTS) {
+            return@guard false
+        }
+
+        // where state is journaled, the stem the SDK links a span to state under is the SDK's to write
+        if (deps.stateLinker != null && key.startsWith(StateAttributes.STEM)) {
             return@guard false
         }
 
@@ -611,8 +680,17 @@ private class EmbraceSpanImpl(
     private fun redactCustomLinks(customLinks: List<EmbraceLinkData>): List<EmbraceLinkData> =
         customLinks.map { it.copy(attributes = it.attributes.redactIfSensitive()) }
 
-    private fun getAttributesPayload(): List<Attribute> =
-        systemAttributes.toEmbracePayload() + customAttributes.redactIfSensitive().toEmbracePayload()
+    private fun getAttributesPayload(): List<Attribute> {
+        val attributes = systemAttributes.toEmbracePayload() + customAttributes.redactIfSensitive().toEmbracePayload()
+
+        // the OTel span carries the number, which is not kept among this span's own attributes
+        val stateNumber = stateStartNumber
+        return if (stateNumber > 0) {
+            attributes + Attribute(StateAttributes.SEQUENCE, stateNumber.toString())
+        } else {
+            attributes
+        }
+    }
 
     private fun canSnapshot(): Boolean = spanId != null && spanStartTimeMs > UNSET_TIME
 

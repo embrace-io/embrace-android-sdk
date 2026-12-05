@@ -295,6 +295,7 @@ internal fun createRealSdkInstance(
             redactionFunction = createRedactionFunction(sensitiveKeysBehavior),
             telemetryService = telemetryService,
             errorHandler = errorHandler,
+            stateLinkerProvider = { otelSdkConfig.value.spanStateLinker },
         )
     }
 

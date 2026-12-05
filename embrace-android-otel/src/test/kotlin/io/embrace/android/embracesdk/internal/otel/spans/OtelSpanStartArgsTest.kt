@@ -79,7 +79,7 @@ internal class OtelSpanStartArgsTest(
         val spanContext = args.parentContext.span.spanContext
         assertFalse(spanContext.isValid)
 
-        args.startSpan(startTime).assertSpan(
+        args.startSpan(startTime, stateNumber = 0).assertSpan(
             expectedName = "emb-test",
             expectedStartTimeMs = startTime,
             expectedPrivate = true,
@@ -105,7 +105,7 @@ internal class OtelSpanStartArgsTest(
         assertEquals(parent.spanContext.traceId, spanContext.traceId)
 
         val startTime = otelClock.now()
-        args.startSpan(startTime).assertSpan(
+        args.startSpan(startTime, stateNumber = 0).assertSpan(
             expectedName = "test",
             expectedStartTimeMs = startTime,
         )
@@ -123,7 +123,7 @@ internal class OtelSpanStartArgsTest(
             openTelemetry = fakeOpenTelemetry(otelSdkMode),
         )
         val startTime = otelClock.now()
-        args.startSpan(startTime).assertSpan(
+        args.startSpan(startTime, stateNumber = 0).assertSpan(
             expectedName = "test",
             expectedStartTimeMs = startTime,
             expectedSpanKind = SpanKind.CLIENT,
@@ -143,7 +143,7 @@ internal class OtelSpanStartArgsTest(
             openTelemetry = fakeOpenTelemetry(otelSdkMode),
         )
 
-        creator.startSpan(startTime).assertSpan(
+        creator.startSpan(startTime, stateNumber = 0).assertSpan(
             expectedName = TOO_LONG_SPAN_NAME,
             expectedStartTimeMs = startTime,
         )
@@ -157,7 +157,7 @@ internal class OtelSpanStartArgsTest(
             openTelemetry = fakeOpenTelemetry(otelSdkMode),
         )
 
-        internalSpanCreator.startSpan(startTime).assertSpan(
+        internalSpanCreator.startSpan(startTime, stateNumber = 0).assertSpan(
             expectedName = "emb-$TOO_LONG_INTERNAL_SPAN_NAME",
             expectedStartTimeMs = startTime,
         )
@@ -174,7 +174,7 @@ internal class OtelSpanStartArgsTest(
                 private = private,
                 tracer = fakeTracer,
                 openTelemetry = fakeOpenTelemetry(otelSdkMode),
-            ).startSpan(otelClock.now())
+            ).startSpan(otelClock.now(), stateNumber = 0)
         }
         assertNull(fakeTracer.actions[0])
         assertNotNull(fakeTracer.actions[1])

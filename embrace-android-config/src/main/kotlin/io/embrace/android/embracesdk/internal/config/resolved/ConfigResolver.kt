@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.config.resolved
 
+import io.embrace.android.embracesdk.internal.config.instrumented.AppStateLocalConfigImpl
 import io.embrace.android.embracesdk.internal.config.instrumented.PersistenceLocalConfigImpl
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.InstrumentedConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
@@ -17,6 +18,7 @@ fun resolveConfig(local: InstrumentedConfig, remote: RemoteConfig?, bucket: Lazy
     autoDataCapture = { resolveAutoDataCapture(local, remote, bucket) },
     dataCaptureEvent = { resolveDataCaptureEvent(remote) },
     sensitiveKeys = { resolveSensitiveKeys(local) },
+    appState = { resolveAppState(AppStateLocalConfigImpl, remote, bucket) },
 )
 
 fun resolveBreadcrumb(local: InstrumentedConfig, remote: RemoteConfig?): BreadcrumbConfig {

@@ -25,12 +25,20 @@ class SpanStateLinker(
     fun snapshotAt(timeMs: Long): StateSnapshot? = stateSnapshots.at(timeMs)
 
     /**
-     * Runs [action] with [link] as the link of the span that [action] starts or ends.
+     * Runs [action] with [link] as the link of the span that [action] starts or ends. A span with nothing to show
+     * passes null, which hides the link of any span whose callback this call is made from.
      */
-    fun <T> handOver(link: SpanStateLink, action: () -> T): T {
+    fun <T> handOver(link: SpanStateLink?, action: () -> T): T {
+        if (!showsValues) {
+            return action()
+        }
         // a processor can start or end another span from inside its own callback
         val outer = handedOver.get()
-        handedOver.set(link)
+        if (link == null) {
+            handedOver.remove()
+        } else {
+            handedOver.set(link)
+        }
         try {
             return action()
         } finally {

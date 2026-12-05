@@ -92,6 +92,9 @@ internal class StateJournalReaderTest {
             byteArrayOf(0x08),
             // a version in a longer form than a writer gives it, ending inside that form
             byteArrayOf(0x08, 0x81.toByte()),
+            // the version's key itself in a longer form, ending inside it
+            byteArrayOf(0x88.toByte()),
+            byteArrayOf(0x88.toByte(), 0x80.toByte()),
             version,
             version + firstRecord.copyOf(1),
             version + firstRecord.copyOf(firstRecord.size - 1),
@@ -130,6 +133,10 @@ internal class StateJournalReaderTest {
             byteArrayOf(0x10, 0x01) + firstRecord, // another field where the version belongs
             byteArrayOf(0x00, 0x01) + firstRecord, // bytes that are not protobuf
             byteArrayOf(0x0D, 1, 2, 3, 4) + firstRecord, // a fixed-width frame
+            firstRecord.copyOf(firstRecord.size - 1), // a record with no version, ending part way
+            byteArrayOf(0x10), // another field's key and nothing after it
+            byteArrayOf(0x09, 1, 2), // a fixed-width frame ending part way
+            byteArrayOf(0x88.toByte(), 0x81.toByte()), // a key in a longer form that is not the version's
         ).forEach { bytes ->
             journalFile(partDir).writeBytes(bytes)
             assertSame(bytes.contentToString(), StateJournalReadResult.Unusable, read())

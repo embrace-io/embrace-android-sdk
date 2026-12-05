@@ -5,8 +5,9 @@ import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecord
 
 /**
- * The view of a log record that app-registered processors receive. All writes pass through to the wrapped record except one under the stem the
- * SDK stamps state with, which is dropped, so that the SDK's stamp stands for whatever receives the record next.
+ * The view of a log record that app-registered processors receive. All writes pass through to the wrapped record
+ * except one under the stem the SDK stamps state with, which is dropped, so that the SDK's stamp stands for whatever
+ * receives the record next.
  */
 internal class StemGuardedLogRecord(
     private val delegate: ReadWriteLogRecord,

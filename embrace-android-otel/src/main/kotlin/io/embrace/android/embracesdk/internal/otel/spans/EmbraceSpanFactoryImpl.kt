@@ -259,7 +259,7 @@ private class EmbraceSpanImpl(
         synchronized(startedSpan) {
             val args = startArgs ?: return@guard false
             val stateNumber = startState?.sequence ?: 0
-            val newSpan = if (link != null && stateLinker != null) {
+            val newSpan = if (stateLinker != null) {
                 stateLinker.handOver(link) { args.startSpan(attemptedStartTimeMs, stateNumber) }
             } else {
                 args.startSpan(attemptedStartTimeMs, stateNumber)
@@ -340,7 +340,7 @@ private class EmbraceSpanImpl(
 
                 val link = linkToStateAtEnd(spanToStop, attemptedEndTimeMs)
                 val stateLinker = deps.stateLinker
-                if (link != null && stateLinker != null) {
+                if (stateLinker != null) {
                     stateLinker.handOver(link) { spanToStop.end(attemptedEndTimeMs.millisToNanos()) }
                 } else {
                     spanToStop.end(attemptedEndTimeMs.millisToNanos())

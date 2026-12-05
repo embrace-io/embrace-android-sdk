@@ -438,6 +438,63 @@ internal class StateRecorderTest {
     }
 
     @Test
+    fun `drops reported between parts are carried into the tally of the part that follows`() {
+        report(network, "wifi")
+        report(network, "wifi", drops = 3)
+        val first = openJournal()
+        recorder.changeJournal(null, clock.now())
+        report(network, "wifi", drops = 2)
+        val second = openJournal()
+        recorder.changeJournal(null, clock.now())
+
+        assertEquals(3, first.close().tallies.single().reportedDrops)
+        assertEquals(2, second.close().tallies.single().reportedDrops)
+        assertEquals(0, telemetry.total())
+    }
+
+    @Test
+    fun `a journal that cannot start for want of a process id still uses up the between-part counts`() {
+        var failure: Throwable? = IllegalStateException("provider")
+        recorder = recorder(processIdentifier = { failure?.let { throw it } ?: PROCESS_ID })
+        network = declare("network", changeLimit = 3)
+        report(network, "a")
+
+        assertThrows(IllegalStateException::class.java) { recorder.changeJournal(FakeStateJournal(), clock.now()) }
+        recorder.changeJournal(null, clock.now())
+        failure = null
+
+        assertTrue(openJournal().opening().notInSessionCounts.isEmpty())
+        assertEquals(1, telemetry.count(StateCount.JOURNAL_STOPPED))
+        assertEquals(1, telemetry.total())
+    }
+
+    @Test
+    fun `a throw while the close is handed over also keeps the following journal from starting`() {
+        val ending = openJournal()
+        report(network, "a")
+        ending.appendFailure = IllegalStateException("journal")
+        val starting = FakeStateJournal()
+
+        assertThrows(IllegalStateException::class.java) { recorder.changeJournal(starting, clock.now()) }
+
+        assertTrue(starting.records.isEmpty())
+        assertEquals(2, telemetry.count(StateCount.JOURNAL_STOPPED))
+        assertEquals(2, telemetry.total())
+    }
+
+    @Test
+    fun `a change whose record is not taken is never offered to the replay`() {
+        val journal = openJournal()
+        journal.acceptsRecords = false
+        replay.takesChanges = false
+        report(network, "wifi")
+
+        assertTrue(replay.changes.isEmpty())
+        assertEquals(1, telemetry.count(StateCount.JOURNAL_STOPPED))
+        assertEquals(1, telemetry.total())
+    }
+
+    @Test
     fun `a count saturates at the 32 bit maximum`() {
         val journal = openJournal()
         report(network, "a", drops = Int.MAX_VALUE)

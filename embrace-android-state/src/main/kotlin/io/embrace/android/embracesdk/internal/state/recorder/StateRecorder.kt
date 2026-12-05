@@ -122,19 +122,30 @@ class StateRecorder(
                 outcome.stoppedJournals++
             }
             journal = null
-            partRunning = false
-            for (state in declared.values) {
-                state.resetPartTallies()
+            if (partRunning) {
+                // only a part that ran takes its tallies with it: drops reported with no part running stay for the
+                // close of the next journal
+                for (state in declared.values) {
+                    state.resetPartTallies()
+                }
+                listedInPart = 0
+                refusedInPart = 0
+                globalLimitRefused = false
             }
-            listedInPart = 0
-            refusedInPart = 0
-            globalLimitRefused = false
+            partRunning = false
 
             if (next != null) {
                 partRunning = true
-                if (openingProcess != null && beginJournal(next, openingProcess, partStartMs, outcome)) {
+                // a failure while the last journal was ending keeps the next one from starting too
+                val begun = outcome.failure == null && openingProcess != null &&
+                    beginJournal(next, openingProcess, partStartMs, outcome)
+                if (begun) {
                     journal = next
                 } else {
+                    // a journal that never starts still uses up the counts it would have opened with
+                    for (state in declared.values) {
+                        state.changesWithNoPart = 0
+                    }
                     outcome.stoppedJournals++
                 }
             }
@@ -205,9 +216,9 @@ class StateRecorder(
         )
         val event = if (replay != null) PendingStateEvent.Change(record, snapshot, previous) else null
         if (!open.append(record, event)) {
+            // the record was not taken, so its event is already settled as dropped: skip the replay
             stopJournal(outcome)
-        }
-        if (event != null) {
+        } else if (event != null) {
             tellReplay(event, outcome)
         }
     }

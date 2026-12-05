@@ -16,7 +16,11 @@ internal class FakeStateJournal : StateJournal {
     @Volatile
     override var stopped = false
 
+    @Volatile
+    var appendFailure: Throwable? = null
+
     override fun append(record: StateJournalRecord, settlement: RecordSettlement?): Boolean {
+        appendFailure?.let { throw it }
         if (!acceptsRecords) {
             return false
         }

@@ -10,6 +10,8 @@ import java.io.IOException
  *
  * It checks what a general protobuf decoder lets through, such as a field number of zero or a number written in
  * more bytes than the format allows, because a file that was not written by this SDK must not be read as if it was.
+ * The reader of a part's span files keeps its own, more lenient parsing, so that how those files are read does not
+ * change with this one.
  *
  * @param maxBytes how much of the file is read at most
  * @param maxRecordBytes the largest a length-delimited frame may be, counted with its header

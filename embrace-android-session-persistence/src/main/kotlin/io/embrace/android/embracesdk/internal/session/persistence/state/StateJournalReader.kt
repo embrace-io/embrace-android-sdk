@@ -48,15 +48,50 @@ class StateJournalReader internal constructor(
     }
 
     private fun read(source: BufferedSource): StateJournalReadResult {
+        // looked at before the frame is consumed: a first frame with no end is what a kill leaves only where its
+        // bytes could still have become the version. Any other is content that was never a journal's start
+        val mayBeVersion = startsLikeVersion(source.peek())
         val frames = ProtoFrameReader(source, maxBytes, maxRecordBytes)
         return when (val version = frames.next()) {
-            ProtoFrame.End, ProtoFrame.CutShort, ProtoFrame.PastLimit -> StateJournalReadResult.NoJournal
+            ProtoFrame.End -> StateJournalReadResult.NoJournal
+            ProtoFrame.CutShort, ProtoFrame.PastLimit -> if (mayBeVersion) {
+                StateJournalReadResult.NoJournal
+            } else {
+                StateJournalReadResult.Unusable
+            }
             is ProtoFrame.Varint -> if (version.fieldNumber == VERSION_FIELD && version.value == READ_VERSION) {
                 readRecords(frames)
             } else {
                 StateJournalReadResult.Unusable
             }
             else -> StateJournalReadResult.Unusable
+        }
+    }
+
+    /**
+     * Whether [head] holds the key of the version field or the beginning of one. The key can be encoded in more
+     * bytes than it needs, as any varint can.
+     */
+    private fun startsLikeVersion(head: BufferedSource): Boolean {
+        return try {
+            var expected = VERSION_KEY
+            repeat(MAX_VARINT_BYTES) {
+                if (head.exhausted()) {
+                    return true
+                }
+                val byte = head.readByte().toInt()
+                if (byte and VARINT_PAYLOAD_MASK != expected) {
+                    return false
+                }
+                if (byte and VARINT_CONTINUATION_BIT == 0) {
+                    return true
+                }
+                expected = 0
+            }
+            false
+        } catch (exc: IOException) {
+            // the frame reader meets the same failure and reports it
+            true
         }
     }
 
@@ -186,6 +221,12 @@ class StateJournalReader internal constructor(
 
     private companion object {
         const val VERSION_FIELD = 1
+
+        // field 1 with the varint wire type
+        const val VERSION_KEY = VERSION_FIELD shl 3
+        const val MAX_VARINT_BYTES = 10
+        const val VARINT_PAYLOAD_MASK = 0x7f
+        const val VARINT_CONTINUATION_BIT = 0x80
         const val RECORD_FIELD = 2
         const val READ_VERSION = 1L
     }

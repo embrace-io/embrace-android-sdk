@@ -386,6 +386,30 @@ internal class SpanStateLinkingTest {
     }
 
     @Test
+    fun `an unlinked span started and ended inside a processor's callback shows none of the outer span's values`() {
+        val spanService = pipeline(rendering = "verbose")
+        val longAgo = clock.now()
+        clock.tick(10)
+        repeat(70) { index ->
+            change(network, "value-$index")
+            clock.tick(1)
+        }
+        appProcessor.onStartAction = { span ->
+            if (span.name == "emb-outer") {
+                spanService.startSpan("inner", startTimeMs = longAgo).stop()
+            }
+        }
+        spanService.startSpan("outer").stop()
+
+        val innerAtStart = appProcessor.handedAtStart.single { it.name == "emb-inner" }
+        assertTrue(innerAtStart.attributes.keys.none { it.startsWith(StateAttributes.STEM) })
+        val innerExported = appExporter.exportedSpans.single { it.name == "emb-inner" }
+        assertTrue(innerExported.attributes.keys.none { it.startsWith(StateAttributes.STEM) })
+        val outerExported = appExporter.exportedSpans.single { it.name == "emb-outer" }
+        assertEquals("value-69", outerExported.attributes[StateAttributes.VALUE_PREFIX + "network"])
+    }
+
+    @Test
     fun `a private span is not shown to an app's processor`() {
         val spanService = pipeline(rendering = "verbose")
         change(network, "wifi")

@@ -101,6 +101,9 @@ abstract class StateDataSource<T : Any>(
     /**
      * Notify that the state has changed at the given time to the given value, with the given number of transitions dropped by the
      * instrumentation since the last time this data source was notified of a state change.
+     *
+     * Where state changes are journaled, [transitionAttributes] is ignored: a change then carries only what
+     * [outgoingValueAttributes] gives for the outgoing value, under [changeAttributeKeys].
      */
     fun onStateChange(
         newState: T,

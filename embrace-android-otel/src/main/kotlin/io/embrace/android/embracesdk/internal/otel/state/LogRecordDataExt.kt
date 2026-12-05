@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.otel.state
 
+import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Log
@@ -18,16 +19,7 @@ internal fun LogRecordData.toEmbracePayload(stamp: LogStamp): Log {
         }
     }
     stamp.addTo(copied)
-    val isSpanContextValid = spanContext.isValid
-    return Log(
-        traceId = if (isSpanContextValid) spanContext.traceId else null,
-        spanId = if (isSpanContextValid) spanContext.spanId else null,
-        timeUnixNano = timestamp,
-        severityNumber = severityNumber?.ordinal,
-        severityText = severityText,
-        body = body?.toPayloadString(),
-        attributes = copied,
-    )
+    return toEmbracePayload(copied)
 }
 
 private const val STAMP_ATTRIBUTES = 3

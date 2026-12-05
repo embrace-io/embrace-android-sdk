@@ -195,6 +195,8 @@ internal class PayloadResurrectionServiceImpl(
                     metadata = mapOf(
                         EmbSessionAttributes.EMB_STATE to ProcessState.BACKGROUND.description,
                     ),
+                    // state is persisted only inside part directories, so none is available here
+                    stateStamp = null,
                 )
             }
             if (sessionlessNativeCrashes.size > 1) {

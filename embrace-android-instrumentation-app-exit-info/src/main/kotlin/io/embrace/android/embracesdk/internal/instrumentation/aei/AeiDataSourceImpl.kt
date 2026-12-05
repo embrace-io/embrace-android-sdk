@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.AeiLog
 import io.embrace.android.embracesdk.internal.arch.store.DeliveredAeiStore
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.state.snapshot.DeadProcessStamp
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
@@ -106,7 +107,13 @@ internal class AeiDataSourceImpl(
                     aeiNumber = aeiNumber,
                     userSessionId = obj.userSessionId,
                 )
-                addLog(schemaType, LogSeverity.INFO, obj.trace ?: "")
+                addLog(
+                    schemaType = schemaType,
+                    severity = LogSeverity.INFO,
+                    message = obj.trace ?: "",
+                    // the record is of a process that has exited, and nothing of that process's state is known here
+                    aboutProcess = DeadProcessStamp.NO_VALUES,
+                )
             }
 
             // always count AEI as delivered once we process it & submit to the OTel logging system, or discard

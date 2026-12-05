@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.fakes.HasBackStack
 import io.embrace.android.embracesdk.fakes.HasNavController
 import io.embrace.android.embracesdk.fakes.TestNavHostFragmentActivity
 import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSource
 import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectionType
@@ -297,6 +298,14 @@ internal class EmbraceActionInterface(
      * Retrieves a data source for use in testing. Generally this function should be discouraged and should only be used when it's
      * non-trivial to invoke the platform API - e.g. when network connectivity changes.
      */
+    /**
+     * Registers a data source the test makes itself, as the SDK registers the ones it loads.
+     */
+    fun <T : DataSource> addDataSource(factory: (InstrumentationArgs) -> T): T {
+        val registry = (instrumentationRegistrySupplier() as FakeInstrumentationRegistry)
+        return checkNotNull(registry.add { factory(registry.instrumentationArgs) })
+    }
+
     inline fun <reified T : DataSource> findDataSource(): T {
         val registry = (instrumentationRegistrySupplier() as FakeInstrumentationRegistry)
         return checkNotNull(registry.findByType(T::class))

@@ -28,5 +28,8 @@
   "num_cores": 8,
   "uses_emmc_storage": true,
   "device_soc_model": "SM8450",
+  "installer_package_name": "com.android.vending",
+  "initiating_package_name": "com.android.chrome",
+  "package_source": 2,
   "foo": "bar"
 }

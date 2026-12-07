@@ -24,11 +24,11 @@ import kotlinx.serialization.json.put
  * Serializer for [EnvelopeResource] that flattens [EnvelopeResource.extras] into the JSON object
  * alongside the known fields.
  *
- * On write, the 27 known fields are emitted in declaration order (nulls omitted), followed by the
+ * On write, the 30 known fields are emitted in declaration order (nulls omitted), followed by the
  * [EnvelopeResource.extras] entries as additional top-level keys (insertion order preserved).
  * [EnvelopeResource.appFramework] is encoded as its integer [AppFramework.value].
  *
- * On read, the 27 known keys are extracted and any remaining (non-null) key is folded back into
+ * On read, the 30 known keys are extracted and any remaining (non-null) key is folded back into
  * [EnvelopeResource.extras] as a stringified value. An unknown `app_framework` integer decodes to
  * null via [AppFramework.fromInt].
  */
@@ -68,6 +68,9 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
             putIfPresent(KEY_NUM_CORES, value.numCores)
             putIfPresent(KEY_USES_EMMC_STORAGE, value.usesEmmcStorage)
             putIfPresent(KEY_DEVICE_SOC_MODEL, value.deviceSocModel)
+            putIfPresent(KEY_INSTALLER_PACKAGE_NAME, value.installerPackageName)
+            putIfPresent(KEY_INITIATING_PACKAGE_NAME, value.initiatingPackageName)
+            putIfPresent(KEY_PACKAGE_SOURCE, value.packageSource)
             value.extras.forEach { (key, entry) -> put(key, entry) }
         }
         jsonEncoder.encodeJsonElement(obj)
@@ -114,6 +117,9 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
             numCores = obj.int(KEY_NUM_CORES),
             usesEmmcStorage = obj.boolean(KEY_USES_EMMC_STORAGE),
             deviceSocModel = obj.string(KEY_DEVICE_SOC_MODEL),
+            installerPackageName = obj.string(KEY_INSTALLER_PACKAGE_NAME),
+            initiatingPackageName = obj.string(KEY_INITIATING_PACKAGE_NAME),
+            packageSource = obj.int(KEY_PACKAGE_SOURCE),
             extras = extras,
         )
     }
@@ -169,6 +175,9 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
     private const val KEY_NUM_CORES = "num_cores"
     private const val KEY_USES_EMMC_STORAGE = "uses_emmc_storage"
     private const val KEY_DEVICE_SOC_MODEL = "device_soc_model"
+    private const val KEY_INSTALLER_PACKAGE_NAME = "installer_package_name"
+    private const val KEY_INITIATING_PACKAGE_NAME = "initiating_package_name"
+    private const val KEY_PACKAGE_SOURCE = "package_source"
 
     internal val KNOWN_KEYS = setOf(
         KEY_APP_VERSION,
@@ -198,5 +207,8 @@ internal object EnvelopeResourceSerializer : KSerializer<EnvelopeResource> {
         KEY_NUM_CORES,
         KEY_USES_EMMC_STORAGE,
         KEY_DEVICE_SOC_MODEL,
+        KEY_INSTALLER_PACKAGE_NAME,
+        KEY_INITIATING_PACKAGE_NAME,
+        KEY_PACKAGE_SOURCE,
     )
 }

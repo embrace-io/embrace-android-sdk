@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.envelope.resource
 
+import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeDevice
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -9,8 +10,10 @@ import io.embrace.android.embracesdk.internal.injection.createHostedSdkVersionIn
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
+import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +38,7 @@ internal class EnvelopeResourceSourceImplTest {
             "",
             53,
             { "fakeReactNativeBundleId" },
+            { InstallSource("com.android.vending", "com.android.chrome", 2) },
             { false },
             errorHandler,
         )
@@ -65,6 +69,9 @@ internal class EnvelopeResourceSourceImplTest {
         assertEquals(8, envelope.numCores)
         assertEquals(true, envelope.usesEmmcStorage)
         assertEquals("SM8450", envelope.deviceSocModel)
+        assertEquals("com.android.vending", envelope.installerPackageName)
+        assertEquals("com.android.chrome", envelope.initiatingPackageName)
+        assertEquals(2, envelope.packageSource)
     }
 
     @Test
@@ -91,6 +98,30 @@ internal class EnvelopeResourceSourceImplTest {
         assertEquals(2, observed.size)
         assertEquals("", observed.first().screenResolution)
         assertEquals("1920x1080", observed.last().screenResolution)
+    }
+
+    @Test
+    fun `the install source is added once read and listeners are notified`() {
+        val executor = BlockingScheduledExecutorService(blockingMode = true)
+        val tracker = InstallSourceTracker(
+            reader = { InstallSource("com.android.vending", null, 2) },
+            backgroundWorker = BackgroundWorker(executor),
+            errorHandler = errorHandler,
+        )
+        val source = createSource(FakeDevice(), installSourceProvider = { tracker.installSource })
+        val observed = mutableListOf<EnvelopeResource>()
+        source.addChangeListener(observed::add)
+        tracker.startAsyncRetrieval(source::notifyIfChanged)
+
+        assertNull(source.getEnvelopeResource().installerPackageName)
+        assertNull(source.getEnvelopeResource().packageSource)
+
+        executor.runCurrentlyBlocked()
+
+        assertEquals(2, observed.size)
+        assertEquals("com.android.vending", observed.last().installerPackageName)
+        assertNull(observed.last().initiatingPackageName)
+        assertEquals(2, observed.last().packageSource)
     }
 
     @Test
@@ -227,6 +258,7 @@ internal class EnvelopeResourceSourceImplTest {
         device: Device,
         configService: FakeConfigService = FakeConfigService(),
         useKotlinSdk: Boolean = false,
+        installSourceProvider: () -> InstallSource? = { null },
     ) = EnvelopeResourceSourceImpl(
         configService,
         createHostedSdkVersionInfo(AppFramework.Unity, FakePersistedSdkStateStore(), errorHandler),
@@ -235,6 +267,7 @@ internal class EnvelopeResourceSourceImplTest {
         "",
         53,
         { "fakeReactNativeBundleId" },
+        installSourceProvider,
         { useKotlinSdk },
         errorHandler,
     )

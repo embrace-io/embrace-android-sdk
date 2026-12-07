@@ -23,6 +23,8 @@ import io.embrace.android.embracesdk.internal.envelope.metadata.SdkVersionInfo
 import io.embrace.android.embracesdk.internal.envelope.resource.DeviceImpl
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSourceImpl
+import io.embrace.android.embracesdk.internal.envelope.resource.InstallSourceTracker
+import io.embrace.android.embracesdk.internal.envelope.resource.readInstallSource
 import io.embrace.android.embracesdk.internal.envelope.session.OtelPayloadMapper
 import io.embrace.android.embracesdk.internal.envelope.session.SessionPartEnvelopeSource
 import io.embrace.android.embracesdk.internal.envelope.session.SessionPartEnvelopeSourceImpl
@@ -78,6 +80,11 @@ fun createEnvelopeResourceSource(
             },
         )
     }
+    val installSourceTracker = InstallSourceTracker(
+        reader = { readInstallSource(context.packageManager, context.packageName, versionChecker) },
+        backgroundWorker = worker,
+        errorHandler = errorHandler,
+    )
     val device = EmbTrace.trace("device-init") {
         DeviceImpl(
             windowManagerProvider = { context.getSystemServiceSafe(Context.WINDOW_SERVICE) },
@@ -94,6 +101,7 @@ fun createEnvelopeResourceSource(
             configService = configService,
             device = device,
             rnBundleIdProvider = { rnBundleIdTracker.value.getReactNativeBundleId() },
+            installSourceProvider = { installSourceTracker.installSource },
             useKotlinSdkProvider = useKotlinSdkProvider,
             errorHandler = errorHandler,
             versionName = BuildConfig.VERSION_NAME,
@@ -101,6 +109,7 @@ fun createEnvelopeResourceSource(
         ).apply {
             device.addChangeListener(::notifyIfChanged)
             hostedSdkVersionInfo.addChangeListener(::notifyIfChanged)
+            installSourceTracker.startAsyncRetrieval(::notifyIfChanged)
 
             if (configService.appFramework == AppFramework.ReactNative) {
                 rnBundleIdTracker.value.addChangeListener(::notifyIfChanged)

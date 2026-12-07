@@ -34,6 +34,9 @@ internal val fullyPopulatedResource = EnvelopeResource(
     numCores = 8,
     usesEmmcStorage = true,
     deviceSocModel = "deviceSocModel",
+    installerPackageName = "installerPackageName",
+    initiatingPackageName = "initiatingPackageName",
+    packageSource = 2,
     extras = mapOf(
         "custom.key" to "custom.value",
         "other.key" to "other.value",
@@ -69,6 +72,9 @@ internal val fullyPopulatedResourceProto = ResourceProto(
     hosted_sdk_version = "hostedSdkVersion",
     react_native_bundle_id = "reactNativeBundleId",
     react_native_version = "reactNativeVersion",
+    installer_package_name = "installerPackageName",
+    initiating_package_name = "initiatingPackageName",
+    package_source = 2,
     extras = mapOf(
         "custom.key" to "custom.value",
         "other.key" to "other.value",

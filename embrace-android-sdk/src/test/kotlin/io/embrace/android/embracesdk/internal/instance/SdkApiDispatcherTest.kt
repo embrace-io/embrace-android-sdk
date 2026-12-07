@@ -8,7 +8,6 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
-import io.embrace.android.embracesdk.fakes.FakeSpanContext
 import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
@@ -16,6 +15,7 @@ import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
@@ -179,7 +179,7 @@ internal class SdkApiDispatcherTest {
         sdk.deviceId
         sdk.applicationInitEnd()
         sdk.setNetworkSpanParent(NoopEmbraceSdkSpan)
-        sdk.setNetworkSpanParent(FakeSpanContext())
+        sdk.setNetworkSpanParent(invalidEmbraceSpanContext)
         sdk.clearNetworkSpanParent(NoopNetworkSpanParentToken)
         sdk.setNetworkSpanParentProvider { NetworkSpanParent.UseDefault }
         assertEquals(
@@ -222,7 +222,7 @@ internal class SdkApiDispatcherTest {
         assertSame(NoopEmbraceSdkSpan, sdk.startSpan("span"))
         assertEquals("", sdk.deviceId)
         assertSame(NoopNetworkSpanParentToken, sdk.setNetworkSpanParent(NoopEmbraceSdkSpan))
-        assertSame(NoopNetworkSpanParentToken, sdk.setNetworkSpanParent(FakeSpanContext()))
+        assertSame(NoopNetworkSpanParentToken, sdk.setNetworkSpanParent(invalidEmbraceSpanContext))
         assertEquals(6, errorHandler.sdkErrorMessages.size)
     }
 

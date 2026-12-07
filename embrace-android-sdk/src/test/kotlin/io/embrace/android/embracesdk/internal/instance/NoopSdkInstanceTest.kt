@@ -4,9 +4,9 @@ import io.embrace.android.embracesdk.LastRunEndState
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
-import io.embrace.android.embracesdk.fakes.FakeSpanContext
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,7 +45,7 @@ internal class NoopSdkInstanceTest {
         assertSame(NoopEmbraceSdkSpan, instance.startSpan("span"))
         assertNull(instance.getSpan("id"))
         assertSame(NoopNetworkSpanParentToken, instance.setNetworkSpanParent(NoopEmbraceSdkSpan))
-        assertSame(NoopNetworkSpanParentToken, instance.setNetworkSpanParent(FakeSpanContext()))
+        assertSame(NoopNetworkSpanParentToken, instance.setNetworkSpanParent(invalidEmbraceSpanContext))
     }
 
     @Test

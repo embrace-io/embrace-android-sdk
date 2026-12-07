@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.config.SdkConfig
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
@@ -42,7 +43,6 @@ import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.logging.export.LogRecordExporter
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
-import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.export.SpanExporter
 import io.opentelemetry.kotlin.tracing.export.SpanProcessor
 
@@ -164,7 +164,7 @@ internal class SdkApiDispatcher(
     @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
     override fun createSpan(
         name: String,
-        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        parent: SpanContext?,
         autoTerminationMode: AutoTerminationMode,
     ): EmbraceSpan =
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
@@ -177,7 +177,7 @@ internal class SdkApiDispatcher(
 
     override fun startSpan(
         name: String,
-        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        parent: SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
         configure: (SpanStartDsl.() -> Unit)?,
@@ -187,7 +187,7 @@ internal class SdkApiDispatcher(
 
     override fun <T> recordSpan(
         name: String,
-        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        parent: SpanContext?,
         autoTerminationMode: AutoTerminationMode,
         configure: (SpanStartDsl.() -> Unit)?,
         code: (EmbraceSpan) -> T,
@@ -223,7 +223,7 @@ internal class SdkApiDispatcher(
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode?,
-        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        parent: SpanContext?,
         action: (SpanDsl.() -> Unit)?,
     ): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
         target.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, action?.let(::guardSpanAction))

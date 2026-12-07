@@ -1,11 +1,11 @@
 package io.embrace.android.embracesdk.internal.network.parent
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
-import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.NetworkUtils.stripUrl
@@ -18,7 +18,6 @@ import io.embrace.android.embracesdk.network.NetworkSpanStartInfo
 import io.embrace.android.embracesdk.network.http.HttpRequestInfo
 import io.embrace.android.embracesdk.semconv.EmbNetworkSpanParentAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.opentelemetry.kotlin.tracing.SpanContext
 import java.util.concurrent.TimeUnit
 
 private const val MAX_REPORTED_CONFLICTS = 10
@@ -68,9 +67,12 @@ internal class NetworkSpanParentServiceImpl(
 
     // a stopped span may no longer be tracked, so its span context alone wouldn't be rejected
     override fun set(span: EmbraceSpan): NetworkSpanParentToken =
-        set(span.spanContext.takeIf { span.isRecording }?.toOtelSpanContext())
+        set(span.spanContext.takeIf { span.isRecording })
 
     override fun set(spanContext: SpanContext?): NetworkSpanParentToken {
+        if (spanContext is EmbraceSpan) {
+            return set(spanContext)
+        }
         if (spanContext == null || !spanContext.isValid) {
             return rejectParent()
         }

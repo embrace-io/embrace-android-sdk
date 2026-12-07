@@ -2,8 +2,6 @@
 
 package io.embrace.android.embracesdk.internal.session.orchestrator
 
-import io.embrace.android.embracesdk.SessionStateEvent.UserSessionActive
-import io.embrace.android.embracesdk.SessionStateEvent.UserSessionEnded
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.startup.StartupClassifier
@@ -38,6 +36,7 @@ import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
@@ -298,7 +297,7 @@ internal class SessionOrchestratorImpl(
                 return
             }
             currentUserSession()?.let { metadata ->
-                userSessionEvents.notifyListener(listener, UserSessionActive(metadata.userSessionId))
+                userSessionEvents.notifyListener(listener, UserSessionEvent.UserSessionActive.create(metadata.userSessionId))
             }
         }
     }
@@ -623,7 +622,7 @@ internal class SessionOrchestratorImpl(
                 if (userSessionState !is Active) {
                     val newMetadata = createUnclassifiedUserSession(timestamp)
                     setActiveUserSession(newMetadata)
-                    userSessionEvents.enqueue(UserSessionActive(newMetadata.userSessionId))
+                    userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
                     backgroundStartupWindowTimerState = SessionTimerState(
                         backgroundWorker.schedule<Unit>(
                             { errorHandler.guardSdkCode(SdkErrorType.UserSessionTimerFail, ::makeCurrentUserSessionBackgroundOnly) },
@@ -729,7 +728,7 @@ internal class SessionOrchestratorImpl(
         // responsible for scheduling the new session's end timers (see scheduleSessionEndTimers).
         val newMetadata = createUnclassifiedUserSession(timestamp).classify(isBackgroundOnly = endProcessState == ProcessState.Background)
         setActiveUserSession(newMetadata)
-        userSessionEvents.enqueue(UserSessionActive(newMetadata.userSessionId))
+        userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
     }
 
     /**
@@ -744,7 +743,7 @@ internal class SessionOrchestratorImpl(
             stateStore.update { userSession = null }
             userSessionState = UserSessionState.Terminated
             boundaryDelegate.cleanupAfterUserSessionEnd()
-            userSessionEvents.enqueue(UserSessionEnded(it.userSessionId))
+            userSessionEvents.enqueue(UserSessionEvent.UserSessionEnded.create(it.userSessionId))
         }
     }
 

@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanDsl
@@ -481,6 +482,17 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
+    fun `user session event listener removal is forwarded only after draining`() {
+        val listener = UserSessionEventListener {}
+        instance.removeUserSessionEventListener(listener)
+        instance.drainUserSessionListeners(target)
+        assertTrue(target.calls.isEmpty())
+
+        instance.removeUserSessionEventListener(listener)
+        assertEquals(listOf<Any>("remove_event_listener" to listener), target.calls)
+    }
+
+    @Test
     fun `user session listener calls are dropped after close`() {
         instance.addUserSessionListener {}
         instance.close()
@@ -563,8 +575,13 @@ internal class BufferingSdkInstanceTest {
             calls.add("add_listener" to listener)
         }
 
+        @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
         override fun removeUserSessionListener(listener: UserSessionListener) {
             calls.add("remove_listener" to listener)
+        }
+
+        override fun removeUserSessionEventListener(listener: UserSessionEventListener) {
+            calls.add("remove_event_listener" to listener)
         }
     }
 

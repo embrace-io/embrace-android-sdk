@@ -32,6 +32,7 @@ import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.ErrorCode
@@ -149,6 +150,10 @@ internal class SdkApiDispatcher(
     override fun addUserSessionListener(listener: UserSessionListener) =
         record("add_user_session_listener") { target.addUserSessionListener(listener) }
 
+    override fun removeUserSessionEventListener(listener: UserSessionEventListener) =
+        record("remove_user_session_event_listener") { target.removeUserSessionEventListener(listener) }
+
+    @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
     override fun removeUserSessionListener(listener: UserSessionListener) =
         record("remove_user_session_listener") { target.removeUserSessionListener(listener) }
 

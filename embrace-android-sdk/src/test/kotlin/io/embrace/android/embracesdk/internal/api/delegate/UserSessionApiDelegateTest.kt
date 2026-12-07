@@ -1,9 +1,9 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.PropertyScope
-import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.fakes.FakeSessionOrchestrator
 import io.embrace.android.embracesdk.fakes.FakeUserSessionPropertiesService
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,9 +47,21 @@ internal class UserSessionApiDelegateTest {
 
     @Test
     fun `remove user session listener unregisters the same instance despite wrapping`() {
-        val listener = UserSessionListener { }
+        val listener = UserSessionEventListener { }
+        sessionOrchestrator.addUserSessionListener(UserSessionEventListenerAdapter(listener))
+        delegate.removeUserSessionEventListener(UserSessionEventListener { })
+        assertEquals(1, sessionOrchestrator.userSessionListeners.size)
+
+        delegate.removeUserSessionEventListener(listener)
+        assertTrue(sessionOrchestrator.userSessionListeners.isEmpty())
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun `remove deprecated user session listener unregisters the same instance despite wrapping`() {
+        val listener = io.embrace.android.embracesdk.UserSessionListener { }
         sessionOrchestrator.addUserSessionListener(UserSessionListenerAdapter(listener))
-        delegate.removeUserSessionListener(UserSessionListener { })
+        delegate.removeUserSessionListener(io.embrace.android.embracesdk.UserSessionListener { })
         assertEquals(1, sessionOrchestrator.userSessionListeners.size)
 
         delegate.removeUserSessionListener(listener)

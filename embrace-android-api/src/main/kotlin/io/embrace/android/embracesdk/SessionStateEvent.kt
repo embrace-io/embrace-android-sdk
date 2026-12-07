@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk
 
 import io.embrace.android.embracesdk.annotation.InternalApi
@@ -5,6 +7,10 @@ import io.embrace.android.embracesdk.annotation.InternalApi
 /**
  * Represents an event in the user session lifecycle.
  */
+@Deprecated(
+    "Use io.embrace.android.embracesdk.session.UserSessionEvent instead.",
+    ReplaceWith("UserSessionEvent", "io.embrace.android.embracesdk.session.UserSessionEvent"),
+)
 public sealed class SessionStateEvent(
 
     /**

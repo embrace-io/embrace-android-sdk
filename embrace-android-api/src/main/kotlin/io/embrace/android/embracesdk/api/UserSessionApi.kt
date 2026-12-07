@@ -1,8 +1,11 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.api
 
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.annotation.InternalApi
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 
 /**
  * The public API that is used to interact with user sessions.
@@ -57,5 +60,11 @@ public interface UserSessionApi {
      * [UserSessionConfig.addListener][io.embrace.android.embracesdk.config.UserSessionConfig.addListener] when the SDK
      * started. Has no effect if the listener is not registered.
      */
+    public fun removeUserSessionEventListener(listener: UserSessionEventListener)
+
+    /**
+     * Unregisters a listener. Has no effect if the listener is not registered.
+     */
+    @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
     public fun removeUserSessionListener(listener: UserSessionListener)
 }

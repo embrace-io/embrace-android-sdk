@@ -3,8 +3,6 @@ package io.embrace.android.embracesdk.internal.instance
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
-import io.embrace.android.embracesdk.SessionStateEvent
-import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.internal.api.delegate.BreadcrumbApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.ExperimentApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
@@ -15,7 +13,6 @@ import io.embrace.android.embracesdk.internal.api.delegate.OTelApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.SdkStateApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserSessionApiDelegate
-import io.embrace.android.embracesdk.internal.api.delegate.UserSessionListenerAdapter
 import io.embrace.android.embracesdk.internal.api.delegate.ViewTrackingApiDelegate
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistryImpl
@@ -90,6 +87,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.session.UserSessionListener
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycleRelay
@@ -109,6 +107,7 @@ import io.embrace.android.embracesdk.internal.worker.PriorityWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.network.http.HttpRequestInfo
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import io.embrace.android.embracesdk.spans.TracingApi
 import java.util.concurrent.TimeUnit
 
@@ -810,13 +809,13 @@ internal fun createRealSdkInstance(
 
     // registered here, not when the service is created, so creating it never waits on the orchestrator's lock
     sessionOrchestrator.addUserSessionListener { event ->
-        if (event is SessionStateEvent.UserSessionEnded && networkSpanParentService.isInitialized()) {
+        if (event is UserSessionEvent.UserSessionEnded && networkSpanParentService.isInitialized()) {
             networkSpanParentService.value.onUserSessionEnded(event.userSessionId)
         }
     }
     // the app's listeners, registered after the SDK's own so that its state is up to date when they are invoked
     userSessionListeners.forEach { listener ->
-        sessionOrchestrator.addUserSessionListener(UserSessionListenerAdapter(listener))
+        sessionOrchestrator.addUserSessionListener(listener)
     }
 
     // the side effects of initialization, once every service is constructed

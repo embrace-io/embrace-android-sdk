@@ -316,7 +316,7 @@ internal class EmbraceActionInterface(
         return checkNotNull(registry.findByType(T::class))
     }
 
-    private inline fun <reified T> simulateNavControllerNavigation(
+    inline fun <reified T> simulateNavControllerNavigation(
         routes: List<String>,
         activityController: ActivityController<T>,
         crossinline postResume: (Activity) -> Unit = {},

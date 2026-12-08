@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.appcompat)
 
     testImplementation(project(":embrace-gradle-plugin"))
+    testImplementation(project(":embrace-android-sdk"))
     testImplementation(libs.junit)
     testImplementation(libs.okio)
     testImplementation(libs.asm.util)

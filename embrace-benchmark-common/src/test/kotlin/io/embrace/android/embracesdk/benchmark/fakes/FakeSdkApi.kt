@@ -81,10 +81,10 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
     override fun logMessage(
         message: String,
         severity: Severity,
-        properties: Map<String, Any>,
+        attributes: Map<String, Any>,
         action: (LogDsl.() -> Unit)?,
     ) {
-        logs += Log(severity, message, properties).apply { action?.invoke(this) }
+        logs += Log(severity, message, attributes).apply { action?.invoke(this) }
     }
 
     class Log(

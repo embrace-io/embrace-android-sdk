@@ -88,7 +88,7 @@ internal class NoopSdkInstance(
     override fun logMessage(
         message: String,
         severity: Severity,
-        properties: Map<String, Any>,
+        attributes: Map<String, Any>,
         action: (LogDsl.() -> Unit)?,
     ) {
         logDropped("log_message")

@@ -4,7 +4,11 @@ import android.app.Activity
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
+import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
+import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
 import io.embrace.android.embracesdk.fakes.FakeSpanContext
+import io.embrace.android.embracesdk.fakes.FakeSpanExporter
+import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.InternalInterfaceApi
 import io.embrace.android.embracesdk.internal.NoopInternalInterfaceApi
@@ -105,6 +109,7 @@ internal class SdkApiDispatcherTest {
         )
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun `public api usage is recorded`() {
         sdk.logInfo("message")
@@ -120,6 +125,22 @@ internal class SdkApiDispatcherTest {
         sdk.setNetworkSpanParent(FakeSpanContext())
         sdk.clearNetworkSpanParent(NoopNetworkSpanParentToken)
         sdk.setNetworkSpanParentProvider { NetworkSpanParent.USE_DEFAULT }
+        sdk.lastRunEndState
+        sdk.applicationInitStart()
+        sdk.createSpan("span")
+        sdk.startSpan("span")
+        sdk.recordSpan("span") {}
+        sdk.recordCompletedSpan("span", 1, 2)
+        sdk.getSpan("id")
+        sdk.createExperiment("exp")
+        sdk.createFeatureFlag("flag")
+        sdk.getOpenTelemetryKotlin()
+        sdk.addSpanExporter(FakeSpanExporter())
+        sdk.addSpanProcessor(FakeSpanProcessor())
+        sdk.addLogRecordExporter(FakeLogRecordExporter())
+        sdk.addLogRecordProcessor(FakeLogRecordProcessor())
+        sdk.setResourceAttribute("key", "value")
+        sdk.generateW3cTraceparent()
         assertEquals(
             listOf(
                 "log_message",
@@ -135,6 +156,22 @@ internal class SdkApiDispatcherTest {
                 "set_network_span_parent",
                 "clear_network_span_parent",
                 "set_network_span_parent_provider",
+                "get_last_run_end_state",
+                "application_init_start",
+                "create_span",
+                "start_span",
+                "record_span",
+                "record_completed_span",
+                "get_span",
+                "create_experiment",
+                "create_feature_flag",
+                "get_opentelemetry_kotlin",
+                "add_span_exporter",
+                "add_span_processor",
+                "add_log_record_exporter",
+                "add_log_record_processor",
+                "set_resource_attribute",
+                "generate_w3c_traceparent",
             ),
             telemetryService.apiCalls,
         )
@@ -142,11 +179,9 @@ internal class SdkApiDispatcherTest {
 
     @Test
     fun `untracked apis do not record usage`() {
+        sdk.start(Activity())
         sdk.isStarted
-        sdk.createSpan("span")
-        sdk.getSpan("id")
-        sdk.createExperiment("exp")
-        sdk.applicationInitStart()
+        sdk.getSdkCurrentTimeMs()
         sdk.disable()
         assertEquals(emptyList<String>(), telemetryService.apiCalls)
     }

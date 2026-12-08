@@ -66,6 +66,7 @@ internal class SdkApiDispatcher(
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopOpenTelemetry) { target.getOpenTelemetryKotlin() }
     }
 
+    // Not counted: every process that sends a session has made exactly one start call, so the count says nothing.
     override fun start(context: Context) = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { onStart(context) }
 
     override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>) =
@@ -147,7 +148,7 @@ internal class SdkApiDispatcher(
 
     @Deprecated("This is no longer supported")
     override fun generateW3cTraceparent(): String? =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, null) { target.generateW3cTraceparent() }
+        record("generate_w3c_traceparent", null) { target.generateW3cTraceparent() }
 
     override fun addUserSessionProperty(key: String, value: String, scope: PropertyScope): Boolean =
         record("add_session_property", false) { target.addUserSessionProperty(key, value, scope) }
@@ -186,7 +187,7 @@ internal class SdkApiDispatcher(
     override fun clearUsername() = record("clear_username") { target.clearUsername() }
 
     override fun createSpan(name: String, parent: EmbraceSpan?, autoTerminationMode: AutoTerminationMode): EmbraceSpan =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
+        record("create_span", NoopEmbraceSdkSpan) {
             target.createSpan(
                 name,
                 parent,
@@ -199,7 +200,7 @@ internal class SdkApiDispatcher(
         parent: EmbraceSpan?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-    ): EmbraceSpan = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, NoopEmbraceSdkSpan) {
+    ): EmbraceSpan = record("start_span", NoopEmbraceSdkSpan) {
         target.startSpan(
             name,
             parent,
@@ -220,6 +221,8 @@ internal class SdkApiDispatcher(
         var userCodeResult: T? = null
         var userCodeError: Throwable? = null
         return try {
+            // Can't use record() around recordSpan() - user exceptions will be swallowed by record's guard
+            telemetryService.onPublicApiCalled("record_span")
             target.recordSpan(name, parent, attributes, events, autoTerminationMode) {
                 try {
                     code().also {
@@ -250,25 +253,25 @@ internal class SdkApiDispatcher(
         parent: EmbraceSpan?,
         attributes: Map<String, String>,
         events: List<EmbraceSpanEvent>,
-    ): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
+    ): Boolean = record("record_completed_span", false) {
         target.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, attributes, events)
     }
 
     override fun getSpan(spanId: String): EmbraceSpan? =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, null) { target.getSpan(spanId) }
+        record("get_span", null) { target.getSpan(spanId) }
 
     override fun startView(name: String): Boolean = record("start_view", false) { target.startView(name) }
 
     override fun endView(name: String): Boolean = record("end_view", false) { target.endView(name) }
 
+    // Invocation not counted because data won't be sent after this call
     override fun disable() = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { onDisable() }
 
-    override fun applicationInitStart() = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) {
-        target.applicationInitStart()
-    }
+    override fun applicationInitStart() = record("application_init_start") { target.applicationInitStart() }
 
     override fun applicationInitEnd() = record("application_init_end") { target.applicationInitEnd() }
 
+    // Invocation not counted because it is used internally
     override val isStarted: Boolean get() = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
         target.isStarted
     }
@@ -278,27 +281,26 @@ internal class SdkApiDispatcher(
     override val currentUserSessionId: String? get() =
         record("get_current_session_id", null) { target.currentUserSessionId }
 
-    override val lastRunEndState: LastRunEndState get() = errorHandler.guardSdkCode(
-        SdkErrorType.PublicApiFail,
-        LastRunEndState.INVALID,
-    ) { target.lastRunEndState }
+    override val lastRunEndState: LastRunEndState get() =
+        record("get_last_run_end_state", LastRunEndState.INVALID) { target.lastRunEndState }
 
     override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.addLogRecordExporter(logRecordExporter) }
+        record("add_log_record_exporter") { target.addLogRecordExporter(logRecordExporter) }
 
     override fun addSpanExporter(spanExporter: SpanExporter) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.addSpanExporter(spanExporter) }
+        record("add_span_exporter") { target.addSpanExporter(spanExporter) }
 
     override fun addSpanProcessor(spanProcessor: SpanProcessor) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.addSpanProcessor(spanProcessor) }
+        record("add_span_processor") { target.addSpanProcessor(spanProcessor) }
 
     override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.addLogRecordProcessor(logRecordProcessor) }
+        record("add_log_record_processor") { target.addLogRecordProcessor(logRecordProcessor) }
 
-    override fun getOpenTelemetryKotlin(): OpenTelemetry = openTelemetryKotlin
+    override fun getOpenTelemetryKotlin(): OpenTelemetry =
+        record("get_opentelemetry_kotlin", openTelemetryKotlin) { openTelemetryKotlin }
 
     override fun setResourceAttribute(key: String, value: String) =
-        errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.setResourceAttribute(key, value) }
+        record("set_resource_attribute") { target.setResourceAttribute(key, value) }
 
     override fun addBreadcrumb(message: String) = record("add_breadcrumb") { target.addBreadcrumb(message) }
 
@@ -306,6 +308,7 @@ internal class SdkApiDispatcher(
 
     override fun activityLoaded(activity: Activity) = record("activity_fully_loaded") { target.activityLoaded(activity) }
 
+    // Invocation not counted because it is used internally
     override fun getSdkCurrentTimeMs(): Long =
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, System.currentTimeMillis()) { target.getSdkCurrentTimeMs() }
 
@@ -348,10 +351,9 @@ internal class SdkApiDispatcher(
         record("observe_navigation") { target.observeNavigation(activity, navigationController) }
 
     override fun createExperiment(id: String, variant: String?, startedAt: Long?): TrackedExperiment =
-        errorHandler.guardSdkCode(
-            SdkErrorType.PublicApiFail,
-            TrackedExperimentImpl(id, variant, startedAt),
-        ) { target.createExperiment(id, variant, startedAt) }
+        record("create_experiment", TrackedExperimentImpl(id, variant, startedAt)) {
+            target.createExperiment(id, variant, startedAt)
+        }
 
     override fun trackExperiment(id: String, variant: String?, startedAt: Long?) =
         record("track_experiment") { target.trackExperiment(id, variant, startedAt) }
@@ -366,10 +368,9 @@ internal class SdkApiDispatcher(
         record("untrack_experiment") { target.untrackExperiments(ids, endedAt) }
 
     override fun createFeatureFlag(id: String, variant: String?, startedAt: Long?): TrackedFeatureFlag =
-        errorHandler.guardSdkCode(
-            SdkErrorType.PublicApiFail,
-            TrackedFeatureFlagImpl(id, variant, startedAt),
-        ) { target.createFeatureFlag(id, variant, startedAt) }
+        record("create_feature_flag", TrackedFeatureFlagImpl(id, variant, startedAt)) {
+            target.createFeatureFlag(id, variant, startedAt)
+        }
 
     override fun trackFeatureFlag(id: String, variant: String?, startedAt: Long?) =
         record("track_feature_flag") { target.trackFeatureFlag(id, variant, startedAt) }

@@ -89,6 +89,14 @@
       "value": "ux.session"
     },
     {
+      "key": "emb.usage.add_log_record_exporter",
+      "value": "1"
+    },
+    {
+      "key": "emb.usage.add_span_exporter",
+      "value": "1"
+    },
+    {
       "key": "emb.usage.log_message",
       "value": "1"
     },

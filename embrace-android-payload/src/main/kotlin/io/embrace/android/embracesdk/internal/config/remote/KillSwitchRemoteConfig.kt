@@ -15,4 +15,10 @@ data class KillSwitchRemoteConfig(
 
     @SerialName("jetpack_compose")
     val jetpackCompose: Boolean? = null,
+
+    /**
+     * Set to false to turn off screen tracking, and the vitals that depend on it.
+     */
+    @SerialName("screens")
+    val screens: Boolean? = null,
 )

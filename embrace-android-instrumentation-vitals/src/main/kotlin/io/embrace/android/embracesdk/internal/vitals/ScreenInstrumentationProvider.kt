@@ -12,11 +12,15 @@ import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 
 /**
  * Starts and stops screens for Activities, and records every screen start and stop on the `emb-screen` span. Registered on
- * every API level and with no config gate, independently of [VitalsInstrumentationProvider].
+ * every API level and on by default, but can be turned off remotely, which also turns off [VitalsInstrumentationProvider].
  */
 class ScreenInstrumentationProvider : InstrumentationProvider {
     override fun register(args: InstrumentationArgs): DataSourceFactory<DataSource> = {
-        ScreenDataSource(args)
+        if (args.configService.config.autoDataCapture.screenCaptureEnabled) {
+            ScreenDataSource(args)
+        } else {
+            null
+        }
     }
 }
 

@@ -125,6 +125,7 @@ fun resolveAutoDataCapture(
             rolloutEnabled(remote?.pctNetworkCallbackConnectivityServiceEnabled, bucket)
         },
         navigationStateCaptureEnabled = { rolloutEnabled(remote?.pctNavigationStateCaptureEnabled, bucket) },
+        screenCaptureEnabled = { killSwitch?.screens },
         smoothnessCaptureEnabled = { rolloutEnabled(remote?.pctSmoothnessEnabled, bucket) },
         screenLoadCaptureEnabled = { rolloutEnabled(remote?.pctScreenLoadEnabled, bucket) },
         interactionResponsivenessCaptureEnabled = { rolloutEnabled(remote?.pctInteractionResponsivenessEnabled, bucket) },

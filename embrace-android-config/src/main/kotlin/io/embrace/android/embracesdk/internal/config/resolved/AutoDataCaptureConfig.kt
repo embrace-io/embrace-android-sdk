@@ -82,6 +82,12 @@ interface AutoDataCaptureConfig {
     val navigationStateCaptureEnabled: Boolean
 
     /**
+     * Whether screens are tracked: Activity screen starts and stops, and the `emb-screen` span that records them. The
+     * vitals depend on screen tracking, so they are off whenever it is.
+     */
+    val screenCaptureEnabled: Boolean
+
+    /**
      * Whether smoothness vital capture is enabled.
      */
     val smoothnessCaptureEnabled: Boolean
@@ -138,6 +144,7 @@ inline fun AutoDataCaptureConfig(
     crossinline stateCaptureEnabled: () -> Boolean? = { null },
     crossinline networkCallbackConnectivityServiceEnabled: () -> Boolean? = { null },
     crossinline navigationStateCaptureEnabled: () -> Boolean? = { null },
+    crossinline screenCaptureEnabled: () -> Boolean? = { null },
     crossinline smoothnessCaptureEnabled: () -> Boolean? = { null },
     crossinline screenLoadCaptureEnabled: () -> Boolean? = { null },
     crossinline interactionResponsivenessCaptureEnabled: () -> Boolean? = { null },
@@ -161,6 +168,7 @@ inline fun AutoDataCaptureConfig(
     override val stateCaptureEnabled: Boolean = stateCaptureEnabled() ?: true
     override val networkCallbackConnectivityServiceEnabled: Boolean = networkCallbackConnectivityServiceEnabled() ?: false
     override val navigationStateCaptureEnabled: Boolean = navigationStateCaptureEnabled() ?: true
+    override val screenCaptureEnabled: Boolean = screenCaptureEnabled() ?: true
     override val smoothnessCaptureEnabled: Boolean = smoothnessCaptureEnabled() ?: false
     override val screenLoadCaptureEnabled: Boolean = screenLoadCaptureEnabled() ?: false
     override val interactionResponsivenessCaptureEnabled: Boolean = interactionResponsivenessCaptureEnabled() ?: false

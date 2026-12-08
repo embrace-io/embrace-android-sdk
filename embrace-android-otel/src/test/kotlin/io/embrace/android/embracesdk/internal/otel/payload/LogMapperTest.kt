@@ -40,5 +40,17 @@ internal class LogMapperTest {
         )
     }
 
+    @Test
+    fun `time is the timestamp, or the observed timestamp when the timestamp is missing`() {
+        assertEquals(5L, time(timestamp = 5L, observedTimestamp = 9L))
+        assertEquals(9L, time(timestamp = null, observedTimestamp = 9L))
+        assertEquals(9L, time(timestamp = 0L, observedTimestamp = 9L))
+        assertNull(time(timestamp = null, observedTimestamp = null))
+        assertNull(time(timestamp = 0L, observedTimestamp = 0L))
+    }
+
+    private fun time(timestamp: Long?, observedTimestamp: Long?): Long? =
+        FakeReadWriteLogRecord(timestamp = timestamp, observedTimestamp = observedTimestamp).toEmbracePayload().timeUnixNano
+
     private fun body(value: Any?): String? = FakeReadWriteLogRecord(body = value).toEmbracePayload().body
 }

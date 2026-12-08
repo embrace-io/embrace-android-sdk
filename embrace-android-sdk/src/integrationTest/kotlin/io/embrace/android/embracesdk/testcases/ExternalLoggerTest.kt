@@ -4,9 +4,11 @@ package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.getLastLog
+import io.embrace.android.embracesdk.assertions.getLogs
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
+import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.config.FakeProjectConfig
@@ -243,6 +245,43 @@ internal class ExternalLoggerTest(
                 assertNull(checkNotNull(logs["no-user"]).attributes[UserAttributes.USER_ID])
                 assertEquals("user-abc",checkNotNull(logs["with-user"]).attributes[UserAttributes.USER_ID])
                 assertNull(checkNotNull(logs["without-user"]).attributes[UserAttributes.USER_ID])
+            }
+        )
+    }
+
+    @Test
+    fun `log without a timestamp is delivered at its observed time`() {
+        val emitTimes = mutableMapOf<String, Long>()
+        val processedTimestamps = mutableMapOf<String, Long?>()
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            preSdkStartAction = {
+                setupExporter()
+                embrace.addLogRecordProcessor(
+                    FakeLogRecordProcessor { processedTimestamps[it.body.toString()] = it.timestamp }
+                )
+            },
+            testCaseAction = {
+                initializeOTel()
+                recordSession {
+                    emitTimes["no-timestamp"] = clock.now().millisToNanos()
+                    embLogger.emit(body = "no-timestamp")
+                    clock.tick()
+                    emitTimes["zero-timestamp"] = clock.now().millisToNanos()
+                    embLogger.emit(body = "zero-timestamp", timestamp = 0L)
+                }
+            },
+            assertAction = {
+                val exportedLogs = logExporter.exportedLogs.associateBy { checkNotNull(it.body) }
+                val envelope = getSingleLogEnvelope()
+                emitTimes.forEach { (body, emitTime) ->
+                    val exported = checkNotNull(exportedLogs[body])
+                    assertEquals(emitTime, exported.observedTimestamp)
+                    assertEquals(emitTime, envelope.getLogs { it.body == body }.single().timeUnixNano)
+                    // processors and exporters still see the timestamp as missing
+                    assertNull(processedTimestamps.getValue(body))
+                    assertNull(exported.timestamp)
+                }
             }
         )
     }

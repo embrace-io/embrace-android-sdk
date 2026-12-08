@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.getLastLog
+import io.embrace.android.embracesdk.assertions.getLogs
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
 import io.embrace.android.embracesdk.fakes.FakeOtelJavaLogRecordExporter
@@ -14,6 +15,7 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.payload.Log
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordExporter
+import io.embrace.android.embracesdk.otel.java.addJavaLogRecordProcessor
 import io.embrace.android.embracesdk.otel.java.getJavaOpenTelemetry
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
@@ -22,6 +24,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterfac
 import io.embrace.android.embracesdk.testframework.actions.EmbracePreSdkStartInterface
 import io.opentelemetry.kotlin.aliases.OtelJavaContext
 import io.opentelemetry.kotlin.aliases.OtelJavaLogRecordData
+import io.opentelemetry.kotlin.aliases.OtelJavaLogRecordProcessor
 import io.opentelemetry.kotlin.aliases.OtelJavaLogger
 import io.opentelemetry.kotlin.aliases.OtelJavaOpenTelemetry
 import io.opentelemetry.kotlin.aliases.OtelJavaSeverity
@@ -191,6 +194,46 @@ internal class ExternalOtelJavaLoggerTest(
                 }
                 getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
             },
+        )
+    }
+
+    @Test
+    fun `java log without a timestamp is delivered at its observed time`() {
+        val emitTimes = mutableMapOf<String, Long>()
+        val processedTimestamps = mutableMapOf<String?, Long>()
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            preSdkStartAction = {
+                setupExporter()
+                embrace.addJavaLogRecordProcessor(
+                    OtelJavaLogRecordProcessor { _, log ->
+                        val data = log.toLogRecordData()
+                        processedTimestamps[data.bodyValue?.asString()] = data.timestampEpochNanos
+                    }
+                )
+            },
+            testCaseAction = {
+                initializeOTel()
+                recordSession {
+                    emitTimes["no-timestamp"] = clock.now().millisToNanos()
+                    otelLogger.logRecordBuilder().setBody("no-timestamp").emit()
+                    clock.tick()
+                    emitTimes["zero-timestamp"] = clock.now().millisToNanos()
+                    otelLogger.logRecordBuilder().setBody("zero-timestamp").setTimestamp(0L, TimeUnit.NANOSECONDS).emit()
+                }
+            },
+            assertAction = {
+                val exportedLogs = logExporter.exportedLogs.associateBy { it.bodyValue?.asString() }
+                val envelope = getSingleLogEnvelope()
+                emitTimes.forEach { (body, emitTime) ->
+                    val exported = checkNotNull(exportedLogs[body])
+                    assertEquals(emitTime, exported.observedTimestampEpochNanos)
+                    assertEquals(emitTime, envelope.getLogs { it.body == body }.single().timeUnixNano)
+                    // processors and exporters still see the timestamp as missing
+                    assertEquals(0L, processedTimestamps.getValue(body))
+                    assertEquals(0L, exported.timestampEpochNanos)
+                }
+            }
         )
     }
 

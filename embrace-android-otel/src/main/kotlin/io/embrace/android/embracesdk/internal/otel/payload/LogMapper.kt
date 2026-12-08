@@ -9,7 +9,9 @@ fun LogRecordData.toEmbracePayload(): Log {
     return Log(
         traceId = if (isSpanContextValid) spanContext.traceId else null,
         spanId = if (isSpanContextValid) spanContext.spanId else null,
-        timeUnixNano = timestamp,
+        // OTLP's rule for formats with one timestamp: the observed time stands in when the source time is
+        // missing, and 0 means missing
+        timeUnixNano = timestamp?.takeIf { it != 0L } ?: observedTimestamp?.takeIf { it != 0L },
         severityNumber = severityNumber?.ordinal,
         severityText = severityText,
         body = body?.toPayloadString(),

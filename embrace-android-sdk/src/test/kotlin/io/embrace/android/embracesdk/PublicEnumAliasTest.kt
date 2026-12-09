@@ -17,26 +17,26 @@ internal class PublicEnumAliasTest {
             LastRunEndState.INVALID to LastRunEndState.Invalid,
             LastRunEndState.CRASH to LastRunEndState.Crash,
             LastRunEndState.CLEAN_EXIT to LastRunEndState.CleanExit,
-            PropertyScope.UserSession to PropertyScope.UserSession,
-            PropertyScope.Process to PropertyScope.Process,
-            PropertyScope.Permanent to PropertyScope.Permanent,
-            Severity.Info to Severity.Info,
-            Severity.Warning to Severity.Warning,
-            Severity.Error to Severity.Error,
+            PropertyScope.USER_SESSION to PropertyScope.UserSession,
+            PropertyScope.PROCESS to PropertyScope.Process,
+            PropertyScope.PERMANENT to PropertyScope.Permanent,
+            Severity.INFO to Severity.Info,
+            Severity.WARNING to Severity.Warning,
+            Severity.ERROR to Severity.Error,
             AutoTerminationMode.NONE to AutoTerminationMode.None,
             AutoTerminationMode.ON_BACKGROUND to AutoTerminationMode.OnBackground,
             ErrorCode.FAILURE to ErrorCode.Failure,
             ErrorCode.USER_ABANDON to ErrorCode.UserAbandon,
             ErrorCode.UNKNOWN to ErrorCode.Unknown,
-            HttpMethod.Get to HttpMethod.Get,
-            HttpMethod.Head to HttpMethod.Head,
-            HttpMethod.Post to HttpMethod.Post,
-            HttpMethod.Put to HttpMethod.Put,
-            HttpMethod.Delete to HttpMethod.Delete,
-            HttpMethod.Connect to HttpMethod.Connect,
-            HttpMethod.Options to HttpMethod.Options,
-            HttpMethod.Trace to HttpMethod.Trace,
-            HttpMethod.Patch to HttpMethod.Patch,
+            HttpMethod.GET to HttpMethod.Get,
+            HttpMethod.HEAD to HttpMethod.Head,
+            HttpMethod.POST to HttpMethod.Post,
+            HttpMethod.PUT to HttpMethod.Put,
+            HttpMethod.DELETE to HttpMethod.Delete,
+            HttpMethod.CONNECT to HttpMethod.Connect,
+            HttpMethod.OPTIONS to HttpMethod.Options,
+            HttpMethod.TRACE to HttpMethod.Trace,
+            HttpMethod.PATCH to HttpMethod.Patch,
         ).forEach { (old, new) -> assertSame(new, old) }
     }
 
@@ -52,6 +52,15 @@ internal class PublicEnumAliasTest {
             val field = clz.getField(name)
             assertSame(clz, field.type)
             assertTrue(Modifier.isStatic(field.modifiers))
+        }
+    }
+
+    @Test
+    fun `AutoTerminationMode aliases are static getters`() {
+        listOf("getNONE" to AutoTerminationMode.None, "getON_BACKGROUND" to AutoTerminationMode.OnBackground).forEach { (name, expected) ->
+            val method = AutoTerminationMode::class.java.getMethod(name)
+            assertTrue(Modifier.isStatic(method.modifiers))
+            assertSame(expected, method.invoke(null))
         }
     }
 }

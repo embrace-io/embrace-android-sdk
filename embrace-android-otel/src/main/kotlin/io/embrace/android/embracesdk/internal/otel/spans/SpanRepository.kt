@@ -81,14 +81,14 @@ class SpanRepository(
     /**
      * Stop any active span whose timeout deadline has passed, marking it as failed. The span's end
      * time is set to its deadline (start + timeout) so its duration reflects the configured timeout
-     * regardless of when the sweep runs. Spans with no timeout are untouched.
+     * regardless of when the sweep runs. Spans with no timeout, or a non-positive one, are untouched.
      */
     fun stopTimedOutSpans(now: Long) {
         getActiveEmbraceSpans().forEach { span ->
             val mode = span.autoTerminationMode
             val startTimeMs = span.getStartTimeMs()
-            if (mode is AutoTerminationMode.Timeout && startTimeMs != null) {
-                val deadlineMs = startTimeMs + mode.timeoutMs
+            if (mode is AutoTerminationMode.Timeout && mode.timeoutMs > 0 && startTimeMs != null) {
+                val deadlineMs = (startTimeMs + mode.timeoutMs).let { if (it < startTimeMs) Long.MAX_VALUE else it }
                 if (now >= deadlineMs) {
                     errorHandler.guardSdkCode(SdkErrorType.SpanStopFail) { span.stopWithErrorCode(ErrorCodeAttribute.Failure, deadlineMs) }
                 }

@@ -152,6 +152,33 @@ internal class SpanRepositoryTest {
     }
 
     @Test
+    fun `a timeout that overflows the deadline never fires`() {
+        val start = 1_000_000L
+        val span = FakeEmbraceSdkSpan(autoTerminationMode = AutoTerminationMode.Timeout(Long.MAX_VALUE)).apply { start(start) }
+        repository.trackStartedEmbraceSpan(span)
+
+        repository.stopTimedOutSpans(now = start + TimeUnit.DAYS.toMillis(1))
+
+        assertTrue(span.isRecording)
+        assertNull(span.errorCode)
+    }
+
+    @Test
+    fun `non-positive timeouts are treated as no timeout`() {
+        val spans = listOf(0L, -1L, Long.MIN_VALUE).map {
+            FakeEmbraceSdkSpan(autoTerminationMode = AutoTerminationMode.Timeout(it)).apply { start(100L) }
+        }
+        spans.forEach(repository::trackStartedEmbraceSpan)
+
+        repository.stopTimedOutSpans(now = Long.MAX_VALUE)
+
+        spans.forEach {
+            assertTrue(it.isRecording)
+            assertNull(it.errorCode)
+        }
+    }
+
+    @Test
     fun `already stopped timed out spans are not stopped again`() {
         val span = FakeEmbraceSdkSpan(autoTerminationMode = AutoTerminationMode.Timeout(1000L)).apply {
             start(100L)

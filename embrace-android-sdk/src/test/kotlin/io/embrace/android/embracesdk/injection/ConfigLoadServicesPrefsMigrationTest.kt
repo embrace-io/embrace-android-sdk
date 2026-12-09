@@ -14,12 +14,12 @@ import io.embrace.android.embracesdk.internal.prefs.defaultPrefsFile
 import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.store.file.MmapOrdinalStore
+import okio.FileHandle
 import okio.FileMetadata
 import okio.FileSystem
 import okio.ForwardingFileSystem
 import okio.IOException
 import okio.Path
-import okio.Sink
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -105,8 +105,8 @@ internal class ConfigLoadServicesPrefsMigrationTest {
     @Test
     fun `the ordinal store is unavailable instead of waiting on an adopted migration whose staging failed`() {
         val services = createServices(
-            stallMoveTo = SdkStorageLayout.ORDINALS_FILE_NAME,
-            failSinkTo = "${SdkStorageLayout.ORDINALS_FILE_NAME}.staged",
+            stallOpenOf = SdkStorageLayout.ORDINALS_FILE_NAME,
+            failOpenTo = "${SdkStorageLayout.ORDINALS_FILE_NAME}.staged",
             migrationBudgetMs = 500,
         )
         assertTrue(stallReached.await(5, TimeUnit.SECONDS))
@@ -121,23 +121,33 @@ internal class ConfigLoadServicesPrefsMigrationTest {
     private fun createServices(
         stallReadOf: String? = null,
         stallMoveTo: String? = null,
-        failSinkTo: String? = null,
+        stallOpenOf: String? = null,
+        failOpenTo: String? = null,
         migrationBudgetMs: Long = 3_000L,
     ) = ConfigLoadServices(
         context = context,
         preStartServices = PreStartServices(errorHandler = errorHandler),
         configServiceSupplier = { _, _, _, _, _, _ -> FakeConfigService() },
-        fileSystem = stallingFileSystem(stallReadOf, stallMoveTo, failSinkTo),
+        fileSystem = stallingFileSystem(stallReadOf, stallMoveTo, stallOpenOf, failOpenTo),
         migrationBudgetMs = migrationBudgetMs,
     )
 
-    private fun stallingFileSystem(readOf: String?, moveTo: String?, failSinkTo: String?): FileSystem =
+    private fun stallingFileSystem(
+        readOf: String?,
+        moveTo: String?,
+        openOf: String?,
+        failOpenTo: String?,
+    ): FileSystem =
         object : ForwardingFileSystem(FileSystem.SYSTEM) {
-            override fun sink(file: Path, mustCreate: Boolean): Sink {
-                if (failSinkTo != null && file.name.startsWith(failSinkTo)) {
+            override fun openReadWrite(file: Path, mustCreate: Boolean, mustExist: Boolean): FileHandle {
+                if (failOpenTo != null && file.name.startsWith(failOpenTo)) {
                     throw IOException("staging failed")
                 }
-                return super.sink(file, mustCreate)
+                if (file.name == openOf) {
+                    stallReached.countDown()
+                    stallReleased.await()
+                }
+                return super.openReadWrite(file, mustCreate, mustExist)
             }
 
             override fun metadataOrNull(path: Path): FileMetadata? {

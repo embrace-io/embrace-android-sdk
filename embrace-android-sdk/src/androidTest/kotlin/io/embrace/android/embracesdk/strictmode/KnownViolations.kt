@@ -22,9 +22,16 @@ internal data class KnownViolation(
 @RequiresApi(Build.VERSION_CODES.P)
 internal val KNOWN_VIOLATIONS: List<KnownViolation> = listOf(
     KnownViolation(
-        signature = "internal.injection.SdkStorageFactoriesKt.createLegacySdkStorage",
+        signature = "internal.injection.SdkStorageFactoriesKt.createSdkStorage",
         violation = DiskReadViolation::class,
-        reason = "ConfigLoadServices creates the SDK's storage eagerly, which reads context.filesDir, and " +
+        reason = "ConfigLoadServices creates the SDK's storage eagerly, which reads context.noBackupFilesDir, and " +
+            "ContextImpl.getNoBackupFilesDir stats the directory on every call",
+    ),
+    KnownViolation(
+        signature = "internal.injection.SdkStorageFactoriesKt.createLegacyStorageMigrator\$lambda\$0",
+        violation = DiskReadViolation::class,
+        reason = "Until a launch has migrated, PersistedConfig reads a 9.x config where 9.x left it, so ConfigLoadServices " +
+            "resolves context.filesDir to look for one when no config is in the SDK's storage, and " +
             "ContextImpl.getFilesDir stats the directory on every call",
     ),
     KnownViolation(
@@ -46,13 +53,6 @@ internal val KNOWN_VIOLATIONS: List<KnownViolation> = listOf(
         signature = "internal.config.store.RemoteConfigStoreImpl.loadFromJson",
         violation = DiskReadViolation::class,
         reason = "Fallback path for the read above",
-    ),
-    KnownViolation(
-        signature = "internal.prefs.SharedPrefsStore.getString",
-        violation = DiskReadViolation::class,
-        reason = "A binary cache miss makes PrefsPersistedSdkStateStore read the device ID out of SharedPreferences. " +
-            "Only fires when it beats ConfigLoadServices.prewarmSharedPreferences and has to block in " +
-            "awaitLoadedLocked",
     ),
     KnownViolation(
         signature = "internal.instance.RealSdkInstance.loadInstrumentationProviders",

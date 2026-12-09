@@ -2,7 +2,6 @@
 package io.embrace.android.embracesdk.testframework
 
 import io.embrace.android.embracesdk.internal.storage.SdkDir
-import io.embrace.android.embracesdk.fakes.testSdkStorage
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.config.SdkConfig
@@ -141,6 +140,7 @@ internal class SdkIntegrationTestRule(
         serverResponseConfig: RemoteConfig = persistedRemoteConfig,
         serverResponseConfigJson: String? = null,
         serverResponseConfigEtag: String = "server_etag_value",
+        persistRemoteConfig: Boolean = true,
         expectSdkToStart: Boolean = startSdk,
         expectedSdkState: SdkState = if (expectSdkToStart) SdkState.Enabled else SdkState.Disabled,
         setupAction: EmbraceSetupInterface.() -> Unit = {},
@@ -196,6 +196,7 @@ internal class SdkIntegrationTestRule(
             setup.initServices.jsonSerializer,
             deliveryTracer,
             deliveryDecoder,
+            setup::sdkStorage,
         ) { sdkStateHolder.state }
 
         setupAction(setup)
@@ -204,7 +205,9 @@ internal class SdkIntegrationTestRule(
             preSdkStartAction(preSdkStart)
 
             // persist config here before the SDK starts up: the SDK reads it during start()
-            persistConfig(persistedConfig)
+            if (persistRemoteConfig) {
+                persistConfig(persistedConfig)
+            }
 
             if (startSdk) {
                 sdkStateHolder.api.start(ApplicationProvider.getApplicationContext(), startConfig)
@@ -249,8 +252,7 @@ internal class SdkIntegrationTestRule(
      * Writes a config response to the expected location on disk so the SDK can read it.
      */
     private fun persistConfig(persistedRemoteConfig: RemoteConfig) {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val storageDir = testSdkStorage(ctx).dir(SdkDir.RemoteConfig).toFile()
+        val storageDir = setup.sdkStorage().dir(SdkDir.RemoteConfig).toFile()
         File(storageDir, PersistedConfig.ETAG_FILE_NAME).writeText("persisted_etag")
         val responseFile = File(storageDir, PersistedConfig.CONFIG_RESPONSE_FILE_NAME)
 

@@ -82,7 +82,6 @@ sealed class SdkErrorType(private val severity: Severity) {
     object ErrorSinkFail : SdkErrorType(Severity.Error)
     object LogStoreFail : SdkErrorType(Severity.Error)
     object NetworkCaptureEncryptFail : SdkErrorType(Severity.Error)
-    object KeyValueStoreReadFail : SdkErrorType(Severity.Error)
     object OrdinalStoreOpenFail : SdkErrorType(Severity.Error)
     object RegistrationFail : SdkErrorType(Severity.Error)
     object DeregistrationFail : SdkErrorType(Severity.Error)

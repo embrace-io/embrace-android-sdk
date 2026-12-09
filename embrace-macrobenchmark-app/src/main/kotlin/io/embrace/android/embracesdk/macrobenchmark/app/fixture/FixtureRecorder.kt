@@ -1,7 +1,7 @@
 package io.embrace.android.embracesdk.macrobenchmark.app.fixture
 
+import io.embrace.android.embracesdk.macrobenchmark.app.storage.AppDataStorage
 import io.embrace.android.embracesdk.macrobenchmark.app.storage.FixtureStorage
-import io.embrace.android.embracesdk.macrobenchmark.app.storage.SdkStorage
 
 /**
  * Builds a benchmark's fixture one app instance at a time, and restores it before every iteration, between
@@ -9,13 +9,13 @@ import io.embrace.android.embracesdk.macrobenchmark.app.storage.SdkStorage
  * the app, and how the outcome is reported, are the caller's.
  *
  * Only the session parts an app instance leaves in progress are supported, in either persistence mode: what the
- * SDK writes to [SdkStorage.sessionsDir] in multi-file mode and to [SdkStorage.cacheDir] in single-file mode.
+ * SDK writes to [AppDataStorage.sessionsDir] in multi-file mode and to [AppDataStorage.cacheDir] in single-file mode.
  * That is all a fixture records and restores, and anything else an app instance writes is lost.
  *
  * [sdkStarted] says whether the SDK under test is running in this process.
  */
 internal class FixtureRecorder(
-    private val sdk: SdkStorage,
+    private val sdk: AppDataStorage,
     private val fixture: FixtureStorage,
     private val sdkStarted: () -> Boolean,
     private val writeSettleMs: Long = WRITE_SETTLE_MS,

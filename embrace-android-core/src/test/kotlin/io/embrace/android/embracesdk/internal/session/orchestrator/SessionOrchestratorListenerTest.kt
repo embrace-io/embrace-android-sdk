@@ -45,7 +45,6 @@ import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTrackerImpl
 import io.embrace.android.embracesdk.internal.session.message.PayloadFactoryImpl
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
-import io.embrace.android.embracesdk.internal.store.StoreWriteBatcher
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.session.UserSessionEvent
 import org.junit.Assert.assertEquals
@@ -476,7 +475,6 @@ internal class SessionOrchestratorListenerTest {
                 experimentRecordsProvider = { null },
             ),
             ordinalStoreOverride ?: FakeOrdinalStore(),
-            StoreWriteBatcher { it() },
             stateStoreOverride ?: FakePersistedSdkStateStore(),
             errorHandler,
             fakeBackgroundWorker(),

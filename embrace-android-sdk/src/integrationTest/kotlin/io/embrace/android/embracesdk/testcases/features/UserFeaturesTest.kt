@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -24,8 +25,8 @@ internal class UserFeaturesTest(
     fun `user identifier setting and clearing`() {
         testRule.runTest(
             setupAction = {
-                getStore().editAndCommit {
-                    putString("io.embrace.userid", "customId")
+                seedPersistedSdkState {
+                    userId = "customId"
                 }
             },
             testCaseAction = {
@@ -53,11 +54,8 @@ internal class UserFeaturesTest(
     }
 
     @Test
-    fun `user identifier set with the superior storage system enabled stays out of prefs`() {
+    fun `user identifier stays out of prefs`() {
         testRule.runTest(
-            setupAction = {
-                superiorStorageSystemEnabled = true
-            },
             testCaseAction = {
                 recordSession {
                     embrace.userIdentifier = "newId"
@@ -68,7 +66,7 @@ internal class UserFeaturesTest(
                 val sessions = getSessionEnvelopes(2)
                 sessions[0].assertUserId("newId")
                 sessions[1].assertUserId("newId")
-                assertNull(testRule.setup.getStore().getString("io.embrace.userid"))
+                assertFalse(testRule.setup.defaultPrefs().contains("io.embrace.userid"))
             }
         )
     }

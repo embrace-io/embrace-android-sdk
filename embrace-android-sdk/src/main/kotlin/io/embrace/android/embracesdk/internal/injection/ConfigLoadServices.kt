@@ -77,7 +77,7 @@ internal class ConfigLoadServices(
     private val migrated: Boolean by lazy {
         EmbTrace.trace("migration-marker-probe") {
             preStartServices.errorHandler.guardSdkCode(SdkErrorType.Ignored, false) {
-                sdkStorage.fileSystem.exists(sdkStorage.dir(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME)
+                sdkStorage.fileSystem.exists(sdkStorage.path(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME)
             }
         }
     }

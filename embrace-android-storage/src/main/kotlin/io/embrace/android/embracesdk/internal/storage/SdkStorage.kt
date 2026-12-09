@@ -1,8 +1,6 @@
 package io.embrace.android.embracesdk.internal.storage
 
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
-import io.embrace.android.embracesdk.internal.logging.SdkErrorType
-import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import okio.FileSystem
 import okio.Path
 import java.io.File
@@ -39,16 +37,11 @@ interface SdkStorage {
 }
 
 /**
- * Creates [SdkStorageImpl] under [noBackupFilesDir]. If the root can't be created this tracks an error and
- * still returns storage at that path.
+ * Creates [SdkStorageImpl] under [noBackupFilesDir]. Nothing is created until a dir is first requested, so this does
+ * no disk I/O.
  */
-fun createSdkStorage(fileSystem: FileSystem, noBackupFilesDir: Path, errorHandler: ErrorHandler): SdkStorageImpl {
-    val root = noBackupFilesDir / SdkStorageLayout.ROOT_DIR_NAME
-    errorHandler.guardSdkCode(SdkErrorType.StorageRootFail) {
-        fileSystem.createDirectories(root)
-    }
-    return SdkStorageImpl(fileSystem, root, errorHandler)
-}
+fun createSdkStorage(fileSystem: FileSystem, noBackupFilesDir: Path, errorHandler: ErrorHandler): SdkStorageImpl =
+    SdkStorageImpl(fileSystem, noBackupFilesDir / SdkStorageLayout.ROOT_DIR_NAME, errorHandler)
 
 /**
  * Returns [dir] as a [File], resolved on first access.

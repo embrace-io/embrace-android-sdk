@@ -95,18 +95,12 @@ internal class SdkStorageTest {
     }
 
     @Test
-    fun `createSdkStorage roots storage in the no-backup dir`() {
+    fun `createSdkStorage roots storage in the no-backup dir without creating it`() {
         val created = createSdkStorage(fsRule.fileSystem, noBackupFilesDir, FakeErrorHandler())
         assertEquals(root, created.root)
+        assertFalse(fsRule.fileSystem.exists(noBackupFilesDir))
+        created.dir(SdkDir.InstallState)
         assertTrue(isDirectory(root))
-    }
-
-    @Test
-    fun `createSdkStorage tracks a failure and still returns the path`() {
-        writeData(noBackupFilesDir)
-        val created = createSdkStorage(fsRule.fileSystem, noBackupFilesDir, errorHandler)
-        assertEquals(root, created.root)
-        assertEquals("StorageRootFail", errorHandler.sdkErrorMessages.single().msg)
     }
 
     private fun failingDeletes(vararg blocked: Path): FileSystem = object : ForwardingFileSystem(fsRule.fileSystem) {

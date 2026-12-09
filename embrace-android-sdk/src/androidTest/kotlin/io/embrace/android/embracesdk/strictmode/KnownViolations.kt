@@ -28,6 +28,13 @@ internal val KNOWN_VIOLATIONS: List<KnownViolation> = listOf(
             "ContextImpl.getNoBackupFilesDir stats the directory on every call",
     ),
     KnownViolation(
+        signature = "internal.injection.SdkStorageFactoriesKt.createLegacyStorageMigrator\$lambda\$0",
+        violation = DiskReadViolation::class,
+        reason = "Until a launch has migrated, PersistedConfig reads a 9.x config where 9.x left it, so ConfigLoadServices " +
+            "resolves context.filesDir to look for one when no config is in the SDK's storage, and " +
+            "ContextImpl.getFilesDir stats the directory on every call",
+    ),
+    KnownViolation(
         signature = "internal.instrumentation.startup.SdkInitResourceUsageTrackerKt.readProcFile",
         violation = DiskReadViolation::class,
         reason = "SdkInitResourceUsageTracker samples /proc/self/task/<tid>/schedstat, /proc/self/stat and " +

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       rc_version:
-        description: 'Version to release. Specify <major.minor.patch>, e.g. 7.1.2. A new branch called "release/<version>" will be created where the release-specific changes will be committed.'
+        description: 'Version to release. Specify <major.minor>.0 or <major.minor>.0-(alpha|beta|rc)NN, e.g. 10.0.0-beta01. A new branch called "release/<major.minor>.0" will be created where the release-specific changes will be committed.'
         required: true
 
 permissions:
@@ -31,17 +31,49 @@ jobs:
         with:
           persist-credentials: true
 
-      - name: Create Release Branch "release/${{ inputs.rc_version }}"
+      - name: Create Release Branch
+        id: branch
         env:
           RC_VERSION: ${{ inputs.rc_version }}
         run: |
-          git checkout -b release/${RC_VERSION}
+          scripts/release-version.sh validate "$RC_VERSION"
+          base_version=$(scripts/release-version.sh base "$RC_VERSION")
+          if [[ "${RC_VERSION%%-*}" != "$base_version" ]]; then
+            echo "::error::rc_version must be <major.minor>.0 or a prerelease of it, got '$RC_VERSION'"
+            exit 1
+          fi
+          branch="release/${base_version}"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "::error::${branch} already exists. Use the Upload Artifacts workflow to publish ${RC_VERSION} from it."
+            exit 1
+          fi
+          snapshot_version=$(sed -n -r 's#^version=(.*)-SNAPSHOT$#\1#p' gradle.properties)
+          if ! scripts/release-version.sh validate "$snapshot_version" 2>/dev/null; then
+            echo "::error::gradle.properties on ${GITHUB_REF_NAME} has no X.Y.Z-SNAPSHOT version. Cut ${RC_VERSION} from a ref at ${base_version}-SNAPSHOT."
+            exit 1
+          fi
+          if [[ "$snapshot_version" != "$base_version" ]]; then
+            order=$(scripts/release-version.sh compare "$snapshot_version" "$base_version")
+            if [[ "$order" == 1 ]]; then
+              echo "::error::${GITHUB_REF_NAME} is at ${snapshot_version}-SNAPSHOT, past ${base_version}. Cut ${RC_VERSION} from a ref at ${base_version}-SNAPSHOT."
+            else
+              echo "::error::${GITHUB_REF_NAME} must be at ${base_version}-SNAPSHOT to cut ${RC_VERSION}. Run the Bump snapshot version workflow with ${base_version} and merge its PR first."
+            fi
+            exit 1
+          fi
+          git checkout -b "$branch"
+          echo "name=$branch" >> $GITHUB_OUTPUT
 
       - name: Set version in gradle.properties
         env:
           RC_VERSION: ${{ inputs.rc_version }}
+          RELEASE_BRANCH: ${{ steps.branch.outputs.name }}
         run: |
-          sed -i -r "s#version=([^\']+)#version=${RC_VERSION}#" gradle.properties
+          sed -i -r "s#^version=.*#version=${RC_VERSION}#" gradle.properties
+          if ! grep -qx "version=${RC_VERSION}" gradle.properties; then
+            echo "::error::Failed to set version=${RC_VERSION} in gradle.properties"
+            exit 1
+          fi
           git add gradle.properties
           git commit -m "CI/CD: change version to be released: ${RC_VERSION}"
-          git push --set-upstream origin release/${RC_VERSION}
+          git push --set-upstream origin "$RELEASE_BRANCH"

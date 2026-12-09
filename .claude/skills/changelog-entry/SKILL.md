@@ -10,7 +10,7 @@ a human editor, not a finished artifact — always finish by asking the user to 
 
 ## 1. Collect the changes
 
-Run the draft script from the repo root. It finds the last release tag below the version in
+Run the draft script from the repo root. It finds the last stable release tag below the version in
 `gradle.properties`, lists the first-parent commits since that tag (excluding fixes that already
 shipped in a hotfix), and splits out dependabot bumps:
 
@@ -18,9 +18,13 @@ shipped in a hotfix), and splits out dependabot bumps:
 ./scripts/draft-changelog-entries.sh [version]
 ```
 
+For a prerelease, or any release after one, pass the full version (e.g. `10.0.0-beta01`) so the
+heading matches its tag: after the first prerelease, `gradle.properties` on `main` is already at the
+next minor version.
+
 Release tags live on release branches and are not reachable from `main`, so `git describe` returns
-a stale tag. Don't use it; rely on the script, or on `git tag --sort=-v:refname` if you need the
-tag directly. Tell the user which tag the entry is measured from.
+a stale tag. Don't use it or `git tag --sort=-v:refname` (which sorts `10.0.0-beta01` above
+`10.0.0`); rely on the script. Tell the user which tag the entry is measured from.
 
 ## 2. Understand each PR
 

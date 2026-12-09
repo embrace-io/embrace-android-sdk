@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       rc_version:
-        description: 'SDK version these docs are for. Specify <major.minor.patch> e.g. 7.1.2. It will use the branch "release/<version>".'
+        description: 'SDK version these docs are for. Specify <major.minor.patch> e.g. 7.1.2, or <major.minor>.0-(alpha|beta|rc)NN, e.g. 10.0.0-beta01. Stable versions publish docs from release/<major.minor>.0; prereleases are only recorded in the SDK version history.'
         required: true
 
 permissions:
@@ -40,10 +40,17 @@ jobs:
         env:
           RC_VERSION: ${{ inputs.rc_version }}
         run: |
-          base_version=$(echo "$RC_VERSION" | cut -d. -f1,2).0
+          base_version=$(echo "${RC_VERSION%%-*}" | cut -d. -f1,2).0
           echo "base_version=$base_version" >> $GITHUB_OUTPUT
+          if [[ "$RC_VERSION" == *-* ]]; then
+            echo "Skipping API docs for prerelease ${RC_VERSION}; only stable versions replace them."
+            echo "stable=false" >> $GITHUB_OUTPUT
+          else
+            echo "stable=true" >> $GITHUB_OUTPUT
+          fi
 
       - name: Checkout SDK
+        if: steps.base_version.outputs.stable == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: release/${{ steps.base_version.outputs.base_version }}
@@ -51,18 +58,22 @@ jobs:
           persist-credentials: true
 
       - name: Setup Java
+        if: steps.base_version.outputs.stable == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: 21
 
       - name: Setup Gradle
+        if: steps.base_version.outputs.stable == 'true'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Generate Documentation
+        if: steps.base_version.outputs.stable == 'true'
         run: ./gradlew dokkaGenerate --warn
 
       - name: Publish GitHub Pages
+        if: steps.base_version.outputs.stable == 'true'
         env:
           RC_VERSION: ${{ inputs.rc_version }}
         run: |

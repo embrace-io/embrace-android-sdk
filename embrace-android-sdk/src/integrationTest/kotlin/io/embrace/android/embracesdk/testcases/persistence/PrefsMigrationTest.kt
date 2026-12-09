@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases.persistence
 
 import android.content.Context
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
+import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.internal.config.remote.NetworkCaptureRuleRemoteConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
@@ -70,7 +71,13 @@ internal class PrefsMigrationTest(
                 assertEquals(USER_ID, state.userId)
                 assertEquals(PROPERTY_VALUE, state.sessionProperties[PROPERTY_KEY])
                 assertEquals(3, testRule.services.networkCaptureRuleStore.value.remaining(rule.id, rule.maxCount))
-                assertEquals(emptyList<String>(), prefs().all.keys.filter(::isSdkKey))
+                // the migration removes the prefs keys on its own thread once the stores have started from what it decoded
+                waitUntilConditionMet(
+                    waitTimeMs = 5_000,
+                    dataProvider = { prefs().all.keys.filter(::isSdkKey) },
+                    condition = { it.isEmpty() },
+                    errorMessageSupplier = { "SDK keys left in prefs: ${prefs().all.keys.filter(::isSdkKey)}" },
+                )
             },
         )
     }

@@ -300,10 +300,19 @@ internal class ConfigLoadServicesTest {
     }
 
     /**
-     * Blocks until the prefs migration and any in-progress state prefetch are done, so no file is left open.
+     * Blocks until the prefs migration and any in-progress state prefetch are done, so no file is left open. The store
+     * starts from what the migration decoded while it is still writing on its own thread, so this also waits for
+     * `ordinals.bin`, which the migration writes last, and for every file it opened to be closed.
      */
     private fun ConfigLoadServices.awaitStatePrefetch() {
         persistedSdkStateStore.value.snapshot()
+        val ordinals = sdkStorage.path(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME
+        waitUntilConditionMet(
+            waitTimeMs = 5_000,
+            dataProvider = { sdkStorage.fileSystem.exists(ordinals) && fsRule.fileSystem.openPaths.isEmpty() },
+            condition = { it },
+            errorMessageSupplier = { "prefs migration still running, open files: ${fsRule.fileSystem.openPaths}" },
+        )
     }
 
     private fun createSystemServices(context: FilesDirApplication) = ConfigLoadServices(

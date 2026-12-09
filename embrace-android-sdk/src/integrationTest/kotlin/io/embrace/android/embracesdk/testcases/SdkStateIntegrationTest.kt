@@ -246,7 +246,7 @@ internal class SdkStateIntegrationTest(
                 }
             },
             assertAction = {
-                waitUntilConditionMet(dataProvider = { orphans.none(File::exists) }, condition = { it })
+                waitUntilConditionMet(waitTimeMs = 5_000, dataProvider = { orphans.none(File::exists) }, condition = { it })
                 getSingleSessionEnvelope()
                 getSingleLogEnvelope()
                 assertTrue(freshOrphan.exists())

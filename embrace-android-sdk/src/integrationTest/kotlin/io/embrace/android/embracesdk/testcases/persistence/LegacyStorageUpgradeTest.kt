@@ -210,7 +210,7 @@ internal class LegacyStorageUpgradeTest(
 
     private fun awaitMigrationMarker() {
         val marker = testSdkStorage(ctx).path(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME
-        waitUntilConditionMet(dataProvider = { marker.toFile().exists() }, condition = { it })
+        waitUntilConditionMet(waitTimeMs = 5_000, dataProvider = { marker.toFile().exists() }, condition = { it })
     }
 
     @Test
@@ -278,7 +278,7 @@ internal class LegacyStorageUpgradeTest(
     }
 
     private fun awaitDeleted(file: File) {
-        waitUntilConditionMet(dataProvider = { !file.exists() }, condition = { it })
+        waitUntilConditionMet(waitTimeMs = 5_000, dataProvider = { !file.exists() }, condition = { it })
     }
 
     private fun shutdownSdkWithIncompleteSession() {

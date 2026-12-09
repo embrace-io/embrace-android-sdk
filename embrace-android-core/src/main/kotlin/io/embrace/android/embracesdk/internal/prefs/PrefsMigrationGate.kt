@@ -1,10 +1,10 @@
 package io.embrace.android.embracesdk.internal.prefs
 
-import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.ABANDONED
-import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.ADOPTED
-import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.COMMITTED
-import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.COMMITTING
-import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.DECODING
+import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.Abandoned
+import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.Adopted
+import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.Committed
+import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.Committing
+import io.embrace.android.embracesdk.internal.prefs.PrefsMigrationPhase.Decoding
 import io.embrace.android.embracesdk.internal.store.file.MmapOrdinalStore
 import io.embrace.android.embracesdk.internal.store.file.WriteBarrier
 
@@ -18,7 +18,7 @@ class PrefsMigrationGate {
     val writes: WriteBarrier = WriteBarrier()
 
     private val lock = Any()
-    private var phase = DECODING
+    private var phase = Decoding
 
     /**
      * The state the stores start from, or null if they read their files. Read it after [settle].
@@ -41,11 +41,11 @@ class PrefsMigrationGate {
      */
     fun commit(decoded: MigratedInstallState?, staged: MmapOrdinalStore?, write: () -> Boolean): Boolean {
         val begun = synchronized(lock) {
-            (phase == DECODING).also {
+            (phase == Decoding).also {
                 if (it) {
                     migrated = decoded
                     ordinals = staged
-                    phase = COMMITTING
+                    phase = Committing
                 }
             }
         }
@@ -63,18 +63,18 @@ class PrefsMigrationGate {
 
     /**
      * Abandons a migration that is still decoding, or adopts the decoded state, if any, of one that is writing. Returns
-     * [ABANDONED], [ADOPTED] or [COMMITTED].
+     * [Abandoned], [Adopted] or [Committed].
      */
     fun settle(): PrefsMigrationPhase {
         val settled = synchronized(lock) {
             phase = when (phase) {
-                DECODING -> ABANDONED
-                COMMITTING -> ADOPTED
+                Decoding -> Abandoned
+                Committing -> Adopted
                 else -> phase
             }
             phase
         }
-        if (settled == ABANDONED) {
+        if (settled == Abandoned) {
             writes.open()
         }
         return settled
@@ -82,12 +82,12 @@ class PrefsMigrationGate {
 
     private fun finish(written: Boolean) {
         val open = synchronized(lock) {
-            val adopted = phase == ADOPTED && ordinals != null
+            val adopted = phase == Adopted && ordinals != null
             if (!adopted && !written) {
                 migrated = null
                 ordinals = null
             }
-            phase = COMMITTED
+            phase = Committed
             written || !adopted
         }
         if (open) {

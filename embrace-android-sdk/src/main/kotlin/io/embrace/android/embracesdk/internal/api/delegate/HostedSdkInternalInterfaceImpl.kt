@@ -1,13 +1,6 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
-import android.content.Context
-import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.internal.FlutterInternalInterface
-import io.embrace.android.embracesdk.internal.InternalInterfaceApi
-import io.embrace.android.embracesdk.internal.ReactNativeInternalInterface
-import io.embrace.android.embracesdk.internal.UnityInternalInterface
-import io.embrace.android.embracesdk.internal.api.LogsApi
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType.System.ReactNativeCrash.embAndroidReactNativeCrashJsException
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
@@ -19,17 +12,12 @@ import io.embrace.android.embracesdk.internal.instrumentation.crash.jvm.JvmCrash
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
-import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.internal.payload.JsException
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.encodeToUTF8String
-import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
-import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
-import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 
 internal class HostedSdkInternalInterfaceImpl(
-    private val logsApi: LogsApi,
     private val configService: ConfigService,
     private val resourceSource: EnvelopeResourceSource,
     private val instrumentationRegistry: InstrumentationRegistry,
@@ -38,16 +26,7 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
-) : EmbraceInternalInterface,
-    ReactNativeInternalInterface,
-    UnityInternalInterface,
-    FlutterInternalInterface,
-    InternalInterfaceApi {
-
-    override val internalInterface: EmbraceInternalInterface = this
-    override val reactNativeInternalInterface: ReactNativeInternalInterface = this
-    override val unityInternalInterface: UnityInternalInterface = this
-    override val flutterInternalInterface: FlutterInternalInterface = this
+) : EmbraceInternalInterface {
 
     override fun isNetworkSpanForwardingEnabled(): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
         configService.networkSpanForwardingBehavior.isNetworkSpanForwardingEnabled()
@@ -84,100 +63,8 @@ internal class HostedSdkInternalInterfaceImpl(
         }
     }
 
-    override fun setJavaScriptPatchNumber(number: String?) = record("set_javascript_patch_number") {
-        if (!number.isNullOrEmpty()) {
-            hostedSdkVersionInfo.update { javaScriptPatchNumber = number }
-        }
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun setReactNativeSdkVersion(version: String?) = record("set_react_native_sdk_version") {
-        updateHostedSdkVersion(version)
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun setReactNativeVersionNumber(version: String?) = record("set_react_native_version_number") {
-        updateHostedPlatformVersion(version)
-    }
-
-    override fun setJavaScriptBundleUrl(context: Context, url: String) = record("set_javascript_bundle_url") {
+    override fun setJavaScriptBundleUrl(url: String) = record("set_javascript_bundle_url") {
         rnBundleIdTracker.value.setReactNativeBundleId(url)
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun setUnityMetaData(
-        unityVersion: String?,
-        buildGuid: String?,
-        unitySdkVersion: String?,
-    ) = record("set_unity_metadata") {
-        if (unityVersion == null || buildGuid == null) {
-            val sdkVersionMessage = unitySdkVersion ?: "null or previous than 1.7.5"
-            errorHandler.log(
-                "Unity metadata is corrupted or malformed. Unity version is " +
-                    unityVersion + ", Unity build id is " + buildGuid +
-                    " and Unity SDK version is " + sdkVersionMessage,
-                severity = ErrorHandler.Severity.ERROR,
-            )
-        } else if (unitySdkVersion != null) {
-            hostedSdkVersionInfo.update {
-                hostedPlatformVersion = unityVersion
-                hostedSdkVersion = unitySdkVersion
-                unityBuildIdNumber = buildGuid
-            }
-        }
-    }
-
-    override fun setUnityBuildGuid(buildGuid: String?) = record("set_unity_build_guid") {
-        if (!buildGuid.isNullOrEmpty()) {
-            hostedSdkVersionInfo.update { unityBuildIdNumber = buildGuid }
-        }
-    }
-
-    override fun logUnhandledUnityException(name: String, message: String, stacktrace: String?) =
-        record("log_unhandled_unity_exception") {
-            logUnityException(name, message, stacktrace, LogExceptionType.UNHANDLED)
-        }
-
-    override fun logHandledUnityException(name: String, message: String, stacktrace: String?) =
-        record("log_handled_unity_exception") {
-            logUnityException(name, message, stacktrace, LogExceptionType.HANDLED)
-        }
-
-    private fun logUnityException(
-        name: String?,
-        message: String,
-        stacktrace: String?,
-        exceptionType: LogExceptionType,
-    ) {
-        val attrs = mutableMapOf(
-            "emb.type" to "sys.exception",
-            EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to "immediate",
-            ExceptionAttributes.EXCEPTION_MESSAGE to message,
-        )
-
-        // add exception name + message attrs
-        name?.let { attrs[ExceptionAttributes.EXCEPTION_TYPE] = it }
-        stacktrace?.let { attrs[ExceptionAttributes.EXCEPTION_STACKTRACE] = it }
-
-        if (exceptionType != LogExceptionType.NONE) {
-            attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING] = exceptionType.value
-        }
-
-        logsApi.logMessage(
-            severity = Severity.ERROR,
-            message = "Unity exception",
-            properties = attrs,
-        )
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun setEmbraceFlutterSdkVersion(version: String?) = record("set_embrace_flutter_sdk_version") {
-        updateHostedSdkVersion(version)
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun setDartVersion(version: String?) = record("set_dart_version") {
-        updateHostedPlatformVersion(version)
     }
 
     private fun updateHostedSdkVersion(version: String?) {

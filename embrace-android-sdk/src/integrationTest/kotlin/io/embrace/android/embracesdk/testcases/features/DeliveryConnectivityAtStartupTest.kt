@@ -127,7 +127,7 @@ internal class DeliveryConnectivityAtStartupTest(
     }
 
     private fun storedSessionPayloadCount(): Int =
-        payloadStorageService.storedPayloadMetadata().count { it.envelopeType == SupportedEnvelopeType.SESSION }
+        payloadStorageService.storedPayloadMetadata().count { it.envelopeType == SupportedEnvelopeType.Session }
 
     internal companion object {
         private val inlineWorkers = listOf(

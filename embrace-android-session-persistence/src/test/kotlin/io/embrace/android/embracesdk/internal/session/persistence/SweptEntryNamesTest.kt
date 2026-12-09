@@ -14,10 +14,10 @@ import org.junit.Test
 internal class SweptEntryNamesTest {
 
     private val payloadDirs = listOf(
-        SdkDir.TELEMETRY_READY,
-        SdkDir.TELEMETRY_PENDING_SNAPSHOTS,
-        SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES,
-        SdkDir.TELEMETRY_LOG_ENVELOPES,
+        SdkDir.TelemetryReady,
+        SdkDir.TelemetryPendingSnapshots,
+        SdkDir.TelemetryPendingNativeCrashes,
+        SdkDir.TelemetryLogEnvelopes,
     )
 
     @Test
@@ -53,7 +53,7 @@ internal class SweptEntryNamesTest {
         SessionPartDirectoryVersion.entries.forEach { version ->
             listOf("", "user").forEach { id ->
                 val dirName = SessionPartDirectory(1_700_000_000_000, "uuid", id, id, version).dirName
-                val allowed = SdkDir.TELEMETRY_PENDING_SESSION_PARTS.allowedEntries
+                val allowed = SdkDir.TelemetryPendingSessionParts.allowedEntries
                 assertTrue("$dirName rejected", allowed(listOf(dirName)))
                 SessionPartFile.entries.forEach { file ->
                     assertTrue("${file.fileName} rejected", allowed(listOf(dirName, file.fileName)))

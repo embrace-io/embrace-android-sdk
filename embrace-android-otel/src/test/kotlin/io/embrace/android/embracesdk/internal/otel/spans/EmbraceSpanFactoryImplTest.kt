@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.opentelemetry.kotlin.getTracer
 import io.opentelemetry.kotlin.tracing.Tracer
 import org.junit.Assert.assertEquals
@@ -48,6 +49,7 @@ internal class EmbraceSpanFactoryImplTest(
         tracer = createSdkOtelInstance(
             clock = openTelemetryClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 export { FakeSpanProcessor() }
             },

@@ -32,37 +32,40 @@ internal class VitalsActivityListenerTest {
 
     private val fakeStrategy = object : FrameMetricsStrategy {
         override fun vsyncNanos(frameMetrics: FrameMetrics): Long = 0L
-        override fun jankNanos(frameMetrics: FrameMetrics): Long = 0L
+        override fun frameStartNanos(frameMetrics: FrameMetrics): Long = 0L
+        override fun jankBudgetNanos(frameMetrics: FrameMetrics): Long = Long.MAX_VALUE
         override fun frameIntervalNanos(frameMetrics: FrameMetrics): Long = 0L
     }
 
     private lateinit var args: FakeInstrumentationArgs
-    private val focalCallbacks = FakeFocalInteractionCallbacks()
+    private val focalCallbacks = FakeSignalListener()
     private lateinit var listener: VitalsActivityListener
 
     @Before
     fun setUp() {
         val application: Application = ApplicationProvider.getApplicationContext()
         args = FakeInstrumentationArgs(application)
+        focalCallbacks.subscribe(args.eventBus)
         listener = VitalsActivityListener(
-            focalCallbacks = focalCallbacks,
-            navSource = ActivityNavigationSource(callbacks = focalCallbacks),
+            navigationListener = focalCallbacks,
+            frameListeners = arrayOf(focalCallbacks),
+            navSource = ActivityNavigationSource(focalCallbacks),
             frameMetricsHandler = Handler(Looper.getMainLooper()),
             frameMetricsStrategy = fakeStrategy,
             eventBus = args.eventBus,
             errorHandler = args.errorHandler,
+            versionChecker = args.versionChecker,
         )
         listener.subscribe()
     }
 
     @Test
-    fun `onActivityResumed wraps the window callback and fires onScreenStart`() {
+    fun `onActivityResumed wraps the window callback`() {
         val activity = buildActivity(Activity::class.java).setup().get()
 
         resume(activity)
 
         assertTrue(activity.window.callback is VitalsWindowCallback)
-        assertEquals(1, focalCallbacks.screenStartCount)
         assertTrue(args.errorHandler.errorMessages.isEmpty())
     }
 
@@ -106,7 +109,7 @@ internal class VitalsActivityListenerTest {
             event.recycle()
         }
 
-        assertEquals(0, focalCallbacks.interactionStartCount)
+        assertTrue(focalCallbacks.touches.isEmpty())
     }
 
     @Test
@@ -129,16 +132,6 @@ internal class VitalsActivityListenerTest {
 
         shadowOf(Looper.getMainLooper()).idle()
         verify(exactly = 1) { window.removeOnFrameMetricsAvailableListener(any()) }
-    }
-
-    @Test
-    fun `onActivityPaused fires onScreenStop`() {
-        val activity = buildActivity(Activity::class.java).setup().get()
-        resume(activity)
-
-        pause(activity)
-
-        assertEquals(1, focalCallbacks.screenStopCount)
     }
 
     @Test
@@ -199,8 +192,7 @@ internal class VitalsActivityListenerTest {
         pause(activity)
 
         assertTrue(focalCallbacks.navigationStarts.isEmpty())
-        assertEquals(0, focalCallbacks.screenStartCount)
-        assertEquals(0, focalCallbacks.screenStopCount)
+        assertTrue(focalCallbacks.navigationEnds.isEmpty())
     }
 
     private fun create(activity: Activity, savedInstanceState: Bundle?) =

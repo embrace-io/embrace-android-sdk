@@ -8,15 +8,15 @@ enum class ThreadBlockageEvent {
     /**
      * When the thread becomes blocked (i.e. not responsive for X milliseconds)
      */
-    BLOCKED,
+    Blocked,
 
     /**
      * Invoked when the thread first becomes blocked and at regular intervals until it becomes unblocked.
      */
-    BLOCKED_INTERVAL,
+    BlockedInterval,
 
     /**
-     * When the thread becomes unblocked (i.e. responds to messages after being in the BLOCKED state)
+     * When the thread becomes unblocked (i.e. responds to messages after being in the Blocked state)
      */
-    UNBLOCKED,
+    Unblocked,
 }

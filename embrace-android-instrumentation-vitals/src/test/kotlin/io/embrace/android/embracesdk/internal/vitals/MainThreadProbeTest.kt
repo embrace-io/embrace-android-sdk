@@ -7,8 +7,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -85,21 +83,6 @@ internal class MainThreadProbeTest {
         mainLooper.idleFor(Duration.ofMillis(64))
 
         assertEquals(onTimeRuns(0, 16, 32, 48, 64), reports)
-    }
-
-    @Test
-    fun `isOverdue is true once the queued message is a threshold past due, and false after stop`() {
-        val probe = createProbe()
-        probe.start()
-
-        advance(49)
-        assertFalse(probe.isOverdue(SystemClock.uptimeMillis()))
-
-        advance(1)
-        assertTrue(probe.isOverdue(SystemClock.uptimeMillis()))
-
-        probe.stop()
-        assertFalse(probe.isOverdue(SystemClock.uptimeMillis()))
     }
 
     @Test

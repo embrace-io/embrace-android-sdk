@@ -108,6 +108,16 @@ internal class RemoteConfigStoreImplTest {
     }
 
     @Test
+    fun `an invalid stored etag is dropped on load`() {
+        val config = RemoteConfig(50)
+        store.saveResponse(ConfigHttpResponse(config, "café"))
+
+        val loaded = checkNotNull(store.loadResponse())
+        assertEquals(config, loaded.cfg)
+        assertNull(loaded.etag)
+    }
+
+    @Test
     fun `json fallback has no etag`() {
         val config = RemoteConfig(50)
         store.saveResponse(ConfigHttpResponse(config, "etag"))
@@ -194,6 +204,16 @@ internal class RemoteConfigStoreImplTest {
         // ...and the corrupt file is purged so it is never read a second time.
         assertFalse(configFile().exists())
         assertStoreFailTracked()
+    }
+
+    @Test
+    fun `empty json config is not tracked`() {
+        store.saveResponse(ConfigHttpResponse(RemoteConfig(50), "etag"))
+        cachedConfigFile().delete()
+        configFile().writeText("")
+
+        assertNull(store.loadResponse())
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test

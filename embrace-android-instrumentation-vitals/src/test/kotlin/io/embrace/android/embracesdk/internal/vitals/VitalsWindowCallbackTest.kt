@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -20,7 +21,8 @@ import org.robolectric.Robolectric.buildActivity
 internal class VitalsWindowCallbackTest {
 
     private lateinit var args: FakeInstrumentationArgs
-    private val focalCallbacks = FakeFocalInteractionCallbacks()
+    private lateinit var eventBus: EventBus
+    private val focalCallbacks = FakeSignalListener()
     private lateinit var callback: VitalsWindowCallback
     private var delegateCalls = 0
     private var delegateFocusChanges = 0
@@ -29,6 +31,8 @@ internal class VitalsWindowCallbackTest {
     fun setUp() {
         val application: Application = ApplicationProvider.getApplicationContext()
         args = FakeInstrumentationArgs(application)
+        eventBus = EventBus(args.errorHandler)
+        focalCallbacks.subscribe(eventBus)
         val activity = buildActivity(Activity::class.java).setup().get()
         val delegate = object : Window.Callback by activity.window.callback {
             override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
@@ -40,36 +44,32 @@ internal class VitalsWindowCallbackTest {
                 delegateFocusChanges++
             }
         }
-        callback = VitalsWindowCallback(delegate, focalCallbacks, OnceUiCallbackErrorTracker(args.errorHandler))
+        callback = VitalsWindowCallback(
+            delegate = delegate,
+            eventBus = eventBus,
+            navigationListener = focalCallbacks,
+            errors = OnceUiCallbackErrorTracker(args.errorHandler),
+            versionChecker = args.versionChecker,
+        )
     }
 
     @Test
-    fun `ACTION_DOWN starts an interaction at its event time and forwards to the delegate`() {
-        val result = dispatch(MotionEvent.ACTION_DOWN, eventTime = 1234L)
+    fun `every touch event is emitted as it's dispatched, then forwarded to the delegate`() {
+        val result = dispatch(MotionEvent.ACTION_DOWN, eventTime = 1_234L)
+        dispatch(MotionEvent.ACTION_MOVE, eventTime = 1_250L)
+        dispatch(MotionEvent.ACTION_UP, eventTime = 1_300L)
+        dispatch(MotionEvent.ACTION_CANCEL, eventTime = 1_400L)
 
         assertTrue(result)
-        assertEquals(1, delegateCalls)
-        assertEquals(1, focalCallbacks.interactionStartCount)
-        assertEquals(listOf(1234L), focalCallbacks.interactionStartEventTimes)
-        assertEquals(0, focalCallbacks.interactionEndCount)
+        assertEquals(4, delegateCalls)
+        val expected = listOf(
+            MotionEvent.ACTION_DOWN to 1_234L,
+            MotionEvent.ACTION_MOVE to 1_250L,
+            MotionEvent.ACTION_UP to 1_300L,
+            MotionEvent.ACTION_CANCEL to 1_400L,
+        )
+        assertEquals(expected, focalCallbacks.touches)
         assertTrue(args.errorHandler.errorMessages.isEmpty())
-    }
-
-    @Test
-    fun `ACTION_UP ends an interaction and is a committed tap`() {
-        dispatch(MotionEvent.ACTION_UP)
-
-        assertEquals(1, focalCallbacks.interactionEndCount)
-        assertEquals(1, focalCallbacks.tapCount)
-        assertEquals(0, focalCallbacks.interactionStartCount)
-    }
-
-    @Test
-    fun `ACTION_CANCEL ends an interaction but is not a tap`() {
-        dispatch(MotionEvent.ACTION_CANCEL)
-
-        assertEquals(1, focalCallbacks.interactionEndCount)
-        assertEquals(0, focalCallbacks.tapCount)
     }
 
     @Test
@@ -89,16 +89,6 @@ internal class VitalsWindowCallbackTest {
     }
 
     @Test
-    fun `ACTION_MOVE is a liveness signal, not a start or end, and still forwards to the delegate`() {
-        dispatch(MotionEvent.ACTION_MOVE)
-
-        assertEquals(1, focalCallbacks.interactionMoveCount)
-        assertEquals(0, focalCallbacks.interactionStartCount)
-        assertEquals(0, focalCallbacks.interactionEndCount)
-        assertEquals(1, delegateCalls)
-    }
-
-    @Test
     fun `closed callback reports nothing but still forwards to the delegate`() {
         callback.close()
         assertTrue(dispatch(MotionEvent.ACTION_DOWN))
@@ -108,10 +98,7 @@ internal class VitalsWindowCallbackTest {
 
         assertEquals(3, delegateCalls)
         assertEquals(1, delegateFocusChanges)
-        assertEquals(0, focalCallbacks.interactionStartCount)
-        assertEquals(0, focalCallbacks.interactionMoveCount)
-        assertEquals(0, focalCallbacks.interactionEndCount)
-        assertEquals(0, focalCallbacks.tapCount)
+        assertTrue(focalCallbacks.touches.isEmpty())
         assertEquals(0, focalCallbacks.windowFocusedCount)
     }
 
@@ -121,19 +108,25 @@ internal class VitalsWindowCallbackTest {
         assertTrue(windowCallback.dispatchTouchEvent(null))
 
         assertEquals(1, delegateCalls)
-        assertEquals(0, focalCallbacks.interactionStartCount)
+        assertTrue(focalCallbacks.touches.isEmpty())
     }
 
     @Test
-    fun `a callback that throws repeatedly tracks one error and still forwards to the delegate`() {
+    fun `a navigation listener that throws repeatedly tracks one error and still forwards to the delegate`() {
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)
-        val throwing = object : FocalInteractionCallbacks by focalCallbacks {
-            override fun onInteractionStart(eventTime: Long) = error("boom")
+        val throwing = object : NavigationListener {
+            override fun onWindowFocused() = error("boom")
         }
-        callback = VitalsWindowCallback(callback, throwing, OnceUiCallbackErrorTracker(errorHandler))
-        repeat(3) { dispatch(MotionEvent.ACTION_DOWN) }
+        callback = VitalsWindowCallback(
+            delegate = callback,
+            eventBus = eventBus,
+            navigationListener = throwing,
+            errors = OnceUiCallbackErrorTracker(errorHandler),
+            versionChecker = args.versionChecker,
+        )
+        repeat(3) { callback.onWindowFocusChanged(true) }
 
-        assertEquals(3, delegateCalls)
+        assertEquals(3, delegateFocusChanges)
         assertEquals(listOf(SdkErrorType.UiCallbackFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
     }
 

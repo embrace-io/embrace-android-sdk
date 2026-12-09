@@ -31,8 +31,8 @@ import io.embrace.android.embracesdk.testframework.assertions.JsonComparator.com
 import io.embrace.android.embracesdk.testframework.assertions.JsonComparator.removeAttributes
 import io.embrace.android.embracesdk.testframework.assertions.JsonComparator.sortAttributesByKey
 import io.embrace.android.embracesdk.testframework.assertions.Placeholder
-import io.embrace.android.embracesdk.testframework.server.FakeApiServer
 import io.embrace.android.embracesdk.testframework.server.FormPart
+import io.embrace.android.embracesdk.testframework.server.SdkDeliveryDecoder
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import org.json.JSONObject
@@ -43,7 +43,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import java.io.File
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.TimeoutException
 
 /**
@@ -53,7 +52,7 @@ import java.util.concurrent.TimeoutException
 internal class EmbracePayloadAssertionInterface(
     internal val serializer: PlatformSerializer,
     private val deliveryTracer: DeliveryTracer,
-    private val apiServer: FakeApiServer?,
+    private val deliveryDecoder: SdkDeliveryDecoder?,
     private val sdkStorage: () -> SdkStorage,
     private val sdkStateSupplier: () -> SdkState,
 ) {
@@ -91,7 +90,7 @@ internal class EmbracePayloadAssertionInterface(
         expectedSize: Int,
         logsOrderedByTimestamp: Boolean,
     ): List<Envelope<LogPayload>> {
-        val supplier = { checkNotNull(apiServer).getLogEnvelopes() }
+        val supplier = { checkNotNull(deliveryDecoder).getLogEnvelopes() }
         try {
             val envelopes = retrievePayload(expectedSize = expectedSize, supplier = supplier)
             if (logsOrderedByTimestamp) {
@@ -121,7 +120,7 @@ internal class EmbracePayloadAssertionInterface(
     private fun retrieveAttachments(
         expectedSize: Int,
     ): List<List<FormPart>> {
-        val supplier = { checkNotNull(apiServer).getAttachments() }
+        val supplier = { checkNotNull(deliveryDecoder).getAttachments() }
         try {
             return retrievePayload(expectedSize = expectedSize, supplier = supplier)
         } catch (exc: TimeoutException) {
@@ -139,7 +138,7 @@ internal class EmbracePayloadAssertionInterface(
      */
     internal fun getSessionEnvelopes(
         expectedSize: Int,
-        state: ProcessState = ProcessState.FOREGROUND,
+        state: ProcessState = ProcessState.Foreground,
         waitTimeMs: Int = WAIT_TIME_MS,
         assertOrdering: Boolean = true,
     ): List<Envelope<SessionPartPayload>> {
@@ -150,14 +149,14 @@ internal class EmbracePayloadAssertionInterface(
      * Asserts a single session was completed by the SDK.
      */
     internal fun getSingleSessionEnvelope(
-        state: ProcessState = ProcessState.FOREGROUND,
+        state: ProcessState = ProcessState.Foreground,
     ): Envelope<SessionPartPayload> = getSessionEnvelopes(1, state).single()
 
     private fun retrieveSessionEnvelopes(
         expectedSize: Int, processState: ProcessState, waitTimeMs: Int, assertOrdering: Boolean,
     ): List<Envelope<SessionPartPayload>> {
         val supplier = {
-            checkNotNull(apiServer).getSessionEnvelopes()
+            checkNotNull(deliveryDecoder).getSessionEnvelopes()
                 .filter { it.findAppState() == processState }
         }
         try {
@@ -165,7 +164,7 @@ internal class EmbracePayloadAssertionInterface(
             if (assertOrdering) assertSessionsDeliveredInOrder(envelopes)
             return envelopes
         } catch (exc: TimeoutException) {
-            val envelopes = checkNotNull(apiServer).getSessionEnvelopes()
+            val envelopes = checkNotNull(deliveryDecoder).getSessionEnvelopes()
             val sessions: List<Map<String, String?>> = envelopes.map {
                 mapOf(
                     "userSessionId" to it.getUserSessionId(),
@@ -182,15 +181,14 @@ internal class EmbracePayloadAssertionInterface(
         val state = checkNotNull(attrs?.findAttributeValue(EmbSessionAttributes.EMB_STATE)) {
             "AppState not found in session payload."
         }
-        val value = state.uppercase(Locale.ENGLISH)
-        return ProcessState.valueOf(value)
+        return ProcessState.entries.single { it.description == state }
     }
 
     /*** Config ***/
 
     internal fun assertConfigRequested(expectedRequests: Int) {
         val supplier = {
-            checkNotNull(apiServer).getConfigRequests()
+            checkNotNull(deliveryDecoder).getConfigRequests()
         }
         try {
             retrievePayload(expectedSize = expectedRequests, supplier = supplier)
@@ -205,13 +203,13 @@ internal class EmbracePayloadAssertionInterface(
     /**
      * Returns the If-None-Match header of each config request, or null where it was not sent.
      */
-    internal fun getConfigRequestEtags(): List<String?> = checkNotNull(apiServer).getConfigRequestEtags()
+    internal fun getConfigRequestEtags(): List<String?> = checkNotNull(deliveryDecoder).getConfigRequestEtags()
 
     /**
      * Asserts that config was persisted on disk and returns the persisted information.
      */
     internal fun readPersistedConfigResponse(): ConfigHttpResponse {
-        val storageDir = sdkStorage().path(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = sdkStorage().path(SdkDir.RemoteConfig).toFile()
         if (!storageDir.exists()) {
             throw IllegalStateException("Config storage directory does not exist.")
         }
@@ -247,7 +245,7 @@ internal class EmbracePayloadAssertionInterface(
 
     fun Envelope<SessionPartPayload>.assertDeadPartResurrected(crashData: StoredNativeCrashData?) {
         with(checkNotNull(getSessionPartSpan())) {
-            assertEquals(Span.Status.ERROR, status)
+            assertEquals(Span.Status.Error, status)
 
             if (crashData != null) {
                 assertEquals(checkNotNull(crashData.partEnvelope).getUserSessionId(), getUserSessionId())
@@ -401,6 +399,6 @@ internal class EmbracePayloadAssertionInterface(
     }
 
     internal fun getPayloadTypesHeaders(): List<String> {
-        return checkNotNull(apiServer).getPayloadTypesHeaders()
+        return checkNotNull(deliveryDecoder).getPayloadTypesHeaders()
     }
 }

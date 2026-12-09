@@ -35,7 +35,7 @@ fun assertOtelLogReceived(
     logReceived?.let { log ->
         assertEquals(expectedEmbType, log.attributes?.find { it.key == "emb.type" }?.data)
         assertEquals(expectedMessage, log.body)
-        assertEquals(expectedSeverityNumber.severityNumber, log.severityNumber)
+        assertEquals(expectedSeverityNumber.value, log.severityNumber)
         assertEquals(expectedSeverityText ?: expectedSeverityNumber.name, log.severityText)
         assertEquals(expectedTimeMs.millisToNanos(), log.timeUnixNano)
         if (hasSession) {
@@ -63,11 +63,17 @@ fun assertOtelLogReceived(
     }
 }
 
+fun getSeverityText(severity: Severity): String = when (severity) {
+    Severity.Info -> "INFO"
+    Severity.Warning -> "WARNING"
+    Severity.Error -> "ERROR"
+}
+
 fun getOtelSeverity(severity: Severity): SeverityNumber {
     return when (severity) {
-        Severity.INFO -> SeverityNumber.INFO
-        Severity.WARNING -> SeverityNumber.WARN
-        Severity.ERROR -> SeverityNumber.ERROR
+        Severity.Info -> SeverityNumber.INFO
+        Severity.Warning -> SeverityNumber.WARN
+        Severity.Error -> SeverityNumber.ERROR
     }
 }
 

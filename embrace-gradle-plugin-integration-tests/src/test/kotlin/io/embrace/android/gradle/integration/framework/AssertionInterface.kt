@@ -13,6 +13,7 @@ import io.embrace.android.gradle.plugin.network.EmbraceEndpoint
 import io.embrace.android.gradle.plugin.tasks.buildinfo.BuildInfoExport
 import io.embrace.android.gradle.plugin.util.INVALID_BUILD_ID
 import io.embrace.android.gradle.plugin.util.serialization.JsonSerializer
+import io.embrace.android.testapiserver.FakeApiServer
 import kotlinx.serialization.serializer
 import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
@@ -26,7 +27,7 @@ import org.junit.Assert.assertTrue
 import java.io.File
 
 class AssertionInterface(
-    private val apiServer: FakeApiServer,
+    private val apiServer: FakeApiServer<EmbraceEndpoint>,
     val fileSystem: FileSystem,
 ) {
 
@@ -39,12 +40,12 @@ class AssertionInterface(
         internal set
 
     /**
-     * Fetches a request sent to the mock server with the given endpoint.
+     * Fetches the one request sent to the given endpoint of the fake server backend.
      */
     fun fetchRequest(endpoint: EmbraceEndpoint): RecordedRequest = fetchRequests(endpoint).single()
 
     /**
-     * Fetches all requests sent to the mock server with the given endpoint.
+     * Fetches all requests sent to the given endpoint of the fake server backend.
      */
     fun fetchRequests(endpoint: EmbraceEndpoint) = apiServer.fetchRequests(endpoint)
 
@@ -141,7 +142,7 @@ class AssertionInterface(
         testMatrix: TestMatrix = TestMatrix.MaxVersion,
         additionalAssertions: (BuildTelemetryRequest.() -> Unit)? = null,
     ) {
-        val request = fetchRequest(EmbraceEndpoint.BUILD_DATA)
+        val request = fetchRequest(EmbraceEndpoint.BuildData)
         assertHeaders(request, "application/json", null)
 
         val appIds = expectedAppIds ?: defaultAppIds(expectedVariants.size)
@@ -162,7 +163,7 @@ class AssertionInterface(
      */
     fun AssertionInterface.verifyJvmMappingRequestsSent(appIds: List<String>, buildIds: List<String>? = null) {
         if (buildIds != null) assertEquals(appIds.size, buildIds.size)
-        val requests = fetchRequests(EmbraceEndpoint.PROGUARD)
+        val requests = fetchRequests(EmbraceEndpoint.Proguard)
         assertEquals(appIds.size, requests.size)
 
         // Read all requests once and sort by app ID to handle parallel build ordering
@@ -192,7 +193,7 @@ class AssertionInterface(
     }
 
     fun AssertionInterface.verifyNoHandshakes() {
-        val handshakes = fetchRequests(EmbraceEndpoint.NDK_HANDSHAKE).map {
+        val handshakes = fetchRequests(EmbraceEndpoint.NdkHandshake).map {
             deserializeRequestBody<NdkUploadHandshakeRequest>(it)
         }
         assertEquals(0, handshakes.size)
@@ -203,7 +204,7 @@ class AssertionInterface(
         expectedArchs: List<String>,
         expectedVariants: List<String>,
     ) {
-        val handshakes = fetchRequests(EmbraceEndpoint.NDK_HANDSHAKE).map {
+        val handshakes = fetchRequests(EmbraceEndpoint.NdkHandshake).map {
             deserializeRequestBody<NdkUploadHandshakeRequest>(it)
         }
         assertEquals(expectedVariants.sorted(), handshakes.mapNotNull { it.variant }.sorted())
@@ -242,7 +243,7 @@ class AssertionInterface(
     }
 
     fun AssertionInterface.verifyNoUploads() {
-        val uploads = fetchRequests(EmbraceEndpoint.NDK).map(::readMultipartRequest)
+        val uploads = fetchRequests(EmbraceEndpoint.Ndk).map(::readMultipartRequest)
         assertEquals(0, uploads.size)
     }
 
@@ -251,7 +252,7 @@ class AssertionInterface(
         expectedArchs: List<String>,
         expectedVariants: List<String>,
     ) {
-        val uploads = fetchRequests(EmbraceEndpoint.NDK).map(::readMultipartRequest)
+        val uploads = fetchRequests(EmbraceEndpoint.Ndk).map(::readMultipartRequest)
         val expectedLibsSize = expectedLibs.size
         val expectedArchsSize = expectedArchs.size
         val expectedVariantsSize = expectedVariants.size

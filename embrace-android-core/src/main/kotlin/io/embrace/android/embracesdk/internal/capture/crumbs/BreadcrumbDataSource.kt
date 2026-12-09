@@ -28,7 +28,7 @@ class BreadcrumbDataSource(
         return if (input == null || input.length < BREADCRUMB_MESSAGE_MAX_LENGTH) {
             input
         } else {
-            telemetryService.trackAppliedLimit("breadcrumb_message", AppliedLimitType.TRUNCATE_STRING)
+            telemetryService.trackAppliedLimit("breadcrumb_message", AppliedLimitType.TruncateString)
             input.take(BREADCRUMB_MESSAGE_MAX_LENGTH - 3) + "..."
         }
     }

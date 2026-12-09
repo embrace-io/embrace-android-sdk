@@ -41,10 +41,10 @@ sealed class SchemaType(
      */
     fun attributes(): Map<String, Any> {
         val sendMode = telemetryType.sendMode
-        return if (sendMode == SendMode.DEFAULT) {
+        return if (sendMode == SendMode.Default) {
             schemaAttributes
         } else {
-            schemaAttributes.plus(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to sendMode.name)
+            schemaAttributes.plus(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to sendMode.value)
         }
     }
 
@@ -62,11 +62,11 @@ sealed class SchemaType(
         telemetryType = EmbType.Ux.View,
         fixedObjectName = "screen-view",
     ) {
-        override val schemaAttributes: Map<String, String> = mutableMapOf(
+        override val schemaAttributes: Map<String, Any> = mutableMapOf<String, Any>(
             EmbViewAttributes.VIEW_NAME to viewName,
         ).apply {
             if (isManual) {
-                put(EmbCommonAttributes.EMB_MANUAL_INSTRUMENTATION, true.toString())
+                put(EmbCommonAttributes.EMB_MANUAL_INSTRUMENTATION, true)
             }
         }
     }
@@ -163,10 +163,9 @@ sealed class SchemaType(
         ).toNonNullMap()
     }
 
-    class NetworkRequest(networkRequestAttrs: Map<String, String>) : SchemaType(EmbType.Performance.Network) {
-        // EmbraceNetworkRequest needs to stay in embrace-android-sdk module as it's a public API,
-        // so pass a map of attributes directly.
-        override val schemaAttributes: Map<String, String> = networkRequestAttrs
+    class NetworkRequest(networkRequestAttrs: Map<String, Any>) : SchemaType(EmbType.Performance.Network) {
+        // Network request models live in modules this one can't depend on, so pass a map of attributes directly.
+        override val schemaAttributes: Map<String, Any> = networkRequestAttrs
     }
 
     class Log(attributes: TelemetryAttributes) : SchemaType(EmbType.System.Log) {
@@ -220,22 +219,22 @@ sealed class SchemaType(
     ) : SchemaType(
         telemetryType = EmbType.System.NetworkCapturedRequest,
     ) {
-        override val schemaAttributes: Map<String, String> = mapOf(
+        override val schemaAttributes: Map<String, Any> = mapOf(
             EmbNetworkCapturedRequestAttributes.DURATION to duration.toString(),
             EmbNetworkCapturedRequestAttributes.END_TIME to endTime.toString(),
             HttpAttributes.HTTP_REQUEST_METHOD to httpMethod,
             UrlAttributes.URL_FULL to matchedUrl,
             EmbNetworkCapturedRequestAttributes.NETWORK_ID to networkId,
             EmbNetworkCapturedRequestAttributes.REQUEST_BODY to requestBody,
-            HttpAttributes.HTTP_REQUEST_BODY_SIZE to requestBodySize.toString(),
+            HttpAttributes.HTTP_REQUEST_BODY_SIZE to requestBodySize,
             EmbNetworkCapturedRequestAttributes.REQUEST_QUERY to requestQuery,
             HttpAttributes.HTTP_REQUEST_HEADER to requestQueryHeaders.toString(),
             EmbNetworkCapturedRequestAttributes.REQUEST_SIZE to requestSize.toString(),
             EmbNetworkCapturedRequestAttributes.RESPONSE_BODY to responseBody,
-            HttpAttributes.HTTP_RESPONSE_BODY_SIZE to responseBodySize.toString(),
+            HttpAttributes.HTTP_RESPONSE_BODY_SIZE to responseBodySize,
             HttpAttributes.HTTP_RESPONSE_HEADER to responseHeaders.toString(),
             EmbNetworkCapturedRequestAttributes.RESPONSE_SIZE to responseSize.toString(),
-            HttpAttributes.HTTP_RESPONSE_STATUS_CODE to responseStatus.toString(),
+            HttpAttributes.HTTP_RESPONSE_STATUS_CODE to responseStatus,
             EmbNetworkCapturedRequestAttributes.START_TIME to startTime.toString(),
             EmbNetworkCapturedRequestAttributes.URL to url,
             ExceptionAttributes.EXCEPTION_MESSAGE to errorMessage,
@@ -276,19 +275,17 @@ sealed class SchemaType(
         idleThresholdMs: Long,
         heldIdleThresholdMs: Long,
         jankHeuristicMultiplier: Double,
-        frameTraceBase64: String? = null,
     ) : SchemaType(
         telemetryType = EmbType.Performance.Smoothness,
         fixedObjectName = "smoothness",
     ) {
-        override val schemaAttributes: Map<String, String> = mapOf(
+        override val schemaAttributes: Map<String, Any> = mapOf(
             EmbSmoothnessAttributes.SMOOTHNESS_OUTCOME to outcome,
-            EmbSmoothnessAttributes.SMOOTHNESS_FRAME_COUNT to frameCount.toString(),
-            EmbSmoothnessAttributes.SMOOTHNESS_NORMALIZED_DROPPED_FRAMES to normalizedDroppedFrames.toString(),
-            EmbSmoothnessAttributes.SMOOTHNESS_IDLE_THRESHOLD_MS to idleThresholdMs.toString(),
-            EmbSmoothnessAttributes.SMOOTHNESS_HELD_IDLE_THRESHOLD_MS to heldIdleThresholdMs.toString(),
-            EmbSmoothnessAttributes.SMOOTHNESS_JANK_HEURISTIC_MULTIPLIER to jankHeuristicMultiplier.toString(),
-            EmbSmoothnessAttributes.SMOOTHNESS_FRAME_TRACE to frameTraceBase64,
+            EmbSmoothnessAttributes.SMOOTHNESS_FRAME_COUNT to frameCount,
+            EmbSmoothnessAttributes.SMOOTHNESS_NORMALIZED_DROPPED_FRAMES to normalizedDroppedFrames,
+            EmbSmoothnessAttributes.SMOOTHNESS_IDLE_THRESHOLD_MS to idleThresholdMs,
+            EmbSmoothnessAttributes.SMOOTHNESS_HELD_IDLE_THRESHOLD_MS to heldIdleThresholdMs,
+            EmbSmoothnessAttributes.SMOOTHNESS_JANK_HEURISTIC_MULTIPLIER to jankHeuristicMultiplier,
         ).toNonNullMap()
     }
 
@@ -309,15 +306,15 @@ sealed class SchemaType(
         telemetryType = EmbType.Performance.ScreenLoad,
         fixedObjectName = "screen-load",
     ) {
-        override val schemaAttributes: Map<String, String> = mapOf(
+        override val schemaAttributes: Map<String, Any> = mapOf(
             EmbViewAttributes.VIEW_NAME to screenName,
             EmbScreenLoadAttributes.SCREEN_LOAD_OUTCOME to outcome,
-            EmbScreenLoadAttributes.SCREEN_LOAD_NAV_START_DELAY_MS to navStartDelayMs.toString(),
-            EmbScreenLoadAttributes.SCREEN_LOAD_NAV_DURATION_MS to navDurationMs.toString(),
-            EmbScreenLoadAttributes.SCREEN_LOAD_FIRST_FRAME_DURATION_MS to firstFrameDurationMs.toString(),
-            EmbScreenLoadAttributes.SCREEN_LOAD_IDLE_THRESHOLD_MS to idleThresholdMs.toString(),
-            EmbScreenLoadAttributes.SCREEN_LOAD_TIMEOUT_MS to timeoutMs.toString(),
-            EmbScreenLoadAttributes.SCREEN_LOAD_NAV_TIMEOUT_MS to navTimeoutMs.toString(),
+            EmbScreenLoadAttributes.SCREEN_LOAD_NAV_START_DELAY_MS to navStartDelayMs,
+            EmbScreenLoadAttributes.SCREEN_LOAD_NAV_DURATION_MS to navDurationMs,
+            EmbScreenLoadAttributes.SCREEN_LOAD_FIRST_FRAME_DURATION_MS to firstFrameDurationMs,
+            EmbScreenLoadAttributes.SCREEN_LOAD_IDLE_THRESHOLD_MS to idleThresholdMs,
+            EmbScreenLoadAttributes.SCREEN_LOAD_TIMEOUT_MS to timeoutMs,
+            EmbScreenLoadAttributes.SCREEN_LOAD_NAV_TIMEOUT_MS to navTimeoutMs,
         )
     }
 
@@ -336,14 +333,14 @@ sealed class SchemaType(
         telemetryType = EmbType.Performance.InteractionResponsiveness,
         fixedObjectName = "interaction-responsiveness",
     ) {
-        override val schemaAttributes: Map<String, String> = mapOf(
+        override val schemaAttributes: Map<String, Any> = mapOf(
             EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_OUTCOME to outcome,
-            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS to dispatchDelayMs?.toString(),
-            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS to longestBlockMs.toString(),
-            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS to totalBlockedMs.toString(),
-            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT to blockCount.toString(),
-            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS to blockThresholdMs.toString(),
-            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_PROBE_INTERVAL_MS to probeIntervalMs.toString(),
+            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS to dispatchDelayMs,
+            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS to longestBlockMs,
+            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS to totalBlockedMs,
+            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT to blockCount,
+            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS to blockThresholdMs,
+            EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_PROBE_INTERVAL_MS to probeIntervalMs,
         ).toNonNullMap()
     }
 
@@ -399,14 +396,14 @@ sealed class SchemaType(
         initialValue: Status,
     ) : State<NetworkState.Status>(initialValue, "network") {
         enum class Status(private val value: String) {
-            NOT_REACHABLE(EmbNetworkStateAttributes.NetworkStatusValues.NOT_REACHABLE),
-            UNVERIFIED(EmbNetworkStateAttributes.NetworkStatusValues.UNVERIFIED),
-            WIFI(EmbNetworkStateAttributes.NetworkStatusValues.WIFI),
-            WIFI_CONNECTING(EmbNetworkStateAttributes.NetworkStatusValues.WIFI_CONNECTING),
-            WAN(EmbNetworkStateAttributes.NetworkStatusValues.WAN),
-            WAN_CONNECTING(EmbNetworkStateAttributes.NetworkStatusValues.WAN_CONNECTING),
-            UNKNOWN(EmbNetworkStateAttributes.NetworkStatusValues.UNKNOWN),
-            UNKNOWN_CONNECTING(EmbNetworkStateAttributes.NetworkStatusValues.UNKNOWN_CONNECTING),
+            NotReachable(EmbNetworkStateAttributes.NetworkStatusValues.NOT_REACHABLE),
+            Unverified(EmbNetworkStateAttributes.NetworkStatusValues.UNVERIFIED),
+            Wifi(EmbNetworkStateAttributes.NetworkStatusValues.WIFI),
+            WifiConnecting(EmbNetworkStateAttributes.NetworkStatusValues.WIFI_CONNECTING),
+            Wan(EmbNetworkStateAttributes.NetworkStatusValues.WAN),
+            WanConnecting(EmbNetworkStateAttributes.NetworkStatusValues.WAN_CONNECTING),
+            Unknown(EmbNetworkStateAttributes.NetworkStatusValues.UNKNOWN),
+            UnknownConnecting(EmbNetworkStateAttributes.NetworkStatusValues.UNKNOWN_CONNECTING),
             ;
 
             override fun toString(): String = value
@@ -416,9 +413,9 @@ sealed class SchemaType(
     class PowerState(initialValue: PowerMode) :
         State<PowerState.PowerMode>(initialValue, "power") {
         enum class PowerMode(private val value: String) {
-            NORMAL(EmbPowerStateAttributes.PowerModeValues.NORMAL),
-            LOW(EmbPowerStateAttributes.PowerModeValues.LOW),
-            UNKNOWN(EmbPowerStateAttributes.PowerModeValues.UNKNOWN),
+            Normal(EmbPowerStateAttributes.PowerModeValues.NORMAL),
+            Low(EmbPowerStateAttributes.PowerModeValues.LOW),
+            Unknown(EmbPowerStateAttributes.PowerModeValues.UNKNOWN),
             ;
 
             override fun toString(): String = value

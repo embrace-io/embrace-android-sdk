@@ -3,7 +3,7 @@
 Conventions and rules for AI coding agents and human contributors. Distilled from `CONTRIBUTING.md`, `buildSrc/`,
 `config/detekt/`, `.editorconfig`, module READMEs and build scripts; update this file when those change.
 
-> **Last update**: October 22 2026.
+> **Last update**: December 1 2026.
 
 ## Project Overview
 
@@ -26,7 +26,7 @@ tests, and the `embrace-android-sdk` integration tests) plus one Gradle plugin i
 ### Other Commands
 
 ```bash
-./gradlew apiDump                                     # update public API dumps
+./gradlew updateKotlinAbi                             # update public ABI dumps
 CI=true ./gradlew koverXmlReport -Pembrace.coverage   # coverage (Kover only applies with CI set)
 cd examples/ExampleApp && ./gradlew bundleRelease     # build the example app
 
@@ -35,6 +35,35 @@ scripts/analyse-trace.sh <trace.perfetto.gz>          # analyse one perfetto tra
 scripts/analyse-trace-iterations.sh perf/macrobenchmark/<device>                      # one report per run
 scripts/compare-trace-iterations.sh perf/macrobenchmark/<base> perf/macrobenchmark/<candidate>
 ```
+
+### Environment
+
+- `verify` needs the Android SDK (`ANDROID_HOME` or `local.properties`), JDK 21 for Gradle, and JDK 17 and 21 for the
+  Gradle plugin integration tests. Locally, point `LOCAL_JAVA_17_PATH` and `LOCAL_JAVA_21_PATH` at them; CI's x64
+  runners set `JAVA_HOME_17_X64` / `JAVA_HOME_21_X64`, which take precedence. Without either, `sanityTest` fails with
+  "No JDK path supplied".
+- Semantic-convention generation (`:embrace-android-semconv:generateEmbraceSemanticConventions`) needs the `weaver` CLI
+  on `PATH` at the version `embrace-android-semconv/versions.env` pins (`WEAVER_VERSION`), from
+  [weaver's releases](https://github.com/open-telemetry/weaver/releases); CI installs the same pin.
+
+### Instrumented Tests
+
+Instrumented tests (`src/androidTest`) run on a device or an emulator. An x86_64 emulator without KVM, running in
+software, passes them too, several times slower; its timings mean nothing, so the benchmark modules still need a real
+device. Locally, run what CI runs, with `-Pembrace.abiFilters` set to the emulator's ABI:
+
+```bash
+./gradlew connectedCheck -x :embrace-microbenchmark:connectedCheck -x :embrace-macrobenchmark:connectedCheck \
+  -x :embrace-macrobenchmark-app:connectedCheck -Pembrace.abiFilters=x86_64
+cd examples/ExampleApp && ./gradlew connectedCheck -x :app:benchmark:connectedBenchmarkAndroidTest \
+  -x :app:benchmark:connectedBenchmarkOtelRegularAndroidTest   # and again with -PtestBuildType=otelRegular
+```
+
+In CI, `.github/workflows/android-emulator-tests.yml` runs these on an API 29 emulator. It runs on pull requests into
+`main`; for any other branch, including one stacked on another pull request, dispatch it
+(`gh workflow run android-emulator-tests.yml --ref <branch>`). Only the root project's job uploads an artifact,
+`android-emulator-.-test-results`, with the connected-test reports, `emulator_logcat.log` and the SDK's `test_failure`
+dumps; for an `examples/ExampleApp` failure, read the job's log.
 
 ## Build & Architecture
 
@@ -63,6 +92,8 @@ Formatting and style are enforced by detekt (`config/detekt/`, zero tolerance), 
 - Kotlin only. Internal code lives in `io.embrace.android.embracesdk.internal.*`; public API in non-`internal` packages.
 - Prefer `internal` visibility. Mark technically-visible internal APIs with `@InternalApi`.
 - Public APIs: prefer interfaces over concrete classes/constructors, and keep the surface minimal.
+- Extension functions for a class live in a file named after it, `<Class>Ext.kt` (for example `ClockExt.kt`,
+  `EnvelopeExt.kt`).
 - **The SDK must not crash.** Program defensively; anything thrown must be caught before it reaches the consumer.
 - **Concurrency**: no coroutines. Use `BackgroundWorker` (`embrace-android-infra`, wrapping
   `ScheduledExecutorService`) and `WorkerThreadPool`.

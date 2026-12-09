@@ -1,38 +1,33 @@
 [versions]
 
-binaryCompatibilityValidator = "0.18.2"
-agp = "9.5.1"
+agp = "9.5.3"
 junit = "4.13.2"
 dokka = "2.3.0"
-kotlinGradlePlugin = "2.4.21"
+kotlinGradlePlugin = "2.5.0"
 koverGradlePlugin = "0.9.11"
 lint = "32.3.1"
 openTelemetryCore = "1.68.0"
-# Pinned to 2.8.x: 2.9.0+ requires AGP 8.1.1 (above our minAgpVersion) and 2.11.0+ requires kotlin-stdlib 2.1.20,
-# which breaks our minimum supported Kotlin (2.0.21). See .github/dependabot.yml.
 lifecycle = "2.8.7"
 annotation = "1.11.0"
-otelKotlin = "0.10.0"
-# Pinned to 1.10.x: 1.11.0+ requires kotlin-stdlib 2.2.20, which breaks our minimum supported Kotlin (2.0.21).
+otelKotlin = "0.11.0"
 kotlinxCoroutines = "1.10.2"
 kotlinxSerialization = "1.8.1"
 # The Gradle plugin must stay on a release built with Kotlin < 2.1: Gradle 8.0.2 compiles build scripts with Kotlin 1.8,
 # which can't read 2.1 module metadata
 kotlinxSerializationGradlePlugin = "1.7.3"
 protobuf = "4.36.2"
-wire = "7.1.2"
-# Keep in step with the okio version wire-runtime brings. 3.16.0 needs kotlin-stdlib 2.2.0, which breaks our minimum
-# supported Kotlin (2.0.21).
+wire = "7.2.2"
+# Keep in step with the okio version wire-runtime brings
 okio = "3.18.2"
 # The Gradle plugin must stay on the okio OkHttp 4 brings: Gradle 8.0.2 build scripts can't read newer okio metadata.
 # Dependabot can't tell this apart from okio, so it will propose bumps to this version too: close those PRs.
 okioGradlePlugin = "3.6.0"
 profileinstaller = "1.4.1"
 okhttp = "4.12.1"
-firebase = "26.0.1"
+firebase = "26.0.2"
 compose = "1.0.5"
 robolectric = "4.17"
-mockk = "1.14.11"
+mockk = "1.14.13"
 kotlinpoet = "2.4.0"
 snakeyaml = "2.7"
 jsonSchemaValidator = "3.0.9"
@@ -40,7 +35,7 @@ androidxTest = "1.7.0"
 androidxOrchestrator = "1.6.1"
 androidxRunner = "1.7.0"
 androidxJunit = "1.3.0"
-ksp = "2.3.12"
+ksp = "2.3.14"
 appcompat = "1.8.0"
 fragment = "1.9.1"
 navigation = "2.10.2"
@@ -51,9 +46,8 @@ gradleTestKit = "8.11.1"
 zstdJni = "1.5.7-17"
 detekt = "1.23.8"
 buildconfig = "6.1.2"
-# bump aliases manually: see .github/dependabot.yml.
-agp-api = "8.1.0"
-agp-api-min = "8.0.2"
+# bump manually: see .github/dependabot.yml.
+agp-api = "8.9.1"
 smali = "3.0.10"
 bundletool = "1.18.3"
 vanniktechMavenPublish = "0.37.0"
@@ -61,14 +55,34 @@ androidxBenchmark = "1.5.0"
 # Perfetto's native trace_processor_shell, used by androidx-benchmark-traceprocessor via :embrace-analysis-cli
 perfettoTraceProcessor = "59.1"
 jvmTargetCompatibility = "11"
-kotlinCoreLibrariesVersion = "2.0.21"
+kotlinCoreLibrariesVersion = "2.2.0"
 minCompileSdk = "34"
-minAgpVersion = "8.0.2"
+# The minimum supported AGP and Gradle. The Gradle plugin enforces both, and TestMatrix.MinVersion runs on them.
+# The gradle-api library (agp-api-min) is pinned to minAgpVersion.
+minAgpVersion = "8.9.1"
+minGradleVersion = "8.11.1"
 compileSdk = "37"
-minSdk = "21"
+minSdk = "24"
+
+# Gradle plugin integration test matrix (TestMatrix in embrace-gradle-plugin-integration-tests). Locked: no library
+# references these, so Dependabot never bumps them. Move them by hand when the supported range changes.
+# MinVersion uses minAgpVersion, minGradleVersion, kotlinCoreLibrariesVersion and minCompileSdk.
+testMatrixMinJdk = "17"
+testMatrixMiddleAgp = "9.0.1"
+testMatrixMiddleGradle = "9.1.0"
+testMatrixMiddleKotlin = "2.2.10"
+testMatrixMiddleJdk = "21"
+testMatrixMiddleCompileSdk = "36"
+testMatrixMaxAgp = "9.5.3"
+testMatrixMaxGradle = "9.9.1"
+testMatrixMaxKotlin = "2.5.0"
+testMatrixMaxJdk = "21"
+testMatrixMaxCompileSdk = "37"
+# Below minGradleVersion, so the Gradle plugin must refuse to apply.
+testMatrixUnsupportedGradleAgp = "8.7.3"
+testMatrixUnsupportedGradle = "8.10.2"
 
 [libraries]
-binary-compatibility-validator = { module = "org.jetbrains.kotlinx:binary-compatibility-validator", version.ref = "binaryCompatibilityValidator" }
 detekt-gradle-plugin = { module = "io.gitlab.arturbosch.detekt:detekt-gradle-plugin", version.ref = "detekt" }
 dokka-gradle-plugin = { module = "org.jetbrains.dokka:org.jetbrains.dokka.gradle.plugin", version.ref = "dokka" }
 vanniktech-maven-publish = { module = "com.vanniktech.maven.publish:com.vanniktech.maven.publish.gradle.plugin", version.ref = "vanniktechMavenPublish" }
@@ -111,6 +125,7 @@ androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "andro
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxRunner" }
 androidx-test-orchestrator = { module = "androidx.test:orchestrator", version.ref = "androidxOrchestrator" }
 mockwebserver = { module = "com.squareup.okhttp3:mockwebserver"}
+okhttp-tls = { module = "com.squareup.okhttp3:okhttp-tls" }
 detekt-formatting = { module = "io.gitlab.arturbosch.detekt:detekt-formatting", version.ref = "detekt" }
 appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
@@ -124,7 +139,7 @@ asm-util = { module = "org.ow2.asm:asm-util", version.ref = "asmUtil" }
 gradle-test-kit = { module = "dev.gradleplugins:gradle-test-kit", version.ref = "gradleTestKit" }
 zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstdJni" }
 agp-api = { module = "com.android.tools.build:gradle-api", version.ref = "agp-api" }
-agp-api-min = { module = "com.android.tools.build:gradle-api", version.ref = "agp-api-min" }
+agp-api-min = { module = "com.android.tools.build:gradle-api", version.ref = "minAgpVersion" }
 smali-baksmali = { module = "com.android.tools.smali:smali-baksmali", version.ref = "smali" }
 smali-dexlib2 = { module = "com.android.tools.smali:smali-dexlib2", version.ref = "smali" }
 bundletool = { module = "com.android.tools.build:bundletool", version.ref = "bundletool" }
@@ -133,13 +148,13 @@ kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 kotlinx-serialization-json-okio = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json-okio", version.ref = "kotlinxSerialization" }
 kotlinx-serialization-json-gradle-plugin = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationGradlePlugin" }
-opentelemetry-kotlin = { module = "io.opentelemetry.kotlin:core", version.ref = "otelKotlin" }
 opentelemetry-kotlin-api = { module = "io.opentelemetry.kotlin:api", version.ref = "otelKotlin" }
 opentelemetry-kotlin-api-ext = { module = "io.opentelemetry.kotlin:api-ext", version.ref = "otelKotlin" }
 opentelemetry-kotlin-sdk-api = { module = "io.opentelemetry.kotlin:sdk-api", version.ref = "otelKotlin" }
 opentelemetry-kotlin-sdk = { module = "io.opentelemetry.kotlin:implementation", version.ref = "otelKotlin" }
 opentelemetry-kotlin-compat = { module = "io.opentelemetry.kotlin:compat", version.ref = "otelKotlin" }
 opentelemetry-kotlin-noop = { module = "io.opentelemetry.kotlin:noop", version.ref = "otelKotlin" }
+opentelemetry-kotlin-exporters-core = { module = "io.opentelemetry.kotlin:exporters-core", version.ref = "otelKotlin" }
 opentelemetry-kotlin-semconv = { module = "io.opentelemetry.kotlin:semconv", version.ref = "otelKotlin" }
 opentelemetry-java-aliases = { module = "io.opentelemetry.kotlin:java-typealiases", version.ref = "otelKotlin" }
 androidx-benchmark-junit4 = { group = "androidx.benchmark", name = "benchmark-junit4", version.ref = "androidxBenchmark" }

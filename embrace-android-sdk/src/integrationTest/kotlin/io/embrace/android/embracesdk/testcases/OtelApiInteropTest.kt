@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.opentelemetry.kotlin.aliases.OtelJavaAttributes
+import io.opentelemetry.kotlin.context.currentContext
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -14,9 +15,10 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 
 /**
- * Sanity checks that each API surface exports spans and logs on both the Java and Kotlin SDK implementations.
+ * Sanity checks that each API surface the SDK offers apps exports spans and logs on both the Java and Kotlin SDK
+ * implementations.
  *
- * A span and log are created using the Embrace, opentelemetry-java, and opentelemetry-kotlin APIs. Each test
+ * A span and log are created using the Embrace SDK's own, opentelemetry-java, and opentelemetry-kotlin APIs. Each test
  * runs once per [OtelSdkMode], which controls whether the 'compat' or 'regular' mode of opentelemetry-kotlin is used.
  *
  * Assertions verify the exported OTLP is the same, barring minor differences.
@@ -59,14 +61,14 @@ internal class OtelApiInteropTest(
     }
 
     private fun EmbraceActionInterface.recordKotlinApiTelemetry() {
-        val otel = embrace.getOpenTelemetryKotlin()
+        val otel = embrace.getOpenTelemetry()
         val span = otel.tracerProvider.getTracer(TRACER_NAME).startSpan(SPAN) {
             setStringAttribute(ATTR_KEY, ATTR_VALUE)
         }
         span.addEvent(EVENT) {
             setStringAttribute(ATTR_KEY, ATTR_VALUE)
         }
-        val scope = otel.context.current().storeSpan(span).attach()
+        val scope = currentContext().storeSpan(span).attach()
         otel.loggerProvider.getLogger(LOGGER_NAME).emit(body = LOG) {
             setStringAttribute(ATTR_KEY, ATTR_VALUE)
         }
@@ -75,14 +77,14 @@ internal class OtelApiInteropTest(
     }
 
     /**
-     * The Embrace API has no concept of a current span, so the log is emitted while the span is open.
+     * The Embrace SDK's own API has no concept of a current span, so the log is emitted while the span is open.
      */
     private fun EmbraceActionInterface.recordEmbraceApiTelemetry() {
         val span = checkNotNull(embrace.startSpan(SPAN))
-        span.addAttribute(ATTR_KEY, ATTR_VALUE)
+        span.setAttribute(ATTR_KEY, ATTR_VALUE)
         span.addEvent(EVENT, attributes = mapOf(ATTR_KEY to ATTR_VALUE))
-        embrace.logMessage(LOG, Severity.INFO, mapOf(ATTR_KEY to ATTR_VALUE))
-        span.stop()
+        embrace.logMessage(LOG, Severity.Info, mapOf(ATTR_KEY to ATTR_VALUE))
+        span.end()
     }
 
     private fun assertTelemetryExported(action: EmbraceActionInterface.() -> Unit) {

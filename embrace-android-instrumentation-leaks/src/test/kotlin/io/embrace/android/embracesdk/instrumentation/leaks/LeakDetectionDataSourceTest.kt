@@ -4,7 +4,9 @@ import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -15,13 +17,18 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 internal class LeakDetectionDataSourceTest {
 
+    // a real counter has counted collections by the time anything is confirmed, since confirming takes two
+    private var gcCycleCount: Long = 2L
+
     private lateinit var args: FakeInstrumentationArgs
     private lateinit var dataSource: LeakDetectionDataSource
 
     @Before
     fun setUp() {
+        gcCycleCount = 2L
         args = FakeInstrumentationArgs(RuntimeEnvironment.getApplication())
-        dataSource = LeakDetectionDataSource(args)
+        val detector = LeakDetector(args.clock, args.errorHandler) { gcCycleCount.toString() }
+        dataSource = LeakDetectionDataSource(args, detector)
 
         // nothing is tracked unless the detector is running, and this is how it is started in production
         dataSource.onDataCaptureEnabled()
@@ -33,18 +40,53 @@ internal class LeakDetectionDataSourceTest {
     }
 
     @Test
-    fun `a confirmed suspect is encoded into the memory leak suspects session attribute at session part end`() {
+    fun `a confirmed suspect is reported with the cycles it survived since the previous session part`() {
         val leaked = Any()
+        val closedAtMs = args.clock.now()
         confirmLeak(leaked, sessionIds = SESSION_IDS)
+        args.clock.tick(5000)
+
+        dataSource.onPreSessionEnd()
+        assertEquals(
+            "the confirming collection counts as one",
+            "2;part-1_session-1:activity|java.lang.Object|1",
+            encoded(),
+        )
+        assertEquals("${closedAtMs + 5000};0;part-1_session-1:activity|java.lang.Object|5000", candidates())
+
+        args.destination.attributes.clear()
+        gcCycleCount += 3
+        dataSource.onPreSessionEnd()
+        assertEquals("2;part-1_session-1:activity|java.lang.Object|3", encoded())
+        assertNull("its close time was already sent", candidates())
+
+        args.destination.attributes.clear()
+        dataSource.onPreSessionEnd()
+        assertNull("no collection since the previous part", encoded())
+        assertNull(candidates())
+
+        dataSource.leakDetector.trackOpened(leaked, OWNER)
+        gcCycleCount += 2
+        dataSource.onPreSessionEnd()
+        assertNull("a reopened suspect is no longer reported", encoded())
+    }
+
+    private fun encoded(): String? =
+        args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_SUSPECTS] as? String
+
+    private fun candidates(): String? =
+        args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_CANDIDATES] as? String
+
+    @Test
+    fun `a suspect past the tracked-suspect cap is reported as dropped in the next candidates attribute`() {
+        // held strongly for the duration of the test so that none can be collected
+        val leaked = List(LeakDetector.MAX_TRACKED_SUSPECTS + 1) { Any() }
+        leaked.forEach { confirmLeak(it, sessionIds = SESSION_IDS) }
 
         dataSource.onPreSessionEnd()
 
-        val encoded = args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_SUSPECTS]
-        assertTrue(
-            "expected the part_session group key, object type and class name; the exact cycle count isn't asserted here" +
-                " since it depends on the real GC-cycle counter - see LeakSuspectEncoderTest for that math",
-            encoded?.startsWith("part-1_session-1:activity|${leaked.javaClass.name}|") == true,
-        )
+        assertTrue(candidates()?.startsWith("${args.clock.now()};1;") == true)
+        assertEquals("2;part-1_session-1:activity|java.lang.Object|256", encoded())
     }
 
     @Test

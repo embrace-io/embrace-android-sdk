@@ -27,8 +27,8 @@ internal class NavigationTrackingServiceImplTest {
         assertEquals(SdkErrorType.SessionPartListenerFail.toString(), errorHandler.sdkErrorMessages.single().msg)
     }
 
-    private fun collect(): Map<String, String> {
-        val attributes = mutableMapOf<String, String>()
+    private fun collect(): Map<String, Any> {
+        val attributes = mutableMapOf<String, Any>()
         service.collectScreenAttributes(attributes::set)
         return attributes
     }

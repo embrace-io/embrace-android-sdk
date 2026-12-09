@@ -60,7 +60,7 @@ import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
-import io.opentelemetry.kotlin.NoopOpenTelemetry
+import io.opentelemetry.kotlin.context.currentContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -155,6 +155,7 @@ internal class RealSdkInstanceFactoryTest {
             ),
             sdkStartTimeMs = clock.now(),
             sdkInitResourceUsageTracker = SdkInitResourceUsageTracker(errorHandler),
+            userSessionListeners = emptyList(),
             overrides = overrides,
         ).also(instances::add)
     }
@@ -173,7 +174,7 @@ internal class RealSdkInstanceFactoryTest {
         val processor = checkNotNull(otelSdkConfig).logRecordProcessor
 
         val log = FakeReadWriteLogRecord()
-        processor.onEmit(log, NoopOpenTelemetry.context.current())
+        processor.onEmit(log, currentContext())
         assertTrue(log.attributes.containsKey(EmbSessionAttributes.EMB_STATE))
     }
 
@@ -198,7 +199,7 @@ internal class RealSdkInstanceFactoryTest {
     }
 
     private fun createInstanceWithPersistedConfig(cfg: RemoteConfig): RealSdkInstance {
-        val storageDir = testSdkStorage(context).dir(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = testSdkStorage(context).dir(SdkDir.RemoteConfig).toFile()
         File(storageDir, PersistedConfig.CONFIG_RESPONSE_FILE_NAME).outputStream().buffered().use { stream ->
             TestPlatformSerializer().toJson(cfg, RemoteConfig.serializer(), stream)
         }
@@ -222,6 +223,7 @@ internal class RealSdkInstanceFactoryTest {
             ),
             sdkStartTimeMs = clock.now(),
             sdkInitResourceUsageTracker = SdkInitResourceUsageTracker(errorHandler),
+            userSessionListeners = emptyList(),
             overrides = overrides,
         ).also(instances::add)
     }
@@ -260,11 +262,11 @@ internal class RealSdkInstanceFactoryTest {
             ),
         )
         createInstance(configService = configService).runInit()
-        assertEquals(ProcessState.BACKGROUND.description, emittedLogState())
+        assertEquals(ProcessState.Background.description, emittedLogState())
 
         Robolectric.buildActivity(Activity::class.java).setup()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(ProcessState.FOREGROUND.description, emittedLogState())
+        assertEquals(ProcessState.Foreground.description, emittedLogState())
     }
 
     /**
@@ -476,7 +478,7 @@ internal class RealSdkInstanceFactoryTest {
 
     private fun emittedLogState(): Any? {
         val log = FakeReadWriteLogRecord()
-        checkNotNull(otelSdkConfig).logRecordProcessor.onEmit(log, NoopOpenTelemetry.context.current())
+        checkNotNull(otelSdkConfig).logRecordProcessor.onEmit(log, currentContext())
         return log.attributes[EmbSessionAttributes.EMB_STATE]
     }
 

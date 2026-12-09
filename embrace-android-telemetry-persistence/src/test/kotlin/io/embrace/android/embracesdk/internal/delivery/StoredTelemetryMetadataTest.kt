@@ -15,10 +15,10 @@ class StoredTelemetryMetadataTest {
     }
 
     private val typeNameMap = mapOf(
-        SupportedEnvelopeType.CRASH to "p1",
-        SupportedEnvelopeType.SESSION to "p3",
-        SupportedEnvelopeType.LOG to "p5",
-        SupportedEnvelopeType.BLOB to "p7",
+        SupportedEnvelopeType.Crash to "p1",
+        SupportedEnvelopeType.Session to "p3",
+        SupportedEnvelopeType.Log to "p5",
+        SupportedEnvelopeType.Blob to "p7",
     )
 
     @Test
@@ -33,7 +33,7 @@ class StoredTelemetryMetadataTest {
                         processIdentifier = PROCESS_ID,
                         envelopeType = type,
                         complete = payloadComplete,
-                        payloadType = PayloadType.AEI,
+                        payloadType = PayloadType.Aei,
                         userSessionId = USER_SESSION_ID,
                         sessionPartId = SESSION_PART_ID,
                     ).filename,
@@ -54,7 +54,7 @@ class StoredTelemetryMetadataTest {
                         processIdentifier = PROCESS_ID,
                         envelopeType = type,
                         complete = payloadComplete,
-                        payloadType = PayloadType.AEI,
+                        payloadType = PayloadType.Aei,
                     ).filename,
                 )
             }
@@ -67,8 +67,8 @@ class StoredTelemetryMetadataTest {
             timestamp = TIMESTAMP,
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session,
             userSessionId = USER_SESSION_ID,
             sessionPartId = "",
         ).filename
@@ -122,7 +122,7 @@ class StoredTelemetryMetadataTest {
                     assertEquals(PROCESS_ID, processIdentifier)
                     assertEquals(type, envelopeType)
                     assertEquals(payloadComplete, complete)
-                    assertEquals(PayloadType.NATIVE_CRASH, payloadType)
+                    assertEquals(PayloadType.NativeCrash, payloadType)
                     assertEquals(USER_SESSION_ID, userSessionId)
                     assertEquals(SESSION_PART_ID, sessionPartId)
                 }
@@ -136,8 +136,8 @@ class StoredTelemetryMetadataTest {
         with(StoredTelemetryMetadata.fromFilename(input).getOrThrow()) {
             assertEquals("", userSessionId)
             assertEquals("", sessionPartId)
-            assertEquals(SupportedEnvelopeType.SESSION, envelopeType)
-            assertEquals(PayloadType.SESSION, payloadType)
+            assertEquals(SupportedEnvelopeType.Session, envelopeType)
+            assertEquals(PayloadType.Session, payloadType)
         }
     }
 
@@ -147,9 +147,9 @@ class StoredTelemetryMetadataTest {
             timestamp = TIMESTAMP,
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = SupportedEnvelopeType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
-            payloadType = PayloadType.SESSION,
+            payloadType = PayloadType.Session,
             userSessionId = USER_SESSION_ID,
             sessionPartId = SESSION_PART_ID,
         )
@@ -171,8 +171,8 @@ class StoredTelemetryMetadataTest {
             timestamp = TIMESTAMP,
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = SupportedEnvelopeType.CRASH,
-            payloadType = PayloadType.NATIVE_CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
+            payloadType = PayloadType.NativeCrash,
         )
         val decoded = StoredTelemetryMetadata.fromFilename(original.filename).getOrThrow()
         assertEquals("", decoded.userSessionId)

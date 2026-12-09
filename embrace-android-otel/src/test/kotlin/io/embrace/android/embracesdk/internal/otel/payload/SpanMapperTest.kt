@@ -40,7 +40,7 @@ internal class SpanMapperTest {
         assertEquals(input.name, output.name)
         assertEquals(input.startTimestamp, output.startTimeNanos)
         assertEquals(input.endTimestamp, output.endTimeNanos)
-        assertEquals(Span.Status.UNSET, checkNotNull(output.status))
+        assertEquals(Span.Status.Unset, checkNotNull(output.status))
 
         // validate event copied
         val inputEvent = input.events.single()
@@ -77,9 +77,9 @@ internal class SpanMapperTest {
         assertEquals(snapshot.name, failedSpan.name)
         assertEquals(snapshot.startTimeNanos, failedSpan.startTimeNanos)
         assertEquals(terminationTimeMs, failedSpan.endTimeNanos?.nanosToMillis())
-        assertEquals(Span.Status.ERROR, checkNotNull(failedSpan.status))
+        assertEquals(Span.Status.Error, checkNotNull(failedSpan.status))
         assertEquals(snapshot.events?.single(), failedSpan.events?.single())
-        failedSpan.assertError(ErrorCode.FAILURE)
+        failedSpan.assertError(ErrorCode.Failure)
         failedSpan.assertIsTypePerformance()
         failedSpan.assertNotPrivateSpan()
         val attributesOfFailedSpan = failedSpan.attributes?.associate { it.key to it.data } ?: emptyMap()
@@ -141,7 +141,7 @@ internal class SpanMapperTest {
         override val links: List<SpanLinkData>,
     ) : SpanData {
         override val spanKind: SpanKind = SpanKind.INTERNAL
-        override val hasEnded: Boolean = endTimestamp != null
+        override val isEnded: Boolean = endTimestamp != null
         override val droppedEventsCount: Int = 0
         override val droppedLinksCount: Int = 0
         override val droppedAttributesCount: Int = 0

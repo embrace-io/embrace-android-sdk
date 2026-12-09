@@ -3,8 +3,6 @@ package io.embrace.android.embracesdk.internal.delivery.intake
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.CRASH
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.SESSION
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
 import io.embrace.android.embracesdk.internal.delivery.scheduling.SchedulingService
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageService
@@ -20,6 +18,8 @@ import io.embrace.android.embracesdk.internal.utils.CountingOutputStream
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import io.embrace.android.embracesdk.internal.utils.TraceCounter
 import io.embrace.android.embracesdk.internal.worker.PriorityWorker
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Future
@@ -50,15 +50,15 @@ class IntakeServiceImpl(
     private val cachingTasks: MutableMap<SupportedEnvelopeType, Future<*>> = ConcurrentHashMap()
     private val lastCachedEntry: MutableMap<SupportedEnvelopeType, StoredTelemetryMetadata> = ConcurrentHashMap()
 
-    // State machine for crash teardown. Transitions are one-way: ACTIVE → CRASH_RECEIVED → SEALED.
+    // State machine for crash teardown. Transitions are one-way: Active → CrashReceived → Sealed.
     // Once a crash-terminating payload is taken we stop the scheduler and worker, and persist every complete payload
     // synchronously so it lands before the process dies. The crash teardown ends with [shutdown], which seals the service.
-    private val state = AtomicReference(State.ACTIVE)
+    private val state = AtomicReference(State.Active)
 
     override fun shutdown() {
         // The crash teardown ends here, so reject any later intake rather than store it synchronously on the caller's
         // thread in a process that survives the crash.
-        state.compareAndSet(State.CRASH_RECEIVED, State.SEALED)
+        state.compareAndSet(State.CrashReceived, State.Sealed)
         worker.shutdownAndWait(shutdownTimeoutMs)
     }
 
@@ -71,7 +71,7 @@ class IntakeServiceImpl(
         deliveryTracer?.onTake(metadata)
 
         if (metadata.isCrashTerminatingProcess() && metadata.complete) {
-            if (state.compareAndSet(State.ACTIVE, State.CRASH_RECEIVED)) {
+            if (state.compareAndSet(State.Active, State.CrashReceived)) {
                 schedulingService.shutdown()
                 // A snapshot still queued on the worker would run after the crash, possibly after the complete crashing part,
                 // so cancel it. One that is already being written can't be stopped.
@@ -81,22 +81,22 @@ class IntakeServiceImpl(
                 worker.shutdownAndWait(0)
                 return immediateFuture(processIntake(intake, metadata, staleEntry, onStored))
             }
-            return immediateFuture(IntakeResult.NOT_ATTEMPTED)
+            return immediateFuture(IntakeResult.NotAttempted)
         }
 
         // The worker is shut down once a crash is detected, so a complete payload arriving before the service is sealed must be
         // persisted synchronously (like resurrected session parts) or be unrecoverably lost. A snapshot is rejected: the
         // crashing part is either taken complete or written in place, and a snapshot of it that lands after it would be
         // resurrected as a duplicate on the next launch.
-        if (state.get() == State.CRASH_RECEIVED) {
+        if (state.get() == State.CrashReceived) {
             if (!metadata.complete) {
-                return immediateFuture(IntakeResult.NOT_ATTEMPTED)
+                return immediateFuture(IntakeResult.NotAttempted)
             }
             return immediateFuture(processIntake(intake, metadata, staleEntry, onStored))
         }
 
-        if (state.get() != State.ACTIVE) {
-            return immediateFuture(IntakeResult.NOT_ATTEMPTED)
+        if (state.get() != State.Active) {
+            return immediateFuture(IntakeResult.NotAttempted)
         }
 
         val future = worker.submit(
@@ -124,7 +124,7 @@ class IntakeServiceImpl(
 
     /**
      * Stores the payload and returns the [IntakeResult]. An attempt that throws before storage reports an outcome is
-     * [IntakeResult.NOT_ATTEMPTED], while one that throws after the payload is on disk is still [IntakeResult.STORED].
+     * [IntakeResult.NotAttempted], while one that throws after the payload is on disk is still [IntakeResult.Stored].
      */
     @Suppress("UNCHECKED_CAST")
     private fun processIntake(
@@ -133,8 +133,8 @@ class IntakeServiceImpl(
         staleEntry: StoredTelemetryMetadata?,
         onStored: (() -> Unit)?,
     ): IntakeResult {
-        var result = IntakeResult.NOT_ATTEMPTED
-        errorHandler.guardSdkCode(SdkErrorType.IntakeFail) {
+        var result = IntakeResult.NotAttempted
+        guardIntake {
             val service = when {
                 metadata.complete -> payloadStorageService
                 else -> cacheStorageService
@@ -158,16 +158,16 @@ class IntakeServiceImpl(
             // Return non-successful outcomes early.
             // A payload storage rejected may succeed in a later attempt, but one that failed won't.
             result = when (outcome) {
-                StorageOutcome.REJECTED -> IntakeResult.RETRYABLE_FAILURE
-                StorageOutcome.FAILED -> IntakeResult.PERMANENT_FAILURE
-                StorageOutcome.STORED -> IntakeResult.STORED
+                StorageOutcome.Rejected -> IntakeResult.RetryableFailure
+                StorageOutcome.Failed -> IntakeResult.PermanentFailure
+                StorageOutcome.Stored -> IntakeResult.Stored
             }
-            if (result != IntakeResult.STORED) {
-                return@guardSdkCode
+            if (result != IntakeResult.Stored) {
+                return@guardIntake
             }
 
             // the payload is now on disk, so any other copy the caller holds is safe to discard
-            errorHandler.guardSdkCode(SdkErrorType.IntakeFail) {
+            guardIntake {
                 onStored?.invoke()
             }
 
@@ -189,7 +189,7 @@ class IntakeServiceImpl(
 
             if (metadata.complete) {
                 deliveryTracer?.onPayloadIntake(metadata)
-                if (state.get() == State.ACTIVE) {
+                if (state.get() == State.Active) {
                     schedulingService.onPayloadIntake()
                 }
             } else if (!cacheableEnvelopeTypes.contains(metadata.envelopeType)) {
@@ -206,18 +206,30 @@ class IntakeServiceImpl(
         return result
     }
 
+    private inline fun guardIntake(action: () -> Unit) {
+        errorHandler.guardSdkCode(SdkErrorType.IntakeFail) {
+            try {
+                action()
+            } catch (exc: IOException) {
+                if (exc is InterruptedIOException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
+        }
+    }
+
     private fun immediateFuture(value: IntakeResult): Future<IntakeResult> = FutureTask { value }.apply { run() }
 
     private fun StoredTelemetryMetadata.isCrashTerminatingProcess(): Boolean =
-        payloadType == PayloadType.JVM_CRASH || payloadType == PayloadType.REACT_NATIVE_CRASH
+        payloadType == PayloadType.JvmCrash || payloadType == PayloadType.ReactNativeCrash
 
     private enum class State {
-        ACTIVE,
-        CRASH_RECEIVED,
-        SEALED,
+        Active,
+        CrashReceived,
+        Sealed,
     }
 
     private companion object {
-        private val cacheableEnvelopeTypes = listOf(SESSION, CRASH)
+        private val cacheableEnvelopeTypes = listOf(SupportedEnvelopeType.Session, SupportedEnvelopeType.Crash)
     }
 }

@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
  * that come from a different Activity instance than the last one processed, we assume that last one's loading has been
  * interrupted so any load traces associated with it can be abandoned.
  *
- * The start for [UiLoadType.COLD]:
+ * The start for [UiLoadType.Cold]:
  *
  * - On Android 10+, when [ActivityLifecycleCallbacks.onActivityPreCreated] is fired, denoting the activity is
  *   ready to be created. This timestamp will be before any onCreate callbacks are run.
@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicReference
  * - Android 9 and lower, when [ActivityLifecycleCallbacks.onActivityCreated] is fired, denoting the activity is in the
  *   process of being created. The timestamp will vary depending on which onCreate callback have already run.
  *
- *  The start for [UiLoadType.HOT]:
+ *  The start for [UiLoadType.Hot]:
  *
  * - On Android 10+, when [ActivityLifecycleCallbacks.onActivityPreStarted] is fired, denoting that an existing Activity instance is ready
  *   to be started
@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference
  *   process of starting. This will possibly result in some of the work to start the activity already having happened depending on the
  *   other callbacks that have been registered.
  *
- * The end for both [UiLoadType.COLD] and [UiLoadType.HOT]:
+ * The end for both [UiLoadType.Cold] and [UiLoadType.Hot]:
  *
  * - Android 6+, when the Activity's first UI frame finishes rendering and is delivered to the screen, as best as we can determine
  *
@@ -56,7 +56,7 @@ internal class UiLoadTraceEmitter(
 
     override fun create(instanceId: Int, activityName: String, timestampMs: Long, manualEnd: Boolean) {
         startTrace(
-            uiLoadType = UiLoadType.COLD,
+            uiLoadType = UiLoadType.Cold,
             instanceId = instanceId,
             activityName = activityName,
             timestampMs = timestampMs,
@@ -65,7 +65,7 @@ internal class UiLoadTraceEmitter(
         startChildSpan(
             instanceId = instanceId,
             timestampMs = timestampMs,
-            lifecycleStage = LifecycleStage.CREATE,
+            lifecycleStage = LifecycleStage.Create,
         )
     }
 
@@ -73,13 +73,13 @@ internal class UiLoadTraceEmitter(
         endChildSpan(
             instanceId = instanceId,
             timestampMs = timestampMs,
-            lifecycleStage = LifecycleStage.CREATE,
+            lifecycleStage = LifecycleStage.Create,
         )
     }
 
     override fun start(instanceId: Int, activityName: String, timestampMs: Long, manualEnd: Boolean) {
         startTrace(
-            uiLoadType = UiLoadType.HOT,
+            uiLoadType = UiLoadType.Hot,
             instanceId = instanceId,
             activityName = activityName,
             timestampMs = timestampMs,
@@ -88,7 +88,7 @@ internal class UiLoadTraceEmitter(
         startChildSpan(
             instanceId = instanceId,
             timestampMs = timestampMs,
-            lifecycleStage = LifecycleStage.START,
+            lifecycleStage = LifecycleStage.Start,
         )
     }
 
@@ -96,7 +96,7 @@ internal class UiLoadTraceEmitter(
         endChildSpan(
             instanceId = instanceId,
             timestampMs = timestampMs,
-            lifecycleStage = LifecycleStage.START,
+            lifecycleStage = LifecycleStage.Start,
         )
     }
 
@@ -105,19 +105,19 @@ internal class UiLoadTraceEmitter(
             startChildSpan(
                 instanceId = instanceId,
                 timestampMs = timestampMs,
-                lifecycleStage = LifecycleStage.RESUME,
+                lifecycleStage = LifecycleStage.Resume,
             )
         } else {
-            if (traceCompleteTrigger(instanceId) == TraceCompleteTrigger.RESUME) {
+            if (traceCompleteTrigger(instanceId) == TraceCompleteTrigger.Resume) {
                 endTrace(
                     instanceId = instanceId,
                     timestampMs = timestampMs,
                 )
-            } else if (!trackRender && traceCompleteTrigger(instanceId) == TraceCompleteTrigger.MANUAL) {
+            } else if (!trackRender && traceCompleteTrigger(instanceId) == TraceCompleteTrigger.Manual) {
                 startChildSpan(
                     instanceId = instanceId,
                     timestampMs = timestampMs,
-                    lifecycleStage = LifecycleStage.READY,
+                    lifecycleStage = LifecycleStage.Ready,
                 )
             }
         }
@@ -127,20 +127,20 @@ internal class UiLoadTraceEmitter(
         endChildSpan(
             instanceId = instanceId,
             timestampMs = timestampMs,
-            lifecycleStage = LifecycleStage.RESUME,
+            lifecycleStage = LifecycleStage.Resume,
         )
 
         val endType = traceCompleteTrigger(instanceId)
-        if (endType == TraceCompleteTrigger.RESUME) {
+        if (endType == TraceCompleteTrigger.Resume) {
             endTrace(
                 instanceId = instanceId,
                 timestampMs = timestampMs,
             )
-        } else if (!trackRender && endType == TraceCompleteTrigger.MANUAL) {
+        } else if (!trackRender && endType == TraceCompleteTrigger.Manual) {
             startChildSpan(
                 instanceId = instanceId,
                 timestampMs = timestampMs,
-                lifecycleStage = LifecycleStage.READY,
+                lifecycleStage = LifecycleStage.Ready,
             )
         }
     }
@@ -150,7 +150,7 @@ internal class UiLoadTraceEmitter(
             startChildSpan(
                 instanceId = instanceId,
                 timestampMs = timestampMs,
-                lifecycleStage = LifecycleStage.RENDER,
+                lifecycleStage = LifecycleStage.Render,
             )
         }
     }
@@ -160,23 +160,23 @@ internal class UiLoadTraceEmitter(
             endChildSpan(
                 instanceId = instanceId,
                 timestampMs = timestampMs,
-                lifecycleStage = LifecycleStage.RENDER,
+                lifecycleStage = LifecycleStage.Render,
             )
 
             val endType = traceCompleteTrigger(instanceId)
             when (endType) {
-                TraceCompleteTrigger.RENDER -> {
+                TraceCompleteTrigger.Render -> {
                     endTrace(
                         instanceId = instanceId,
                         timestampMs = timestampMs,
                     )
                 }
 
-                TraceCompleteTrigger.MANUAL -> {
+                TraceCompleteTrigger.Manual -> {
                     startChildSpan(
                         instanceId = instanceId,
                         timestampMs = timestampMs,
-                        lifecycleStage = LifecycleStage.READY,
+                        lifecycleStage = LifecycleStage.Ready,
                     )
                 }
 
@@ -186,11 +186,11 @@ internal class UiLoadTraceEmitter(
     }
 
     override fun complete(instanceId: Int, timestampMs: Long) {
-        if (traceCompleteTrigger(instanceId) == TraceCompleteTrigger.MANUAL) {
+        if (traceCompleteTrigger(instanceId) == TraceCompleteTrigger.Manual) {
             endChildSpan(
                 instanceId = instanceId,
                 timestampMs = timestampMs,
-                lifecycleStage = LifecycleStage.READY,
+                lifecycleStage = LifecycleStage.Ready,
             )
             endTrace(
                 instanceId = instanceId,
@@ -208,7 +208,7 @@ internal class UiLoadTraceEmitter(
         )
     }
 
-    override fun addAttribute(instanceId: Int, key: String, value: String) {
+    override fun addAttribute(instanceId: Int, key: String, value: Any) {
         activeTraces[instanceId]?.run {
             root.addAttribute(key, value)
         }
@@ -219,7 +219,7 @@ internal class UiLoadTraceEmitter(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
         events: List<SpanEvent>,
         errorCode: ErrorCodeAttribute?,
     ) {
@@ -266,11 +266,11 @@ internal class UiLoadTraceEmitter(
 
     private fun determineEndEvent(manualEnd: Boolean): TraceCompleteTrigger {
         return if (manualEnd) {
-            TraceCompleteTrigger.MANUAL
+            TraceCompleteTrigger.Manual
         } else if (trackRender) {
-            TraceCompleteTrigger.RENDER
+            TraceCompleteTrigger.Render
         } else {
-            TraceCompleteTrigger.RESUME
+            TraceCompleteTrigger.Resume
         }
     }
 
@@ -332,8 +332,8 @@ internal class UiLoadTraceEmitter(
      * The trigger to end a particular UI Load trace.
      */
     enum class TraceCompleteTrigger {
-        RESUME,
-        RENDER,
-        MANUAL,
+        Resume,
+        Render,
+        Manual,
     }
 }

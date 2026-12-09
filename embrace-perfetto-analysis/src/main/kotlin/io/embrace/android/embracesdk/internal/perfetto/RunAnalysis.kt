@@ -61,7 +61,7 @@ internal fun describeBenchmarks(iterations: List<IterationTrace>, indent: String
 
 private fun loadIteration(fileSystem: FileSystem, iteration: IterationTrace, operations: List<String>): StatsReport {
     val format = validateTrace(fileSystem, iteration.file)
-    if (format != TraceFormat.PERFETTO) {
+    if (format != TraceFormat.Perfetto) {
         System.err.println("${absolute(iteration.file)} is ${format.label}")
         exitProcess(EXIT_BAD_TRACE)
     }

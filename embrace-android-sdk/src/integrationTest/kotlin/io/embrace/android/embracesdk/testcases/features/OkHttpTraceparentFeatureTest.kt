@@ -44,6 +44,7 @@ internal class OkHttpTraceparentFeatureTest(
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `network span is a child of the sdk span named in the inbound traceparent`() {
         var expectedTraceId: String? = null
         var expectedParentSpanId: String? = null
@@ -58,7 +59,7 @@ internal class OkHttpTraceparentFeatureTest(
                     expectedParentSpanId = parent.spanId
 
                     executeRequest("00-${parent.traceId}-${parent.spanId}-01")
-                    parent.stop()
+                    parent.end()
                 }
             },
             assertAction = {

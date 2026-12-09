@@ -23,7 +23,6 @@ include(
     ":embrace-android-instrumentation-crash-jvm",
     ":embrace-android-instrumentation-crash-ndk",
     ":embrace-android-instrumentation-fcm",
-    ":embrace-android-instrumentation-huc",
     ":embrace-android-instrumentation-huc-lite",
     ":embrace-android-instrumentation-leaks",
     ":embrace-android-instrumentation-network-common",
@@ -45,11 +44,14 @@ include(
     ":embrace-android-otel",
     ":embrace-android-otel-fakes",
     ":embrace-android-otel-java",
+    ":embrace-android-otel-kotlin",
     ":embrace-lint",
     ":embrace-perfetto-analysis",
     ":embrace-test-common",
     ":embrace-test-fakes",
+    ":embrace-test-api-server",
     ":embrace-benchmark-common",
+    ":embrace-benchmark-endpoint",
     ":embrace-gradle-plugin",
     ":embrace-bytecode-instrumentation-tests",
     ":embrace-gradle-plugin-integration-tests",
@@ -66,7 +68,6 @@ pluginManagement {
         google()
         mavenCentral()
         gradlePluginPortal()
-        mavenLocal()
     }
 }
 
@@ -75,6 +76,10 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         gradlePluginPortal()
-        mavenLocal()
+        mavenLocal {
+            content {
+                includeGroup("io.opentelemetry.kotlin")
+            }
+        }
     }
 }

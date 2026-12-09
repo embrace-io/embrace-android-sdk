@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.session.id
 
 import android.app.ActivityManager
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeVersionChecker
 import io.embrace.android.embracesdk.fakes.fakeSessionPartToken
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.session.LifeEventType
@@ -16,7 +17,7 @@ internal class SessionPartTrackerImplTest {
 
     @Before
     fun setUp() {
-        tracker = SessionPartTrackerImpl(lazyOf<ActivityManager?>(null), FakeErrorHandler())
+        tracker = SessionPartTrackerImpl(lazyOf<ActivityManager?>(null), FakeErrorHandler(), FakeVersionChecker(true))
     }
 
     @Test
@@ -28,7 +29,7 @@ internal class SessionPartTrackerImplTest {
         tracker.newActiveSessionPart(
             endSessionPartCallback = {},
             startSessionPartCallback = { newSession },
-            postTransitionProcessState = ProcessState.FOREGROUND,
+            postTransitionProcessState = ProcessState.Foreground,
         )
 
         assertEquals(newSession, tracker.getActiveSessionPart())
@@ -38,14 +39,14 @@ internal class SessionPartTrackerImplTest {
             sessionPartId = "fake",
             userSessionId = "fake-user-session-id",
             startTime = 11L,
-            processState = ProcessState.BACKGROUND,
+            processState = ProcessState.Background,
             isColdStart = false,
-            startType = LifeEventType.MANUAL,
+            startType = LifeEventType.Manual,
         )
         tracker.newActiveSessionPart(
             endSessionPartCallback = {},
             startSessionPartCallback = { anotherSession },
-            postTransitionProcessState = ProcessState.BACKGROUND,
+            postTransitionProcessState = ProcessState.Background,
         )
 
         assertEquals(anotherSession, tracker.getActiveSessionPart())
@@ -54,7 +55,7 @@ internal class SessionPartTrackerImplTest {
         tracker.newActiveSessionPart(
             endSessionPartCallback = {},
             startSessionPartCallback = { null },
-            postTransitionProcessState = ProcessState.FOREGROUND,
+            postTransitionProcessState = ProcessState.Foreground,
         )
 
         assertNull(tracker.getActiveSessionPart())
@@ -81,7 +82,7 @@ internal class SessionPartTrackerImplTest {
                     callbackInvocations.add("new-session")
                     newSessions[i]
                 },
-                postTransitionProcessState = ProcessState.FOREGROUND,
+                postTransitionProcessState = ProcessState.Foreground,
             )
         }
 

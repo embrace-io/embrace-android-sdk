@@ -32,8 +32,6 @@ internal fun EnvelopeResource.toProto(): ResourceProto = ResourceProto(
     uses_emmc_storage = usesEmmcStorage,
     hosted_platform_version = hostedPlatformVersion,
     hosted_sdk_version = hostedSdkVersion,
-    javascript_patch_number = javascriptPatchNumber,
-    unity_build_id = unityBuildId,
     react_native_bundle_id = reactNativeBundleId,
     react_native_version = reactNativeVersion,
     extras = extras,
@@ -52,10 +50,8 @@ internal fun ResourceProto.toPayload(): EnvelopeResource = EnvelopeResource(
     sdkSimpleVersion = sdk_simple_version,
     reactNativeBundleId = react_native_bundle_id,
     reactNativeVersion = react_native_version,
-    javascriptPatchNumber = javascript_patch_number,
     hostedPlatformVersion = hosted_platform_version,
     hostedSdkVersion = hosted_sdk_version,
-    unityBuildId = unity_build_id,
     deviceManufacturer = device_manufacturer,
     deviceModel = device_model,
     deviceArchitecture = device_architecture,
@@ -69,20 +65,30 @@ internal fun ResourceProto.toPayload(): EnvelopeResource = EnvelopeResource(
     numCores = num_cores,
     usesEmmcStorage = uses_emmc_storage,
     deviceSocModel = device_soc_model,
-    extras = extras,
+    extras = buildMap {
+        unity_build_id?.let { put(LEGACY_UNITY_BUILD_ID_KEY, it) }
+        javascript_patch_number?.let { put(LEGACY_JAVASCRIPT_PATCH_NUMBER_KEY, it) }
+        putAll(extras)
+    },
 )
 
+/**
+ * Files written before these values moved into [EnvelopeResource.extras] hold them in dedicated fields.
+ */
+private const val LEGACY_UNITY_BUILD_ID_KEY = "unity_build_id"
+private const val LEGACY_JAVASCRIPT_PATCH_NUMBER_KEY = "javascript_patch_number"
+
 internal fun AppFramework.toProto(): ResourceProto.AppFramework = when (this) {
-    AppFramework.NATIVE -> ResourceProto.AppFramework.NATIVE
-    AppFramework.REACT_NATIVE -> ResourceProto.AppFramework.REACT_NATIVE
-    AppFramework.UNITY -> ResourceProto.AppFramework.UNITY
-    AppFramework.FLUTTER -> ResourceProto.AppFramework.FLUTTER
+    AppFramework.Native -> ResourceProto.AppFramework.NATIVE
+    AppFramework.ReactNative -> ResourceProto.AppFramework.REACT_NATIVE
+    AppFramework.Unity -> ResourceProto.AppFramework.UNITY
+    AppFramework.Flutter -> ResourceProto.AppFramework.FLUTTER
 }
 
 internal fun ResourceProto.AppFramework.toPayload(): AppFramework? = when (this) {
     ResourceProto.AppFramework.UNSPECIFIED -> null
-    ResourceProto.AppFramework.NATIVE -> AppFramework.NATIVE
-    ResourceProto.AppFramework.REACT_NATIVE -> AppFramework.REACT_NATIVE
-    ResourceProto.AppFramework.UNITY -> AppFramework.UNITY
-    ResourceProto.AppFramework.FLUTTER -> AppFramework.FLUTTER
+    ResourceProto.AppFramework.NATIVE -> AppFramework.Native
+    ResourceProto.AppFramework.REACT_NATIVE -> AppFramework.ReactNative
+    ResourceProto.AppFramework.UNITY -> AppFramework.Unity
+    ResourceProto.AppFramework.FLUTTER -> AppFramework.Flutter
 }

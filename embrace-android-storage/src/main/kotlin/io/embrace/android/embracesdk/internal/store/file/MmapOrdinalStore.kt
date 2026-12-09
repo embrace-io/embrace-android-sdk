@@ -88,7 +88,7 @@ class MmapOrdinalStore private constructor(
          * a process death part way through can leave some of [initial] written. [stage] and [commitStaged] write
          * values atomically.
          * - Don't call it while [path] is mapped: increments through that mapping race the writes.
-         * - [initial] must not contain [Ordinal.USER_SESSION], which shares [Ordinal.SESSION]'s slot.
+         * - [initial] must not contain [Ordinal.UserSession], which shares [Ordinal.Session]'s slot.
          * - It rethrows anything [fileSystem] throws, so guard the call rather than catching only [IOException].
          */
         @Throws(IOException::class)
@@ -131,7 +131,7 @@ class MmapOrdinalStore private constructor(
         }
 
         private fun checkInitial(initial: Map<Ordinal, Int>) {
-            require(Ordinal.USER_SESSION !in initial) { "USER_SESSION shares SESSION's slot" }
+            require(Ordinal.UserSession !in initial) { "USER_SESSION shares SESSION's slot" }
         }
 
         /**

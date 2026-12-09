@@ -42,10 +42,9 @@ class BenchmarkActivity : Activity() {
     }
 
     private fun populateSession() {
-        Embrace.setUserIdentifier("benchmark-user")
-        Embrace.addUserPersona("benchmark-persona")
+        Embrace.userIdentifier = "benchmark-user"
         repeat(20) {
-            Embrace.addUserSessionProperty("property-$it", "value-$it", PropertyScope.USER_SESSION)
+            Embrace.addUserSessionProperty("property-$it", "value-$it", PropertyScope.UserSession)
             Embrace.addBreadcrumb("breadcrumb-$it")
         }
         repeat(10) { Embrace.startSpan("completed-span-$it").populate().stop() }
@@ -53,7 +52,7 @@ class BenchmarkActivity : Activity() {
     }
 
     private fun EmbraceSpan.populate(): EmbraceSpan = apply {
-        repeat(10) { addAttribute("attribute-$it", "value-$it") }
+        repeat(10) { setAttribute("attribute-$it", "value-$it") }
         repeat(5) { addEvent("event-$it") }
     }
 

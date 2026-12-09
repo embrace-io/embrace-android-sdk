@@ -6,6 +6,4 @@ package io.embrace.android.embracesdk.internal.envelope.metadata
 class HostedSdkVersionEditor(
     var hostedSdkVersion: String?,
     var hostedPlatformVersion: String?,
-    var unityBuildIdNumber: String?,
-    var javaScriptPatchNumber: String?,
 )

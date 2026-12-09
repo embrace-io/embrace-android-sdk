@@ -16,6 +16,8 @@ dependencies {
     implementation(project(":embrace-android-instrumentation-api-fakes"))
     implementation(project(":embrace-android-instrumentation-crash-ndk"))
     implementation(project(":embrace-android-envelope"))
+    implementation(project(":embrace-android-otel-kotlin"))
+    implementation(project(":embrace-android-otel-java"))
 
     compileOnly(project(":embrace-android-core"))
     compileOnly(project(":embrace-android-infra"))

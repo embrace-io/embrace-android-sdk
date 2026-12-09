@@ -31,7 +31,6 @@ internal class EmbraceInternalInterfaceImplTest {
         fakeConfigService = FakeConfigService()
         resourceSource = FakeEnvelopeResourceSource()
         internalImpl = HostedSdkInternalInterfaceImpl(
-            logsApi = unimplemented(),
             configService = fakeConfigService,
             resourceSource = resourceSource,
             instrumentationRegistry = unimplemented(),

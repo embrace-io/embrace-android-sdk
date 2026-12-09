@@ -6,11 +6,6 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     id("com.android.library")
-    // Applies the kotlin-android stub defined in buildSrc so that binary-compatibility-validator's
-    // withPlugin("kotlin-android") callback fires.
-    // See https://youtrack.jetbrains.com/issue/KT-83410 and
-    // https://issuetracker.google.com/issues/470109449.
-    id("kotlin-android")
 }
 
 android {
@@ -35,6 +30,7 @@ android {
 
     val forkCount = project.testForkCount()
     val heapSize = project.testHeapSize()
+    val testTimeout = project.testTaskTimeout()
 
     testOptions {
         // Calling Android logging methods will throw exceptions if this is false
@@ -59,7 +55,7 @@ android {
                 test.jvmArgs("-Xshare:off")
                 // Robolectric needs this to emulate SDK 36+
                 test.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
-                test.timeout.set(TEST_TASK_TIMEOUT)
+                test.timeout.set(testTimeout)
 
                 // Disable test discovery failure for modules without test sources
                 test.failOnNoDiscoveredTests.set(false)
@@ -70,6 +66,9 @@ android {
     }
     kotlin {
         compilerOptions {
+            if (project.findProperty("io.embrace.android.embracesdk.internalApi.optIn") != "false") {
+                optIn.add("io.embrace.android.embracesdk.annotation.InternalApi")
+            }
             if (project.findProperty("io.opentelemetry.kotlin.optIn") == "true") {
                 optIn.add("io.opentelemetry.kotlin.ExperimentalApi")
             }
@@ -92,13 +91,14 @@ if (!file("src/androidTest").exists()) {
 
 val target = JvmTarget.JVM_11
 val coreLibrariesVersion = project.findVersion("kotlinCoreLibrariesVersion")
-val minKotlinVersion = KotlinVersion.KOTLIN_2_0
+val minKotlinVersion = KotlinVersion.KOTLIN_2_2
 
 kotlin.compilerOptions {
     apiVersion.set(minKotlinVersion)
     languageVersion.set(minKotlinVersion)
     jvmTarget.set(target)
     allWarningsAsErrors.set(true)
+    // Kotlin 2.5 deprecates language version 2.2; keep it so consumers on Kotlin 2.2 stay supported.
     freeCompilerArgs.add("-Xsuppress-version-warnings")
 }
 kotlin.coreLibrariesVersion = coreLibrariesVersion

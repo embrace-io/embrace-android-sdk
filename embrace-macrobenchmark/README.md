@@ -5,10 +5,10 @@ starting the next one on each. Each iteration fills the session with telemetry (
 calls `Embrace.endUserSession()` (`session-end`), then waits ~2s for the SDK's queued persistence
 writes so they land in the trace.
 
-Every benchmark except `ResurrectionBenchmark` runs once per opentelemetry-kotlin implementation
-(`compat` and `regular`), which appear as a suffix on the test name, e.g. `sessionEnd[compat]`.
-`ResurrectionBenchmark` runs in `compat` mode only, and its test names carry the fixture instead,
-e.g. `resurrect[large_part]`.
+Every benchmark runs once per opentelemetry-kotlin implementation (`compat` and `regular`), which appear
+as a suffix on the test name, e.g. `sessionEnd[compat]`. `ResurrectionBenchmark` also runs once per
+persistence mode, and its test names carry the fixture and both modes, e.g.
+`resurrect[large_part-multi-file-compat]`.
 
 `SessionBenchmark` wipes app data per iteration because the SDK restores a persisted user session in a
 new process and declines a manual end for an iteration that inherits one. The app depends on
@@ -38,7 +38,7 @@ scripts/macrobenchmark.sh --out perf/macrobenchmark/otel-init \
 ```
 
 `ResurrectionBenchmark` measures what resurrecting the session part a dead app instance left on disk costs
-the next launch, in multi-file persistence mode. What that costs grows with how much the part holds, so each
+the next launch, in each persistence mode. What that costs grows with how much the part holds, so each
 of `ResurrectionScenarios` leaves one dead part of a different size: `small_part`, `medium_part`, `large_part`, and
 `capped_part`, which fills the SDK's default limits per session part (500 spans created through its API, 2000
 network requests and 100 each of breadcrumbs and session properties). Each part records requests through
@@ -47,24 +47,18 @@ and leaves spans running when its app instance dies. The benchmark records the f
 that runs the scenario and is killed once the SDK has written it. Before every iteration, a launch that does
 not start the SDK restores the recorded part; the measured launch then cold-starts the SDK and waits until
 the part has been resurrected. It reports `emb-sdk-start` (the SDK's start on the main
-thread), `emb-mf-read-session-parts` and `emb-resurrect-payloads` (the background worker's reading and
-resurrecting, whose sum is its wall clock time), and the app's peak Java heap and resident memory. The
-memory figures need the `memory` capture profile, so the benchmark refuses to run under any other. It
+thread), `emb-mf-read-session-parts` and `emb-resurrect-payloads` (the background worker resurrecting the
+part from multi-file mode's files or from single-file mode's cached payload; their sum is its wall clock
+time), and the app's peak Java heap and resident memory. The memory figures need the `memory` capture
+profile, so the benchmark refuses to run under any other, and they only compare between modes and fixtures
+on one device: how a device reports them differs across Android versions. It
 runs 10 iterations a fixture, a pass; a
-comparison should take its repetition from several passes (see the campaign below) rather than from
-more iterations in one. Pass `-e resurrection.iterations N` to `am instrument`, or
-`--gradle-arg -Pandroid.testInstrumentationRunnerArguments.resurrection.iterations=N`, to change it:
+comparison should take its repetition from several passes rather than from more iterations in one.
+Pass `-e resurrection.iterations N` to `am instrument`, or `--gradle-arg -Pandroid.testInstrumentationRunnerArguments.resurrection.iterations=N`, to change it:
 
 ```bash
 scripts/macrobenchmark.sh --out perf/macrobenchmark/resurrection --capture memory \
     --test io.embrace.android.embracesdk.macrobenchmark.ResurrectionBenchmark
-```
-
-Several passes on one device, with a cool-down between them and the traces of each pass kept apart:
-
-```bash
-tools/startup fleet-campaign --serial SERIAL --out OUT --passes 4 --harness macrobenchmark \
-    --method ResurrectionBenchmark --capture memory
 ```
 
 The two halves are usable separately: `scripts/run-macrobenchmark.sh --help` and
@@ -119,8 +113,7 @@ that lots of other data is omitted, which is what the second capture profile is 
 ### Capture profiles
 
 `--capture` picks the perfetto config a run captures with (`embrace.capture` as an instrumentation
-argument when running Gradle directly; `tools/startup fleet-campaign --harness macrobenchmark
---capture <profile>` when a campaign of several passes drives this harness). The profile is part of
+argument when running Gradle directly). The profile is part of
 what makes two runs comparable, and the trace records the config it was captured with, so the
 analysis reads which one it has rather than being told.
 
@@ -159,6 +152,27 @@ will not, such as the perfetto UI:
 unzip -p <bundle>.perfetto-trace Trace_output.pb > trace.perfetto
 ```
 
+## Embrace's server backend endpoints
+
+The app's `embrace-config.json` (`src/main`, and `src/baselineProfile` for the baseline profile build) points the
+SDK's config and data endpoints at `LocalEmbraceEndpoint` (`embrace-benchmark-endpoint`), which every benchmark and
+`BaselineProfileGenerator` serve on the device for the length of each test, so nothing leaves the device. It serves
+HTTPS on `localhost`, config on port 48711 and data on 48712, so the app does the TLS work it does against Embrace's
+servers: a handshake on each of the two connections and verification of a chain shaped like theirs. The app trusts the
+endpoint's root, which the build generates, for `localhost` alone (`src/main/res/xml/network_security_config.xml`). It
+answers the config fetch with an empty remote config (`{}`) and every delivery with 200. When a test ends, it logs what
+it answered to logcat (`adb logcat -d -s System.out:I`, the `local Embrace endpoint answered:` line).
+
+These benchmarks measure persistence, delivery, sessions and OTel setup, not the network, so they all use the local
+endpoint: it keeps them offline and makes every delivery succeed. It does its work on the device, but a warm-up
+compiles its code before each test, and in cold-start measurements its CPU didn't shift launch time or SDK start
+measurably. Cold-start benchmarks are a different case: there, the network work overlaps what's measured, and the
+ExampleApp's `StartupBenchmarks` can run against Embrace's servers instead (its KDoc says how).
+
+The remote config a launch runs with is still the one the app writes from global settings (below): the SDK reads it
+at startup, and the next launch's write replaces whatever the fetch saved. That written config has no ETag, so every
+launch fetches the config again, where a customer's app would revalidate its cached copy.
+
 ## Selecting the persistence mode and OTel implementation
 
 Without rebuilding the APK, via global settings the app reads before starting the SDK:
@@ -177,4 +191,5 @@ The app turns those into a remote config on disk, which the SDK reads at startup
 binary config cache that would otherwise take priority. Every benchmark and `BaselineProfileGenerator`
 set and clear `embrace_pct_otel_kotlin_sdk` themselves, so setting it by hand has no effect on them.
 `ResurrectionBenchmark` likewise sets and clears `embrace_pct_multi_file_persistence` itself (and the
-`embrace_benchmark_restore_fixture` setting that drives its fixture).
+`embrace_benchmark_restore_fixture` setting that drives its fixture). The other benchmarks run in whichever
+persistence mode the setting selects.

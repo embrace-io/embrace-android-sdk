@@ -45,7 +45,7 @@ internal class StartupServiceImplTest {
         startupService.setSdkStartupInfo(
             startTimeMs = startTimeMillis,
             endTimeMs = endTimeMillis,
-            endState = ProcessState.BACKGROUND,
+            endState = ProcessState.Background,
             threadName = "main",
             attributesProvider = {
                 providerInvocationCount++
@@ -87,7 +87,7 @@ internal class StartupServiceImplTest {
         startupService.setSdkStartupInfo(
             startTimeMs = 10,
             endTimeMs = 20,
-            endState = ProcessState.BACKGROUND,
+            endState = ProcessState.Background,
             threadName = "main",
         )
         startupService.recordSdkInitSpan()
@@ -101,7 +101,7 @@ internal class StartupServiceImplTest {
         startupService.setSdkStartupInfo(
             startTimeMs = 10,
             endTimeMs = 20,
-            endState = ProcessState.BACKGROUND,
+            endState = ProcessState.Background,
             threadName = "main",
             attributesProvider = { error("boom") },
         )
@@ -118,7 +118,7 @@ internal class StartupServiceImplTest {
             setSdkStartupInfo(
                 startTimeMs = 10,
                 endTimeMs = 20,
-                endState = ProcessState.BACKGROUND,
+                endState = ProcessState.Background,
                 threadName = "main",
             )
             recordSdkInitSpan()
@@ -128,7 +128,7 @@ internal class StartupServiceImplTest {
             setSdkStartupInfo(
                 startTimeMs = 20,
                 endTimeMs = 30,
-                endState = ProcessState.FOREGROUND,
+                endState = ProcessState.Foreground,
                 threadName = "main",
             )
             recordSdkInitSpan()
@@ -143,7 +143,7 @@ internal class StartupServiceImplTest {
         startupService.setSdkStartupInfo(
             startTimeMs = 10,
             endTimeMs = 20,
-            endState = ProcessState.BACKGROUND,
+            endState = ProcessState.Background,
             threadName = "main",
         )
         startupService.recordSdkInitSpan()
@@ -152,13 +152,13 @@ internal class StartupServiceImplTest {
 
     @Test
     fun `startup info available right after setting on the service`() {
-        startupService.setSdkStartupInfo(1111L, 3222L, ProcessState.BACKGROUND, "main") {
+        startupService.setSdkStartupInfo(1111L, 3222L, ProcessState.Background, "main") {
             mapOf("modules-init" to 100L).toSdkInitDurationAttributes()
         }
         assertEquals(1111L, startupService.getSdkInitStartMs())
         assertEquals(3222L, startupService.getSdkInitEndMs())
         assertEquals(2111L, startupService.getSdkStartupDuration())
-        assertEquals(mapOf("modules-init-duration-ms" to "100"), startupService.getSdkInitAttributes())
+        assertEquals(mapOf("modules-init-duration-ms" to 100L), startupService.getSdkInitAttributes())
         assertEquals(3, startupService.getAppVersionStartupCounter())
     }
 }

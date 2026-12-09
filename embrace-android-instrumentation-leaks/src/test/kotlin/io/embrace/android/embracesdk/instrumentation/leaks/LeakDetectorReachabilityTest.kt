@@ -19,7 +19,11 @@ internal class LeakDetectorReachabilityTest {
 
     @Before
     fun setUp() {
-        detector = LeakDetector(clock = { 0L }, errorHandler = FakeErrorHandler(), gcCycleCountReader = { "0" })
+        detector = LeakDetector(
+            clock = { 0L },
+            errorHandler = FakeErrorHandler(),
+            gcCycleCountReader = { "0" },
+        )
     }
 
     @Test

@@ -44,7 +44,7 @@ class OrphanSweeper(
             if (stored == null || stored > layoutVersion) {
                 errorHandler.log(
                     "Orphan sweep skipped: layout version '$contents' isn't at or below $layoutVersion",
-                    severity = ErrorHandler.Severity.WARNING,
+                    severity = ErrorHandler.Severity.Warning,
                 )
                 return false
             }

@@ -50,7 +50,7 @@ internal class FlutterInternalInterfaceTest(
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertNull(res.hostedSdkVersion)
                 assertNull(res.hostedPlatformVersion)
             }
@@ -63,14 +63,14 @@ internal class FlutterInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.flutterInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.flutterInternalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
                 }
             },
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
             }
@@ -83,15 +83,15 @@ internal class FlutterInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.flutterInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.flutterInternalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
                 }
                 recordSession()
             },
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
             }
@@ -104,19 +104,19 @@ internal class FlutterInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.flutterInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.flutterInternalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
                 }
 
                 recordSession {
-                    EmbraceInternalApi.flutterInternalInterface.setHostedPlatformVersion(null)
-                    EmbraceInternalApi.flutterInternalInterface.setHostedSdkVersion(null)
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion(null)
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion(null)
                 }
             },
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
             }
@@ -129,19 +129,19 @@ internal class FlutterInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.flutterInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.flutterInternalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
                 }
 
                 recordSession {
-                    EmbraceInternalApi.flutterInternalInterface.setHostedPlatformVersion("28.9.2")
-                    EmbraceInternalApi.flutterInternalInterface.setHostedSdkVersion("1.2.4")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.2")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.4")
                 }
             },
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.FLUTTER, res.appFramework)
+                assertEquals(AppFramework.Flutter, res.appFramework)
                 assertEquals("28.9.2", res.hostedPlatformVersion)
                 assertEquals("1.2.4", res.hostedSdkVersion)
             }

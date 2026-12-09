@@ -1,8 +1,16 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk
+
+import io.embrace.android.embracesdk.annotation.InternalApi
 
 /**
  * Represents an event in the user session lifecycle.
  */
+@Deprecated(
+    "Use io.embrace.android.embracesdk.session.UserSessionEvent instead.",
+    ReplaceWith("UserSessionEvent", "io.embrace.android.embracesdk.session.UserSessionEvent"),
+)
 public sealed class SessionStateEvent(
 
     /**
@@ -23,10 +31,10 @@ public sealed class SessionStateEvent(
      * library consumers can perform operations when a user session is brought into memory, such as setting
      * a user ID or user session properties.
      */
-    public class UserSessionActive(userSessionId: String) : SessionStateEvent(userSessionId)
+    public class UserSessionActive @InternalApi constructor(userSessionId: String) : SessionStateEvent(userSessionId)
 
     /**
      * The current user session has ended.
      */
-    public class UserSessionEnded(userSessionId: String) : SessionStateEvent(userSessionId)
+    public class UserSessionEnded @InternalApi constructor(userSessionId: String) : SessionStateEvent(userSessionId)
 }

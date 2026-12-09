@@ -1,6 +1,5 @@
 package io.embrace.android.embracesdk.instrumentation.leaks
 
-import android.os.Build
 import android.os.Debug
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
@@ -43,16 +42,7 @@ private typealias Untracked = Unit
 internal class LeakDetector(
     private val clock: Clock,
     private val errorHandler: ErrorHandler,
-    // guarded here (rather than relying on LeakDetectionInstrumentationProvider never constructing this class below API
-    // 23) so that lint's own NewApi check, which can't trace that guard through a lazily-invoked factory in another
-    // file, can see it too
-    private val gcCycleCountReader: () -> String? = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Debug.getRuntimeStat(ART_GC_COUNT_STAT)
-        } else {
-            null
-        }
-    },
+    private val gcCycleCountReader: () -> String? = { Debug.getRuntimeStat(ART_GC_COUNT_STAT) },
 ) {
     private val queue = ReferenceQueue<Any>()
 
@@ -68,7 +58,7 @@ internal class LeakDetector(
      * The number of GC cycles the runtime has performed so far, per [gcCycleCountReader]. Only meaningful as a delta
      * between two reads - see [suspects] and [onSentinelReclaimed].
      */
-    private fun currentGcCycleCount(): Long {
+    fun currentGcCycleCount(): Long {
         val value = gcCycleCountReader()?.toLongOrNull() ?: return lastKnownGcCycleCount
         lastKnownGcCycleCount = value
         return value
@@ -76,22 +66,32 @@ internal class LeakDetector(
 
     /**
      * The current stage of each tracked object: its [Sentinel] while open, the [TrackedReference] or [ConfirmedSuspect]
-     * watching it once closed, or [Untracked] once reopened. Keys are held weakly so that a collected object
-     * drops out along with its stage, and so no value may reach its own key.
+     * watching it once closed, or [Untracked] once reopened or dropped. Keys are held weakly so that a collected object
+     * drops out along with its stage, and so no value may reach its own key. That also bounds it by the tracked objects the
+     * app itself is still holding.
      */
     private val lifecycles = WeakHashMap<Any, Any>()
 
     /**
      * References waiting for their sentinel to be reclaimed. Held strongly because a [Reference] that becomes unreachable is
-     * never enqueued.
+     * never enqueued. Each leaves at the first collection that reclaims its sentinel, so this is bounded by the objects
+     * closed since then.
      */
     private val watched = HashSet<TrackedReference>()
 
     /**
      * Confirmed suspects not yet actually collected. Held strongly for the same reason as [watched]: each entry's
-     * [ConfirmedSuspect] must stay reachable itself in order to eventually be enqueued.
+     * [ConfirmedSuspect] must stay reachable itself in order to eventually be enqueued. Unlike [watched], an entry only
+     * leaves once its object is collected or reopened, so this is capped at [MAX_TRACKED_SUSPECTS] to keep an app that
+     * leaks on every navigation from growing it for the life of the process.
      */
     private val trackedSuspects = HashSet<ConfirmedSuspect>()
+
+    /**
+     * Suspects confirmed while [trackedSuspects] was full, since [takeDropped] was last called. Guarded by the
+     * [trackedSuspects] monitor.
+     */
+    private var droppedSuspectsCount = 0
 
     private val running = AtomicBoolean(false)
 
@@ -220,23 +220,30 @@ internal class LeakDetector(
 
     /**
      * A snapshot of every confirmed suspect still reachable, safe to hand outside the detector: it never carries the tracked
-     * object itself, only what [trackClosed] was given, its identity, and how many GC cycles it has survived since being
-     * confirmed.
+     * object itself, only what [trackClosed] was given, how many GC cycles it has survived between [baseCycleCount] (the
+     * count at the previous report) and [cycleCount], and whether it was confirmed since then. Suspects that survived none
+     * are left out.
      */
-    fun suspects(): List<LeakSnapshot> {
-        val cycleCount = currentGcCycleCount()
+    fun suspects(baseCycleCount: Long, cycleCount: Long): List<LeakSnapshot> {
         return synchronized(trackedSuspects) {
             trackedSuspects.mapNotNull { suspect ->
-                val referent = suspect.get() ?: return@mapNotNull null
+                if (suspect.get() == null) {
+                    return@mapNotNull null
+                }
                 // The suspectedAtCycle is captured after the first GC cycle (when a TrackedReference becomes a ConfirmedSuspect).
-                // So we +1 here so that cycle is represented in the reporting (instead of reporting a confusing 0 value).
-                val cyclesSurvived = cycleCount - suspect.suspectedAtCycle + 1
-                LeakSnapshot(
-                    suspect.trackedAtMs,
-                    suspect.token,
-                    cyclesSurvived,
-                    System.identityHashCode(referent),
-                )
+                // So one confirmed since the previous report counts from one before it, so that cycle is represented too.
+                val cyclesSurvived = cycleCount - maxOf(baseCycleCount, suspect.suspectedAtCycle - 1)
+
+                if (cyclesSurvived > 0) {
+                    LeakSnapshot(
+                        suspect.trackedAtMs,
+                        suspect.token,
+                        cyclesSurvived,
+                        suspect.suspectedAtCycle > baseCycleCount,
+                    )
+                } else {
+                    null
+                }
             }
         }
     }
@@ -294,10 +301,13 @@ internal class LeakDetector(
             return false
         }
 
-        lifecycles[referent] = to
         when (to) {
-            is TrackedReference -> watch(to)
-            is ConfirmedSuspect -> addSuspect(to)
+            is TrackedReference -> {
+                lifecycles[referent] = to
+                watch(to)
+            }
+            // a suspect past the cap is dropped and, like a reopened object, never tracked again
+            is ConfirmedSuspect -> lifecycles[referent] = if (addSuspect(to)) to else Untracked
         }
         true
     }
@@ -313,11 +323,19 @@ internal class LeakDetector(
             watched.remove(ref)
         }
 
-    private fun addSuspect(suspect: ConfirmedSuspect) {
+    /**
+     * Returns false without tracking [suspect], which is counted in [droppedSuspectsCount] instead, once [MAX_TRACKED_SUSPECTS] are
+     * already tracked.
+     */
+    private fun addSuspect(suspect: ConfirmedSuspect): Boolean =
         synchronized(trackedSuspects) {
-            trackedSuspects.add(suspect)
+            if (trackedSuspects.size >= MAX_TRACKED_SUSPECTS) {
+                droppedSuspectsCount++
+                false
+            } else {
+                trackedSuspects.add(suspect)
+            }
         }
-    }
 
     private fun removeSuspect(suspect: ConfirmedSuspect) {
         synchronized(trackedSuspects) {
@@ -336,7 +354,16 @@ internal class LeakDetector(
 
         synchronized(trackedSuspects) {
             trackedSuspects.clear()
+            droppedSuspectsCount = 0
         }
+    }
+
+    /**
+     * How many suspects were confirmed while [MAX_TRACKED_SUSPECTS] were already tracked since this was last called, and so
+     * were never tracked or reported.
+     */
+    fun takeDropped(): Int = synchronized(trackedSuspects) {
+        droppedSuspectsCount.also { droppedSuspectsCount = 0 }
     }
 
     private fun dispatch(reclaimed: Reference<*>) {
@@ -385,8 +412,8 @@ internal class LeakDetector(
      * finalization as well, and would hold the referent's memory alive until explicitly cleared; neither is needed here,
      * since nothing but bookkeeping happens once a suspect is gone.
      *
-     * [get] doubles as the live read [suspects] uses for the identity hashcode, since unlike a [PhantomReference] a
-     * [WeakReference] hands the referent back for as long as it is still reachable.
+     * [get] lets [suspects] skip a suspect that has already been cleared but not yet dequeued, since unlike a
+     * [PhantomReference] a [WeakReference] reports whether its referent is still reachable.
      */
     internal class ConfirmedSuspect(
         referent: Any,
@@ -400,20 +427,19 @@ internal class LeakDetector(
      * One entry of [suspects]: everything needed to report a confirmed suspect, read fresh at snapshot time rather than
      * retained by the [ConfirmedSuspect] itself, and nothing that could retain the object it describes.
      *
-     * [id] is the referent's identity hashcode - stable for its lifetime regardless of when it's first read, so a
-     * suspect reported again in a later session part can be told apart from a different instance of the same class
-     * confirmed in the same one. Not guaranteed unique (identity hashcodes can collide, or be reused once an object is
-     * actually collected), but at the scale of suspects any one class accumulates here the odds are negligible.
+     * [isNew] marks a suspect confirmed since the previous report, which is the one report its close time ([trackedAtMs])
+     * is sent in.
      */
     internal data class LeakSnapshot(
         val trackedAtMs: Long,
         val token: Any?,
         val cyclesSurvived: Long,
-        val id: Int,
+        val isNew: Boolean,
     )
 
     internal companion object {
         const val THREAD_NAME = "emb-leak-detector"
         const val ART_GC_COUNT_STAT = "art.gc.gc-count"
+        const val MAX_TRACKED_SUSPECTS = 256
     }
 }

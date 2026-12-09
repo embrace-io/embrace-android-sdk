@@ -77,7 +77,7 @@ internal class ConfigLoadServices(
     private val migrated: Boolean by lazy {
         EmbTrace.trace("migration-marker-probe") {
             preStartServices.errorHandler.guardSdkCode(SdkErrorType.Ignored, false) {
-                sdkStorage.fileSystem.exists(sdkStorage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.ORDINALS_FILE_NAME)
+                sdkStorage.fileSystem.exists(sdkStorage.dir(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME)
             }
         }
     }
@@ -131,7 +131,7 @@ internal class ConfigLoadServices(
 
     private val appFramework by lazy {
         EmbTrace.trace("app-framework-init") {
-            AppFramework.fromString(instrumentedConfig.project.getAppFramework()) ?: AppFramework.NATIVE
+            AppFramework.fromString(instrumentedConfig.project.getAppFramework()) ?: AppFramework.Native
         }
     }
 
@@ -157,15 +157,15 @@ internal class ConfigLoadServices(
      * Every file-backed install-state store touches this before it starts, so it sees the migrated prefs. Waits up to
      * the [migrationBudget] for the migration to decode the prefs and stage the ordinals. One still decoding is then
      * abandoned and the install starts fresh. Otherwise the stores start from the state it decoded, if it wrote or is
-     * still writing it. Once migrated it is [PrefsMigrationPhase.COMMITTED] at once.
+     * still writing it. Once migrated it is [PrefsMigrationPhase.Committed] at once.
      */
     private val installState: Lazy<PrefsMigrationPhase> = lazy {
-        val gate = prefsMigrationGate ?: return@lazy PrefsMigrationPhase.COMMITTED
+        val gate = prefsMigrationGate ?: return@lazy PrefsMigrationPhase.Committed
         migrationBudget.await(prefsMigration, SdkErrorType.PrefsMigrationFail)
         gate.settle().also { phase ->
-            if (phase == PrefsMigrationPhase.ABANDONED) {
+            if (phase == PrefsMigrationPhase.Abandoned) {
                 preStartServices.errorHandler.guardSdkCode(SdkErrorType.PrefsMigrationFail) {
-                    startFreshInstallState(sdkStorage.fileSystem, sdkStorage.dir(SdkDir.INSTALL_STATE))
+                    startFreshInstallState(sdkStorage.fileSystem, sdkStorage.dir(SdkDir.InstallState))
                 }
             }
         }
@@ -175,7 +175,7 @@ internal class ConfigLoadServices(
         installState.value
         FilePersistedSdkStateStore(
             fileSystem = sdkStorage.fileSystem,
-            path = sdkStorage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME,
+            path = sdkStorage.dir(SdkDir.InstallState) / SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME,
             worker = workerThreadPool.backgroundWorker(Worker.Background.PersistenceWorker),
             errorHandler = preStartServices.errorHandler,
             clock = preStartServices.clock,
@@ -195,7 +195,7 @@ internal class ConfigLoadServices(
         installState.value
         FileDeliveredAeiStore(
             fileSystem = sdkStorage.fileSystem,
-            path = sdkStorage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.AEI_DELIVERED_FILE_NAME,
+            path = sdkStorage.dir(SdkDir.InstallState) / SdkStorageLayout.AEI_DELIVERED_FILE_NAME,
             worker = workerThreadPool.backgroundWorker(Worker.Background.NonIoRegWorker),
             errorHandler = preStartServices.errorHandler,
             initialIds = prefsMigrationGate?.migrated?.deliveredAeiIds,
@@ -207,7 +207,7 @@ internal class ConfigLoadServices(
         installState.value
         FileNetworkCaptureRuleStore(
             fileSystem = sdkStorage.fileSystem,
-            path = sdkStorage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.NETWORK_CAPTURE_FILE_NAME,
+            path = sdkStorage.dir(SdkDir.InstallState) / SdkStorageLayout.NETWORK_CAPTURE_FILE_NAME,
             worker = workerThreadPool.backgroundWorker(Worker.Background.PersistenceWorker),
             errorHandler = preStartServices.errorHandler,
             liveRuleIds = { configService.networkBehavior.getNetworkCaptureRules().mapTo(HashSet()) { it.id } },
@@ -224,7 +224,7 @@ internal class ConfigLoadServices(
         sectionName = "persisted-config-init",
         recordDuration = true,
     ) {
-        val storageDir = sdkStorage.path(SdkDir.REMOTE_CONFIG)
+        val storageDir = sdkStorage.path(SdkDir.RemoteConfig)
         // until the telemetry move moves it, a 9.x config is read where 9.x left it
         val readDir = if (migrated) {
             storageDir
@@ -303,7 +303,7 @@ internal class ConfigLoadServices(
             createSharedPrefsMigrator(
                 context = context,
                 fileSystem = sdkStorage.fileSystem,
-                installStateDir = sdkStorage.dir(SdkDir.INSTALL_STATE),
+                installStateDir = sdkStorage.dir(SdkDir.InstallState),
                 serializer = jsonSerializer,
                 errorHandler = errorHandler,
                 appFramework = appFramework,
@@ -340,13 +340,13 @@ internal class ConfigLoadServices(
         prefsMigrationGate?.ordinals?.let {
             return ScopedOrdinalStore(it, persistedSdkStateStore.value, errorHandler)
         }
-        if (phase == PrefsMigrationPhase.ADOPTED) {
+        if (phase == PrefsMigrationPhase.Adopted) {
             migrationBudget.await(prefsMigration, SdkErrorType.PrefsMigrationFail)
             if (!prefsMigration.isComplete) {
                 return UnavailableOrdinalStore
             }
         }
-        val path = sdkStorage.dir(SdkDir.INSTALL_STATE) / SdkStorageLayout.ORDINALS_FILE_NAME
+        val path = sdkStorage.dir(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME
         errorHandler.guardSdkCode(SdkErrorType.OrdinalStoreOpenFail, Unit) {
             if (!sdkStorage.fileSystem.exists(path)) {
                 MmapOrdinalStore.create(sdkStorage.fileSystem, path, emptyMap())

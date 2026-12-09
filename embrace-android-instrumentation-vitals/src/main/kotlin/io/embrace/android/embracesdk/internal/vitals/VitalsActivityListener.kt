@@ -1,15 +1,14 @@
 package io.embrace.android.embracesdk.internal.vitals
 
 import android.app.Activity
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Window
-import androidx.annotation.RequiresApi
 import io.embrace.android.embracesdk.internal.arch.lifecycle.ActivityCreated
 import io.embrace.android.embracesdk.internal.arch.lifecycle.ActivityLifecycle
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
+import io.embrace.android.embracesdk.internal.utils.VersionChecker
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import java.lang.ref.WeakReference
@@ -20,21 +19,22 @@ import java.util.WeakHashMap
  * ([VitalsWindowCallback]) once per window, and the frame-metrics listener on resume, removed on
  * pause. Only instantiated on API 24+.
  */
-@RequiresApi(Build.VERSION_CODES.N)
 internal class VitalsActivityListener(
-    private val focalCallbacks: FocalInteractionCallbacks,
+    private val navigationListener: NavigationListener,
+    private val frameListeners: Array<FrameListener>,
     private val navSource: ActivityNavigationSource,
     private val frameMetricsHandler: Handler,
     private val frameMetricsStrategy: FrameMetricsStrategy,
     private val eventBus: EventBus,
     errorHandler: ErrorHandler,
+    private val versionChecker: VersionChecker,
 ) : AutoCloseable {
 
     private val activityErrors = OnceUiCallbackErrorTracker(errorHandler)
     private val frameErrors = OnceUiCallbackErrorTracker(errorHandler)
     private val windowErrors = OnceUiCallbackErrorTracker(errorHandler)
 
-    private val frameListeners = WeakHashMap<Window, VitalsFrameMetricsListener>()
+    private val windowFrameListeners = WeakHashMap<Window, VitalsFrameMetricsListener>()
 
     @Volatile
     private var closed = false
@@ -65,7 +65,6 @@ internal class VitalsActivityListener(
             val window = activity.window ?: return@EventHandler
             installInteractionCallback(window)
             installFrameMetricsListener(window)
-            focalCallbacks.onScreenStart()
             // a resumed Activity is the navigation end onto its screen
             navSource.onActivityResumed(activity.localClassName, eventTime)
         } catch (exc: Throwable) {
@@ -75,8 +74,6 @@ internal class VitalsActivityListener(
 
     private val onPaused = EventHandler<Activity> { activity ->
         try {
-            // Close any in-flight focal moment.
-            focalCallbacks.onScreenStop()
             activity.window?.let(::removeFrameMetricsListener)
         } catch (exc: Throwable) {
             activityErrors.track(exc)
@@ -99,8 +96,10 @@ internal class VitalsActivityListener(
             }
             val callback = VitalsWindowCallback(
                 delegate = window.callback,
-                focalCallbacks = focalCallbacks,
+                eventBus = eventBus,
+                navigationListener = navigationListener,
                 errors = windowErrors,
+                versionChecker = versionChecker,
             )
             interactionCallbacks[window] = WeakReference(callback)
             window.callback = callback
@@ -108,19 +107,19 @@ internal class VitalsActivityListener(
     }
 
     private fun installFrameMetricsListener(window: Window) {
-        synchronized(frameListeners) {
-            if (closed || frameListeners.containsKey(window)) {
+        synchronized(windowFrameListeners) {
+            if (closed || windowFrameListeners.containsKey(window)) {
                 return
             }
-            val listener = VitalsFrameMetricsListener(focalCallbacks, frameMetricsStrategy, frameErrors)
-            frameListeners[window] = listener
+            val listener = VitalsFrameMetricsListener(frameListeners, frameMetricsStrategy, frameErrors)
+            windowFrameListeners[window] = listener
             window.addOnFrameMetricsAvailableListener(listener, frameMetricsHandler)
         }
     }
 
     private fun removeFrameMetricsListener(window: Window) {
-        synchronized(frameListeners) {
-            frameListeners.remove(window)?.let { listener ->
+        synchronized(windowFrameListeners) {
+            windowFrameListeners.remove(window)?.let { listener ->
                 window.removeOnFrameMetricsAvailableListener(listener)
             }
         }
@@ -134,9 +133,9 @@ internal class VitalsActivityListener(
         eventBus.removeHandler(ActivityLifecycle.CREATED, onCreated)
         eventBus.removeHandler(ActivityLifecycle.RESUMED, onResumed)
         eventBus.removeHandler(ActivityLifecycle.PAUSED, onPaused)
-        val installed = synchronized(frameListeners) {
+        val installed = synchronized(windowFrameListeners) {
             closed = true
-            frameListeners.toMap().also { frameListeners.clear() }
+            windowFrameListeners.toMap().also { windowFrameListeners.clear() }
         }
         val remove = Runnable {
             installed.forEach { (window, listener) ->

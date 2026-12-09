@@ -8,6 +8,6 @@ internal class SweptCrashMarkerNameTest {
 
     @Test
     fun `the crash marker is allowed`() {
-        assertTrue(SdkDir.INSTALL_STATE.allowedEntries(listOf(CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME)))
+        assertTrue(SdkDir.InstallState.allowedEntries(listOf(CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME)))
     }
 }

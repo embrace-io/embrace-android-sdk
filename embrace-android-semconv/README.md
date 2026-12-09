@@ -10,13 +10,12 @@ semantic convention Kotlin files generated in `opentelemetry-kotlin`.
 
 The Kotlin under `src/main/kotlin/io/embrace/android/embracesdk/semconv/` is generated with
 [weaver](https://github.com/open-telemetry/weaver), pinned by `WEAVER_VERSION` in
-[`versions.env`](versions.env). CI installs it via the shared **`setup-weaver`** GitHub Action in
-[`embrace-io/embrace-semconv`](https://github.com/embrace-io/embrace-semconv), passing this repo's
-pinned version.
+[`versions.env`](versions.env). CI installs it with weaver's own **`setup-weaver`** GitHub Action,
+passing that version.
 
-To run the regeneration locally, install weaver using that script, and it will put the executable in
-your `PATH`, e.g. run `.github/actions/setup-weaver/install-weaver.sh` from a checkout of
-the `embrace-semconv` repo. Pass `WEAVER_VERSION` as a parameter to install the same version.
+To run the regeneration locally, install the same version of weaver so that `weaver` is on your
+`PATH`: the page for that version under [weaver's releases](https://github.com/open-telemetry/weaver/releases)
+gives the install commands.
 
 If you change anything under `src/main/semconv/`, `src/main/templates/`, or change the Weaver
 version, rerun the generate task and commit the regenerated source code together with your change:
@@ -27,6 +26,10 @@ version, rerun the generate task and commit the regenerated source code together
 
 The `Semconv drift` CI workflow fails any PR whose committed generated code doesn't match what the
 model and templates should produce.
+
+[Renovate](../.github/renovate.json) opens the PRs that bump weaver and the `embrace-semconv`
+registry dependency. It can't regenerate the code, so when such a PR fails the drift check, check out
+its branch, run the generate task and push the regenerated sources to it.
 
 ## Layout
 
@@ -139,14 +142,15 @@ segment is the version.
 | registry                                                    | role                                                                    |
 |-------------------------------------------------------------|-------------------------------------------------------------------------|
 | `open-telemetry/semantic-conventions@v1.44.0`               | core OTel attributes, available to `ref`                                |
-| `embrace-io/embrace-semconv@v0.2.0`                         | cross-platform `emb.*` definitions shared across Embrace SDKs, to `ref` |
+| `embrace-io/embrace-semconv@v0.3.0`                         | cross-platform `emb.*` definitions shared across Embrace SDKs, to `ref` |
 
 Dependencies bring their definitions into the pool so local `emb.*` groups can `ref` them. They do
 **not** generate classes in this module (filtered out by `startswith("emb.")`).
 
 Each dependency is identified by its `schema_url`. When two registries depend on different versions of
 the same registry (e.g. core OTel), Weaver picks the highest one and issues a warning. Try to keep
-these in sync as much as possible to avoid issues down the road.
+these in sync as much as possible to avoid issues down the road. That is why Renovate bumps only the
+`embrace-semconv` dependency: move core OTel by hand to the version `embrace-semconv` itself depends on.
 
 ## Working with it
 

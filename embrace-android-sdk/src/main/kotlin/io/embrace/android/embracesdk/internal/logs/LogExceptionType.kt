@@ -2,11 +2,11 @@ package io.embrace.android.embracesdk.internal.logs
 
 /**
  * Enum representing the type of exception that occurred.
- * NONE is for a native android log, whether have or not an exception.
- * HANDLED or UNHANDLED are ONLY for Unity and Flutter handled and unhandled exceptions.
+ * None is for a native android log, whether have or not an exception.
+ * Handled or Unhandled are ONLY for Unity and Flutter handled and unhandled exceptions.
  */
 internal enum class LogExceptionType(val value: String) {
-    NONE("none"),
-    HANDLED("handled"),
-    UNHANDLED("unhandled"),
+    None("none"),
+    Handled("handled"),
+    Unhandled("unhandled"),
 }

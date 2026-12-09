@@ -5,9 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import io.embrace.android.embracesdk.internal.clock.Clock
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.BLOCKED
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.BLOCKED_INTERVAL
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.UNBLOCKED
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
@@ -105,7 +102,7 @@ class BlockedThreadDetector(
 
         // thread was blocked but recovered
         if (blocked.getAndSet(false)) {
-            listener.onThreadBlockageEvent(UNBLOCKED, timestamp)
+            listener.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, timestamp)
         }
     }
 
@@ -119,10 +116,10 @@ class BlockedThreadDetector(
         }
 
         if (isThreadBlockageThresholdExceeded(timestamp) && !blocked.getAndSet(true)) {
-            listener.onThreadBlockageEvent(BLOCKED, lastTargetThreadResponse.get())
+            listener.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, lastTargetThreadResponse.get())
         }
         if (blocked.get() && shouldSampleBlockedThread(timestamp)) {
-            listener.onThreadBlockageEvent(BLOCKED_INTERVAL, timestamp)
+            listener.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, timestamp)
         }
         lastWatchdogThreadResponse.set(clock.now())
     }

@@ -49,14 +49,14 @@ internal class NetworkStateFeatureTest(
             instrumentedConfig = networkStateEnabledConfig,
             testCaseAction = {
                 recordSession {
-                    transitions.add(Pair(clock.now(), Status.WIFI))
-                    simulateConnectionTypeChange(ConnectionType.WIFI, true)
+                    transitions.add(Pair(clock.now(), Status.Wifi))
+                    simulateConnectionTypeChange(ConnectionType.Wifi, true)
                     clock.tick(10000L)
-                    transitions.add(Pair(clock.now(), Status.NOT_REACHABLE))
-                    simulateConnectionTypeChange(ConnectionType.NONE, true)
+                    transitions.add(Pair(clock.now(), Status.NotReachable))
+                    simulateConnectionTypeChange(ConnectionType.None, true)
                     clock.tick(10000L)
-                    transitions.add(Pair(clock.now(), Status.WAN))
-                    simulateConnectionTypeChange(ConnectionType.WAN, true)
+                    transitions.add(Pair(clock.now(), Status.Wan))
+                    simulateConnectionTypeChange(ConnectionType.Wan, true)
                 }
             },
             assertAction = {
@@ -99,16 +99,16 @@ internal class NetworkStateFeatureTest(
             instrumentedConfig = networkStateEnabledConfig,
             testCaseAction = {
                 recordSession {
-                    transitions.add(Pair(clock.now(), Status.WIFI_CONNECTING))
-                    simulateConnectionTypeChange(ConnectionType.WIFI)
-                    transitions.add(Pair(clock.now(), Status.WIFI))
+                    transitions.add(Pair(clock.now(), Status.WifiConnecting))
+                    simulateConnectionTypeChange(ConnectionType.Wifi)
+                    transitions.add(Pair(clock.now(), Status.Wifi))
                     clock.tick(10000L)
-                    transitions.add(Pair(clock.now(), Status.NOT_REACHABLE))
-                    simulateConnectionTypeChange(ConnectionType.NONE)
+                    transitions.add(Pair(clock.now(), Status.NotReachable))
+                    simulateConnectionTypeChange(ConnectionType.None)
                     clock.tick(10000L)
-                    transitions.add(Pair(clock.now(), Status.WAN_CONNECTING))
-                    simulateConnectionTypeChange(ConnectionType.WAN)
-                    transitions.add(Pair(clock.now(), Status.WAN))
+                    transitions.add(Pair(clock.now(), Status.WanConnecting))
+                    simulateConnectionTypeChange(ConnectionType.Wan)
+                    transitions.add(Pair(clock.now(), Status.Wan))
                 }
             },
             assertAction = {
@@ -177,31 +177,31 @@ internal class NetworkStateFeatureTest(
             testCaseAction = {
                 recordSession {
                     // fire the raw events rather than use a helper for maximum verification
-                    transitions.add(Pair(clock.now(), Status.WIFI_CONNECTING))
+                    transitions.add(Pair(clock.now(), Status.WifiConnecting))
                     simulateConnectivityChange(ConnectivityStatus.Wifi(false))
 
                     clock.tick(1000L)
-                    transitions.add(Pair(clock.now(), Status.WIFI))
+                    transitions.add(Pair(clock.now(), Status.Wifi))
                     simulateConnectivityChange(ConnectivityStatus.Wifi(true))
 
                     clock.tick(1000L)
-                    transitions.add(Pair(clock.now(), Status.NOT_REACHABLE))
+                    transitions.add(Pair(clock.now(), Status.NotReachable))
                     simulateConnectivityChange(ConnectivityStatus.None)
 
                     clock.tick(1000L)
-                    transitions.add(Pair(clock.now(), Status.WAN_CONNECTING))
+                    transitions.add(Pair(clock.now(), Status.WanConnecting))
                     simulateConnectivityChange(ConnectivityStatus.Wan(false))
 
                     clock.tick(1000L)
-                    transitions.add(Pair(clock.now(), Status.WAN))
+                    transitions.add(Pair(clock.now(), Status.Wan))
                     simulateConnectivityChange(ConnectivityStatus.Wan(true))
 
                     clock.tick(1000L)
-                    transitions.add(Pair(clock.now(), Status.UNKNOWN_CONNECTING))
+                    transitions.add(Pair(clock.now(), Status.UnknownConnecting))
                     simulateConnectivityChange(ConnectivityStatus.Unknown(false))
 
                     clock.tick(1000L)
-                    transitions.add(Pair(clock.now(), Status.UNKNOWN))
+                    transitions.add(Pair(clock.now(), Status.Unknown))
                     simulateConnectivityChange(ConnectivityStatus.Unknown(true))
                 }
             },
@@ -233,12 +233,12 @@ internal class NetworkStateFeatureTest(
             testCaseAction = {
                 recordSession {
                     // Simulate captive portal: wifi available but never validated
-                    transitions.add(Pair(clock.now(), Status.WIFI_CONNECTING))
+                    transitions.add(Pair(clock.now(), Status.WifiConnecting))
                     simulateConnectivityChange(ConnectivityStatus.Wifi(false))
                     clock.tick(10000L)
 
                     // Eventually validation completes — this is the only wifi transition
-                    transitions.add(Pair(clock.now(), Status.WIFI))
+                    transitions.add(Pair(clock.now(), Status.Wifi))
                     simulateConnectivityChange(ConnectivityStatus.Wifi(true))
                 }
             },
@@ -249,12 +249,12 @@ internal class NetworkStateFeatureTest(
                 assertEquals(transitions.size, events.size)
                 events[0].assertStateTransition(
                     timestampMs = transitions[0].first,
-                    newStateValue = Status.WIFI_CONNECTING,
+                    newStateValue = Status.WifiConnecting,
                     notInSession = 1
                 )
                 events[1].assertStateTransition(
                     timestampMs = transitions[1].first,
-                    newStateValue = Status.WIFI
+                    newStateValue = Status.Wifi
                 )
             }
         )
@@ -267,7 +267,7 @@ internal class NetworkStateFeatureTest(
             instrumentedConfig = networkStateEnabledConfig,
             testCaseAction = {
                 recordSession {
-                    transitions.add(Pair(clock.now(), Status.WIFI))
+                    transitions.add(Pair(clock.now(), Status.Wifi))
                     simulateConnectivityChange(ConnectivityStatus.Wifi(true))
                     clock.tick(1000L)
                     // Same status again — should NOT produce another transition

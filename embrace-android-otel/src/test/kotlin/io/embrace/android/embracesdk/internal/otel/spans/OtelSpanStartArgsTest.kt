@@ -1,8 +1,10 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
 import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeOtelKotlinClock
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
+import io.embrace.android.embracesdk.fakes.FakeTracer
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.fakes.fakeOpenTelemetry
 import io.embrace.android.embracesdk.fixtures.TOO_LONG_INTERNAL_SPAN_NAME
@@ -11,7 +13,9 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.opentelemetry.kotlin.Clock
+import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.getTracer
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanKind
@@ -19,6 +23,8 @@ import io.opentelemetry.kotlin.tracing.Tracer
 import io.opentelemetry.kotlin.tracing.model.ReadableSpan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,6 +54,7 @@ internal class OtelSpanStartArgsTest(
         tracer = createSdkOtelInstance(
             clock = otelClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 export { FakeSpanProcessor(onEndAction = endedSpans::add) }
             },
@@ -72,7 +79,7 @@ internal class OtelSpanStartArgsTest(
             assertTrue(contains(EmbType.Performance.Default))
         }
         assertEquals("emb-test", args.initialSpanName)
-        val spanContext = args.parentContext.extractSpan().spanContext
+        val spanContext = args.parentContext.span.spanContext
         assertFalse(spanContext.isValid)
 
         args.startSpan(startTime).assertSpan(
@@ -87,7 +94,7 @@ internal class OtelSpanStartArgsTest(
     fun `add parent after initial creation`() {
         val parent = tracer.startSpan("parent")
         val otel = fakeOpenTelemetry(otelSdkMode)
-        val ctx = otel.context.root().storeSpan(parent)
+        val ctx = rootContext().storeSpan(parent)
         val args = OtelSpanStartArgs(
             name = "test",
             type = EmbType.Performance.Default,
@@ -97,7 +104,7 @@ internal class OtelSpanStartArgsTest(
             parentCtx = ctx,
             openTelemetry = otel,
         )
-        val spanContext = args.parentContext.extractSpan().spanContext
+        val spanContext = args.parentContext.span.spanContext
         assertEquals(parent.spanContext.traceId, spanContext.traceId)
 
         val startTime = otelClock.now()
@@ -157,6 +164,23 @@ internal class OtelSpanStartArgsTest(
             expectedName = "emb-$TOO_LONG_INTERNAL_SPAN_NAME",
             expectedStartTimeMs = startTime,
         )
+    }
+
+    @Test
+    fun `span creation action only passed for private spans`() {
+        val fakeTracer = FakeTracer()
+        listOf(false, true).forEach { private ->
+            OtelSpanStartArgs(
+                name = "test",
+                type = EmbType.Performance.Default,
+                internal = false,
+                private = private,
+                tracer = fakeTracer,
+                openTelemetry = fakeOpenTelemetry(otelSdkMode),
+            ).startSpan(otelClock.now())
+        }
+        assertNull(fakeTracer.actions[0])
+        assertNotNull(fakeTracer.actions[1])
     }
 
     private fun Span.assertSpan(

@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "io.embrace.android.gradle.test.fixtures"
     compileSdk = 36
-    defaultConfig.minSdk = 21
+    defaultConfig.minSdk = 24
 
     buildTypes {
         release {
@@ -23,7 +23,6 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_11)
         allWarningsAsErrors.set(true)
-        freeCompilerArgs.add("-Xsuppress-version-warnings")
     }
 }
 
@@ -33,6 +32,7 @@ dependencies {
     implementation(libs.appcompat)
 
     testImplementation(project(":embrace-gradle-plugin"))
+    testImplementation(project(":embrace-android-sdk"))
     testImplementation(libs.junit)
     testImplementation(libs.okio)
     testImplementation(libs.asm.util)

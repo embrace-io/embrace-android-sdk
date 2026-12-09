@@ -120,7 +120,7 @@ internal class UserSessionHandlerTest(
             // do nothing
         }
         clock.tick(30000)
-        val msg = payloadFactory.endPayloadWithState(ProcessState.FOREGROUND, 10L, initial)
+        val msg = payloadFactory.endPayloadWithState(ProcessState.Foreground, 10L, initial)
         assertSpanInSessionEnvelope(msg)
     }
 
@@ -128,7 +128,7 @@ internal class UserSessionHandlerTest(
     fun `clearing user info disallowed for state sessions`() {
         startFakeSession()
         clock.tick(30000)
-        payloadFactory.endPayloadWithState(ProcessState.FOREGROUND, 10L, initial)
+        payloadFactory.endPayloadWithState(ProcessState.Foreground, 10L, initial)
         assertEquals(0, userService.clearedCount)
     }
 
@@ -140,7 +140,7 @@ internal class UserSessionHandlerTest(
             // do nothing
         }
         val msg = payloadFactory.endPayloadWithCrash(
-            ProcessState.FOREGROUND,
+            ProcessState.Foreground,
             clock.now(),
             initial,
             "fakeCrashId",
@@ -164,7 +164,7 @@ internal class UserSessionHandlerTest(
         val envelope =
             checkNotNull(
                 payloadFactory.endPayloadWithState(
-                    ProcessState.FOREGROUND,
+                    ProcessState.Foreground,
                     clock.now(),
                     initial,
                 ),
@@ -181,7 +181,7 @@ internal class UserSessionHandlerTest(
         spanService.recordSpan("test-span") {}
         assertEquals(1, spanRepository.completedOtelSpans().size)
 
-        payloadFactory.endPayloadWithCrash(ProcessState.FOREGROUND, clock.now(), initial, "crashId")
+        payloadFactory.endPayloadWithCrash(ProcessState.Foreground, clock.now(), initial, "crashId")
         assertEquals(0, spanRepository.completedOtelSpans().size)
     }
 
@@ -194,7 +194,7 @@ internal class UserSessionHandlerTest(
         assertEquals(1, spanRepository.completedOtelSpans().size)
 
         clock.tick(15000L)
-        assertNull(payloadFactory.endPayloadWithState(ProcessState.FOREGROUND, clock.now(), initial))
+        assertNull(payloadFactory.endPayloadWithState(ProcessState.Foreground, clock.now(), initial))
         assertEquals(0, spanRepository.completedOtelSpans().size)
     }
 
@@ -206,7 +206,7 @@ internal class UserSessionHandlerTest(
         spanService.recordSpan("test-span") {}
         assertEquals(1, spanRepository.completedOtelSpans().size)
 
-        assertNull(payloadFactory.endPayloadWithCrash(ProcessState.FOREGROUND, clock.now(), initial, "crashId"))
+        assertNull(payloadFactory.endPayloadWithCrash(ProcessState.Foreground, clock.now(), initial, "crashId"))
         assertEquals(0, spanRepository.completedOtelSpans().size)
     }
 
@@ -218,7 +218,7 @@ internal class UserSessionHandlerTest(
         val endingSpan = checkNotNull(currentSessionPartSpan.current())
 
         clock.tick(15000L)
-        assertNull(payloadFactory.endPayloadWithState(ProcessState.FOREGROUND, clock.now(), initial))
+        assertNull(payloadFactory.endPayloadWithState(ProcessState.Foreground, clock.now(), initial))
 
         assertFalse(endingSpan.isRecording)
         assertNotEquals(endingSpan, currentSessionPartSpan.current())
@@ -232,7 +232,7 @@ internal class UserSessionHandlerTest(
         val inFlight = checkNotNull(spanService.startSpan("in-flight-span"))
 
         clock.tick(15000L)
-        assertNull(payloadFactory.endPayloadWithState(ProcessState.FOREGROUND, clock.now(), initial))
+        assertNull(payloadFactory.endPayloadWithState(ProcessState.Foreground, clock.now(), initial))
         assertTrue(inFlight.isRecording)
     }
 
@@ -243,7 +243,7 @@ internal class UserSessionHandlerTest(
     private fun startFakeSession(): SessionPartToken {
         return checkNotNull(
             payloadFactory.startPayloadWithState(
-                ProcessState.FOREGROUND,
+                ProcessState.Foreground,
                 NOW,
                 true,
                 { 1 },

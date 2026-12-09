@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.assertOtelLogReceived
 import io.embrace.android.embracesdk.assertions.getLogOfType
 import io.embrace.android.embracesdk.assertions.getOtelSeverity
+import io.embrace.android.embracesdk.assertions.getSeverityText
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.internal.arch.attrs.isEmbraceAttributeName
@@ -56,7 +57,7 @@ internal class LogFeatureTest(
             testCaseAction = {
                 logTimestamps.add(
                     recordSession {
-                        embrace.logInfo("test message")
+                        embrace.logMessage("test message")
                     }.actionTimeMs
                 )
             },
@@ -67,7 +68,7 @@ internal class LogFeatureTest(
                     expectedTimeMs = logTimestamps.remove(),
                     expectedMessage = "test message",
                     expectedSeverityNumber = SeverityNumber.INFO,
-                    expectedSeverityText = Severity.INFO.name,
+                    expectedSeverityText = getSeverityText(Severity.Info),
                     expectedState = "foreground",
                 )
             }
@@ -80,7 +81,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logWarning("test message")
+                embrace.logMessage("test message", Severity.Warning)
                 clock.tick(2000L)
             },
             assertAction = {
@@ -89,7 +90,7 @@ internal class LogFeatureTest(
                     logReceived = log,
                     expectedMessage = "test message",
                     expectedSeverityNumber = SeverityNumber.WARN,
-                    expectedSeverityText = Severity.WARNING.name,
+                    expectedSeverityText = getSeverityText(Severity.Warning),
                     expectedTimeMs = logTimestamps.remove(),
                 )
             }
@@ -102,7 +103,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logError("test message")
+                embrace.logMessage("test message", Severity.Error)
                 clock.tick(2000L)
 
             },
@@ -112,7 +113,7 @@ internal class LogFeatureTest(
                     log,
                     expectedMessage = "test message",
                     expectedSeverityNumber = SeverityNumber.ERROR,
-                    expectedSeverityText = Severity.ERROR.name,
+                    expectedSeverityText = getSeverityText(Severity.Error),
                     expectedTimeMs = logTimestamps.remove(),
                 )
             }
@@ -140,7 +141,7 @@ internal class LogFeatureTest(
                         logs[severity],
                         expectedMessage = expectedMessage,
                         expectedSeverityNumber = getOtelSeverity(severity),
-                        expectedSeverityText = severity.name,
+                        expectedSeverityText = getSeverityText(severity),
                         expectedTimeMs = logTimestamps.remove(),
                     )
                 }
@@ -169,7 +170,7 @@ internal class LogFeatureTest(
                         logs[severity],
                         expectedMessage = expectedMessage,
                         expectedSeverityNumber = getOtelSeverity(severity),
-                        expectedSeverityText = severity.name,
+                        expectedSeverityText = getSeverityText(severity),
                         expectedTimeMs = logTimestamps.remove(),
                         expectedProperties = customProperties,
                     )
@@ -183,7 +184,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logException(testException)
+                embrace.logMessage(checkNotNull(testException.message), Severity.Error) { setException(testException) }
                 clock.tick(2000L)
             },
             assertAction = {
@@ -192,9 +193,9 @@ internal class LogFeatureTest(
                     log,
                     expectedMessage = checkNotNull(testException.message),
                     expectedSeverityNumber = SeverityNumber.ERROR,
-                    expectedSeverityText = Severity.ERROR.name,
+                    expectedSeverityText = getSeverityText(Severity.Error),
                     expectedTimeMs = logTimestamps.remove(),
-                    expectedType = LogExceptionType.HANDLED.value,
+                    expectedType = LogExceptionType.Handled.value,
                     expectedExceptionName = testException.javaClass.simpleName,
                     expectedExceptionMessage = checkNotNull(testException.message),
                     expectedStacktrace = testException.getSafeStackTrace()?.toList(),
@@ -210,7 +211,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logException(testException, Severity.INFO)
+                embrace.logMessage(checkNotNull(testException.message), Severity.Info) { setException(testException) }
                 clock.tick(2000L)
             },
             assertAction = {
@@ -219,9 +220,9 @@ internal class LogFeatureTest(
                     log,
                     expectedMessage = checkNotNull(testException.message),
                     expectedSeverityNumber = SeverityNumber.INFO,
-                    expectedSeverityText = Severity.INFO.name,
+                    expectedSeverityText = getSeverityText(Severity.Info),
                     expectedTimeMs = logTimestamps.remove(),
-                    expectedType = LogExceptionType.HANDLED.value,
+                    expectedType = LogExceptionType.Handled.value,
                     expectedExceptionName = testException.javaClass.simpleName,
                     expectedExceptionMessage = checkNotNull(testException.message),
                     expectedStacktrace = testException.getSafeStackTrace()?.toList(),
@@ -238,10 +239,9 @@ internal class LogFeatureTest(
             testCaseAction = {
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
-                    embrace.logException(
-                        testException, severity,
-                        customProperties
-                    )
+                    embrace.logMessage(checkNotNull(testException.message), severity, customProperties) {
+                        setException(testException)
+                    }
                 }
                 clock.tick(2000L)
             },
@@ -253,9 +253,9 @@ internal class LogFeatureTest(
                         logs[severity],
                         expectedMessage = checkNotNull(testException.message),
                         expectedSeverityNumber = getOtelSeverity(severity),
-                        expectedSeverityText = severity.name,
+                        expectedSeverityText = getSeverityText(severity),
                         expectedTimeMs = logTimestamps.remove(),
-                        expectedType = LogExceptionType.HANDLED.value,
+                        expectedType = LogExceptionType.Handled.value,
                         expectedExceptionName = testException.javaClass.simpleName,
                         expectedExceptionMessage = checkNotNull(testException.message),
                         expectedStacktrace = testException.getSafeStackTrace()?.toList(),
@@ -275,7 +275,7 @@ internal class LogFeatureTest(
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
                     val expectedMessage = "test message ${severity.name}"
-                    embrace.logException(testException, severity, customProperties, expectedMessage)
+                    embrace.logMessage(expectedMessage, severity, customProperties) { setException(testException) }
                 }
                 clock.tick(2000L)
             },
@@ -288,9 +288,9 @@ internal class LogFeatureTest(
                         logs[severity],
                         expectedMessage = expectedMessage,
                         expectedSeverityNumber = getOtelSeverity(severity),
-                        expectedSeverityText = severity.name,
+                        expectedSeverityText = getSeverityText(severity),
                         expectedTimeMs = logTimestamps.remove(),
-                        expectedType = LogExceptionType.HANDLED.value,
+                        expectedType = LogExceptionType.Handled.value,
                         expectedExceptionName = testException.javaClass.simpleName,
                         expectedExceptionMessage = checkNotNull(testException.message),
                         expectedStacktrace = testException.getSafeStackTrace()?.toList(),
@@ -308,7 +308,7 @@ internal class LogFeatureTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 logTimestamps.add(clock.now())
-                embrace.logCustomStacktrace(stacktrace)
+                embrace.logMessage("", Severity.Error) { setCustomStacktrace(stacktrace) }
                 clock.tick(2000L)
             },
             assertAction = {
@@ -316,10 +316,10 @@ internal class LogFeatureTest(
                 assertOtelLogReceived(
                     log,
                     expectedMessage = "",
-                    expectedSeverityNumber = getOtelSeverity(Severity.ERROR),
-                    expectedSeverityText = Severity.ERROR.name,
+                    expectedSeverityNumber = getOtelSeverity(Severity.Error),
+                    expectedSeverityText = getSeverityText(Severity.Error),
                     expectedTimeMs = logTimestamps.remove(),
-                    expectedType = LogExceptionType.HANDLED.value,
+                    expectedType = LogExceptionType.Handled.value,
                     expectedStacktrace = stacktrace.toList(),
                     expectedEmbType = "sys.exception",
                 )
@@ -334,7 +334,7 @@ internal class LogFeatureTest(
             testCaseAction = {
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
-                    embrace.logCustomStacktrace(stacktrace, severity)
+                    embrace.logMessage("", severity) { setCustomStacktrace(stacktrace) }
                 }
                 clock.tick(2000L)
             },
@@ -346,9 +346,9 @@ internal class LogFeatureTest(
                         logs[severity],
                         expectedMessage = "",
                         expectedSeverityNumber = getOtelSeverity(severity),
-                        expectedSeverityText = severity.name,
+                        expectedSeverityText = getSeverityText(severity),
                         expectedTimeMs = logTimestamps.remove(),
-                        expectedType = LogExceptionType.HANDLED.value,
+                        expectedType = LogExceptionType.Handled.value,
                         expectedStacktrace = stacktrace.toList(),
                         expectedEmbType = "sys.exception",
                     )
@@ -364,7 +364,7 @@ internal class LogFeatureTest(
             testCaseAction = {
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
-                    embrace.logCustomStacktrace(stacktrace, severity, customProperties)
+                    embrace.logMessage("", severity, customProperties) { setCustomStacktrace(stacktrace) }
                 }
                 clock.tick(2000L)
             },
@@ -376,9 +376,9 @@ internal class LogFeatureTest(
                         logs[severity],
                         expectedMessage = "",
                         expectedSeverityNumber = getOtelSeverity(severity),
-                        expectedSeverityText = severity.name,
+                        expectedSeverityText = getSeverityText(severity),
                         expectedTimeMs = logTimestamps.remove(),
-                        expectedType = LogExceptionType.HANDLED.value,
+                        expectedType = LogExceptionType.Handled.value,
                         expectedStacktrace = stacktrace.toList(),
                         expectedProperties = customProperties,
                         expectedEmbType = "sys.exception",
@@ -396,12 +396,9 @@ internal class LogFeatureTest(
                 Severity.entries.forEach { severity ->
                     logTimestamps.add(clock.now())
                     val expectedMessage = "test message ${severity.name}"
-                    embrace.logCustomStacktrace(
-                        stacktrace,
-                        severity,
-                        customProperties,
-                        expectedMessage
-                    )
+                    embrace.logMessage(expectedMessage, severity, customProperties) {
+                        setCustomStacktrace(stacktrace)
+                    }
                 }
                 clock.tick(2000L)
             },
@@ -414,9 +411,9 @@ internal class LogFeatureTest(
                         logs[severity],
                         expectedMessage = expectedMessage,
                         expectedSeverityNumber = getOtelSeverity(severity),
-                        expectedSeverityText = severity.name,
+                        expectedSeverityText = getSeverityText(severity),
                         expectedTimeMs = logTimestamps.remove(),
-                        expectedType = LogExceptionType.HANDLED.value,
+                        expectedType = LogExceptionType.Handled.value,
                         expectedStacktrace = stacktrace.toList(),
                         expectedProperties = customProperties,
                         expectedEmbType = "sys.exception",
@@ -437,9 +434,9 @@ internal class LogFeatureTest(
             testCaseAction = {
                 recordSession {
                     repeat(150) {
-                        embrace.addUserSessionProperty("session-prop$it", "val", PropertyScope.PERMANENT)
+                        embrace.addUserSessionProperty("session-prop$it", "val", PropertyScope.Permanent)
                     }
-                    embrace.logMessage("test", Severity.INFO, props)
+                    embrace.logMessage("test", Severity.Info, props)
                 }
             },
             assertAction = {
@@ -465,9 +462,9 @@ internal class LogFeatureTest(
             testCaseAction = {
                 recordSession {
                     repeat(maxCustomSessionProps + 1) {
-                        embrace.addUserSessionProperty("session-prop$it", "val", PropertyScope.PERMANENT)
+                        embrace.addUserSessionProperty("session-prop$it", "val", PropertyScope.Permanent)
                     }
-                    embrace.logMessage("test", Severity.INFO)
+                    embrace.logMessage("test", Severity.Info)
                 }
             },
             otelExportAssertion = {
@@ -480,9 +477,9 @@ internal class LogFeatureTest(
 
     private fun getEmbraceSeverity(severityNumber: Int): Severity {
         return when (severityNumber) {
-            OtelJavaSeverity.INFO.severityNumber -> Severity.INFO
-            OtelJavaSeverity.WARN.severityNumber -> Severity.WARNING
-            OtelJavaSeverity.ERROR.severityNumber -> Severity.ERROR
+            OtelJavaSeverity.INFO.severityNumber -> Severity.Info
+            OtelJavaSeverity.WARN.severityNumber -> Severity.Warning
+            OtelJavaSeverity.ERROR.severityNumber -> Severity.Error
             else -> error("Unexpected severityNumber $severityNumber")
         }
     }

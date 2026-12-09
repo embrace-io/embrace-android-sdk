@@ -59,7 +59,7 @@ internal class PayloadFactoryBaTest(
         clock = FakeClock(10000L)
         metadataService = FakeMetadataService()
         sessionTracker = FakeSessionPartTracker()
-        activityService = FakeProcessStateTracker(ProcessState.BACKGROUND)
+        activityService = FakeProcessStateTracker(ProcessState.Background)
         userService = FakeUserService()
         val initServices = TestInitServices(clock = clock, otelSdkMode = otelSdkMode)
         spanRepository = initServices.otelStack.spanRepository
@@ -79,7 +79,7 @@ internal class PayloadFactoryBaTest(
         service = createService()
         val now = clock.now()
         currentSessionPartSpan.initializeService(now)
-        val msg = service.endPayloadWithCrash(ProcessState.BACKGROUND, now, initial, "crashId")
+        val msg = service.endPayloadWithCrash(ProcessState.Background, now, initial, "crashId")
 
         // there should be 1 completed span: the session part span
         checkNotNull(msg)
@@ -91,7 +91,7 @@ internal class PayloadFactoryBaTest(
     fun `foregrounding will flush the current completed spans`() {
         service = createService()
         currentSessionPartSpan.initializeService(clock.now())
-        val msg = service.endPayloadWithState(ProcessState.BACKGROUND, clock.now(), initial)
+        val msg = service.endPayloadWithState(ProcessState.Background, clock.now(), initial)
 
         // there should be 1 completed span: the session part span
         checkNotNull(msg)
@@ -104,7 +104,7 @@ internal class PayloadFactoryBaTest(
         service = createService()
         currentSessionPartSpan.initializeService(clock.now())
         clock.tick(1000L)
-        val msg = service.endPayloadWithState(ProcessState.BACKGROUND, clock.now(), initial)
+        val msg = service.endPayloadWithState(ProcessState.Background, clock.now(), initial)
 
         // there should be 1 completed span: the session part span
         checkNotNull(msg)
@@ -132,7 +132,7 @@ internal class PayloadFactoryBaTest(
         )
         return PayloadFactoryImpl(collator, FakeLogEnvelopeSource(), configService, errorHandler).apply {
             if (createInitialSession) {
-                startPayloadWithState(ProcessState.BACKGROUND, clock.now(), true, { 1 }, { 1 })
+                startPayloadWithState(ProcessState.Background, clock.now(), true, { 1 }, { 1 })
             }
         }
     }

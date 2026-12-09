@@ -57,7 +57,7 @@ internal class SessionPartResurrectorTest {
         assertEquals(emptyList<Span>(), resurrected.data.spanSnapshots)
         assertEquals(snapshotIds, checkNotNull(resurrected.data.spans).map(Span::spanId))
         val sessionSpan = checkNotNull(resurrected.data.spans).single { it.hasEmbraceAttribute(EmbType.Ux.Session) }
-        assertEquals(Span.Status.ERROR, sessionSpan.status)
+        assertEquals(Span.Status.Error, sessionSpan.status)
         assertTrue(sessionSpan.hasEmbraceAttribute(AppTerminationCause.Crash))
     }
 

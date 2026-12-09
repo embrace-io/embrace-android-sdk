@@ -131,7 +131,7 @@ internal class ResurrectionFeatureTest(
             testCaseAction = {},
             assertAction = {
                 // session envelope was delivered
-                val envelopes = getSessionEnvelopes(1, ProcessState.FOREGROUND)
+                val envelopes = getSessionEnvelopes(1, ProcessState.Foreground)
                 val sessionEnvelope = envelopes.first()
                 val sessionPartSpan = checkNotNull(sessionEnvelope.getSessionPartSpan())
                 assertEquals(dir.userSessionId, sessionEnvelope.getUserSessionId())
@@ -182,7 +182,7 @@ internal class ResurrectionFeatureTest(
             testCaseAction = {},
             assertAction = {
                 // session envelope and crash envelope were delivered
-                val envelopes = getSessionEnvelopes(1, ProcessState.FOREGROUND)
+                val envelopes = getSessionEnvelopes(1, ProcessState.Foreground)
                 val sessionEnvelope = envelopes.first()
                 val logEnvelope = getSingleLogEnvelope()
                 val crash = logEnvelope.getLastLog()
@@ -213,7 +213,7 @@ internal class ResurrectionFeatureTest(
     private fun obtainSessionPartDirectory(
         storage: SdkStorage?,
     ): SessionPartDirectory? {
-        val sessionDir = checkNotNull(storage).dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS).toFile()
+        val sessionDir = checkNotNull(storage).dir(SdkDir.TelemetryPendingSessionParts).toFile()
         val sessionParts = checkNotNull(sessionDir.listFiles())
         assertEquals(1, sessionParts.size)
         return SessionPartDirectory.fromDirName(sessionParts.single().name)
@@ -377,8 +377,8 @@ internal class ResurrectionFeatureTest(
             assertAction = {
                 getSessionEnvelopes(3)
                 with(cacheStorageService.getCachedCrashEnvelope().single()) {
-                    assertEquals(SupportedEnvelopeType.CRASH, envelopeType)
-                    assertEquals(PayloadType.UNKNOWN, payloadType)
+                    assertEquals(SupportedEnvelopeType.Crash, envelopeType)
+                    assertEquals(PayloadType.Unknown, payloadType)
                     assertFalse(complete)
                 }
 
@@ -387,7 +387,7 @@ internal class ResurrectionFeatureTest(
     }
 
     private fun FakePayloadStorageService.getCachedCrashEnvelope(): List<StoredTelemetryMetadata> {
-        return storedPayloadMetadata().filter { !it.complete && it.envelopeType == SupportedEnvelopeType.CRASH }
+        return storedPayloadMetadata().filter { !it.complete && it.envelopeType == SupportedEnvelopeType.Crash }
     }
 
     internal companion object {

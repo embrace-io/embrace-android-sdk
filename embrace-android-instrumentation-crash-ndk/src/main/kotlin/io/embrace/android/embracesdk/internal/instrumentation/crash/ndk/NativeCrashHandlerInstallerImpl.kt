@@ -148,8 +148,8 @@ internal class NativeCrashHandlerInstallerImpl(
             timestamp = clock.now(),
             uuid = sanitizedSessionPartId,
             processIdentifier = processIdentifier,
-            envelopeType = SupportedEnvelopeType.CRASH,
-            payloadType = PayloadType.NATIVE_CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
+            payloadType = PayloadType.NativeCrash,
             userSessionId = sanitizedUserSessionId,
             sessionPartId = sanitizedSessionPartId,
         )

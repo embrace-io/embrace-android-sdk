@@ -2,19 +2,21 @@ package io.embrace.android.embracesdk.internal.instrumentation.thread.blockage
 
 import io.embrace.android.embracesdk.concurrency.SingleThreadTestScheduledExecutor
 import io.embrace.android.embracesdk.fakes.FakeConfigService
+import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
+import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.BLOCKED
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.BLOCKED_INTERVAL
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageEvent.UNBLOCKED
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.semconv.EmbAnrAttributes
+import io.mockk.mockk
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -22,6 +24,7 @@ import org.junit.Test
 import java.lang.Thread.currentThread
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 internal class ThreadBlockageServiceImplTest {
 
@@ -69,8 +72,8 @@ internal class ThreadBlockageServiceImplTest {
             createThreadBlockageInterval()
 
             // create in progress interval
-            stacktraceSampler.onThreadBlockageEvent(BLOCKED, clock.now())
-            stacktraceSampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+            stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
+            stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
 
             val intervals = stacktraceSampler.getThreadBlockageIntervals()
             assertEquals(2, intervals.size)
@@ -92,6 +95,139 @@ internal class ThreadBlockageServiceImplTest {
 
             val intervals = service.snapshotSpans()
             assertEquals(5, intervals.size)
+        }
+    }
+
+    @Test
+    fun `consecutive snapshots reuse completed spans and keep ids stable`() {
+        with(rule) {
+            repeat(2) {
+                createThreadBlockageInterval()
+            }
+            createThreadBlockageInterval(complete = false)
+
+            val first = service.snapshotSpans()
+            val second = service.snapshotSpans()
+            assertEquals(3, second.size)
+            first.zip(second).forEach { (a, b) ->
+                assertEquals(a.traceId, b.traceId)
+                assertEquals(a.spanId, b.spanId)
+            }
+            first.take(2).zip(second.take(2)).forEach { (a, b) ->
+                val aEvents = checkNotNull(a.events)
+                val bEvents = checkNotNull(b.events)
+                assertEquals(aEvents.size, bEvents.size)
+                aEvents.zip(bEvents).forEach { (x, y) -> assertSame(x, y) }
+            }
+
+            // completing the in-progress blockage keeps its ids
+            clock.tick(1000)
+            stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
+            val completed = service.snapshotSpans()[2]
+            assertEquals(first[2].traceId, completed.traceId)
+            assertEquals(first[2].spanId, completed.spanId)
+            assertEquals(clock.now(), completed.endTimeNanos?.nanosToMillis())
+        }
+    }
+
+    @Test
+    fun `snapshot drops events once an interval's samples are cleared`() {
+        with(rule) {
+            createThreadBlockageInterval(duration = 500)
+            repeat(config.maxIntervalsPerSession - 1) {
+                createThreadBlockageInterval()
+            }
+            val before = service.snapshotSpans().first()
+            assertTrue(checkNotNull(before.events).isNotEmpty())
+
+            createThreadBlockageInterval()
+            val after = service.snapshotSpans().first()
+            assertEquals(before.spanId, after.spanId)
+            assertEquals(0, after.events?.size)
+            assertEquals(
+                ThreadBlockageInterval.CODE_SAMPLES_CLEARED.toString(),
+                after.attributes?.find { it.key == EmbAnrAttributes.INTERVAL_CODE }?.data,
+            )
+        }
+    }
+
+    @Test
+    fun `spans get new ids after a session change`() {
+        with(rule) {
+            createThreadBlockageInterval(complete = false)
+            val first = service.snapshotSpans().single()
+            service.onPostSessionChange()
+            val second = service.snapshotSpans().single()
+            assertNotEquals(first.spanId, second.spanId)
+        }
+    }
+
+    @Test
+    fun `completed intervals are mapped when they complete`() {
+        with(rule) {
+            createThreadBlockageInterval()
+            assertEquals(1, mapCount.get())
+            createThreadBlockageInterval()
+            assertEquals(2, mapCount.get())
+
+            createThreadBlockageInterval(complete = false)
+            assertEquals(2, mapCount.get())
+        }
+    }
+
+    @Test
+    fun `record only maps the in-progress interval once completed intervals are warmed`() {
+        with(rule) {
+            repeat(2) {
+                createThreadBlockageInterval()
+            }
+            createThreadBlockageInterval(complete = false)
+            val before = mapCount.get()
+
+            service.record()
+            assertEquals(before + 1, mapCount.get())
+            assertEquals(3, args.destination.createdSpans.size)
+        }
+    }
+
+    @Test
+    fun `warmed spans and records match unwarmed ones`() {
+        with(rule) {
+            lateinit var warmed: ThreadBlockageServiceImpl
+            val sampler = ThreadBlockageSampler(
+                clock = clock,
+                targetThread = currentThread(),
+                maxIntervalsPerSession = config.maxIntervalsPerSession,
+                maxSamplesPerInterval = config.maxStacktracesPerInterval,
+                stacktraceFrameLimit = config.stacktraceFrameLimit,
+                onIntervalCompleted = { warmed.onIntervalCompleted() },
+            )
+            val warmedArgs = FakeInstrumentationArgs(mockk(), clock = clock)
+            val coldArgs = FakeInstrumentationArgs(mockk(), clock = clock)
+            warmed = ThreadBlockageServiceImpl(warmedArgs, blockedThreadDetector, worker, sampler, Random(SEED))
+            val cold = ThreadBlockageServiceImpl(coldArgs, blockedThreadDetector, worker, sampler, Random(SEED))
+
+            // the first interval loses its samples once the per-session limit is exceeded
+            repeat(config.maxIntervalsPerSession + 1) {
+                sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
+                sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
+                clock.tick(1000L + it)
+                sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
+            }
+            assertEquals(cold.snapshotSpans(), warmed.snapshotSpans())
+
+            warmed.record()
+            cold.record()
+            val warmedSpans = warmedArgs.destination.createdSpans
+            val coldSpans = coldArgs.destination.createdSpans
+            assertEquals(config.maxIntervalsPerSession + 1, warmedSpans.size)
+            warmedSpans.zip(coldSpans).forEach { (a, b) ->
+                assertEquals(b.name, a.name)
+                assertEquals(b.startTimeMs, a.startTimeMs)
+                assertEquals(b.endTimeMs, a.endTimeMs)
+                assertEquals(b.attributes, a.attributes)
+                assertEquals(b.events.map(::eventFields), a.events.map(::eventFields))
+            }
         }
     }
 
@@ -125,8 +261,8 @@ internal class ThreadBlockageServiceImplTest {
         with(rule) {
             clock.setCurrentTime(15020000L)
 
-            stacktraceSampler.onThreadBlockageEvent(BLOCKED, clock.now())
-            stacktraceSampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+            stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
+            stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
             assertEquals(1, stacktraceSampler.getThreadBlockageIntervals().size)
 
             // assert only one interval was added
@@ -215,12 +351,12 @@ internal class ThreadBlockageServiceImplTest {
                 val extra = 10
                 val count = defaultLimit + extra
 
-                stacktraceSampler.onThreadBlockageEvent(BLOCKED, clock.now())
+                stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
 
                 repeat(count) {
-                    stacktraceSampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+                    stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
                 }
-                stacktraceSampler.onThreadBlockageEvent(UNBLOCKED, clock.now())
+                stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
 
                 assertEquals(1, stacktraceSampler.getThreadBlockageIntervals().size)
 
@@ -328,12 +464,12 @@ internal class ThreadBlockageServiceImplTest {
     }
 
     private fun ThreadBlockageServiceRule<*>.createThreadBlockageInterval(duration: Long = 1000, complete: Boolean = true) {
-        stacktraceSampler.onThreadBlockageEvent(BLOCKED, clock.now())
-        stacktraceSampler.onThreadBlockageEvent(BLOCKED_INTERVAL, clock.now())
+        stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
+        stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
 
         if (complete) {
             clock.tick(duration)
-            stacktraceSampler.onThreadBlockageEvent(UNBLOCKED, clock.now())
+            stacktraceSampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
         }
     }
 
@@ -350,6 +486,12 @@ internal class ThreadBlockageServiceImplTest {
                 watchdogMonitorThread.set(previousWatchdogThread)
             }
         }
+    }
+
+    private fun eventFields(event: SpanEvent) = Triple(event.name, event.timestampNanos, event.attributes)
+
+    private companion object {
+        const val SEED = 42
     }
 
     private val Span.lastKnownTime: Long?

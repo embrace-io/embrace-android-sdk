@@ -20,15 +20,15 @@ class LogSinkImpl(
     private val flushLock = Any()
 
     override fun storeLogs(logs: List<Log>): StoreDataResult =
-        errorHandler.guardSdkCode(SdkErrorType.LogStoreFail, StoreDataResult.FAILURE) {
+        errorHandler.guardSdkCode(SdkErrorType.LogStoreFail, StoreDataResult.Failure) {
             logs.forEach { log ->
                 val mode = log.attributes?.findAttributeValue(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE)
                 val sendMode = SendMode.fromString(mode)
-                if (sendMode != SendMode.DEFAULT) {
+                if (sendMode != SendMode.Default) {
                     logRequests.add(
                         LogRequest(
                             payload = log,
-                            defer = sendMode == SendMode.DEFER,
+                            defer = sendMode == SendMode.Defer,
                         ),
                     )
                 } else {
@@ -36,7 +36,7 @@ class LogSinkImpl(
                 }
             }
             onLogsStored?.invoke()
-            StoreDataResult.SUCCESS
+            StoreDataResult.Success
         }
 
     override fun logsForNextBatch(): List<Log> {

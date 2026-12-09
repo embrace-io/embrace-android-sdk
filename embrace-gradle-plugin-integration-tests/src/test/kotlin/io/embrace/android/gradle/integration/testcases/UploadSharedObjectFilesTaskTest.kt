@@ -20,7 +20,7 @@ class UploadSharedObjectFilesTaskTest {
                 setupMockResponses(listOf("libemb-crisps.so"), listOf("arm64-v8a"), listOf("demoDevelopmentRelease"))
             },
             assertions = { projectDir ->
-                val request = fetchRequest(EmbraceEndpoint.NDK_HANDSHAKE)
+                val request = fetchRequest(EmbraceEndpoint.NdkHandshake)
                 assertHeaders(request, "application/json", "abcde")
                 compareRequestBodyAgainstExpected<NdkHandshakeRequestBody>(
                     request,

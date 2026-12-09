@@ -17,8 +17,8 @@ class FakeTelemetryDestination(
 
     val logEvents: MutableList<FakeLogData> = mutableListOf()
     val addedEvents = mutableListOf<FakeSessionEvent>()
-    val attributes = mutableMapOf<String, String>()
-    val sessionPartAttributeWrites: MutableList<Pair<String, String>> = mutableListOf()
+    val attributes = mutableMapOf<String, Any>()
+    val sessionPartAttributeWrites: MutableList<Pair<String, Any>> = mutableListOf()
     val createdSpans: MutableList<FakeSpanToken> = mutableListOf()
     val createdStateTokens: MutableList<FakeSessionPartStateToken<*>> = mutableListOf()
     fun completedSpans(): List<FakeSpanToken> = createdSpans.filterNot(FakeSpanToken::isRecording)
@@ -38,7 +38,7 @@ class FakeTelemetryDestination(
         return true
     }
 
-    override fun addSessionPartAttribute(key: String, value: String) {
+    override fun addSessionPartAttribute(key: String, value: Any) {
         attributes[key] = value
         sessionPartAttributeWrites.add(key to value)
     }
@@ -109,7 +109,7 @@ class FakeTelemetryDestination(
             parent = parent,
             type = type,
             internal = true,
-            private = false,
+            private = private,
             initialAttrs = emptyMap(),
             events = mutableListOf(),
             uuidSource = uuidSource,

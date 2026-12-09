@@ -67,7 +67,7 @@ internal class LegacyTelemetryAwaitTest(
             setupAction = {
                 val cacheStorageService = checkNotNull(fakeCacheStorageService)
                 val seed = lazy {
-                    val installState = testSdkStorage(services.appContext).lazyFile(SdkDir.INSTALL_STATE).value
+                    val installState = testSdkStorage(services.appContext).lazyFile(SdkDir.InstallState).value
                     installState.mkdirs()
                     File(installState, CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).createNewFile()
                     cacheStorageService.addPayload(
@@ -81,7 +81,7 @@ internal class LegacyTelemetryAwaitTest(
                 awaitLegacyTelemetryMigration = { seed.value }
             },
             testCaseAction = {
-                assertEquals(LastRunEndState.CRASH, embrace.lastRunEndState)
+                assertEquals(LastRunEndState.Crash, embrace.lastRunEndState)
             },
             assertAction = {
                 val envelope = getSessionEnvelopes(1).single()

@@ -13,11 +13,11 @@ import java.io.File
  * The directories the SDK persists telemetry in.
  */
 val TELEMETRY_DIRS: List<SdkDir> = listOf(
-    SdkDir.TELEMETRY_READY,
-    SdkDir.TELEMETRY_PENDING_SNAPSHOTS,
-    SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES,
-    SdkDir.TELEMETRY_LOG_ENVELOPES,
-    SdkDir.TELEMETRY_PENDING_SESSION_PARTS,
+    SdkDir.TelemetryReady,
+    SdkDir.TelemetryPendingSnapshots,
+    SdkDir.TelemetryPendingNativeCrashes,
+    SdkDir.TelemetryLogEnvelopes,
+    SdkDir.TelemetryPendingSessionParts,
 )
 
 fun testSdkStorage(context: Context): SdkStorage = createSdkStorage(context, FakeErrorHandler())

@@ -19,6 +19,7 @@ class ThreadBlockageSampler(
     private val maxIntervalsPerSession: Int,
     private val maxSamplesPerInterval: Int,
     private val stacktraceFrameLimit: Int,
+    private val onIntervalCompleted: () -> Unit = {},
 ) : ThreadBlockageListener, SessionPartChangeListener {
 
     private val intervalSink = AtomicReference(CopyOnWriteArrayList<ThreadBlockageInterval>())
@@ -29,7 +30,7 @@ class ThreadBlockageSampler(
         timestamp: Long,
     ) {
         when (event) {
-            ThreadBlockageEvent.BLOCKED -> {
+            ThreadBlockageEvent.Blocked -> {
                 currentBlockage.set(
                     CurrentBlockage(
                         sampler = ThreadStacktraceSampler(
@@ -42,13 +43,14 @@ class ThreadBlockageSampler(
                     ),
                 )
             }
-            ThreadBlockageEvent.BLOCKED_INTERVAL -> {
+            ThreadBlockageEvent.BlockedInterval -> {
                 currentBlockage.get()?.sampler?.captureSample()
             }
-            ThreadBlockageEvent.UNBLOCKED -> {
+            ThreadBlockageEvent.Unblocked -> {
                 currentBlockage.get()?.apply {
                     val intervals = intervalSink.get()
-                    if (intervals.size < MAX_INTERVAL_COUNT) {
+                    val added = intervals.size < MAX_INTERVAL_COUNT
+                    if (added) {
                         intervals.add(
                             ThreadBlockageInterval(
                                 startTime = startTime,
@@ -61,6 +63,9 @@ class ThreadBlockageSampler(
                         clearLeastValuableSamples(intervals)
                     }
                     currentBlockage.set(null)
+                    if (added) {
+                        onIntervalCompleted()
+                    }
                 }
             }
         }

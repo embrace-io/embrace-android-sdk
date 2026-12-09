@@ -20,7 +20,7 @@ internal class IterationsMainTest {
     @Test
     fun `the run is reported before any of it is read, one line per benchmark`() {
         val text = describeIterations(
-            options(ReportFormat.JSON),
+            options(ReportFormat.Json),
             listOf(iteration(SESSION, 0), iteration(SESSION, 1), iteration(FIXTURE, 0)),
         )
         assertTrue(text, text.startsWith("perfetto iteration analysis"))

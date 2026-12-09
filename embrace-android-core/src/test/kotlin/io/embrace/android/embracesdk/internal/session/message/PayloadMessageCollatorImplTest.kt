@@ -61,9 +61,9 @@ internal class PayloadMessageCollatorImplTest(
         val msg = collator.buildInitialPart(
             InitialEnvelopeParams(
                 false,
-                LifeEventType.BKGND_STATE,
+                LifeEventType.BkgndState,
                 5,
-                ProcessState.BACKGROUND,
+                ProcessState.Background,
                 1,
                 1,
             ),
@@ -76,9 +76,9 @@ internal class PayloadMessageCollatorImplTest(
         val msg = collator.buildInitialPart(
             InitialEnvelopeParams(
                 false,
-                LifeEventType.STATE,
+                LifeEventType.State,
                 5,
-                ProcessState.FOREGROUND,
+                ProcessState.Foreground,
                 1,
                 1,
             ),
@@ -92,9 +92,9 @@ internal class PayloadMessageCollatorImplTest(
         val startMsg = collator.buildInitialPart(
             InitialEnvelopeParams(
                 false,
-                LifeEventType.BKGND_STATE,
+                LifeEventType.BkgndState,
                 5,
-                ProcessState.BACKGROUND,
+                ProcessState.Background,
                 1,
                 1,
             ),
@@ -105,7 +105,7 @@ internal class PayloadMessageCollatorImplTest(
         val payload = collator.buildFinalEnvelope(
             FinalEnvelopeParams(
                 initial = startMsg,
-                endType = SessionPartSnapshotType.NORMAL_END,
+                endType = SessionPartSnapshotType.NormalEnd,
                 errorHandler = initServices.errorHandler,
                 continueMonitoring = true,
                 crashId = "crashId",
@@ -120,9 +120,9 @@ internal class PayloadMessageCollatorImplTest(
         val startMsg = collator.buildInitialPart(
             InitialEnvelopeParams(
                 false,
-                LifeEventType.STATE,
+                LifeEventType.State,
                 5,
-                ProcessState.FOREGROUND,
+                ProcessState.Foreground,
                 1,
                 1,
             ),
@@ -133,7 +133,7 @@ internal class PayloadMessageCollatorImplTest(
         val payload = collator.buildFinalEnvelope(
             FinalEnvelopeParams(
                 initial = startMsg,
-                endType = SessionPartSnapshotType.NORMAL_END,
+                endType = SessionPartSnapshotType.NormalEnd,
                 errorHandler = initServices.errorHandler,
                 continueMonitoring = true,
                 crashId = "crashId",
@@ -147,9 +147,9 @@ internal class PayloadMessageCollatorImplTest(
         val startMsg = collator.buildInitialPart(
             InitialEnvelopeParams(
                 false,
-                LifeEventType.STATE,
+                LifeEventType.State,
                 5,
-                ProcessState.FOREGROUND,
+                ProcessState.Foreground,
                 1,
                 1,
             ),
@@ -157,7 +157,7 @@ internal class PayloadMessageCollatorImplTest(
         collator.endSessionPart(
             FinalEnvelopeParams(
                 initial = startMsg,
-                endType = SessionPartSnapshotType.NORMAL_END,
+                endType = SessionPartSnapshotType.NormalEnd,
                 errorHandler = initServices.errorHandler,
                 continueMonitoring = true,
                 crashId = "crashId",

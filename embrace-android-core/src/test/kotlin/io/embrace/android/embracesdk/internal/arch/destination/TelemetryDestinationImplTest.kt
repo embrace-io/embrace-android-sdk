@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.arch.destination
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.assertions.assertNonSystemStateValue
 import io.embrace.android.embracesdk.assertions.assertSystemStateValue
+import io.embrace.android.embracesdk.assertions.getOtelSeverity
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeClock.Companion.DEFAULT_FAKE_CURRENT_TIME
 import io.embrace.android.embracesdk.fakes.FakeCurrentSessionPartSpan
@@ -74,13 +75,13 @@ internal class TelemetryDestinationImplTest {
         )
         impl.addLog(
             schemaType = expectedSchemaType,
-            severity = LogSeverity.ERROR,
+            severity = LogSeverity.Error,
             message = "test",
         )
         logger.logs.single().assertFakeEvent(
             expectedTimestamp = clock.now().millisToNanos(),
             expectedMessage = "test",
-            expectedSeverity = Severity.ERROR,
+            expectedSeverity = Severity.Error,
             expectedSchemaType = expectedSchemaType,
             expectedIsPrivate = false,
         )
@@ -88,7 +89,7 @@ internal class TelemetryDestinationImplTest {
     }
 
     @Test
-    fun `typed log attributes are emitted as their payload string`() {
+    fun `typed log attributes are emitted with their type`() {
         impl = createDestination()
         impl.addLog(
             schemaType = Log(
@@ -96,13 +97,13 @@ internal class TelemetryDestinationImplTest {
                     customAttributes = mapOf("long" to 5L, "list" to listOf("a", "b"), "bytes" to byteArrayOf(1, 2)),
                 ),
             ),
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             message = "test",
         )
         val attributes = logger.logs.single().attributes
-        assertEquals("5", attributes["long"])
-        assertEquals("[a, b]", attributes["list"])
-        assertEquals("[1, 2]", attributes["bytes"])
+        assertEquals(5L, attributes["long"])
+        assertEquals(listOf("a", "b"), attributes["list"])
+        assertEquals(listOf<Byte>(1, 2), (attributes["bytes"] as ByteArray).toList())
     }
 
     private fun FakeLogRecord.assertFakeEvent(
@@ -114,7 +115,7 @@ internal class TelemetryDestinationImplTest {
     ) {
         assertEquals(expectedTimestamp, timestamp)
         assertEquals(expectedMessage, body)
-        assertEquals(expectedSeverity.name, severityNumber?.name)
+        assertEquals(getOtelSeverity(expectedSeverity), severityNumber)
         assertAttributes(
             expectedSchemaType = expectedSchemaType,
             expectedAdditionalAttributes = if (expectedIsPrivate) {
@@ -141,28 +142,28 @@ internal class TelemetryDestinationImplTest {
         val expectedSchemaType = Log(TelemetryAttributes())
         impl.addLog(
             schemaType = expectedSchemaType,
-            severity = LogSeverity.ERROR,
+            severity = LogSeverity.Error,
             message = "test",
             isPrivate = true,
         )
         logger.logs.single().assertFakeEvent(
             expectedTimestamp = clock.now().millisToNanos(),
             expectedMessage = "test",
-            expectedSeverity = Severity.ERROR,
+            expectedSeverity = Severity.Error,
             expectedSchemaType = expectedSchemaType,
             expectedIsPrivate = true,
         )
 
         impl.addLog(
             schemaType = expectedSchemaType,
-            severity = LogSeverity.ERROR,
+            severity = LogSeverity.Error,
             message = "test",
             isPrivate = false,
         )
         logger.logs.last().assertFakeEvent(
             expectedTimestamp = clock.now().millisToNanos(),
             expectedMessage = "test",
-            expectedSeverity = Severity.ERROR,
+            expectedSeverity = Severity.Error,
             expectedSchemaType = expectedSchemaType,
             expectedIsPrivate = false,
         )
@@ -174,7 +175,7 @@ internal class TelemetryDestinationImplTest {
         val fakeTimeMs = DEFAULT_FAKE_CURRENT_TIME
         impl.addLog(
             schemaType = Log(TelemetryAttributes()),
-            severity = LogSeverity.ERROR,
+            severity = LogSeverity.Error,
             message = "test",
             timestampMs = fakeTimeMs,
         )
@@ -182,7 +183,7 @@ internal class TelemetryDestinationImplTest {
         logger.logs.single().assertFakeEvent(
             expectedTimestamp = fakeTimeMs.millisToNanos(),
             expectedMessage = "test",
-            expectedSeverity = Severity.ERROR,
+            expectedSeverity = Severity.Error,
             expectedSchemaType = expectedSchemaType,
             expectedIsPrivate = false,
         )
@@ -275,7 +276,7 @@ internal class TelemetryDestinationImplTest {
 
         val span = spanService.createdSpans.single()
         assertNull(span.parent)
-        with(span.parentContext.extractSpan().spanContext) {
+        with(span.parentContext.span.spanContext) {
             assertEquals(REMOTE_TRACE_ID, traceId)
             assertEquals(REMOTE_SPAN_ID, spanId)
             assertTrue(isRemote)
@@ -298,7 +299,7 @@ internal class TelemetryDestinationImplTest {
 
         val span = spanService.createdSpans.single()
         assertNull(span.parent)
-        assertEquals(REMOTE_TRACE_ID, span.parentContext.extractSpan().spanContext.traceId)
+        assertEquals(REMOTE_TRACE_ID, span.parentContext.span.spanContext.traceId)
     }
 
     @Test
@@ -327,7 +328,7 @@ internal class TelemetryDestinationImplTest {
 
         val span = spanService.createdSpans.single()
         assertNull(span.parent)
-        assertFalse(span.parentContext.extractSpan().spanContext.isValid)
+        assertFalse(span.parentContext.span.spanContext.isValid)
     }
 
     @Test
@@ -383,7 +384,7 @@ internal class TelemetryDestinationImplTest {
         assertEquals(name, span.name)
         assertEquals(startTimeMs, span.spanStartTimeMs)
         assertEquals(endTimeMs, span.spanEndTimeMs)
-        assertEquals(Span.Status.ERROR, span.status.statusCode.toEmbracePayload())
+        assertEquals(Span.Status.Error, span.status.statusCode.toEmbracePayload())
         assertTrue(span.hasEmbraceAttribute(type))
         assertTrue(span.hasEmbraceAttribute(errorCode))
         assertEquals(type, span.type)

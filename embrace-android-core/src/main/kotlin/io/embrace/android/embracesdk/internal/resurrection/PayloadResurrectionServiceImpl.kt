@@ -21,15 +21,18 @@ import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
+import io.embrace.android.embracesdk.internal.utils.BoundedInputStream
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
+import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.zip.GZIPInputStream
 
 internal class PayloadResurrectionServiceImpl(
@@ -40,6 +43,7 @@ internal class PayloadResurrectionServiceImpl(
     private val errorHandler: ErrorHandler,
     private val serializer: PlatformSerializer,
     private val maxPayloadBytes: Long = MAX_CACHED_PAYLOAD_BYTES,
+    private val maxDecompressedPayloadBytes: Long = MAX_DECOMPRESSED_PAYLOAD_BYTES,
 ) : PayloadResurrectionService {
 
     private val resurrector = SessionPartResurrector(cachedLogEnvelopeStore)
@@ -57,11 +61,11 @@ internal class PayloadResurrectionServiceImpl(
     ): ResurrectionOutcome {
         // a pass that fails partway is complete, so that the failure can't hold up delivery for the rest of the process
         val outcome = EmbTrace.trace("resurrect-payloads") {
-            errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionFail, ResurrectionOutcome.COMPLETE) {
+            errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionFail, ResurrectionOutcome.Complete) {
                 processTombstones(nativeCrashServiceProvider, userSessionRestoreDecisionProvider(), pendingSessionPartIdsProvider)
             }
         }
-        if (outcome == ResurrectionOutcome.COMPLETE) {
+        if (outcome == ResurrectionOutcome.Complete) {
             errorHandler.guardSdkCodeEach(SdkErrorType.PayloadResurrectionFail, completionListeners) { listener -> listener() }
         }
         return outcome
@@ -97,7 +101,7 @@ internal class PayloadResurrectionServiceImpl(
             }
 
             // a payload that fails to resurrect is handled: it is deleted below
-            val intake = errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, PayloadIntake.HANDLED) {
+            val intake = errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, PayloadIntake.Handled) {
                 payload.processUndeliveredPayload(
                     nativeCrashService = nativeCrashService,
                     nativeCrashProvider = nativeCrashes::get,
@@ -110,8 +114,8 @@ internal class PayloadResurrectionServiceImpl(
             // The intake refuses payloads only once the SDK is shutting down, after a crash or when it is disabled or closed. This
             // payload, the ones after it, the native crashes, whose logs would be refused too, and the cached crash envelope are
             // left on disk for the next launch to resurrect before it sends anything newer.
-            if (intake == PayloadIntake.REFUSED) {
-                return ResurrectionOutcome.INTERRUPTED
+            if (intake == PayloadIntake.Refused) {
+                return ResurrectionOutcome.Interrupted
             }
 
             // Delete every processed. If there's a failure resurrecting a particular payload, assume it is not recoverable
@@ -133,7 +137,7 @@ internal class PayloadResurrectionServiceImpl(
             cacheStorageService.delete(crashEnvelopeMetadata)
         }
         cachedLogEnvelopeStore.clear()
-        return ResurrectionOutcome.COMPLETE
+        return ResurrectionOutcome.Complete
     }
 
     private fun processNativeCrashes(
@@ -184,17 +188,12 @@ internal class PayloadResurrectionServiceImpl(
                         resource = resource,
                         metadata = metadata,
                     )
-                } else {
-                    errorHandler.trackSdkError(
-                        type = SdkErrorType.NativeCrashResurrectionError,
-                        throwable = IllegalStateException("Cached native crash envelope data not found"),
-                    )
                 }
                 nativeCrashService.sendNativeCrash(
                     nativeCrash = nativeCrash,
                     userSessionProperties = emptyMap(),
                     metadata = mapOf(
-                        EmbSessionAttributes.EMB_STATE to ProcessState.BACKGROUND.description,
+                        EmbSessionAttributes.EMB_STATE to ProcessState.Background.description,
                     ),
                 )
             }
@@ -214,7 +213,7 @@ internal class PayloadResurrectionServiceImpl(
         }
     }
 
-    private fun StoredTelemetryMetadata.isCrashEnvelope() = envelopeType == SupportedEnvelopeType.CRASH
+    private fun StoredTelemetryMetadata.isCrashEnvelope() = envelopeType == SupportedEnvelopeType.Crash
 
     /**
      * The last session part of the user session with ID [terminatedUserSessionId] among the resurrected payloads, or null if there is
@@ -225,7 +224,7 @@ internal class PayloadResurrectionServiceImpl(
         terminatedUserSessionId: String,
     ): StoredTelemetryMetadata? = terminatedUserSessionId.let {
         payloads
-            .filter { payload -> payload.envelopeType == SupportedEnvelopeType.SESSION && payload.userSessionId == terminatedUserSessionId }
+            .filter { payload -> payload.envelopeType == SupportedEnvelopeType.Session && payload.userSessionId == terminatedUserSessionId }
             .maxByOrNull { payload -> payload.timestamp }
     }
 
@@ -275,7 +274,7 @@ internal class PayloadResurrectionServiceImpl(
         return deliverables to redundant
     }
 
-    private fun StoredTelemetryMetadata.isSessionEnvelope() = envelopeType == SupportedEnvelopeType.SESSION
+    private fun StoredTelemetryMetadata.isSessionEnvelope() = envelopeType == SupportedEnvelopeType.Session
 
     private fun StoredTelemetryMetadata.sessionKey() = SessionKey(userSessionId, sessionPartId)
 
@@ -292,7 +291,7 @@ internal class PayloadResurrectionServiceImpl(
         isBackgroundOnly: Boolean,
     ): PayloadIntake {
         val resurrectedPayload = when (envelopeType) {
-            SupportedEnvelopeType.SESSION -> {
+            SupportedEnvelopeType.Session -> {
                 loadDecompressedPayload()?.let { payloadStream ->
                     val deadPart = EmbTrace.trace("payload-json-deserialize") {
                         serializer.fromJson(payloadStream, Envelope.serializer(SessionPartPayload.serializer()))
@@ -316,7 +315,7 @@ internal class PayloadResurrectionServiceImpl(
         }
 
         if (resurrectedPayload == null) {
-            return PayloadIntake.HANDLED
+            return PayloadIntake.Handled
         }
 
         // Synchronously provide the payload to the IntakeService, blocking on the returned Future
@@ -325,23 +324,26 @@ internal class PayloadResurrectionServiceImpl(
             metadata = copy(complete = true),
             staleEntry = this,
         )
-        return errorHandler.guardSdkCode(SdkErrorType.IntakeFail, PayloadIntake.HANDLED) {
+        return errorHandler.guardSdkCode(SdkErrorType.IntakeFail, PayloadIntake.Handled) {
             try {
                 when (task.get(5, TimeUnit.SECONDS)) {
-                    IntakeResult.NOT_ATTEMPTED -> PayloadIntake.REFUSED
-                    else -> PayloadIntake.HANDLED
+                    IntakeResult.NotAttempted -> PayloadIntake.Refused
+                    else -> PayloadIntake.Handled
                 }
             } catch (_: CancellationException) {
-                PayloadIntake.REFUSED
+                PayloadIntake.Refused
+            } catch (_: TimeoutException) {
+                PayloadIntake.Handled
             }
         }
     }
 
     /**
      * Opens the cached payload for reading, or returns null if it is not on disk. Throws [IOException] if
-     * the file is larger than [maxPayloadBytes] or does not hold a valid gzip header, so that callers track
-     * the corrupt payload as [SdkErrorType.PayloadResurrectionPayloadFail]. A size that can't be read isn't
-     * taken as oversized: if storage is failing, reading the payload fails too.
+     * the file is larger than [maxPayloadBytes] or does not hold a valid gzip header, and the returned stream
+     * throws it once more than [maxDecompressedPayloadBytes] are read, so that callers track the corrupt
+     * payload as [SdkErrorType.PayloadResurrectionPayloadFail]. A size that can't be read isn't taken as
+     * oversized: if storage is failing, reading the payload fails too.
      */
     private fun StoredTelemetryMetadata.loadDecompressedPayload(): InputStream? {
         val sizeBytes = cacheStorageService.payloadSizeBytes(this)
@@ -350,7 +352,10 @@ internal class PayloadResurrectionServiceImpl(
         }
         return cacheStorageService.loadPayloadAsStream(this)?.let {
             try {
-                GZIPInputStream(it)
+                BoundedInputStream(GZIPInputStream(it), maxDecompressedPayloadBytes, OVERSIZED_DECOMPRESSED_PAYLOAD_MSG)
+            } catch (_: EOFException) {
+                it.close()
+                null
             } catch (exc: IOException) {
                 it.close()
                 throw exc
@@ -367,13 +372,13 @@ internal class PayloadResurrectionServiceImpl(
          * The intake took the payload, or it failed in a way that is reported and the payload deleted, such as failing to
          * resurrect, serialize or store. The pass goes on.
          */
-        HANDLED,
+        Handled,
 
         /**
          * The intake refused the payload without trying to store it, or cancelled the attempt. It does either only once the SDK
          * is shutting down: after a crash, whose teardown seals the intake or, with JVM crash capture off, stops its worker, or
          * when the SDK is disabled or closed, which stops its workers. The pass is interrupted.
          */
-        REFUSED,
+        Refused,
     }
 }

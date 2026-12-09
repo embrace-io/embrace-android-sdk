@@ -1,14 +1,18 @@
 package io.embrace.android.embracesdk.internal.vitals.fake
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
 import java.util.IdentityHashMap
 
 /**
- * Records what was scheduled and lets the test run the pending settle check.
+ * Records what was scheduled and lets the test run the pending settle check. Work for the main thread is posted to the real (paused,
+ * under Robolectric) main looper, so it runs when the test idles it, as it would once a busy main thread caught up.
  */
 internal class FakeVitalsScheduler : VitalsScheduler {
     private val schedules = IdentityHashMap<Runnable, Long>()
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     val scheduled: Boolean get() = schedules.isNotEmpty()
     val scheduledTaskCount: Int get() = schedules.size
 
@@ -20,6 +24,10 @@ internal class FakeVitalsScheduler : VitalsScheduler {
 
     override fun cancelSettle(action: Runnable) {
         schedules.remove(action)
+    }
+
+    override fun postToMain(action: Runnable) {
+        mainHandler.post(action)
     }
 
     fun runPending() {

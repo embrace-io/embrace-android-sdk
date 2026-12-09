@@ -122,7 +122,7 @@ internal class InternalTelemetryServiceImplTest {
         )
 
         // When a limit is logged
-        service.trackAppliedLimit("error_log", AppliedLimitType.TRUNCATE_ATTRIBUTES)
+        service.trackAppliedLimit("error_log", AppliedLimitType.TruncateAttributes)
 
         // Then the limit is in the map
         assertEquals(
@@ -134,11 +134,11 @@ internal class InternalTelemetryServiceImplTest {
     @Test
     fun `trackAppliedLimit increments existing limit counter`() {
         // Given a limit is already logged
-        service.trackAppliedLimit("breadcrumb", AppliedLimitType.TRUNCATE_STRING)
+        service.trackAppliedLimit("breadcrumb", AppliedLimitType.TruncateString)
 
         // When the same limit is logged again
-        service.trackAppliedLimit("breadcrumb", AppliedLimitType.TRUNCATE_STRING)
-        service.trackAppliedLimit("breadcrumb", AppliedLimitType.TRUNCATE_STRING)
+        service.trackAppliedLimit("breadcrumb", AppliedLimitType.TruncateString)
+        service.trackAppliedLimit("breadcrumb", AppliedLimitType.TruncateString)
 
         // Then the counter is incremented
         assertEquals(
@@ -150,10 +150,10 @@ internal class InternalTelemetryServiceImplTest {
     @Test
     fun `trackAppliedLimit tracks multiple different limits`() {
         // Given multiple different limits are logged
-        service.trackAppliedLimit("error_log", AppliedLimitType.TRUNCATE_ATTRIBUTES)
-        service.trackAppliedLimit("breadcrumb", AppliedLimitType.TRUNCATE_STRING)
-        service.trackAppliedLimit("span", AppliedLimitType.DROP)
-        service.trackAppliedLimit("error_log", AppliedLimitType.TRUNCATE_ATTRIBUTES)
+        service.trackAppliedLimit("error_log", AppliedLimitType.TruncateAttributes)
+        service.trackAppliedLimit("breadcrumb", AppliedLimitType.TruncateString)
+        service.trackAppliedLimit("span", AppliedLimitType.Drop)
+        service.trackAppliedLimit("error_log", AppliedLimitType.TruncateAttributes)
 
         // When getting telemetry attributes
         val telemetryAttributes = service.getAndClearTelemetryAttributes()
@@ -167,7 +167,7 @@ internal class InternalTelemetryServiceImplTest {
     @Test
     fun `getTelemetryAttributes clears applied limits map`() {
         // Given a limit is logged
-        service.trackAppliedLimit("span", AppliedLimitType.DROP)
+        service.trackAppliedLimit("span", AppliedLimitType.Drop)
 
         // After getting telemetry attributes
         service.getAndClearTelemetryAttributes()
@@ -194,8 +194,8 @@ internal class InternalTelemetryServiceImplTest {
         // Given usage, storage, and applied limit attributes are added
         service.onPublicApiCalled("a_method")
         service.logStorageTelemetry(mapOf(EmbTelemetryAttributes.EMB_STORAGE_USED to "12"))
-        service.trackAppliedLimit("error_log", AppliedLimitType.TRUNCATE_ATTRIBUTES)
-        service.trackAppliedLimit("breadcrumb", AppliedLimitType.DROP)
+        service.trackAppliedLimit("error_log", AppliedLimitType.TruncateAttributes)
+        service.trackAppliedLimit("breadcrumb", AppliedLimitType.Drop)
 
         // When getting telemetry attributes
         val telemetryAttributes = service.getAndClearTelemetryAttributes()
@@ -238,7 +238,7 @@ internal class InternalTelemetryServiceImplTest {
             {
                 try {
                     repeat(callsPerWriter) {
-                        service.trackAppliedLimit("span", AppliedLimitType.DROP)
+                        service.trackAppliedLimit("span", AppliedLimitType.Drop)
                     }
                 } finally {
                     writersFinished.incrementAndGet()

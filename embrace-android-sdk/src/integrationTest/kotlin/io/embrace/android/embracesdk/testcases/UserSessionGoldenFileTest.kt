@@ -55,7 +55,7 @@ internal class UserSessionGoldenFileTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    embrace.logInfo("Hi")
+                    embrace.logMessage("Hi")
                 }
             },
             assertAction = {
@@ -82,7 +82,7 @@ internal class UserSessionGoldenFileTest(
         var pendingUserSessionId: String? = null
         testRule.runTest(
             testCaseAction = {
-                embrace.logMessage("Hi", Severity.INFO, mapOf(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to "immediate"))
+                embrace.logMessage("Hi", Severity.Info, mapOf(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to "immediate"))
                 pendingUserSessionId = checkNotNull(
                     testRule.services.sessionOrchestrator.currentUserSession()
                 ).userSessionId
@@ -102,7 +102,7 @@ internal class UserSessionGoldenFileTest(
      * Asserts that sessions and JVM crashes can be associated via user session IDs.
      *
      * Crash teardown shuts down the delivery scheduler, so the session and crash payloads are
-     * persisted but not delivered to the API. We read them directly from storage instead.
+     * persisted but not delivered to the fake server backend. We read them directly from storage instead.
      */
     @Test
     fun `JVM crash association`() {
@@ -133,7 +133,7 @@ internal class UserSessionGoldenFileTest(
 
     private fun FakePayloadStorageService.getPersistedCrashedSession(): Envelope<SessionPartPayload> {
         val metadata = storedPayloadMetadata().single {
-            it.payloadType == PayloadType.SESSION && it.complete
+            it.payloadType == PayloadType.Session && it.complete
         }
         return testSerializer.fromJson(
             GZIPInputStream(loadPayloadAsStream(metadata)),

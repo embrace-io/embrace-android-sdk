@@ -52,7 +52,7 @@ internal class SuperiorStorageLayoutTest(
             },
         )
         val deadPart = deadSessionPart()
-        val crashMarker = File(storage.dir(SdkDir.INSTALL_STATE).toFile(), SdkStorageLayout.CRASH_MARKER_FILE_NAME)
+        val crashMarker = File(storage.dir(SdkDir.InstallState).toFile(), SdkStorageLayout.CRASH_MARKER_FILE_NAME)
 
         testRule.runTest(
             persistedRemoteConfig = remoteConfig,
@@ -60,10 +60,10 @@ internal class SuperiorStorageLayoutTest(
                 crashMarker.writeText("1")
             },
             testCaseAction = {
-                assertEquals(LastRunEndState.CRASH, embrace.lastRunEndState)
+                assertEquals(LastRunEndState.Crash, embrace.lastRunEndState)
             },
             assertAction = {
-                val resurrected = getSessionEnvelopes(1, ProcessState.FOREGROUND).single()
+                val resurrected = getSessionEnvelopes(1, ProcessState.Foreground).single()
                 assertEquals(deadPart.sessionPartId, resurrected.getSessionPartId())
                 assertFalse(crashMarker.exists())
             },
@@ -92,7 +92,7 @@ internal class SuperiorStorageLayoutTest(
     }
 
     private fun deadSessionPart(): SessionPartDirectory {
-        val parts = checkNotNull(storage.dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS).toFile().listFiles())
+        val parts = checkNotNull(storage.dir(SdkDir.TelemetryPendingSessionParts).toFile().listFiles())
         return checkNotNull(SessionPartDirectory.fromDirName(parts.single().name))
     }
 

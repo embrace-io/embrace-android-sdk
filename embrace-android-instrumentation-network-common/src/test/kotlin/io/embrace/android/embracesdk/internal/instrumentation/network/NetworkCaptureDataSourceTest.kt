@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.semconv.EmbNetworkCapturedRequestAttributes
+import io.opentelemetry.kotlin.semconv.HttpAttributes
 import io.opentelemetry.kotlin.semconv.UrlAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -292,6 +293,11 @@ internal class NetworkCaptureDataSourceTest {
         assertEquals("https://httpbin.org/get", capturedCall.url)
         assertEquals("", capturedCall.errorMessage)
         assertEquals("encrypted-payload", capturedCall.encryptedPayload)
+
+        val attrs = log.schemaType.attributes()
+        assertEquals(10, attrs[HttpAttributes.HTTP_REQUEST_BODY_SIZE])
+        assertEquals(8, attrs[HttpAttributes.HTTP_RESPONSE_BODY_SIZE])
+        assertEquals(200, attrs[HttpAttributes.HTTP_RESPONSE_STATUS_CODE])
     }
 
     @Test
@@ -333,6 +339,9 @@ internal class NetworkCaptureDataSourceTest {
         assertNull(attrs[EmbNetworkCapturedRequestAttributes.RESPONSE_BODY])
         assertNull(attrs[EmbNetworkCapturedRequestAttributes.REQUEST_QUERY])
         assertNull(attrs[EmbNetworkCapturedRequestAttributes.URL])
+        assertNull(attrs[HttpAttributes.HTTP_REQUEST_BODY_SIZE])
+        assertNull(attrs[HttpAttributes.HTTP_RESPONSE_BODY_SIZE])
+        assertNull(attrs[HttpAttributes.HTTP_RESPONSE_STATUS_CODE])
     }
 
     @Test
@@ -383,9 +392,9 @@ internal class NetworkCaptureDataSourceTest {
 
         assertEquals(2, telemetryService.appliedLimits.size)
         assertEquals("network_body", telemetryService.appliedLimits[0].first)
-        assertEquals(AppliedLimitType.TRUNCATE_STRING, telemetryService.appliedLimits[0].second)
+        assertEquals(AppliedLimitType.TruncateString, telemetryService.appliedLimits[0].second)
         assertEquals("network_body", telemetryService.appliedLimits[1].first)
-        assertEquals(AppliedLimitType.TRUNCATE_STRING, telemetryService.appliedLimits[1].second)
+        assertEquals(AppliedLimitType.TruncateString, telemetryService.appliedLimits[1].second)
     }
 
     @Test

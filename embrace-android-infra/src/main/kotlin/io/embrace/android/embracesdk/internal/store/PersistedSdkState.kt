@@ -59,16 +59,6 @@ data class PersistedSdkState(
     val hostedPlatformVersion: String? = null,
 
     /**
-     * The Unity build ID.
-     */
-    val unityBuildIdNumber: String? = null,
-
-    /**
-     * The React Native JavaScript patch number.
-     */
-    val javaScriptPatchNumber: String? = null,
-
-    /**
      * The React Native JavaScript bundle URL last set by the hosted SDK.
      */
     val rnBundleUrl: String? = null,
@@ -79,7 +69,7 @@ data class PersistedSdkState(
     val rnBundleId: String? = null,
 
     /**
-     * The scope that [Ordinal.APP_VERSION_STARTUP] was last reset for, or null if it never has been.
+     * The scope that [Ordinal.AppVersionStartup] was last reset for, or null if it never has been.
      */
     val appVersionStartupScope: String? = null,
 )

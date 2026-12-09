@@ -40,7 +40,7 @@ internal class ExperimentTrackingFoundationTest(
                 )
                 embrace.trackFeatureFlags(
                     listOf(
-                        embrace.createFeatureFlag("dark-mode", startedAt = bufferedExperimentStartMs),
+                        embrace.createFeatureFlag("dark-mode", startedAtMs = bufferedExperimentStartMs),
                         embrace.createFeatureFlag("new-ui", "rounded", bufferedExperimentStartMs),
                     ),
                 )
@@ -59,17 +59,17 @@ internal class ExperimentTrackingFoundationTest(
 
                     // an experiment may share an id with a feature flag: they are two independent records
                     sharedIdExperimentStartMs = clock.tick()
-                    embrace.trackExperiment(id = "dark-mode", startedAt = sharedIdExperimentStartMs)
+                    embrace.trackExperiment(id = "dark-mode", startedAtMs = sharedIdExperimentStartMs)
 
                     // omitted timestamp resolves to the SDK clock's time at the moment of the call
                     variantlessExperimentStartMs = clock.tick()
                     embrace.trackExperiment(id = "promo")
 
                     untrackEndMs = clock.tick()
-                    embrace.untrackExperiment(id = "checkout-flow", endedAt = untrackEndMs)
+                    embrace.untrackExperiment(id = "checkout-flow", endedAtMs = untrackEndMs)
 
                     embrace.trackExperiments(
-                        listOf(embrace.createExperiment(id = "checkout-flow", variant = "variant-b", startedAt = clock.tick())),
+                        listOf(embrace.createExperiment(id = "checkout-flow", variant = "variant-b", startedAtMs = clock.tick())),
                     )
                 }
                 recordSession()

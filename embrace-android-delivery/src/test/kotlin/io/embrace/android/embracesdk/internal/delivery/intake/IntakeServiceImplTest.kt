@@ -8,12 +8,13 @@ import io.embrace.android.embracesdk.fakes.FakeSchedulingService
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.ATTACHMENT
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.BLOB
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.CRASH
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.LOG
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.SESSION
+import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
+import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.Attachment
+import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.Log
+import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageService
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageServiceImpl
+import io.embrace.android.embracesdk.internal.delivery.storage.SerializationAction
+import io.embrace.android.embracesdk.internal.delivery.storage.StorageOutcome
 import io.embrace.android.embracesdk.internal.delivery.storedTelemetryRunnableComparator
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.Envelope
@@ -34,6 +35,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -81,18 +83,25 @@ class IntakeServiceImplTest {
     }
 
     private val clock = FakeClock()
-    private val sessionMetadata = StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, SESSION)
+    private val sessionMetadata = StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, SupportedEnvelopeType.Session)
     private val attachmentMetadata =
-        StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, ATTACHMENT, payloadType = PayloadType.ATTACHMENT)
-    private val logMetadata = StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, LOG, payloadType = PayloadType.LOG)
-    private val networkMetadata = StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, BLOB)
-    private val crashMetadata = StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, CRASH)
-    private val sessionMetadata2 = StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, SESSION)
-    private val logMetadata2 = StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, LOG)
+        StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, Attachment, payloadType = PayloadType.Attachment)
+    private val logMetadata = StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, Log, payloadType = PayloadType.Log)
+    private val networkMetadata = StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, SupportedEnvelopeType.Blob)
+    private val crashMetadata = StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, SupportedEnvelopeType.Crash)
+    private val sessionMetadata2 = StoredTelemetryMetadata(
+        clock.apply { tick(100L) }.now(),
+        UUID,
+        PROCESS_ID,
+        SupportedEnvelopeType.Session,
+    )
+    private val logMetadata2 = StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, Log)
     private val attachmentMetadata2 =
-        StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, ATTACHMENT)
-    private val networkMetadata2 = StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, BLOB)
-    private val crashMetadata2 = StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, CRASH)
+        StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, Attachment)
+    private val networkMetadata2 =
+        StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, SupportedEnvelopeType.Blob)
+    private val crashMetadata2 =
+        StoredTelemetryMetadata(clock.apply { tick(100L) }.now(), UUID, PROCESS_ID, SupportedEnvelopeType.Crash)
 
     @Before
     fun setUp() {
@@ -143,7 +152,7 @@ class IntakeServiceImplTest {
         // assert filename is valid & contains correct metadata
         val filename = payloadStorageService.storedFilenames().single()
         val metadata = StoredTelemetryMetadata.fromFilename(filename).getOrThrow()
-        assertEquals(LOG, metadata.envelopeType)
+        assertEquals(Log, metadata.envelopeType)
 
         // assert payload was stored
         val obj = payloadStorageService.storedPayloads().single()
@@ -161,7 +170,7 @@ class IntakeServiceImplTest {
         // assert filename is valid & contains correct metadata
         val filename = payloadStorageService.storedFilenames().single()
         val metadata = StoredTelemetryMetadata.fromFilename(filename).getOrThrow()
-        assertEquals(ATTACHMENT, metadata.envelopeType)
+        assertEquals(Attachment, metadata.envelopeType)
 
         // assert payload was stored
         val obj = payloadStorageService.storedPayloads().single()
@@ -179,7 +188,7 @@ class IntakeServiceImplTest {
         // assert filename is valid & contains correct metadata
         val filename = payloadStorageService.storedFilenames().single()
         val metadata = StoredTelemetryMetadata.fromFilename(filename).getOrThrow()
-        assertEquals(SESSION, metadata.envelopeType)
+        assertEquals(SupportedEnvelopeType.Session, metadata.envelopeType)
 
         // assert payload was stored
         val obj = payloadStorageService.storedPayloads().single()
@@ -197,7 +206,7 @@ class IntakeServiceImplTest {
         // assert filename is valid & contains correct metadata
         val filename = cacheStorageService.storedFilenames().single()
         val metadata = StoredTelemetryMetadata.fromFilename(filename).getOrThrow()
-        assertEquals(SESSION, metadata.envelopeType)
+        assertEquals(SupportedEnvelopeType.Session, metadata.envelopeType)
 
         // assert payload was stored
         val obj = cacheStorageService.storedPayloads().single()
@@ -209,9 +218,9 @@ class IntakeServiceImplTest {
 
     @Test
     fun `multiple cache attempts are ignored`() {
-        val cache1 = StoredTelemetryMetadata(clock.now(), UUID, "1", SESSION, complete = false)
-        val cache2 = StoredTelemetryMetadata(clock.now(), UUID, "2", SESSION, complete = false)
-        val cache3 = StoredTelemetryMetadata(clock.now(), UUID, "3", SESSION, complete = false)
+        val cache1 = StoredTelemetryMetadata(clock.now(), UUID, "1", SupportedEnvelopeType.Session, complete = false)
+        val cache2 = StoredTelemetryMetadata(clock.now(), UUID, "2", SupportedEnvelopeType.Session, complete = false)
+        val cache3 = StoredTelemetryMetadata(clock.now(), UUID, "3", SupportedEnvelopeType.Session, complete = false)
         intakeService.take(sessionEnvelope, cache1)
         intakeService.take(sessionEnvelope, cache2)
         intakeService.take(sessionEnvelope, cache3)
@@ -220,20 +229,69 @@ class IntakeServiceImplTest {
         // only one file was stored and it's the most recent one
         val filename = cacheStorageService.storedFilenames().single()
         val metadata = StoredTelemetryMetadata.fromFilename(filename).getOrThrow()
-        assertEquals(SESSION, metadata.envelopeType)
+        assertEquals(SupportedEnvelopeType.Session, metadata.envelopeType)
         assertEquals("3", metadata.processIdentifier)
     }
 
     @Test
-    fun `exception in payload storage`() {
+    fun `I O exception in payload storage is not tracked`() {
         payloadStorageService.failStorage = true
-        intakeService.take(logEnvelope, logMetadata)
+        val future = intakeService.take(logEnvelope, logMetadata)
         executorService.runCurrentlyBlocked()
 
         // assert nothing was stored but no exception was thrown
         assertEquals(0, payloadStorageService.storedPayloadCount())
-        val throwable = errorHandler.sdkErrorMessages.single().throwable
-        assertTrue(throwable is IOException)
+        assertEquals(IntakeResult.NotAttempted, future.get())
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `non I O exception in payload storage is tracked`() {
+        val failure = IllegalStateException("bug")
+        val service = IntakeServiceImpl(
+            schedulingService,
+            object : PayloadStorageService by payloadStorageService {
+                override fun store(metadata: StoredTelemetryMetadata, action: SerializationAction): StorageOutcome =
+                    throw failure
+            },
+            cacheStorageService,
+            errorHandler,
+            serializer,
+            PriorityWorker(executorService),
+        )
+        val future = service.take(logEnvelope, logMetadata)
+        executorService.runCurrentlyBlocked()
+
+        assertEquals(IntakeResult.NotAttempted, future.get())
+        assertSame(failure, errorHandler.sdkErrorMessages.single().throwable)
+    }
+
+    @Test
+    fun `interrupted I O exception is not tracked but restores the interrupt status`() {
+        executorService.blockingMode = false
+        val future = intakeService.take(
+            intake = sessionEnvelope,
+            metadata = sessionMetadata,
+            onStored = { throw InterruptedIOException() },
+        )
+
+        assertEquals(IntakeResult.Stored, future.get())
+        assertTrue(Thread.interrupted())
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `I O exception in onStored is not tracked`() {
+        executorService.blockingMode = false
+        val future = intakeService.take(
+            intake = sessionEnvelope,
+            metadata = sessionMetadata,
+            onStored = { throw IOException("disk full") },
+        )
+
+        assertEquals(IntakeResult.Stored, future.get())
+        assertEquals(1, schedulingService.payloadIntakeCount)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test
@@ -286,7 +344,18 @@ class IntakeServiceImplTest {
             val metadata = StoredTelemetryMetadata.fromFilename(it).getOrThrow()
             metadata.envelopeType
         }
-        val expected = listOf(CRASH, CRASH, SESSION, SESSION, ATTACHMENT, ATTACHMENT, LOG, LOG, BLOB, BLOB)
+        val expected = listOf(
+            SupportedEnvelopeType.Crash,
+            SupportedEnvelopeType.Crash,
+            SupportedEnvelopeType.Session,
+            SupportedEnvelopeType.Session,
+            Attachment,
+            Attachment,
+            Log,
+            Log,
+            SupportedEnvelopeType.Blob,
+            SupportedEnvelopeType.Blob,
+        )
         assertEquals(expected, observedTypes)
     }
 
@@ -334,7 +403,7 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
         ).apply {
             intakeService.take(intake = sessionEnvelope, metadata = this)
@@ -347,7 +416,7 @@ class IntakeServiceImplTest {
                 timestamp = clock.tick(),
                 uuid = UUID,
                 processIdentifier = PROCESS_ID,
-                envelopeType = LOG,
+                envelopeType = Log,
                 complete = true,
             ),
         )
@@ -358,7 +427,7 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
         ).apply {
             intakeService.take(intake = sessionEnvelope, metadata = this)
@@ -371,7 +440,7 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = true,
         ).apply {
             intakeService.take(intake = sessionEnvelope, metadata = this)
@@ -388,9 +457,9 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = false,
-            payloadType = PayloadType.UNKNOWN,
+            payloadType = PayloadType.Unknown,
         ).apply {
             intakeService.take(intake = logEnvelope, metadata = this)
         }
@@ -401,9 +470,9 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = false,
-            payloadType = PayloadType.UNKNOWN,
+            payloadType = PayloadType.Unknown,
         ).apply {
             intakeService.take(intake = logEnvelope, metadata = this)
         }
@@ -421,7 +490,7 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
         ).apply {
             intakeService.take(intake = sessionEnvelope, metadata = this)
@@ -434,7 +503,7 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = "other-uuid",
             processIdentifier = "old-pid",
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
         ).apply {
             cacheStorageService.store(this) {
@@ -449,7 +518,7 @@ class IntakeServiceImplTest {
                 timestamp = clock.tick(),
                 uuid = UUID,
                 processIdentifier = PROCESS_ID,
-                envelopeType = SESSION,
+                envelopeType = SupportedEnvelopeType.Session,
                 complete = true,
             ),
             staleEntry = resurrectionSource,
@@ -477,7 +546,7 @@ class IntakeServiceImplTest {
     fun `intake of cache request for unexpected envelope type will succeed but produce SDK error`() {
         executorService.blockingMode = false
         val cache1 =
-            StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, BLOB, false, PayloadType.AEI).apply {
+            StoredTelemetryMetadata(clock.now(), UUID, PROCESS_ID, SupportedEnvelopeType.Blob, false, PayloadType.Aei).apply {
                 intakeService.take(
                     intake = logEnvelope,
                     metadata = this,
@@ -495,7 +564,7 @@ class IntakeServiceImplTest {
         assertEquals(0, payloadStorageService.storedPayloadCount())
         executorService.runCurrentlyBlocked()
         assertTrue(future.isDone)
-        assertEquals(IntakeResult.STORED, future.get())
+        assertEquals(IntakeResult.Stored, future.get())
         assertEquals(1, payloadStorageService.storedPayloadCount())
         assertEquals(1, schedulingService.payloadIntakeCount)
     }
@@ -506,9 +575,9 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.JVM_CRASH,
+            payloadType = PayloadType.JvmCrash,
         )
 
         intakeService.take(logEnvelope, jvmCrashMetadata)
@@ -518,8 +587,8 @@ class IntakeServiceImplTest {
         // crash was persisted to delivery storage, ready for next launch
         val filename = payloadStorageService.storedFilenames().single()
         val metadata = StoredTelemetryMetadata.fromFilename(filename).getOrThrow()
-        assertEquals(CRASH, metadata.envelopeType)
-        assertEquals(PayloadType.JVM_CRASH, metadata.payloadType)
+        assertEquals(SupportedEnvelopeType.Crash, metadata.envelopeType)
+        assertEquals(PayloadType.JvmCrash, metadata.payloadType)
     }
 
     @Test
@@ -528,9 +597,9 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = false,
-            payloadType = PayloadType.JVM_CRASH,
+            payloadType = PayloadType.JvmCrash,
         )
 
         intakeService.take(logEnvelope, incompleteCrashMetadata)
@@ -547,9 +616,9 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.NATIVE_CRASH,
+            payloadType = PayloadType.NativeCrash,
         )
 
         intakeService.take(logEnvelope, nativeCrashMetadata)
@@ -569,9 +638,9 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.REACT_NATIVE_CRASH,
+            payloadType = PayloadType.ReactNativeCrash,
         )
 
         intakeService.take(logEnvelope, rnCrashMetadata)
@@ -580,8 +649,8 @@ class IntakeServiceImplTest {
 
         val filename = payloadStorageService.storedFilenames().single()
         val metadata = StoredTelemetryMetadata.fromFilename(filename).getOrThrow()
-        assertEquals(CRASH, metadata.envelopeType)
-        assertEquals(PayloadType.REACT_NATIVE_CRASH, metadata.payloadType)
+        assertEquals(SupportedEnvelopeType.Crash, metadata.envelopeType)
+        assertEquals(PayloadType.ReactNativeCrash, metadata.payloadType)
     }
 
     @Test
@@ -590,9 +659,9 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = "stale-uuid",
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = false,
-            payloadType = PayloadType.UNKNOWN,
+            payloadType = PayloadType.Unknown,
         ).apply {
             cacheStorageService.store(this) { it.write("stale".toByteArray()) }
         }
@@ -602,9 +671,9 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = UUID,
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.JVM_CRASH,
+            payloadType = PayloadType.JvmCrash,
         )
 
         intakeService.take(logEnvelope, jvmCrashMetadata, staleEntry = stale)
@@ -631,9 +700,9 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = "crash-uuid",
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.JVM_CRASH,
+            payloadType = PayloadType.JvmCrash,
         )
         intakeService.take(logEnvelope, jvmCrashMetadata)
 
@@ -662,9 +731,9 @@ class IntakeServiceImplTest {
                 timestamp = clock.tick(),
                 uuid = "crash-uuid",
                 processIdentifier = PROCESS_ID,
-                envelopeType = CRASH,
+                envelopeType = SupportedEnvelopeType.Crash,
                 complete = true,
-                payloadType = PayloadType.JVM_CRASH,
+                payloadType = PayloadType.JvmCrash,
             ),
         )
     }
@@ -700,9 +769,9 @@ class IntakeServiceImplTest {
                 timestamp = clock.tick(),
                 uuid = "crash-uuid",
                 processIdentifier = PROCESS_ID,
-                envelopeType = CRASH,
+                envelopeType = SupportedEnvelopeType.Crash,
                 complete = true,
-                payloadType = PayloadType.JVM_CRASH,
+                payloadType = PayloadType.JvmCrash,
             ),
         )
         intakeService.take(sessionEnvelope, sessionMetadata.copy(timestamp = clock.tick(), uuid = "crash-session"))
@@ -724,9 +793,9 @@ class IntakeServiceImplTest {
                 timestamp = clock.tick(),
                 uuid = "crash-uuid",
                 processIdentifier = PROCESS_ID,
-                envelopeType = CRASH,
+                envelopeType = SupportedEnvelopeType.Crash,
                 complete = true,
-                payloadType = PayloadType.JVM_CRASH,
+                payloadType = PayloadType.JvmCrash,
             ),
         )
         intakeService.shutdown()
@@ -737,9 +806,9 @@ class IntakeServiceImplTest {
                 timestamp = clock.tick(),
                 uuid = "log-after-teardown",
                 processIdentifier = PROCESS_ID,
-                envelopeType = LOG,
+                envelopeType = Log,
                 complete = true,
-                payloadType = PayloadType.LOG,
+                payloadType = PayloadType.Log,
             ),
         )
     }
@@ -750,9 +819,9 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = "crash-uuid",
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.JVM_CRASH,
+            payloadType = PayloadType.JvmCrash,
         )
         intakeService.take(logEnvelope, jvmCrashMetadata)
         assertEquals(1, payloadStorageService.storedPayloadCount())
@@ -761,24 +830,24 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = "log-in-window",
             processIdentifier = PROCESS_ID,
-            envelopeType = LOG,
+            envelopeType = Log,
             complete = true,
-            payloadType = PayloadType.LOG,
+            payloadType = PayloadType.Log,
         )
         val attachmentInWindow = StoredTelemetryMetadata(
             timestamp = clock.tick(),
             uuid = "attachment-in-window",
             processIdentifier = PROCESS_ID,
-            envelopeType = ATTACHMENT,
+            envelopeType = Attachment,
             complete = true,
-            payloadType = PayloadType.ATTACHMENT,
+            payloadType = PayloadType.Attachment,
         )
         // a session part resurrected from an earlier process
         val resurrectedSessionMetadata = StoredTelemetryMetadata(
             timestamp = clock.tick(),
             uuid = "resurrected-session",
             processIdentifier = "old-pid",
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = true,
         )
         intakeService.take(logEnvelope, logInWindow)
@@ -791,7 +860,7 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = "crash-session",
             processIdentifier = PROCESS_ID,
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = true,
         )
         val logAfterCrashingPart = logInWindow.copy(timestamp = clock.tick(), uuid = "log-after-crashing-part")
@@ -835,7 +904,7 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = "stale-uuid",
             processIdentifier = "old-pid",
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
         ).apply {
             cacheStorageService.store(this) { it.write("stale".toByteArray()) }
@@ -848,7 +917,7 @@ class IntakeServiceImplTest {
             onStored = { throw failure },
         )
 
-        assertEquals(IntakeResult.STORED, future.get())
+        assertEquals(IntakeResult.Stored, future.get())
         assertEquals(1, payloadStorageService.storedPayloadCount())
         assertFalse(cacheStorageService.storedFilenames().contains(stale.filename))
         assertEquals(1, schedulingService.payloadIntakeCount)
@@ -864,7 +933,7 @@ class IntakeServiceImplTest {
 
         assertEquals(0, payloadStorageService.storedPayloadCount())
         assertEquals(0, storedCount)
-        assertTrue(errorHandler.sdkErrorMessages.single().throwable is IOException)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test
@@ -880,7 +949,7 @@ class IntakeServiceImplTest {
 
         assertEquals(0, payloadStorageService.storedPayloadCount())
         assertEquals(0, storedCount)
-        assertEquals(IntakeResult.RETRYABLE_FAILURE, future.get())
+        assertEquals(IntakeResult.RetryableFailure, future.get())
         assertEquals(0, schedulingService.payloadIntakeCount)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
@@ -896,7 +965,7 @@ class IntakeServiceImplTest {
         )
         executorService.runCurrentlyBlocked()
         assertEquals(0, storedCount)
-        assertEquals(IntakeResult.PERMANENT_FAILURE, future.get())
+        assertEquals(IntakeResult.PermanentFailure, future.get())
         assertEquals(0, schedulingService.payloadIntakeCount)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
@@ -908,7 +977,7 @@ class IntakeServiceImplTest {
             timestamp = clock.now(),
             uuid = "stale-uuid",
             processIdentifier = "old-pid",
-            envelopeType = SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
         ).apply {
             cacheStorageService.store(this) { it.write("stale".toByteArray()) }
@@ -960,7 +1029,7 @@ class IntakeServiceImplTest {
         )
         executorService.runCurrentlyBlocked()
 
-        assertEquals(IntakeResult.RETRYABLE_FAILURE, future.get())
+        assertEquals(IntakeResult.RetryableFailure, future.get())
         assertEquals(1, storedCount)
         assertEquals(listOf(sessionMetadata), fileStorageService.getPayloadsByPriority())
         assertEquals(1, schedulingService.payloadIntakeCount)
@@ -974,9 +1043,9 @@ class IntakeServiceImplTest {
             timestamp = clock.tick(),
             uuid = "crash-uuid",
             processIdentifier = PROCESS_ID,
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.JVM_CRASH,
+            payloadType = PayloadType.JvmCrash,
         )
         intakeService.take(logEnvelope, jvmCrashMetadata)
         intakeService.shutdown()
@@ -990,7 +1059,7 @@ class IntakeServiceImplTest {
         )
 
         // the payload was dropped, so the caller is not told to discard its own copy
-        assertEquals(IntakeResult.NOT_ATTEMPTED, future.get())
+        assertEquals(IntakeResult.NotAttempted, future.get())
         assertEquals(1, payloadStorageService.storedPayloadCount())
         assertEquals(0, storedCount)
     }

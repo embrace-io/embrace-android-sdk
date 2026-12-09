@@ -48,6 +48,7 @@ internal class SpanAutoTerminationTest(
     val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode = otelSdkMode)
 
     @Test
+    @Suppress("DEPRECATION")
     fun `auto termination feature`() {
         var firstSessionPartTimestamps: SessionPartTimestamps? = null
         var secondSessionPartTimestamps: SessionPartTimestamps? = null
@@ -65,30 +66,30 @@ internal class SpanAutoTerminationTest(
                     // start a span without auto termination
                     hangingSpan = embrace.startSpan(
                         ROOT_HANGING_SPAN,
-                        autoTerminationMode = AutoTerminationMode.NONE
+                        autoTerminationMode = AutoTerminationMode.None
                     )
 
                     // start a span with children and auto termination
                     val parent = embrace.startSpan(
                         ROOT_START_SPAN,
-                        autoTerminationMode = AutoTerminationMode.ON_BACKGROUND
+                        autoTerminationMode = AutoTerminationMode.OnBackground
                     )
                     embrace.startSpan(
                         CHILD_START_SPAN_A,
                         parent = parent,
-                        autoTerminationMode = AutoTerminationMode.ON_BACKGROUND
+                        autoTerminationMode = AutoTerminationMode.OnBackground
                     )
                     val childB = embrace.startSpan(CHILD_START_SPAN_B, parent = parent)
                     embrace.startSpan(CHILD_START_SPAN_C, parent = childB)
 
                     val childD = embrace.startSpan(CHILD_START_SPAN_D, parent = parent)
                     embrace.startSpan(CHILD_START_SPAN_E, parent = childD)
-                    childD?.stop()
+                    childD?.end()
 
                     // create a span with auto termination
                     embrace.createSpan(
                         ROOT_CREATE_SPAN,
-                        autoTerminationMode = AutoTerminationMode.ON_BACKGROUND
+                        autoTerminationMode = AutoTerminationMode.OnBackground
                     )?.start()
 
                     // record a span
@@ -106,20 +107,20 @@ internal class SpanAutoTerminationTest(
                     // stop a span with auto termination
                     embrace.createSpan(
                         ROOT_STOPPED_SPAN,
-                        autoTerminationMode = AutoTerminationMode.ON_BACKGROUND
+                        autoTerminationMode = AutoTerminationMode.OnBackground
                     )?.apply {
                         start()
-                        stop()
+                        end()
                     }
                 }
 
                 // background activity
-                embrace.startSpan(BG_SPAN, autoTerminationMode = AutoTerminationMode.ON_BACKGROUND)
+                embrace.startSpan(BG_SPAN, autoTerminationMode = AutoTerminationMode.OnBackground)
 
                 // second session
                 secondSessionPartTimestamps = recordSession {
                     // stop a span without auto termination
-                    hangingSpan?.stop()
+                    hangingSpan?.end()
                 }
             },
             assertAction = {

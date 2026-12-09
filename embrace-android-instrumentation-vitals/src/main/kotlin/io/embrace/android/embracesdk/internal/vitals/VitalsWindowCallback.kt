@@ -5,57 +5,59 @@ import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import android.view.MotionEvent
 import android.view.Window
+import io.embrace.android.embracesdk.internal.utils.VersionChecker
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import io.embrace.android.embracesdk.internal.utils.event.EventKey
 
 /**
- * Wraps a [Window.Callback] to report the signals captured from touch dispatch and window focus.
- * Delegates every call to the original callback.
+ * The channel every touch [MotionEvent] a [VitalsWindowCallback] dispatches is emitted on, on the main thread. The event is the
+ * platform's own, so a touch allocates nothing; it's recycled once dispatch ends, so handlers read what they need from it straight
+ * away and never keep it.
+ */
+internal val TOUCH_EVENTS: EventKey<MotionEvent> = EventKey()
+
+/**
+ * Wraps a [Window.Callback] to report the signals captured from touch dispatch, as [TOUCH_EVENTS] on [eventBus], and window focus,
+ * to [navigationListener]. Delegates every call to the original callback.
  */
 internal class VitalsWindowCallback(
     private val delegate: Window.Callback,
-    focalCallbacks: FocalInteractionCallbacks,
+    eventBus: EventBus,
+    navigationListener: NavigationListener,
     errors: OnceUiCallbackErrorTracker,
+    private val versionChecker: VersionChecker,
 ) : Window.Callback by delegate, AutoCloseable {
 
-    // nulled on close so that a window outliving the SDK does not retain it
+    // nulled on close so that a window outliving the SDK does not retain them
     @Volatile
-    private var focalCallbacks: FocalInteractionCallbacks? = focalCallbacks
+    private var eventBus: EventBus? = eventBus
+
+    @Volatile
+    private var navigationListener: NavigationListener? = navigationListener
 
     @Volatile
     private var errors: OnceUiCallbackErrorTracker? = errors
 
     override fun close() {
-        focalCallbacks = null
+        eventBus = null
+        navigationListener = null
         errors = null
     }
 
     override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
-        val focalCallbacks = focalCallbacks ?: return delegate.dispatchTouchEvent(event)
-        try {
-            when (event?.actionMasked) {
-                MotionEvent.ACTION_DOWN -> focalCallbacks.onInteractionStart(event.eventTime)
-                MotionEvent.ACTION_MOVE -> focalCallbacks.onInteractionMove()
-                MotionEvent.ACTION_UP -> {
-                    focalCallbacks.onInteractionEnd()
-
-                    // a completed tap (not a cancel) is the action that may trigger a navigation
-                    focalCallbacks.onTap(event.eventTime)
-                }
-
-                MotionEvent.ACTION_CANCEL -> focalCallbacks.onInteractionEnd()
-            }
-        } catch (exc: Throwable) {
-            errors?.track(exc)
+        // the bus guards its handlers, so emitting needs no guard of its own
+        if (event != null) {
+            eventBus?.emit(TOUCH_EVENTS, event)
         }
-
         return delegate.dispatchTouchEvent(event)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        val focalCallbacks = focalCallbacks ?: return delegate.onWindowFocusChanged(hasFocus)
+        val listener = navigationListener ?: return delegate.onWindowFocusChanged(hasFocus)
         try {
             // gaining focus marks the end of the open transition; extends an in-flight screen load past the animation tail
             if (hasFocus) {
-                focalCallbacks.onWindowFocused()
+                listener.onWindowFocused()
             }
         } catch (exc: Throwable) {
             errors?.track(exc)
@@ -65,7 +67,7 @@ internal class VitalsWindowCallback(
     }
 
     override fun onPointerCaptureChanged(hasCapture: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (versionChecker.isAtLeast(Build.VERSION_CODES.O)) {
             delegate.onPointerCaptureChanged(hasCapture)
         }
     }
@@ -75,8 +77,6 @@ internal class VitalsWindowCallback(
         menu: Menu?,
         deviceId: Int,
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            delegate.onProvideKeyboardShortcuts(data, menu, deviceId)
-        }
+        delegate.onProvideKeyboardShortcuts(data, menu, deviceId)
     }
 }

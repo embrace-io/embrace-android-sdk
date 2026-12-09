@@ -14,13 +14,14 @@ dependencies {
 
 val target = JvmTarget.JVM_11
 val coreLibrariesVersion = project.findVersion("kotlinCoreLibrariesVersion")
-val minKotlinVersion = KotlinVersion.KOTLIN_2_0
+val minKotlinVersion = KotlinVersion.KOTLIN_2_2
 
 kotlin.compilerOptions {
     apiVersion.set(minKotlinVersion)
     languageVersion.set(minKotlinVersion)
     jvmTarget.set(target)
     allWarningsAsErrors.set(true)
+    // Kotlin 2.5 deprecates language version 2.2; keep it so consumers on Kotlin 2.2 stay supported.
     freeCompilerArgs.add("-Xsuppress-version-warnings")
     if (project.findProperty("io.opentelemetry.kotlin.optIn") == "true") {
         optIn.add("io.opentelemetry.kotlin.ExperimentalApi")
@@ -50,5 +51,5 @@ project.tasks.withType<Test>().configureEach {
     jvmArgs("-XX:TieredStopAtLevel=1")
     // Avoids a JVM warning per test fork when mockk's agent appends to the bootstrap classpath
     jvmArgs("-Xshare:off")
-    timeout.set(TEST_TASK_TIMEOUT)
+    timeout.set(testTaskTimeout())
 }

@@ -13,9 +13,9 @@ class OrdinalFileFormatTest {
 
     @Test
     fun `every ordinal has its own slot except user session`() {
-        val slots = Ordinal.entries.filter { it != Ordinal.USER_SESSION }.map(OrdinalFileFormat::slotIndex)
+        val slots = Ordinal.entries.filter { it != Ordinal.UserSession }.map(OrdinalFileFormat::slotIndex)
         assertEquals(slots.size, slots.toSet().size)
-        assertEquals(OrdinalFileFormat.slotIndex(Ordinal.SESSION), OrdinalFileFormat.slotIndex(Ordinal.USER_SESSION))
+        assertEquals(OrdinalFileFormat.slotIndex(Ordinal.Session), OrdinalFileFormat.slotIndex(Ordinal.UserSession))
 
         val offsets = slots.map(OrdinalFileFormat::slotOffset)
         assertTrue(offsets.all { it >= HEADER_BYTES && it + Int.SIZE_BYTES <= OrdinalFileFormat.fileBytes(SLOT_COUNT) })

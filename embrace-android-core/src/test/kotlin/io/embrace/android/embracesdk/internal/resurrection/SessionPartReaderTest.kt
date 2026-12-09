@@ -84,7 +84,7 @@ internal class SessionPartReaderTest {
             name = "emb-session",
             startTimeNanos = 1726739283136000000L,
             endTimeNanos = 1726739284136000000L,
-            status = Span.Status.UNSET,
+            status = Span.Status.Unset,
             events = emptyList(),
             attributes = listOfNotNull(
                 Attribute(key = "emb.type", data = "ux.session"),
@@ -141,8 +141,8 @@ internal class SessionPartReaderTest {
             assertEquals(partDirectory.uuid, uuid)
             assertEquals(partDirectory.userSessionId, userSessionId)
             assertEquals(partDirectory.sessionPartId, sessionPartId)
-            assertEquals(SupportedEnvelopeType.SESSION, envelopeType)
-            assertEquals(PayloadType.SESSION, payloadType)
+            assertEquals(SupportedEnvelopeType.Session, envelopeType)
+            assertEquals(PayloadType.Session, payloadType)
             assertTrue(complete)
         }
         assertDeleted(partDirectory)
@@ -268,7 +268,7 @@ internal class SessionPartReaderTest {
         val crash = nativeCrash(partDirectory.sessionPartId)
         nativeCrashService.addNativeCrashData(crash)
         persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
-        intakeService.pendingResults.add(IntakeResult.RETRYABLE_FAILURE)
+        intakeService.pendingResults.add(IntakeResult.RetryableFailure)
         val reader = createReader()
 
         // the part isn't stored, so its crash is neither sent nor deleted
@@ -289,7 +289,7 @@ internal class SessionPartReaderTest {
         val crash = nativeCrash(partDirectory.sessionPartId)
         nativeCrashService.addNativeCrashData(crash)
         persist(partDirectory, span = sessionSpan(sessionPartId = partDirectory.sessionPartId))
-        intakeService.pendingResults.add(IntakeResult.PERMANENT_FAILURE)
+        intakeService.pendingResults.add(IntakeResult.PermanentFailure)
         createReader().readPersistedSessionParts()
 
         // the part is gone, and its crash is left for the next launch's resurrection to send on its own
@@ -373,7 +373,7 @@ internal class SessionPartReaderTest {
     @Test
     fun `a session part intake that fails in a recoverable way stops the intake pass but its data is retained and intake is retried`() {
         persistTwoParts()
-        intakeService.pendingResults.add(IntakeResult.RETRYABLE_FAILURE)
+        intakeService.pendingResults.add(IntakeResult.RetryableFailure)
         val reader = createReader()
 
         // the part is kept and the pass stops, so the later part is not delivered ahead of it
@@ -391,7 +391,7 @@ internal class SessionPartReaderTest {
     @Test
     fun `a session part that fails its retry is deleted and the intake pass continues`() {
         persistTwoParts()
-        intakeService.pendingResults.addAll(listOf(IntakeResult.RETRYABLE_FAILURE, IntakeResult.RETRYABLE_FAILURE))
+        intakeService.pendingResults.addAll(listOf(IntakeResult.RetryableFailure, IntakeResult.RetryableFailure))
         val reader = createReader()
         reader.readPersistedSessionParts()
 
@@ -405,7 +405,7 @@ internal class SessionPartReaderTest {
     @Test
     fun `a session part that fails storage in an unrecoverable way is deleted without a retry`() {
         persistTwoParts()
-        intakeService.pendingResults.add(IntakeResult.PERMANENT_FAILURE)
+        intakeService.pendingResults.add(IntakeResult.PermanentFailure)
 
         createReader().readPersistedSessionParts()
 
@@ -496,7 +496,7 @@ internal class SessionPartReaderTest {
         reader.readPersistedSessionParts()
 
         // the late failure is picked up by the next pass, which holds the part for its retry
-        slowIntake.takes.single().fail(IntakeResult.RETRYABLE_FAILURE)
+        slowIntake.takes.single().fail(IntakeResult.RetryableFailure)
         slowIntake.stall = false
         reader.readPersistedSessionParts()
         assertEquals(ids(partDirectory), slowIntake.takenPartIds)
@@ -515,7 +515,7 @@ internal class SessionPartReaderTest {
         reader.readPersistedSessionParts()
 
         // the late failure is picked up by the next pass, which drops the part and moves on
-        slowIntake.takes.single().fail(IntakeResult.PERMANENT_FAILURE)
+        slowIntake.takes.single().fail(IntakeResult.PermanentFailure)
         slowIntake.stall = false
         reader.readPersistedSessionParts()
 
@@ -617,7 +617,7 @@ internal class SessionPartReaderTest {
          */
         var cancelMayInterrupt: Boolean? = null
         private var done = false
-        private var result: IntakeResult = IntakeResult.STORED
+        private var result: IntakeResult = IntakeResult.Stored
 
         fun store() {
             onStored?.invoke()

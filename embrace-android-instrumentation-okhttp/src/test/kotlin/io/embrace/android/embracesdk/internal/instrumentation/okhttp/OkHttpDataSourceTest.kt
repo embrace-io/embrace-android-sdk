@@ -140,7 +140,7 @@ internal class OkHttpDataSourceTest {
             networkRequestDataSourceProvider = { networkRequestDataSource },
             networkCaptureDataSourceProvider = { networkCaptureDataSource },
         )
-        applicationInterceptor = EmbraceOkHttpInterceptor(InterceptorType.APPLICATION) { dataSource }
+        applicationInterceptor = EmbraceOkHttpInterceptor(InterceptorType.Application) { dataSource }
         val preNetworkInterceptorTestInterceptor = TestInspectionInterceptor(
             beforeRequestSent = { request ->
                 preNetworkInterceptorBeforeRequestSupplier.invoke(
@@ -153,7 +153,7 @@ internal class OkHttpDataSourceTest {
                 )
             },
         )
-        networkInterceptor = EmbraceOkHttpInterceptor(InterceptorType.NETWORK) { dataSource }
+        networkInterceptor = EmbraceOkHttpInterceptor(InterceptorType.Network) { dataSource }
         val postNetworkInterceptorTestInterceptor = TestInspectionInterceptor(
             beforeRequestSent = { request ->
                 postNetworkInterceptorBeforeRequestSupplier.invoke(
@@ -542,7 +542,7 @@ internal class OkHttpDataSourceTest {
         val received = mutableListOf<Any?>()
         args.networkSpanParentDecision = {
             received.add(it.nativeRequest)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
         server.enqueue(createBaseMockResponse())
         val request = getRequestBuilder.build()

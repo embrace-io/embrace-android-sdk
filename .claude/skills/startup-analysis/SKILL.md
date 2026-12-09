@@ -51,6 +51,9 @@ integration-test concern, not this skill's.
 
 ## What you get (all from the traces)
 
+- Each trace's health, before anything read from it: `ok`, `lossy`, `no-window` or `unusable` (left out of every
+  figure), trace_processor's import errors, and whether its scheduling covers the window. The CLI's README
+  (`embrace-analysis-cli/README.md`, `analyze`) says what each means.
 - Duration of EVERY `emb-*` section (first occurrence, matching TraceSectionMetric
   `Mode.First`), as min/median/max over N iterations — the canonical sections (those the SDK
   exports as `<name>-duration-ms` attributes) in execution order with %-of-window, plus every
@@ -75,6 +78,25 @@ integration-test concern, not this skill's.
   perfetto trace. Its metric list is the minimum `measureRepeated` requires
   (`StartupTimingMetric` only) and is NOT the source of any reported number — it never needs to
   track SDK sections.
+- No Embrace credentials are needed, and none are used. The `benchmark` and
+  `benchmarkOtelRegular` build types' `embrace-config.json` give the app a placeholder `app_id`,
+  because the SDK takes a different startup path without one, and point its config and data
+  endpoints at `LocalEmbraceEndpoint` (`embrace-benchmark-endpoint`), which the
+  benchmark serves on the device. That `app_id` wins over `EMBRACE_APP_ID`. The SDK fetches and
+  caches its remote config, then delivers, as in a customer's app, and nothing leaves the device.
+  The endpoint serves an empty remote config (`{}`), the SDK's defaults plus the app's local config, to every arm but
+  `coldStartupExpiredUserSession` (below). When the test ends it logs what it answered to logcat
+  (`adb logcat -d -s System.out:I`, the `local Embrace endpoint answered:` line): one config 200
+  on the first launch after install, 304 on the launches after it, and a `POST` 200 for each
+  delivery. Config and delivery counts there show the SDK started with the app ID and used the
+  local endpoints.
+- The endpoint serves HTTPS on `localhost`, config on port 48711 and data on 48712, with a root the
+  build generates and the benchmark build types trust for `localhost` alone, so the app does the
+  TLS work it does against Embrace's servers. It is warmed up before the first launch; the app's
+  side never is. To benchmark against Embrace's servers instead, pass
+  `-Pandroid.testInstrumentationRunnerArguments.embrace.backend=embrace` and build the app with the
+  config `StartupBenchmarks`' KDoc gives (a dedicated app with a pinned remote config, no base
+  URLs). That needs a network, and `coldStartupExpiredUserSession` can't run that way.
 
 ## Choosing the SDK under test
 
@@ -103,19 +125,38 @@ pure-Kotlin `regular` implementation. Measure both unless the user asks for one,
 separately. `<Variant>` below is `Benchmark` or `BenchmarkOtelRegular`, and `<variant>` is
 `benchmark` or `benchmarkOtelRegular`.
 
+## Choosing the arm
+
+Each `StartupBenchmarks` method is an arm that differs from `coldStartup` in one thing. `<arm>` below is one of them;
+run one at a time, as each takes its own run's worth of time and its traces are analyzed on their own.
+
+| arm | differs from `coldStartup` in | use it for |
+|---|---|---|
+| `coldStartup` | (the default: macrobenchmark's default compilation; each launch restores the previous launch's user session) | most measurements |
+| `coldStartupNoAot` | no ahead-of-time compilation | what the baseline profiles save |
+| `coldStartupFullAot` | the whole app compiled ahead of time (`speed`), which builds no app image, so its classes load at runtime | against `coldStartupNoAot`, what compiled code alone saves; against `coldStartup`, what the baseline profile's app image saves. Slower than `coldStartup`, and not a state customers' installs reach |
+| `coldStartupNewUserSession` | the app's data cleared before every launch: a first launch after install, no cached config | the first-launch path |
+| `coldStartupExpiredUserSession` | each launch's previous user session has expired, everything else kept: the shape most customers' cold starts have | `emb-start-first-session` ending the expired session and creating one; about 35 s an iteration, after two set-up launches that tap the app's End Session example |
+
+Arms aren't comparable with each other except through the one thing they change. `-Pandroid.testInstrumentationRunnerArguments.embrace.iterations=<n>`
+sets the iteration count (default 20).
+
 ## Procedure
 
 1. Set the SDK version (above), then run:
    ```
    examples/ExampleApp/gradlew -p examples/ExampleApp :app:benchmark:connected<Variant>AndroidTest \
-     -Pandroid.testInstrumentationRunnerArguments.class=io.embrace.android.benchmark.StartupBenchmarks \
-     -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.dryRunMode.enable=false
+     -Pandroid.testInstrumentationRunnerArguments.class=io.embrace.android.benchmark.StartupBenchmarks#<arm> \
+     -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.dryRunMode.enable=false \
+     -Pembrace.disableMappingFileUpload=true
    ```
    The dry-run override is mandatory — the module defaults it to true, and dry runs produce NO
-   traces (there would be nothing to analyze).
+   traces (there would be nothing to analyze). The upload flag stops the Embrace plugin uploading
+   the mapping file and native symbols for the placeholder app when `EMBRACE_API_TOKEN` is set in
+   the environment.
 2. **Collect**: the per-iteration traces land in
    `examples/ExampleApp/app/benchmark/build/outputs/connected_android_test_additional_output/<variant>/connected/<device>/`
-   as `StartupBenchmarks_coldStartup_iterNNN_<timestamp>.perfetto-trace`. Each rerun WIPES this
+   as `StartupBenchmarks_<arm>_iterNNN_<timestamp>.perfetto-trace`. Each rerun WIPES this
    directory — copy any traces you need to keep (e.g. per-pass comparisons) before rerunning.
 3. **Analyze**: run
    ```
@@ -135,7 +176,8 @@ separately. `<Variant>` below is `Benchmark` or `BenchmarkOtelRegular`, and `<va
    `adb shell "getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release"`
    — `getprop` takes ONE property per call; the model also appears in the results directory
    name), the SDK version under test, iteration count, and date.
-4. **Interpret**: present the canonical sections in execution order with nesting; children
+4. **Interpret**: read the trace-health block first, and say in the report how many traces were anything but `ok`
+   and what that rules out (its guidance lines). Then present the canonical sections in execution order with nesting; children
    overlap parents, so percentages do not sum to 100; the class-load section
    `embrace-impl-init` runs BEFORE the window opens, so its % is context relative to the window,
    not a share of it. Check the scheduling table before comparing
@@ -150,8 +192,7 @@ separately. `<Variant>` below is `Benchmark` or `BenchmarkOtelRegular`, and `<va
 ## Missing sections
 
 `tools/startup analyze` prints "not in these traces" for a canonical section with no slice, whether
-the SDK under test doesn't record it or the feature is off (`huc-init` without
-HttpURLConnection capture). Report those explicitly; never present the found set as complete.
+the SDK under test doesn't record it or the feature is off. Report those explicitly; never present the found set as complete.
 
 ## Traces from a released SDK
 

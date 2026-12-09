@@ -107,7 +107,11 @@ internal class FragmentLeakDetectionLifecycleCallbacksTest {
 
     @Test
     fun `a leaked fragment view is reported under its fragment's class`() {
-        val detector = LeakDetector(clock = { 0L }, errorHandler = errorHandler, gcCycleCountReader = { "0" })
+        val detector = LeakDetector(
+            clock = { 0L },
+            errorHandler = errorHandler,
+            gcCycleCountReader = { "0" },
+        )
         val activity = buildActivity(FragmentActivity::class.java).setup().get()
         FragmentLeakDetectionLifecycleCallbacks(detector, { SESSION_IDS }, errorHandler).onActivityCreated(activity)
         val fragment = ViewFragment()

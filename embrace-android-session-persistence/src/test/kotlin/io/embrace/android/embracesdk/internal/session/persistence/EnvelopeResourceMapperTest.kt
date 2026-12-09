@@ -17,7 +17,7 @@ internal class EnvelopeResourceMapperTest {
 
     @Test
     fun `the proto holds every resource field`() {
-        assertEquals(payloadFieldNames(), protoFieldNames())
+        assertEquals(payloadFieldNames(), protoFieldNames() - "unityBuildId" - "javascriptPatchNumber")
     }
 
     @Test
@@ -70,10 +70,10 @@ internal class EnvelopeResourceMapperTest {
 
         assertEquals(
             mapOf(
-                AppFramework.NATIVE to ResourceProto.AppFramework.NATIVE,
-                AppFramework.REACT_NATIVE to ResourceProto.AppFramework.REACT_NATIVE,
-                AppFramework.UNITY to ResourceProto.AppFramework.UNITY,
-                AppFramework.FLUTTER to ResourceProto.AppFramework.FLUTTER,
+                AppFramework.Native to ResourceProto.AppFramework.NATIVE,
+                AppFramework.ReactNative to ResourceProto.AppFramework.REACT_NATIVE,
+                AppFramework.Unity to ResourceProto.AppFramework.UNITY,
+                AppFramework.Flutter to ResourceProto.AppFramework.FLUTTER,
             ),
             mapped,
         )
@@ -127,6 +127,30 @@ internal class EnvelopeResourceMapperTest {
     }
 
     @Test
+    fun `legacy dedicated fields map back into extras`() {
+        val resource = ResourceProto(
+            unity_build_id = "unity",
+            javascript_patch_number = "patch",
+            extras = mapOf("a" to "1"),
+        ).toPayload()
+        assertEquals(
+            mapOf("unity_build_id" to "unity", "javascript_patch_number" to "patch", "a" to "1"),
+            resource.extras,
+        )
+    }
+
+    @Test
+    fun `extras win over legacy dedicated fields`() {
+        val extras = mapOf("unity_build_id" to "new-unity", "javascript_patch_number" to "new-patch")
+        val resource = ResourceProto(
+            unity_build_id = "unity",
+            javascript_patch_number = "patch",
+            extras = extras,
+        ).toPayload()
+        assertEquals(extras, resource.extras)
+    }
+
+    @Test
     fun `extras are preserved when mapping back`() {
         val extras = mapOf("a" to "1", "b" to "2")
         assertEquals(extras, ResourceProto(extras = extras).toPayload().extras)
@@ -139,10 +163,10 @@ internal class EnvelopeResourceMapperTest {
         assertEquals(
             mapOf(
                 ResourceProto.AppFramework.UNSPECIFIED to null,
-                ResourceProto.AppFramework.NATIVE to AppFramework.NATIVE,
-                ResourceProto.AppFramework.REACT_NATIVE to AppFramework.REACT_NATIVE,
-                ResourceProto.AppFramework.UNITY to AppFramework.UNITY,
-                ResourceProto.AppFramework.FLUTTER to AppFramework.FLUTTER,
+                ResourceProto.AppFramework.NATIVE to AppFramework.Native,
+                ResourceProto.AppFramework.REACT_NATIVE to AppFramework.ReactNative,
+                ResourceProto.AppFramework.UNITY to AppFramework.Unity,
+                ResourceProto.AppFramework.FLUTTER to AppFramework.Flutter,
             ),
             mapped,
         )

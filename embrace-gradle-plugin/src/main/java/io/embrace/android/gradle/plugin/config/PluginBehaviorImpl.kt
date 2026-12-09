@@ -17,7 +17,7 @@ class PluginBehaviorImpl(
 
     override val isTelemetryDisabled: Provider<Boolean> by lazy {
         project.provider {
-            embrace.telemetryEnabled.orNull?.not() ?: project.getBoolProperty(EMBRACE_DISABLE_COLLECT_BUILD_DATA)
+            embrace.telemetryEnabled.orNull == false
         }
     }
 
@@ -62,16 +62,8 @@ class PluginBehaviorImpl(
         userValue && !isUnityEdmEnabled
     }
 
-    override val autoAddEmbraceComposeDependency: Boolean by lazy {
-        embrace.autoAddEmbraceComposeClickDependency.orNull ?: false
-    }
-
     override val customSymbolsDirectory: String? by lazy {
         embrace.customSymbolsDirectory.orNull ?: ""
-    }
-
-    override val legacyNativeLibsLookup: Boolean by lazy {
-        embrace.legacyNativeLibsLookup.get()
     }
 
     override fun isInstrumentationDisabledForVariant(variantName: String): Boolean {

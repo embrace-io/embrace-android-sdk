@@ -30,7 +30,7 @@ abstract class AgpSupportTest(private val testMatrix: TestMatrix) {
             fixture = "android-version-support",
             tasks = listOf("assembleRelease"),
             testMatrix = testMatrix,
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = {
                 setupEmptyHandshakeResponse()
             },
@@ -45,7 +45,7 @@ abstract class AgpSupportTest(private val testMatrix: TestMatrix) {
                         if (agpMajorVersion < 9) {
                             assertEquals(testMatrix.kotlin, kotlinVersion)
                         }
-                        assertEquals(testMatrix.jdk.name.removePrefix("JAVA_"), sourceCompatibility)
+                        assertEquals(testMatrix.jdk.name.removePrefix("Java"), sourceCompatibility)
                     },
                 )
                 verifyJvmMappingRequestsSent(1)

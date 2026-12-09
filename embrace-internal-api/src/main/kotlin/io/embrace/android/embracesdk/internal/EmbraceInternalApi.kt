@@ -1,31 +1,24 @@
 package io.embrace.android.embracesdk.internal
 
+import io.embrace.android.embracesdk.annotation.InternalApi
 import io.embrace.android.embracesdk.internal.api.delegate.ForwardingInternalInterface
 
 /**
  * Provides access to internal Embrace SDK APIs. This is intended for use by Embrace's SDKs only and is subject
  * to breaking changes without warning.
  */
-object EmbraceInternalApi : InternalInterfaceApi {
+object EmbraceInternalApi {
 
     /**
-     * The [InternalInterfaceApi] that calls are delegated to. Its internal interfaces are no-ops unless the SDK
-     * is started.
+     * The [EmbraceInternalInterface] that calls are delegated to. It is a no-op unless the SDK is started.
      */
     @Volatile
-    var internalInterfaceApi: InternalInterfaceApi = NoopInternalInterfaceApi
+    @set:InternalApi
+    var delegate: EmbraceInternalInterface = NoopEmbraceInternalInterface
 
-    @JvmStatic
-    @Deprecated("", replaceWith = ReplaceWith("EmbraceInternalApi"))
-    fun getInstance(): EmbraceInternalApi = this
-
-    private val forwarder = ForwardingInternalInterface { internalInterfaceApi }
-
-    override val internalInterface: EmbraceInternalInterface = forwarder
-
-    override val reactNativeInternalInterface: ReactNativeInternalInterface = forwarder
-
-    override val unityInternalInterface: UnityInternalInterface = forwarder
-
-    override val flutterInternalInterface: FlutterInternalInterface = forwarder
+    /**
+     * The internal interface that hosted SDKs use as their sole source of communication with the Android SDK. Calls
+     * always reach the current [delegate], so it is safe to hold onto.
+     */
+    val internalInterface: EmbraceInternalInterface = ForwardingInternalInterface { delegate }
 }

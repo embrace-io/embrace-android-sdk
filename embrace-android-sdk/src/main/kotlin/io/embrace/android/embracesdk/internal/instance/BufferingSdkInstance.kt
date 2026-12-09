@@ -3,12 +3,13 @@
 package io.embrace.android.embracesdk.internal.instance
 
 import android.content.Context
+import io.embrace.android.embracesdk.UserSessionListener
+import io.embrace.android.embracesdk.api.ExperimentApi
+import io.embrace.android.embracesdk.api.SdkApi
+import io.embrace.android.embracesdk.api.UserSessionApi
 import io.embrace.android.embracesdk.experiments.TrackedEntry
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
-import io.embrace.android.embracesdk.internal.api.ExperimentApi
-import io.embrace.android.embracesdk.internal.api.OTelApi
-import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.SdkError
@@ -16,8 +17,8 @@ import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentApiCa
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.config.instrumented.InstrumentedConfigImpl
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
-import io.embrace.android.embracesdk.internal.instrumentation.network.DefaultTraceparentGenerator
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.ErrorHandlerImpl
 import io.embrace.android.embracesdk.internal.logging.SdkErrorSink
@@ -25,17 +26,14 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
-import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.internal.otel.spans.toExceptionEventAttributes
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.TracingApi
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
-import io.opentelemetry.kotlin.logging.export.LogRecordExporter
-import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
-import io.opentelemetry.kotlin.tracing.export.SpanExporter
-import io.opentelemetry.kotlin.tracing.export.SpanProcessor
-import java.util.concurrent.TimeUnit
 
 /**
  * An [SdkApi] implementation for use before the SDK has started. Calls whose effect can be applied later are buffered
@@ -48,14 +46,14 @@ import java.util.concurrent.TimeUnit
 internal class BufferingSdkInstance(
     private val clock: Clock,
     private val errorHandler: ErrorHandler = ErrorHandlerImpl(clock::now, ::androidLogcat),
+    private val exceptionEventName: String = InstrumentedConfigImpl.otelLimits.getExceptionEventName(),
 ) : SdkInstance,
     InternalSdkApi by NoopSdkInstance(clock, errorHandler, NoopSdkInstance.SDK_NOT_INITIALIZED) {
 
-    private val otelConfigCalls = CallBuffer<OTelApi, OTelConfigCall>()
     private val completedSpanCalls = CallBuffer<TracingApi, CompletedSpanCall>()
     private val experimentCalls = CallBuffer<ExperimentApi, ExperimentApiCall>()
+    private val userSessionListeners = CallBuffer<UserSessionApi, UserSessionListener>()
 
-    private var bufferedOTelConfigCount = 0
     private var bufferedSpanCount = 0
     private var bufferedExperimentEntryCount = 0
 
@@ -66,20 +64,6 @@ internal class BufferingSdkInstance(
     @Volatile
     private var closed = false
 
-    fun drainOTelConfig(target: OTelApi) {
-        otelConfigCalls.drain(target) { calls ->
-            errorHandler.guardSdkCodeEach(SdkErrorType.PublicApiFail, calls) { call ->
-                when (call) {
-                    is OTelConfigCall.AddSpanExporter -> target.addSpanExporter(call.exporter)
-                    is OTelConfigCall.AddSpanProcessor -> target.addSpanProcessor(call.processor)
-                    is OTelConfigCall.AddLogRecordExporter -> target.addLogRecordExporter(call.exporter)
-                    is OTelConfigCall.AddLogRecordProcessor -> target.addLogRecordProcessor(call.processor)
-                    is OTelConfigCall.SetResourceAttribute -> target.setResourceAttribute(call.key, call.value)
-                }
-            }
-        }
-    }
-
     fun drainCompletedSpans(target: TracingApi) {
         completedSpanCalls.drain(target) { calls ->
             errorHandler.guardSdkCodeEach(SdkErrorType.PublicApiFail, calls) { call ->
@@ -89,8 +73,7 @@ internal class BufferingSdkInstance(
                     call.endTimeMs,
                     call.errorCode,
                     call.parent,
-                    call.attributes,
-                    call.events,
+                    call.action,
                 )
             }
         }
@@ -98,6 +81,12 @@ internal class BufferingSdkInstance(
 
     fun drainExperimentCalls(target: ExperimentApi, replay: (List<ExperimentApiCall>) -> Unit) {
         experimentCalls.drain(target) { calls -> errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { replay(calls) } }
+    }
+
+    fun drainUserSessionListeners(target: UserSessionApi) {
+        userSessionListeners.drain(target) { listeners ->
+            errorHandler.guardSdkCodeEach(SdkErrorType.PublicApiFail, listeners) { target.addUserSessionListener(it) }
+        }
     }
 
     /**
@@ -112,7 +101,7 @@ internal class BufferingSdkInstance(
                 SdkErrorSink { snapshot ->
                     it.addLog(
                         schemaType = SdkError(snapshot),
-                        severity = LogSeverity.ERROR,
+                        severity = LogSeverity.Error,
                         message = "",
                         isPrivate = true,
                         timestampMs = snapshot.timestampMs,
@@ -133,55 +122,59 @@ internal class BufferingSdkInstance(
 
     override fun close() {
         closed = true
-        otelConfigCalls.close()
         completedSpanCalls.close()
         experimentCalls.close()
+        userSessionListeners.close()
     }
 
-    override fun addSpanExporter(spanExporter: SpanExporter) {
-        otelConfigCalls.submit(
-            buffer = { calls -> bufferOTelConfig(calls, OTelConfigCall.AddSpanExporter(spanExporter)) },
-            forward = { it.addSpanExporter(spanExporter) },
+    @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+    override fun addUserSessionListener(listener: UserSessionListener) {
+        userSessionListeners.submit(
+            buffer = { listeners ->
+                if (listener !in listeners) {
+                    listeners.add(listener)
+                }
+            },
+            forward = { it.addUserSessionListener(listener) },
         )
     }
 
-    override fun addSpanProcessor(spanProcessor: SpanProcessor) {
-        otelConfigCalls.submit(
-            buffer = { calls -> bufferOTelConfig(calls, OTelConfigCall.AddSpanProcessor(spanProcessor)) },
-            forward = { it.addSpanProcessor(spanProcessor) },
+    // only deprecated listeners can be buffered, as there is no non-deprecated add on UserSessionApi
+    override fun removeUserSessionEventListener(listener: UserSessionEventListener) {
+        userSessionListeners.submit(
+            buffer = {},
+            forward = { it.removeUserSessionEventListener(listener) },
         )
     }
 
-    override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) {
-        otelConfigCalls.submit(
-            buffer = { calls -> bufferOTelConfig(calls, OTelConfigCall.AddLogRecordExporter(logRecordExporter)) },
-            forward = { it.addLogRecordExporter(logRecordExporter) },
+    @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
+    override fun removeUserSessionListener(listener: UserSessionListener) {
+        userSessionListeners.submit(
+            buffer = { listeners -> listeners.remove(listener) },
+            forward = { it.removeUserSessionListener(listener) },
         )
     }
 
-    override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) {
-        otelConfigCalls.submit(
-            buffer = { calls -> bufferOTelConfig(calls, OTelConfigCall.AddLogRecordProcessor(logRecordProcessor)) },
-            forward = { it.addLogRecordProcessor(logRecordProcessor) },
-        )
-    }
-
-    override fun setResourceAttribute(key: String, value: String) {
-        otelConfigCalls.submit(
-            buffer = { calls -> bufferOTelConfig(calls, OTelConfigCall.SetResourceAttribute(key, value)) },
-            forward = { it.setResourceAttribute(key, value) },
-        )
-    }
+    @Deprecated("Use recordCompletedSpan() with action instead.")
+    override fun recordCompletedSpan(
+        name: String,
+        startTimeMs: Long,
+        endTimeMs: Long,
+        errorCode: ErrorCode?,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        attributes: Map<String, Any>,
+        events: List<EmbraceSpanEvent>,
+    ): Boolean = super<InternalSdkApi>.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, attributes, events)
 
     override fun recordCompletedSpan(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
         errorCode: ErrorCode?,
-        parent: EmbraceSpan?,
-        attributes: Map<String, String>,
-        events: List<EmbraceSpanEvent>,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean {
+        val recorded = action?.let { SpanDslRecorder(clock, exceptionEventName).apply(it).replay() }
         return completedSpanCalls.submit(
             buffer = { calls ->
                 if (bufferedSpanCount >= MAX_BUFFERED_SPAN_CALLS) {
@@ -193,15 +186,14 @@ internal class BufferingSdkInstance(
                         endTimeMs = endTimeMs,
                         errorCode = errorCode,
                         parent = parent,
-                        attributes = attributes.toMap(),
-                        events = events.map(::copyEvent),
+                        action = recorded,
                     )
                     bufferedSpanCount++
                     calls.add(call)
                     true
                 }
             },
-            forward = { it.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, attributes, events) },
+            forward = { it.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, recorded) },
         ) ?: false
     }
 
@@ -213,71 +205,53 @@ internal class BufferingSdkInstance(
 
     override fun getSdkCurrentTimeMs(): Long = clock.now()
 
-    override fun getOpenTelemetryKotlin(): OpenTelemetry = NoopOpenTelemetry
-
-    @Deprecated("This is no longer supported")
-    override fun generateW3cTraceparent(): String = DefaultTraceparentGenerator.generateW3cTraceparent()
+    override fun getOpenTelemetry(): OpenTelemetry = NoopOpenTelemetry
 
     // avoid default implementations getting delegate to the no-op instance - route explicitly
 
-    override fun trackExperiment(id: String, variant: String?, startedAt: Long?) {
-        trackExperiments(listOf(createExperiment(id, variant, startedAt)))
+    override fun trackExperiment(id: String, variant: String?, startedAtMs: Long?) {
+        trackExperiments(listOf(createExperiment(id, variant, startedAtMs)))
     }
 
-    override fun untrackExperiment(id: String, endedAt: Long?) {
-        untrackExperiments(listOf(id), endedAt)
+    override fun untrackExperiment(id: String, endedAtMs: Long?) {
+        untrackExperiments(listOf(id), endedAtMs)
     }
 
-    override fun trackFeatureFlag(id: String, variant: String?, startedAt: Long?) {
-        trackFeatureFlags(listOf(createFeatureFlag(id, variant, startedAt)))
+    override fun trackFeatureFlag(id: String, variant: String?, startedAtMs: Long?) {
+        trackFeatureFlags(listOf(createFeatureFlag(id, variant, startedAtMs)))
     }
 
-    override fun untrackFeatureFlag(id: String, endedAt: Long?) {
-        untrackFeatureFlags(listOf(id), endedAt)
+    override fun untrackFeatureFlag(id: String, endedAtMs: Long?) {
+        untrackFeatureFlags(listOf(id), endedAtMs)
     }
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) {
         experimentCalls.submit(
-            buffer = { calls -> track(calls, experiments, ExperimentKind.EXPERIMENT) },
+            buffer = { calls -> track(calls, experiments, ExperimentKind.Experiment) },
             forward = { it.trackExperiments(experiments) },
         )
     }
 
-    override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
+    override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) {
         experimentCalls.submit(
-            buffer = { calls -> untrack(calls, ids, ExperimentKind.EXPERIMENT, endedAt) },
-            forward = { it.untrackExperiments(ids, endedAt) },
+            buffer = { calls -> untrack(calls, ids, ExperimentKind.Experiment, endedAtMs) },
+            forward = { it.untrackExperiments(ids, endedAtMs) },
         )
     }
 
     override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) {
         experimentCalls.submit(
-            buffer = { calls -> track(calls, flags, ExperimentKind.FEATURE_FLAG) },
+            buffer = { calls -> track(calls, flags, ExperimentKind.FeatureFlag) },
             forward = { it.trackFeatureFlags(flags) },
         )
     }
 
-    override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
+    override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) {
         experimentCalls.submit(
-            buffer = { calls -> untrack(calls, ids, ExperimentKind.FEATURE_FLAG, endedAt) },
-            forward = { it.untrackFeatureFlags(ids, endedAt) },
+            buffer = { calls -> untrack(calls, ids, ExperimentKind.FeatureFlag, endedAtMs) },
+            forward = { it.untrackFeatureFlags(ids, endedAtMs) },
         )
     }
-
-    private fun bufferOTelConfig(calls: MutableList<OTelConfigCall>, call: OTelConfigCall) {
-        if (bufferedOTelConfigCount < MAX_BUFFERED_OTEL_CONFIG_CALLS) {
-            bufferedOTelConfigCount++
-            calls.add(call)
-        }
-    }
-
-    private fun copyEvent(event: EmbraceSpanEvent): EmbraceSpanEvent = checkNotNull(
-        EmbraceSpanEvent.create(
-            name = event.name,
-            timestampMs = TimeUnit.NANOSECONDS.toMillis(event.timestampNanos),
-            attributes = event.attributes.toMap(),
-        ),
-    )
 
     private fun track(calls: MutableList<ExperimentApiCall>, entries: List<TrackedEntry>, kind: ExperimentKind) {
         val admitted = admitExperimentEntries(entries) ?: return
@@ -286,7 +260,7 @@ internal class BufferingSdkInstance(
                 TrackedData(
                     kind = kind,
                     id = entry.id,
-                    startTimeMs = entry.startedAt ?: clock.now(),
+                    startTimeMs = entry.startedAtMs ?: clock.now(),
                     variant = entry.variant,
                 )
             },
@@ -295,9 +269,9 @@ internal class BufferingSdkInstance(
         calls.add(call)
     }
 
-    private fun untrack(calls: MutableList<ExperimentApiCall>, ids: List<String>, kind: ExperimentKind, endedAt: Long?) {
+    private fun untrack(calls: MutableList<ExperimentApiCall>, ids: List<String>, kind: ExperimentKind, endedAtMs: Long?) {
         val admitted = admitExperimentEntries(ids) ?: return
-        val call = ExperimentApiCall.Untrack(kind, admitted, endedAt ?: clock.now())
+        val call = ExperimentApiCall.Untrack(kind, admitted, endedAtMs ?: clock.now())
         bufferedExperimentEntryCount += admitted.size
         calls.add(call)
     }
@@ -313,23 +287,51 @@ internal class BufferingSdkInstance(
         return entries.take(remaining)
     }
 
-    private sealed class OTelConfigCall {
-        class AddSpanExporter(val exporter: SpanExporter) : OTelConfigCall()
-        class AddSpanProcessor(val processor: SpanProcessor) : OTelConfigCall()
-        class AddLogRecordExporter(val exporter: LogRecordExporter) : OTelConfigCall()
-        class AddLogRecordProcessor(val processor: LogRecordProcessor) : OTelConfigCall()
-        class SetResourceAttribute(val key: String, val value: String) : OTelConfigCall()
-    }
-
     private class CompletedSpanCall(
         val name: String,
         val startTimeMs: Long,
         val endTimeMs: Long,
         val errorCode: ErrorCode?,
-        val parent: EmbraceSpan?,
-        val attributes: Map<String, String>,
-        val events: List<EmbraceSpanEvent>,
+        val parent: io.embrace.android.embracesdk.context.SpanContext?,
+        val action: (SpanDsl.() -> Unit)?,
     )
+
+    /**
+     * Captures what an action does so it can be replayed later, using the current time for events without a timestamp.
+     * Exceptions are replayed as exception events so they keep the time they were recorded at.
+     */
+    private class SpanDslRecorder(
+        private val clock: Clock,
+        private val exceptionEventName: String,
+    ) : SpanDsl {
+        private val ops = mutableListOf<SpanDsl.() -> Unit>()
+
+        override fun setAttribute(key: String, value: Any): Boolean {
+            ops.add { setAttribute(key, value) }
+            return true
+        }
+
+        override fun addLink(
+            linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+            attributes: Map<String, Any>,
+        ): Boolean {
+            val copy = attributes.toMap()
+            ops.add { addLink(linkedSpanContext, copy) }
+            return true
+        }
+
+        override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean {
+            val time = timestampMs ?: clock.now()
+            val copy = attributes.toMap()
+            ops.add { addEvent(name, time, copy) }
+            return true
+        }
+
+        override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean =
+            addEvent(exceptionEventName, null, attributes + exception.toExceptionEventAttributes())
+
+        fun replay(): SpanDsl.() -> Unit = { ops.forEach { it() } }
+    }
 
     /**
      * Buffers calls of type [C] until [drain] supplies a target of type [T], after which calls are forwarded to that
@@ -399,7 +401,6 @@ internal class BufferingSdkInstance(
     }
 
     private companion object {
-        private const val MAX_BUFFERED_OTEL_CONFIG_CALLS = 1000
         private const val MAX_BUFFERED_SPAN_CALLS = 1000
         private const val MAX_BUFFERED_EXPERIMENT_ENTRIES = ExperimentConfig.MAX_COUNT_LIMIT
     }

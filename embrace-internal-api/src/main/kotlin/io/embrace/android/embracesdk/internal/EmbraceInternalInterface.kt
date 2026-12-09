@@ -16,7 +16,8 @@ interface EmbraceInternalInterface {
      *
      * This can be used to add arbitrary values such as the hybrid SDK's versioning for example.
      * It should be used sparingly and a schema must be agreed with the backend before
-     * setting values here.
+     * setting values here. The Unity SDK reports its build GUID under the key `unity_build_id`, and the React
+     * Native SDK its JavaScript patch number under `javascript_patch_number`.
      */
     fun addEnvelopeResource(key: String, value: String)
 
@@ -31,4 +32,19 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * Records a JavaScript exception that the React Native SDK reports as the cause of the crash that follows.
+     */
+    fun logUnhandledJsException(
+        name: String,
+        message: String,
+        type: String?,
+        stacktrace: String?,
+    )
+
+    /**
+     * Sets the React Native JavaScript bundle URL.
+     */
+    fun setJavaScriptBundleUrl(url: String)
 }

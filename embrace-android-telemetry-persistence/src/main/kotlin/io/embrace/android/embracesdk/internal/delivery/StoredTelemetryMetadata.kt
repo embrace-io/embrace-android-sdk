@@ -14,7 +14,7 @@ data class StoredTelemetryMetadata(
     val processIdentifier: String,
     val envelopeType: SupportedEnvelopeType,
     val complete: Boolean = true,
-    val payloadType: PayloadType = PayloadType.UNKNOWN,
+    val payloadType: PayloadType = PayloadType.Unknown,
     val payloadTypesHeader: String = payloadType.value,
     val userSessionId: String = "",
     val sessionPartId: String = "",
@@ -85,6 +85,6 @@ data class StoredTelemetryMetadata(
  * Names a trace section so that session persistence can be told apart from other telemetry.
  */
 fun StoredTelemetryMetadata.traceSection(base: String): String = when (envelopeType) {
-    SupportedEnvelopeType.SESSION -> "sp-$base"
+    SupportedEnvelopeType.Session -> "sp-$base"
     else -> "$base-${envelopeType.name.lowercase()}"
 }

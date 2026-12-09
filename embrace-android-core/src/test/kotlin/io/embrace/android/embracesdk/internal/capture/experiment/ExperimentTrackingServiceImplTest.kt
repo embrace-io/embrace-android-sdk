@@ -77,7 +77,7 @@ internal class ExperimentTrackingServiceImplTest {
         )
         service.assertRecordState("e:a::100;e:b::200")
 
-        service.untrack(ExperimentKind.EXPERIMENT, listOf("a"), 300L)
+        service.untrack(ExperimentKind.Experiment, listOf("a"), 300L)
         service.assertRecordState("e:a::100:300;e:b::200")
     }
 
@@ -88,8 +88,8 @@ internal class ExperimentTrackingServiceImplTest {
         )
 
         val records = service.getRecords()
-        service.untrack(ExperimentKind.EXPERIMENT, listOf("unknown"), 200L)
-        service.untrack(ExperimentKind.FEATURE_FLAG, listOf("id1"), 200L)
+        service.untrack(ExperimentKind.Experiment, listOf("unknown"), 200L)
+        service.untrack(ExperimentKind.FeatureFlag, listOf("id1"), 200L)
         service.assertRecordState("e:id1::100")
 
         // the dropped calls do not invalidate the cached serialization or write the attribute again
@@ -102,8 +102,8 @@ internal class ExperimentTrackingServiceImplTest {
         service.track(
             listOf(TrackedData.experiment(id = "id1", variant = null, startTimeMs = 100L)),
         )
-        service.untrack(ExperimentKind.EXPERIMENT, listOf("id1"), 200L)
-        service.untrack(ExperimentKind.EXPERIMENT, listOf("id1"), 300L)
+        service.untrack(ExperimentKind.Experiment, listOf("id1"), 200L)
+        service.untrack(ExperimentKind.Experiment, listOf("id1"), 300L)
         service.assertRecordState("e:id1::100:200")
     }
 
@@ -115,7 +115,7 @@ internal class ExperimentTrackingServiceImplTest {
                 TrackedData.featureFlag(id = "flag2", variant = "on", startTimeMs = 100L),
             ),
         )
-        service.untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1", "flag2"), 200L)
+        service.untrack(ExperimentKind.FeatureFlag, listOf("flag1", "flag2"), 200L)
         service.assertRecordState("f:flag1::100:200;f:flag2:on:100:200")
     }
 
@@ -130,7 +130,7 @@ internal class ExperimentTrackingServiceImplTest {
         service.assertRecordState("e:id1::100;f:id1:on:150")
 
         // untrack matches on kind as well as id, so only the feature flag record is closed
-        service.untrack(ExperimentKind.FEATURE_FLAG, listOf("id1"), 200L)
+        service.untrack(ExperimentKind.FeatureFlag, listOf("id1"), 200L)
         service.assertRecordState("e:id1::100;f:id1:on:150:200")
     }
 
@@ -183,8 +183,8 @@ internal class ExperimentTrackingServiceImplTest {
         service.assertRecordState("e:a%3Ab:v1:100;f:f%3B1:on:100")
 
         // untrack matches on the stripped id
-        service.untrack(ExperimentKind.EXPERIMENT, listOf("a:b "), 200L)
-        service.untrack(ExperimentKind.FEATURE_FLAG, listOf(" f;1"), 200L)
+        service.untrack(ExperimentKind.Experiment, listOf("a:b "), 200L)
+        service.untrack(ExperimentKind.FeatureFlag, listOf(" f;1"), 200L)
         service.assertRecordState("e:a%3Ab:v1:100:200;f:f%3B1:on:100:200")
     }
 
@@ -249,7 +249,7 @@ internal class ExperimentTrackingServiceImplTest {
             listOf(TrackedData.experiment(id = "id3", variant = null, startTimeMs = 300L)),
         )
         service.assertRecordState("e:id1::100;e:id2::200")
-        assertEquals(listOf("experiments" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertEquals(listOf("experiments" to AppliedLimitType.Drop), telemetryService.appliedLimits)
     }
 
     @Test
@@ -261,12 +261,12 @@ internal class ExperimentTrackingServiceImplTest {
                 TrackedData.experiment(id = "id2", variant = null, startTimeMs = 200L),
             ),
         )
-        service.untrack(ExperimentKind.EXPERIMENT, listOf("id1"), 150L)
+        service.untrack(ExperimentKind.Experiment, listOf("id1"), 150L)
         service.track(
             listOf(TrackedData.experiment(id = "id3", variant = null, startTimeMs = 300L)),
         )
         service.assertRecordState("e:id1::100:150;e:id2::200")
-        assertEquals(listOf("experiments" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertEquals(listOf("experiments" to AppliedLimitType.Drop), telemetryService.appliedLimits)
     }
 
     @Test
@@ -285,7 +285,7 @@ internal class ExperimentTrackingServiceImplTest {
         service.assertRecordState("e:id1:v1:100;e:id2::200")
 
         // untracking while at the cap is never blocked
-        service.untrack(ExperimentKind.EXPERIMENT, listOf("id1"), 300L)
+        service.untrack(ExperimentKind.Experiment, listOf("id1"), 300L)
         service.assertRecordState("e:id1:v1:100:300;e:id2::200")
         assertTrue(telemetryService.appliedLimits.none { it.first == "experiments" })
     }
@@ -305,11 +305,11 @@ internal class ExperimentTrackingServiceImplTest {
                         TrackedData.experiment(id = "b", variant = null, startTimeMs = 200L),
                     ),
                 ),
-                ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("a"), 300L),
+                ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("a"), 300L),
                 ExperimentApiCall.Track(
                     listOf(TrackedData.featureFlag(id = "f", variant = "on", startTimeMs = 150L)),
                 ),
-                ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("f"), 400L),
+                ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("f"), 400L),
             ),
         )
         service.assertRecordState("e:a::100:300;e:b::200;f:f:on:150:400")
@@ -321,15 +321,15 @@ internal class ExperimentTrackingServiceImplTest {
         val replayed = serviceWithConfig(ExperimentConfig())
         val events = listOf(
             // untracking before tracking is dropped, as it would be live
-            ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("id1"), 50L),
+            ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("id1"), 50L),
             ExperimentApiCall.Track(
                 listOf(TrackedData.experiment(id = "id1", variant = "v1", startTimeMs = 100L)),
             ),
             ExperimentApiCall.Track(
                 listOf(TrackedData.experiment(id = "id1", variant = "v2", startTimeMs = 200L)),
             ),
-            ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("id1"), 300L),
-            ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("id1"), 250L),
+            ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("id1"), 300L),
+            ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("id1"), 250L),
         )
         replayed.bulkModify(events)
 
@@ -360,7 +360,7 @@ internal class ExperimentTrackingServiceImplTest {
             ),
         )
         service.assertRecordState("e:id1::100;e:id2::200")
-        assertEquals(listOf("experiments" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertEquals(listOf("experiments" to AppliedLimitType.Drop), telemetryService.appliedLimits)
     }
 
     @Test
@@ -371,7 +371,7 @@ internal class ExperimentTrackingServiceImplTest {
                 ExperimentApiCall.Track(
                     listOf(TrackedData.experiment(id = " ", variant = null, startTimeMs = 100L)),
                 ),
-                ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("unknown"), 200L),
+                ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("unknown"), 200L),
             ),
         )
         service.assertRecordState(null)

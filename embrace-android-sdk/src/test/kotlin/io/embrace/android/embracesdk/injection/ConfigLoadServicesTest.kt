@@ -113,7 +113,7 @@ internal class ConfigLoadServicesTest {
 
         val first = createSystemServices(context)
         assertEquals(mapOf("rule" to 3), first.persistedConfig.networkCaptureRuleMaxCounts())
-        assertFalse(first.sdkStorage.fileSystem.exists(first.sdkStorage.path(SdkDir.REMOTE_CONFIG)))
+        assertFalse(first.sdkStorage.fileSystem.exists(first.sdkStorage.path(SdkDir.RemoteConfig)))
 
         first.moveLegacyTelemetry()
         assertFalse(legacy.exists())
@@ -134,14 +134,14 @@ internal class ConfigLoadServicesTest {
             )
         }
         val store = launch().ordinalStore.value
-        assertEquals(1, store.incrementAndGet(Ordinal.SESSION))
-        assertEquals(2, store.incrementAndGet(Ordinal.SESSION))
+        assertEquals(1, store.incrementAndGet(Ordinal.Session))
+        assertEquals(2, store.incrementAndGet(Ordinal.Session))
 
         // the migration commits the ordinals on its own thread after the store has started from them
         val installState = File(context.noBackupFilesDir, "${SdkStorageLayout.ROOT_DIR_NAME}/install_state")
         val ordinals = File(installState, SdkStorageLayout.ORDINALS_FILE_NAME)
         waitUntilConditionMet(waitTimeMs = 5_000, dataProvider = { ordinals.exists() }, condition = { it })
-        assertEquals(3, launch().ordinalStore.value.incrementAndGet(Ordinal.SESSION))
+        assertEquals(3, launch().ordinalStore.value.incrementAndGet(Ordinal.Session))
     }
 
     @Test
@@ -162,8 +162,8 @@ internal class ConfigLoadServicesTest {
             fileSystem = FileSystem.SYSTEM,
         )
         val store = configLoadServices.ordinalStore.value
-        assertEquals(1, store.incrementAndGet(Ordinal.SESSION))
-        assertEquals(2, store.incrementAndGet(Ordinal.SESSION))
+        assertEquals(1, store.incrementAndGet(Ordinal.Session))
+        assertEquals(2, store.incrementAndGet(Ordinal.Session))
         assertEquals(
             listOf(SdkErrorType.OrdinalStoreOpenFail.toString()),
             errorHandler.sdkErrorMessages.map { it.msg },
@@ -223,7 +223,7 @@ internal class ConfigLoadServicesTest {
         File(legacy, PersistedConfig.CACHED_CONFIG_FILE_NAME).writeText("legacy")
         val configLoadServices = createSystemServices(context)
         val fs = configLoadServices.sdkStorage.fileSystem
-        val config = configLoadServices.sdkStorage.dir(SdkDir.REMOTE_CONFIG)
+        val config = configLoadServices.sdkStorage.dir(SdkDir.RemoteConfig)
         fs.write(config / PersistedConfig.CONFIG_RESPONSE_FILE_NAME) { writeUtf8("fresh") }
 
         configLoadServices.moveLegacyTelemetry()

@@ -4,9 +4,9 @@ package io.embrace.android.embracesdk.internal.prefs
  * Potential states for the prefs migration is.
  */
 enum class PrefsMigrationPhase {
-    DECODING,
-    COMMITTING,
-    ADOPTED,
-    COMMITTED,
-    ABANDONED,
+    Decoding,
+    Committing,
+    Adopted,
+    Committed,
+    Abandoned,
 }

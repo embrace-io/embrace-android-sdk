@@ -4,6 +4,7 @@ package io.embrace.android.embracesdk.testframework
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
@@ -27,7 +28,10 @@ import io.embrace.android.embracesdk.testframework.actions.EmbracePreSdkStartInt
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.export.FilteredLogExporter
 import io.embrace.android.embracesdk.testframework.export.FilteredSpanExporter
-import io.embrace.android.embracesdk.testframework.server.FakeApiServer
+import io.embrace.android.embracesdk.testframework.server.SdkDeliveryDecoder
+import io.embrace.android.testapiserver.FakeApiServer
+import io.embrace.android.testapiserver.RemoteConfigEndpoint
+import io.embrace.android.testapiserver.SdkBackendApi
 import io.opentelemetry.kotlin.logging.export.toOtelKotlinLogRecordExporter
 import io.opentelemetry.kotlin.tracing.export.toOtelKotlinSpanExporter
 import kotlinx.coroutines.runBlocking
@@ -54,8 +58,9 @@ import java.io.File
  * the test case. The lifecycle tracker and network connectivity service are replaced via [SdkOverrides], and
  * everything else is otherwise real
  *
- * 3) Delivery: payloads are sent to a local [MockWebServer] and recorded by a [DeliveryTracer], so that
- * payloads normally sent to the server can be inspected to verify the correctness of the data produced.
+ * 3) Delivery: payloads are sent to a fake of Embrace's server backend on a local [MockWebServer] and recorded by a
+ * [DeliveryTracer], so that payloads normally sent to the backend can be inspected to verify the correctness of the
+ * data produced.
  * The delivery services are otherwise real unless replaced via [SdkOverrides].
  *
  * The services instantiated by default reference each other, e.g. the same context is used
@@ -68,10 +73,10 @@ import java.io.File
  * "one instance" guarantee of using the modules created by default (besides the fakes).
  *
  * Each test gets its own [SdkStateHolder], and test code calls the SDK through [SdkStateHolder.api]. The public
- * [Embrace] object delegates to that same API, so tests exercise the production lifecycle and dispatch logic,
+ * [Embrace] object delegates to that same SDK API, so tests exercise the production lifecycle and dispatch logic,
  * without the pain of dealing with a singleton in parallelized unit tests.
  *
- * It is also possible to access internal modules & dependencies that are not exposed via the public API.
+ * It is also possible to access internal modules & dependencies that are not exposed via the SDK's public API.
  * For example, it is possible to access [services] to inspect the delivery services the SDK used.
  *
  * In general, it is recommended to use functions declared in PayloadRetrievalExtensions.kt that retrieve
@@ -137,9 +142,10 @@ internal class SdkIntegrationTestRule(
         serverResponseConfigEtag: String = "server_etag_value",
         persistRemoteConfig: Boolean = true,
         expectSdkToStart: Boolean = startSdk,
-        expectedSdkState: SdkState = if (expectSdkToStart) SdkState.ENABLED else SdkState.DISABLED,
+        expectedSdkState: SdkState = if (expectSdkToStart) SdkState.Enabled else SdkState.Disabled,
         setupAction: EmbraceSetupInterface.() -> Unit = {},
         preSdkStartAction: EmbracePreSdkStartInterface.() -> Unit = {},
+        sdkConfig: SdkConfig.() -> Unit = {},
         testCaseAction: EmbraceActionInterface.() -> Unit,
         assertAction: EmbracePayloadAssertionInterface.() -> Unit = {},
         otelExportAssertion: EmbraceOtelExportAssertionInterface.() -> Unit = {},
@@ -149,10 +155,14 @@ internal class SdkIntegrationTestRule(
         val serverConfig = otelSdkMode.applyTo(serverResponseConfig)
         setup = embraceSetupInterfaceSupplier()
         val deliveryTracer = DeliveryTracer()
-        val apiServer = FakeApiServer(serverConfig, deliveryTracer, serverResponseConfigJson, serverResponseConfigEtag)
+        val deliveryDecoder = SdkDeliveryDecoder(deliveryTracer)
+        val remoteConfig = RemoteConfigEndpoint(
+            json = serverResponseConfigJson ?: TestPlatformSerializer().toJson(serverConfig, RemoteConfig.serializer()),
+            etag = serverResponseConfigEtag,
+        )
         server = MockWebServer().apply {
             protocols = listOf(Protocol.HTTP_2, Protocol.HTTP_1_1)
-            dispatcher = apiServer
+            dispatcher = FakeApiServer(SdkBackendApi(remoteConfig, deliveryDecoder::onRequest))
             start()
         }
         baseUrl = server.url("api").toString()
@@ -163,30 +173,36 @@ internal class SdkIntegrationTestRule(
                 baseUrls = FakeBaseUrlConfig(configImpl = baseUrl, dataImpl = baseUrl)
             ),
         )
+        spanExporter = FilteredSpanExporter()
+        logExporter = FilteredLogExporter()
+        otelAssertion = EmbraceOtelExportAssertionInterface(spanExporter, logExporter)
+        val startConfig: SdkConfig.() -> Unit = {
+            sdkConfig()
+            //TODO: Filtered span and log exporters should be migrated to Kotlin.
+            otel {
+                addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
+                addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            }
+        }
         action = EmbraceActionInterface(
             setup,
             { services.instrumentationRegistry },
             { services.eventBus },
             { sdkStateHolder.api },
             { sdkStateHolder.state },
+            startConfig,
         )
         payloadAssertion = EmbracePayloadAssertionInterface(
             setup.initServices.jsonSerializer,
             deliveryTracer,
-            apiServer,
+            deliveryDecoder,
             setup::sdkStorage,
         ) { sdkStateHolder.state }
-        spanExporter = FilteredSpanExporter()
-        logExporter = FilteredLogExporter()
-        otelAssertion = EmbraceOtelExportAssertionInterface(spanExporter, logExporter)
 
         setupAction(setup)
         with(setup) {
             sdkStateHolder = createStateHolder(deliveryTracer)
             preSdkStartAction(preSdkStart)
-            //TODO: Filtered span and log exporters should be migrated to Kotlin.
-            sdkStateHolder.api.addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
-            sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
 
             // persist config here before the SDK starts up: the SDK reads it during start()
             if (persistRemoteConfig) {
@@ -194,7 +210,7 @@ internal class SdkIntegrationTestRule(
             }
 
             if (startSdk) {
-                sdkStateHolder.api.start(ApplicationProvider.getApplicationContext())
+                sdkStateHolder.api.start(ApplicationProvider.getApplicationContext(), startConfig)
                 assertEquals(
                     "SDK did not start in integration test.",
                     expectSdkToStart,
@@ -236,7 +252,7 @@ internal class SdkIntegrationTestRule(
      * Writes a config response to the expected location on disk so the SDK can read it.
      */
     private fun persistConfig(persistedRemoteConfig: RemoteConfig) {
-        val storageDir = setup.sdkStorage().dir(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = setup.sdkStorage().dir(SdkDir.RemoteConfig).toFile()
         File(storageDir, PersistedConfig.ETAG_FILE_NAME).writeText("persisted_etag")
         val responseFile = File(storageDir, PersistedConfig.CONFIG_RESPONSE_FILE_NAME)
 

@@ -31,15 +31,11 @@ class OtelSdkWrapper(
     spanServiceProvider: Provider<SpanService>,
     errorHandler: ErrorHandler,
     limits: OtelLimitsConfig = InstrumentedConfigImpl.otelLimits,
-    val useKotlinSdk: Boolean,
+    useKotlinSdk: Boolean,
+    private val sdkFactories: List<OtelSdkFactory> = loadOtelSdkFactories(errorHandler),
 ) {
 
-    init {
-        // Enforce the use of default OTel Java SDK ThreadLocal ContextStorage to bypass SPI lookup that violates Android strict mode.
-        // This applies even when the Kotlin SDK is used, as the Java context API is still reached via getJavaOpenTelemetry()
-        // and any customer code that uses OTel Java directly.
-        System.setProperty("io.opentelemetry.context.contextStorageProvider", "default")
-    }
+    val useKotlinSdk: Boolean = selectOtelSdkFactory(sdkFactories, useKotlinSdk).isKotlinSdk
 
     val sdkTracer: Tracer by lazy {
         EmbTrace.trace(sectionName = "otel-tracer-init", recordDuration = true) {
@@ -81,6 +77,7 @@ class OtelSdkWrapper(
     ): OpenTelemetry =
         createSdkOtelInstance(
             useKotlinSdk = useKotlinSdk,
+            sdkFactories = sdkFactories,
             tracerProvider = {
                 resource(attributes = configuration.resourceAction)
                 spanLimits {
@@ -96,7 +93,7 @@ class OtelSdkWrapper(
             },
             loggerProvider = {
                 resource(attributes = configuration.resourceAction)
-                logLimits {
+                logRecordLimits {
                     attributeCountLimit = limits.getMaxTotalAttributeCount()
                 }
                 export {

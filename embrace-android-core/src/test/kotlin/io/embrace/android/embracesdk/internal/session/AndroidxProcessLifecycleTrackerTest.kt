@@ -53,25 +53,25 @@ internal class AndroidxProcessLifecycleTrackerTest {
     @Test
     fun `launched in background`() {
         val tracker = createTracker(owner(Lifecycle.State.INITIALIZED))
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
     fun `created but not started counts as background`() {
         val tracker = createTracker(owner(Lifecycle.State.CREATED))
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test
     fun `launched in foreground`() {
         val tracker = createTracker(owner(Lifecycle.State.STARTED))
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
     }
 
     @Test
     fun `resumed counts as foreground`() {
         val tracker = createTracker(owner(Lifecycle.State.RESUMED))
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
     }
 
     @Test
@@ -82,12 +82,12 @@ internal class AndroidxProcessLifecycleTrackerTest {
         lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_START)
         assertEquals(1, listener.foregroundCount.get())
         assertEquals(0, listener.backgroundCount.get())
-        assertEquals(ProcessState.FOREGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
 
         lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         assertEquals(1, listener.foregroundCount.get())
         assertEquals(1, listener.backgroundCount.get())
-        assertEquals(ProcessState.BACKGROUND, tracker.getProcessState())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
     }
 
     @Test

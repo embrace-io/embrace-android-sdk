@@ -458,12 +458,12 @@ internal class ErrorHandlerImplTest {
     fun `a failure to log falls back to logging a warning`() {
         val logged = mutableListOf<Logged>()
         handler = ErrorHandlerImpl(clock::now, logcat = { severity, msg, throwable ->
-            check(severity == ErrorHandler.Severity.WARNING) { "logcat failed" }
+            check(severity == ErrorHandler.Severity.Warning) { "logcat failed" }
             logged.add(Logged(severity, msg, throwable))
         })
-        handler.log("Whoops!", severity = ErrorHandler.Severity.ERROR)
+        handler.log("Whoops!", severity = ErrorHandler.Severity.Error)
         val warning = logged.single()
-        assertEquals(ErrorHandler.Severity.WARNING, warning.severity)
+        assertEquals(ErrorHandler.Severity.Warning, warning.severity)
         assertEquals("Failed to log message", warning.msg)
         assertEquals("logcat failed", warning.throwable?.message)
     }
@@ -477,8 +477,8 @@ internal class ErrorHandlerImplTest {
         fail()
         assertEquals(
             listOf(
-                Logged(ErrorHandler.Severity.WARNING, "Failed to record SDK error ($type)", sinkFailure),
-                Logged(ErrorHandler.Severity.WARNING, "Failed to record SDK error (ErrorSinkFail)", sinkFailure),
+                Logged(ErrorHandler.Severity.Warning, "Failed to record SDK error ($type)", sinkFailure),
+                Logged(ErrorHandler.Severity.Warning, "Failed to record SDK error (ErrorSinkFail)", sinkFailure),
             ),
             logged,
         )
@@ -579,8 +579,8 @@ internal class ErrorHandlerImplTest {
         assertEquals(listOf(failure.top(), buffered.top()), errors.map { it.first })
         assertEquals(
             listOf(
-                Logged(ErrorHandler.Severity.WARNING, "Failed to track SDK error", failure),
-                Logged(ErrorHandler.Severity.WARNING, "Failed to track SDK error: tracked error", dropped),
+                Logged(ErrorHandler.Severity.Warning, "Failed to track SDK error", failure),
+                Logged(ErrorHandler.Severity.Warning, "Failed to track SDK error: tracked error", dropped),
             ),
             logged,
         )

@@ -51,31 +51,31 @@ class MmapOrdinalStoreTest {
     @Test
     fun `create rejects user session`() {
         assertThrows(IllegalArgumentException::class.java) {
-            MmapOrdinalStore.create(FileSystem.SYSTEM, file.toOkioPath(), mapOf(Ordinal.USER_SESSION to 5))
+            MmapOrdinalStore.create(FileSystem.SYSTEM, file.toOkioPath(), mapOf(Ordinal.UserSession to 5))
         }
         assertFalse(file.exists())
     }
 
     @Test
     fun `create then open round trips initial values`() {
-        val store = createAndOpen(mapOf(Ordinal.SESSION to 5, Ordinal.CRASH to 2, Ordinal.APP_VERSION_STARTUP to 3))
+        val store = createAndOpen(mapOf(Ordinal.Session to 5, Ordinal.Crash to 2, Ordinal.AppVersionStartup to 3))
         assertEquals(listOf(file.name), tempFolder.root.list()?.toList())
-        assertEquals(6, store.incrementAndGet(Ordinal.SESSION))
-        assertEquals(3, store.incrementAndGet(Ordinal.CRASH))
-        assertEquals(1, store.incrementAndGet(Ordinal.NATIVE_CRASH))
-        assertEquals(4, store.incrementAndGet(Ordinal.APP_VERSION_STARTUP, "1.0"))
+        assertEquals(6, store.incrementAndGet(Ordinal.Session))
+        assertEquals(3, store.incrementAndGet(Ordinal.Crash))
+        assertEquals(1, store.incrementAndGet(Ordinal.NativeCrash))
+        assertEquals(4, store.incrementAndGet(Ordinal.AppVersionStartup, "1.0"))
         assertEquals(LENGTH, file.length())
     }
 
     @Test
     fun `create replaces the known slots and leaves newer ones alone`() {
         file.writeBytes(ordinalFile(5, 5, 5, 5, 5, 5, 77, 88))
-        MmapOrdinalStore.create(FileSystem.SYSTEM, file.toOkioPath(), mapOf(Ordinal.CRASH to 4))
+        MmapOrdinalStore.create(FileSystem.SYSTEM, file.toOkioPath(), mapOf(Ordinal.Crash to 4))
         assertArrayEquals(ordinalFile(4, -1, -1, -1, -1, -1, 77, 88), file.readBytes())
 
         assertTrue(file.delete())
         file.writeBytes(ordinalFile(1, 2, 3, 4, 5, 6, magic = 0x12345678))
-        assertEquals(5, createAndOpen(mapOf(Ordinal.CRASH to 4)).incrementAndGet(Ordinal.CRASH))
+        assertEquals(5, createAndOpen(mapOf(Ordinal.Crash to 4)).incrementAndGet(Ordinal.Crash))
         assertEquals(LENGTH, file.length())
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
@@ -83,63 +83,63 @@ class MmapOrdinalStoreTest {
     @Test
     fun `each ordinal writes only its own slot`() {
         val store = createAndOpen(emptyMap())
-        assertEquals(10, store.incrementAndGet(Ordinal.CRASH) { 10 })
-        assertEquals(20, store.incrementAndGet(Ordinal.NATIVE_CRASH) { 20 })
-        assertEquals(30, store.incrementAndGet(Ordinal.AEI_CRASH) { 30 })
-        assertEquals(40, store.incrementAndGet(Ordinal.SESSION) { 40 })
-        assertEquals(50, store.incrementAndGet(Ordinal.SESSION_PART) { 50 })
-        assertEquals(60, store.incrementAndGet(Ordinal.APP_VERSION_STARTUP, "1.0") { 60 })
+        assertEquals(10, store.incrementAndGet(Ordinal.Crash) { 10 })
+        assertEquals(20, store.incrementAndGet(Ordinal.NativeCrash) { 20 })
+        assertEquals(30, store.incrementAndGet(Ordinal.AeiCrash) { 30 })
+        assertEquals(40, store.incrementAndGet(Ordinal.Session) { 40 })
+        assertEquals(50, store.incrementAndGet(Ordinal.SessionPart) { 50 })
+        assertEquals(60, store.incrementAndGet(Ordinal.AppVersionStartup, "1.0") { 60 })
         assertArrayEquals(ordinalFile(10, 20, 30, 40, 50, 60), file.readBytes())
     }
 
     @Test
     fun `increments survive reopen`() {
         val store = createAndOpen(emptyMap())
-        assertEquals(1, store.incrementAndGet(Ordinal.SESSION_PART))
-        assertEquals(2, store.incrementAndGet(Ordinal.SESSION_PART))
-        assertEquals(3, reopen().incrementAndGet(Ordinal.SESSION_PART))
+        assertEquals(1, store.incrementAndGet(Ordinal.SessionPart))
+        assertEquals(2, store.incrementAndGet(Ordinal.SessionPart))
+        assertEquals(3, reopen().incrementAndGet(Ordinal.SessionPart))
     }
 
     @Test
     fun `seed is invoked for unset slots only`() {
         val store = createAndOpen(emptyMap())
         val seeds = mutableListOf(10, 50)
-        assertEquals(10, store.incrementAndGet(Ordinal.SESSION_PART) { seeds.removeAt(0) })
-        assertEquals(11, store.incrementAndGet(Ordinal.SESSION_PART) { seeds.removeAt(0) })
+        assertEquals(10, store.incrementAndGet(Ordinal.SessionPart) { seeds.removeAt(0) })
+        assertEquals(11, store.incrementAndGet(Ordinal.SessionPart) { seeds.removeAt(0) })
         assertEquals(listOf(50), seeds)
     }
 
     @Test
     fun `scope is ignored`() {
-        val store = createAndOpen(mapOf(Ordinal.APP_VERSION_STARTUP to 7, Ordinal.CRASH to 1))
-        assertEquals(8, store.incrementAndGet(Ordinal.APP_VERSION_STARTUP, "1.0"))
-        assertEquals(9, store.incrementAndGet(Ordinal.APP_VERSION_STARTUP, "2.0"))
-        assertEquals(10, store.incrementAndGet(Ordinal.APP_VERSION_STARTUP))
-        assertEquals(2, store.incrementAndGet(Ordinal.CRASH, "other"))
+        val store = createAndOpen(mapOf(Ordinal.AppVersionStartup to 7, Ordinal.Crash to 1))
+        assertEquals(8, store.incrementAndGet(Ordinal.AppVersionStartup, "1.0"))
+        assertEquals(9, store.incrementAndGet(Ordinal.AppVersionStartup, "2.0"))
+        assertEquals(10, store.incrementAndGet(Ordinal.AppVersionStartup))
+        assertEquals(2, store.incrementAndGet(Ordinal.Crash, "other"))
     }
 
     @Test
     fun `user session shares the session slot`() {
-        val store = createAndOpen(mapOf(Ordinal.SESSION to 4))
-        assertEquals(5, store.incrementAndGet(Ordinal.USER_SESSION))
-        assertEquals(6, store.incrementAndGet(Ordinal.SESSION))
+        val store = createAndOpen(mapOf(Ordinal.Session to 4))
+        assertEquals(5, store.incrementAndGet(Ordinal.UserSession))
+        assertEquals(6, store.incrementAndGet(Ordinal.Session))
     }
 
     @Test
     fun `failed seed returns -1 and leaves the slot unset`() {
         val store = createAndOpen(emptyMap())
-        assertEquals(-1, store.incrementAndGet(Ordinal.SESSION_PART) { error("boom") })
+        assertEquals(-1, store.incrementAndGet(Ordinal.SessionPart) { error("boom") })
         assertEquals(listOf(SdkErrorType.PayloadStorageFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
-        assertEquals(1, store.incrementAndGet(Ordinal.SESSION_PART))
+        assertEquals(1, store.incrementAndGet(Ordinal.SessionPart))
     }
 
     @Test
     fun `concurrent increments are not lost`() {
         val store = createAndOpen(emptyMap())
         List(THREADS) {
-            thread { repeat(INCREMENTS) { store.incrementAndGet(Ordinal.SESSION_PART) } }
+            thread { repeat(INCREMENTS) { store.incrementAndGet(Ordinal.SessionPart) } }
         }.forEach(Thread::join)
-        assertEquals(THREADS * INCREMENTS + 1, store.incrementAndGet(Ordinal.SESSION_PART))
+        assertEquals(THREADS * INCREMENTS + 1, store.incrementAndGet(Ordinal.SessionPart))
     }
 
     @Test
@@ -152,7 +152,7 @@ class MmapOrdinalStoreTest {
             assertTrue(!file.exists() || file.delete())
             file.writeBytes(bytes)
             val store = reopen()
-            Ordinal.entries.filter { it != Ordinal.USER_SESSION }.forEach {
+            Ordinal.entries.filter { it != Ordinal.UserSession }.forEach {
                 assertEquals(1, store.incrementAndGet(it))
             }
             assertArrayEquals(ordinalFile(1, 1, 1, 1, 1, 1), file.readBytes())
@@ -164,9 +164,9 @@ class MmapOrdinalStoreTest {
     fun `a file with fewer slots is grown with unset slots, keeping its values`() {
         file.writeBytes(ordinalFile(9, 8))
         val store = reopen()
-        assertEquals(10, store.incrementAndGet(Ordinal.CRASH))
-        assertEquals(9, store.incrementAndGet(Ordinal.NATIVE_CRASH))
-        assertEquals(1, store.incrementAndGet(Ordinal.SESSION_PART))
+        assertEquals(10, store.incrementAndGet(Ordinal.Crash))
+        assertEquals(9, store.incrementAndGet(Ordinal.NativeCrash))
+        assertEquals(1, store.incrementAndGet(Ordinal.SessionPart))
         assertArrayEquals(ordinalFile(10, 9, -1, -1, 1, -1), file.readBytes())
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
@@ -177,8 +177,8 @@ class MmapOrdinalStoreTest {
         file.writeBytes(ordinalFile(1, 2, 3, 4, 5, 6, 77, 88))
 
         val store = reopen()
-        Ordinal.entries.filter { it != Ordinal.USER_SESSION }.forEach { store.incrementAndGet(it) }
-        assertEquals(6, reopen().incrementAndGet(Ordinal.SESSION))
+        Ordinal.entries.filter { it != Ordinal.UserSession }.forEach { store.incrementAndGet(it) }
+        assertEquals(6, reopen().incrementAndGet(Ordinal.Session))
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
 
         // What the newer version reads back on re-upgrade: its extra slots untouched.
@@ -212,13 +212,13 @@ class MmapOrdinalStoreTest {
     fun `a staged store keeps its increments once committed`() {
         val staged = File(tempFolder.root, "ordinals.bin.staged.tmp")
         staged.writeBytes(ordinalFile(magic = 0x12345678))
-        val initial = mapOf(Ordinal.SESSION to 5)
+        val initial = mapOf(Ordinal.Session to 5)
         val store = MmapOrdinalStore.stage(FileSystem.SYSTEM, staged.toOkioPath(), initial, errorHandler)
-        assertEquals(6, store.incrementAndGet(Ordinal.SESSION))
+        assertEquals(6, store.incrementAndGet(Ordinal.Session))
         MmapOrdinalStore.commitStaged(FileSystem.SYSTEM, staged.toOkioPath(), file.toOkioPath())
-        assertEquals(7, store.incrementAndGet(Ordinal.SESSION))
+        assertEquals(7, store.incrementAndGet(Ordinal.Session))
         assertEquals(listOf(file.name), tempFolder.root.list()?.toList())
-        assertEquals(8, reopen().incrementAndGet(Ordinal.SESSION))
+        assertEquals(8, reopen().incrementAndGet(Ordinal.Session))
     }
 
     private fun createAndOpen(initial: Map<Ordinal, Int>): MmapOrdinalStore {
@@ -235,11 +235,11 @@ class MmapOrdinalStoreTest {
         val store = reopen()
         assertEquals(listOf(SdkErrorType.OrdinalStoreOpenFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
         assertTrue(errorHandler.sdkErrorMessages.single().throwable is CorruptOrdinalFileException)
-        Ordinal.entries.filter { it != Ordinal.USER_SESSION }.forEach {
+        Ordinal.entries.filter { it != Ordinal.UserSession }.forEach {
             assertEquals(1, store.incrementAndGet(it))
         }
         assertEquals(listOf(file.name), tempFolder.root.list()?.toList())
-        assertEquals(2, reopen().incrementAndGet(Ordinal.CRASH))
+        assertEquals(2, reopen().incrementAndGet(Ordinal.Crash))
         assertEquals(1, errorHandler.sdkErrorMessages.size)
     }
 

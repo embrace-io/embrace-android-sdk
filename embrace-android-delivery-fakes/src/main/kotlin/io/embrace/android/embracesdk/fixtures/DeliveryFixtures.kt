@@ -14,9 +14,9 @@ val fakeCachedSessionStoredTelemetryMetadata = StoredTelemetryMetadata(
     timestamp = DEFAULT_FAKE_CURRENT_TIME + 1000L,
     uuid = "30690ad1-6b87-4e08-b72c-7deca14451d8",
     processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-    envelopeType = SupportedEnvelopeType.SESSION,
+    envelopeType = SupportedEnvelopeType.Session,
     complete = false,
-    payloadType = PayloadType.SESSION,
+    payloadType = PayloadType.Session,
     userSessionId = FAKE_USER_SESSION_ID,
     sessionPartId = FAKE_SESSION_PART_ID,
 )
@@ -25,9 +25,9 @@ val fakeSessionStoredTelemetryMetadata = StoredTelemetryMetadata(
     timestamp = DEFAULT_FAKE_CURRENT_TIME + 1000L,
     uuid = "30690ad1-6b87-4e08-b72c-7deca14451d8",
     processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-    envelopeType = SupportedEnvelopeType.SESSION,
+    envelopeType = SupportedEnvelopeType.Session,
     complete = true,
-    payloadType = PayloadType.SESSION,
+    payloadType = PayloadType.Session,
     userSessionId = FAKE_USER_SESSION_ID,
     sessionPartId = FAKE_SESSION_PART_ID,
 )
@@ -36,8 +36,8 @@ val fakeSessionStoredTelemetryMetadata2 = StoredTelemetryMetadata(
     timestamp = DEFAULT_FAKE_CURRENT_TIME + 10_000L,
     uuid = "e6cfe01a-990e-4af7-b30e-f862947cef9b",
     processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-    envelopeType = SupportedEnvelopeType.SESSION,
-    payloadType = PayloadType.SESSION,
+    envelopeType = SupportedEnvelopeType.Session,
+    payloadType = PayloadType.Session,
     userSessionId = FAKE_USER_SESSION_ID_2,
     sessionPartId = FAKE_SESSION_PART_ID_2,
 )
@@ -46,26 +46,26 @@ val fakeLogStoredTelemetryMetadata = StoredTelemetryMetadata(
     timestamp = DEFAULT_FAKE_CURRENT_TIME + 500L,
     uuid = "6bda3896-d4fd-42ce-89f6-47bec86f1c80",
     processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-    envelopeType = SupportedEnvelopeType.LOG,
-    payloadType = PayloadType.LOG,
+    envelopeType = SupportedEnvelopeType.Log,
+    payloadType = PayloadType.Log,
 )
 
 val fakeCrashStoredTelemetryMetadata = StoredTelemetryMetadata(
     timestamp = DEFAULT_FAKE_CURRENT_TIME + 200L,
     uuid = "a7c1e239-49f2-4e5d-b8f3-1a2b3c4d5e6f",
     processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-    envelopeType = SupportedEnvelopeType.CRASH,
+    envelopeType = SupportedEnvelopeType.Crash,
     complete = true,
-    payloadType = PayloadType.JVM_CRASH,
+    payloadType = PayloadType.JvmCrash,
 )
 
 val fakeNativeCrashStoredTelemetryMetadata = StoredTelemetryMetadata(
     timestamp = 1681972471806L,
     uuid = "bb6b5b1ea2ff48928382fe81d7991ced",
     processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-    envelopeType = SupportedEnvelopeType.CRASH,
+    envelopeType = SupportedEnvelopeType.Crash,
     complete = false,
-    payloadType = PayloadType.NATIVE_CRASH,
+    payloadType = PayloadType.NativeCrash,
     userSessionId = FAKE_USER_SESSION_ID,
     sessionPartId = "bb6b5b1ea2ff48928382fe81d7991ced",
 )

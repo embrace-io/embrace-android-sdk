@@ -185,7 +185,7 @@ class SessionPartReader(
             PendingIntake(task, deliverable.afterStored)
         }
 
-        val result = try {
+        val result: IntakeResult = try {
             intake.task.get(INTAKE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         } catch (exc: TimeoutException) {
             errorHandler.trackSdkError(SdkErrorType.IntakeFail, exc)
@@ -222,15 +222,15 @@ class SessionPartReader(
         return when (result) {
             // No failures mean the intake was successful or not attempted.
             // Either way, we clean up and move onto the next part.
-            IntakeResult.STORED, IntakeResult.NOT_ATTEMPTED -> {
+            IntakeResult.Stored, IntakeResult.NotAttempted -> {
                 failed.remove(directory)
                 true
             }
-            IntakeResult.PERMANENT_FAILURE -> {
+            IntakeResult.PermanentFailure -> {
                 deleteSessionPartData(directory, "intake failure unrecoverable")
                 true
             }
-            IntakeResult.RETRYABLE_FAILURE -> {
+            IntakeResult.RetryableFailure -> {
                 if (failed.add(directory)) {
                     // If a session part has a recoverable failure that hasn't been retried, abort the
                     // pass so it can be retried later
@@ -248,7 +248,7 @@ class SessionPartReader(
      * If [intake] stored its part, does what waited on that, such as sending the part's native crash.
      */
     private fun runAfterStored(intake: PendingIntake, result: IntakeResult) {
-        if (result == IntakeResult.STORED) {
+        if (result == IntakeResult.Stored) {
             errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, intake.afterStored)
         }
     }
@@ -321,9 +321,9 @@ class SessionPartReader(
         timestamp = timestamp,
         uuid = uuid,
         processIdentifier = processIdentifier,
-        envelopeType = SupportedEnvelopeType.SESSION,
+        envelopeType = SupportedEnvelopeType.Session,
         complete = true,
-        payloadType = PayloadType.SESSION,
+        payloadType = PayloadType.Session,
         userSessionId = userSessionId,
         sessionPartId = sessionPartId,
     )

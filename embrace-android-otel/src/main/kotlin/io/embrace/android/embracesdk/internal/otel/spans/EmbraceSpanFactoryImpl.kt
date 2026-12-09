@@ -13,29 +13,31 @@ import io.embrace.android.embracesdk.internal.clock.normalizeTimestampAsMillis
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.logging.guardUserCode
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
+import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttributes
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
-import io.embrace.android.embracesdk.internal.utils.truncatedStacktraceText
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.Clock
-import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.context.Context
-import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
+import io.opentelemetry.kotlin.tracing.SpanCreationAction
 import io.opentelemetry.kotlin.tracing.SpanKind
+import io.opentelemetry.kotlin.tracing.SpanLinkCreator
 import io.opentelemetry.kotlin.tracing.StatusData
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
@@ -120,9 +122,7 @@ private class EmbraceSpanImpl(
     @Volatile
     private var discarded: Boolean = false
 
-    override val terminationMode: SpanTerminationMode = otelSpanStartArgs.terminationMode
-
-    override val autoTerminationMode: AutoTerminationMode get() = terminationMode.toAutoTerminationMode()
+    override val autoTerminationMode: AutoTerminationMode = otelSpanStartArgs.autoTerminationMode
 
     private var spanName: String = validateName(otelSpanStartArgs.initialSpanName)
         set(name) {
@@ -197,18 +197,16 @@ private class EmbraceSpanImpl(
     @Volatile
     private var customLinkCount: Int = 0
 
+    private var applyingStartAction: Boolean = false
+    private var creationLinkCount: Int = 0
+
     private val parentContext = otelSpanStartArgs.parentContext
 
     override val parent: EmbraceSpan? = parentContext.getEmbraceSpan()
 
-    override val spanContext: SpanContext?
-        get() = startedSpan.get()?.spanContext
-
-    override val traceId: String?
-        get() = spanContext?.traceId
-
-    override val spanId: String?
-        get() = spanContext?.spanId
+    @Volatile
+    override var spanContext: io.embrace.android.embracesdk.context.SpanContext = invalidEmbraceSpanContext
+        private set
 
     override val isRecording: Boolean
         get() = !discarded && startedSpan.get()?.isRecording() == true
@@ -225,11 +223,14 @@ private class EmbraceSpanImpl(
             deps.openTelemetryClock.now().nanosToMillis()
         }
 
+        val creationAction = startArgs?.startAction?.let(::applyStartAction)
+
         synchronized(startedSpan) {
             val args = startArgs ?: return@guard false
-            val newSpan = args.startSpan(attemptedStartTimeMs)
+            val newSpan = args.startSpan(attemptedStartTimeMs, creationAction)
             if (newSpan.isRecording()) {
                 startedSpan.set(newSpan)
+                spanContext = newSpan.spanContext.toEmbraceSpanContext()
                 startArgs = null
             } else {
                 return@guard false
@@ -260,7 +261,7 @@ private class EmbraceSpanImpl(
         true
     }
 
-    override fun stop(errorCode: ErrorCode?, endTimeMs: Long?): Boolean =
+    override fun end(errorCode: ErrorCode?, endTimeMs: Long?): Boolean =
         stopWithErrorCode(errorCode?.toErrorCodeAttribute(), endTimeMs)
 
     override fun stopWithErrorCode(errorCode: ErrorCodeAttribute?, endTimeMs: Long?): Boolean = guard(false) {
@@ -288,7 +289,7 @@ private class EmbraceSpanImpl(
             }
 
             startedSpan.get()?.let { spanToStop ->
-                spanId?.let { deps.stopCallback?.invoke(it) }
+                deps.stopCallback?.invoke(spanId)
                 if (errorCode != null) {
                     setSpanStatus(ERROR_STATUS)
                     spanToStop.setEmbraceAttribute(errorCode)
@@ -344,10 +345,7 @@ private class EmbraceSpanImpl(
         }
     }
 
-    override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, String>): Boolean =
-        addCustomEvent(name, timestampMs, attributes)
-
-    override fun addCustomEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean = guard(false) {
+    override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean = guard(false) {
         recordEvent(
             system = false,
             max = deps.dataValidator.otelLimitsConfig.getMaxCustomEventCount(),
@@ -361,32 +359,16 @@ private class EmbraceSpanImpl(
         }
     }
 
-    override fun recordException(exception: Throwable, attributes: Map<String, String>): Boolean = guard(false) {
+    override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean = guard(false) {
         recordEvent(
             system = false,
             max = deps.dataValidator.otelLimitsConfig.getMaxCustomEventCount(),
         ) {
-            // the canonical name where the class has one, else the binary name, as an anonymous class has no canonical name
-            val type = runCatching { exception.javaClass.canonicalName }.getOrNull() ?: exception.javaClass.name
-
-            // app-defined Throwables can override getMessage()/getStackTrace() with implementations that throw
-            val exceptionAttributes = try {
-                buildMap {
-                    put(ExceptionAttributes.EXCEPTION_TYPE, type)
-                    exception.message?.let { message ->
-                        put(ExceptionAttributes.EXCEPTION_MESSAGE, message)
-                    }
-                    put(ExceptionAttributes.EXCEPTION_STACKTRACE, exception.truncatedStacktraceText())
-                }
-            } catch (ignored: Throwable) {
-                mapOf(ExceptionAttributes.EXCEPTION_TYPE to type)
-            }
-
             deps.dataValidator.createTruncatedSpanEvent(
                 name = deps.dataValidator.otelLimitsConfig.getExceptionEventName(),
                 timestampMs = deps.openTelemetryClock.now().nanosToMillis(),
                 internal = internal,
-                attributes = attributes + exceptionAttributes,
+                attributes = attributes + exception.toExceptionEventAttributes(),
             )
         }
     }
@@ -406,9 +388,7 @@ private class EmbraceSpanImpl(
 
     override fun getStartTimeMs(): Long? = spanStartTimeMs.takeIf { it > UNSET_TIME }
 
-    override fun addAttribute(key: String, value: String): Boolean = addCustomAttribute(key, value)
-
-    override fun addCustomAttribute(key: String, value: Any): Boolean = guard(false) {
+    override fun setAttribute(key: String, value: Any): Boolean = guard(false) {
         // Reserved attribute that can't be set by customers.
         // In the future, this should be expanded to more reserved attributes.
         if (key == EmbCommonAttributes.EMB_EXPERIMENTS) {
@@ -420,7 +400,7 @@ private class EmbraceSpanImpl(
             var added = false
             var changed = false
             synchronized(customAttributes) {
-                if (customAttributes.size < maxAttributeCount && isRecording) {
+                if (customAttributes.size < maxAttributeCount && canAddCustomData()) {
                     val attribute = deps.dataValidator.truncateAttribute(
                         key = key,
                         value = value,
@@ -431,23 +411,23 @@ private class EmbraceSpanImpl(
                 }
             }
             if (added) {
-                if (changed) {
+                if (changed && !applyingStartAction) {
                     notifyChanged()
                 }
                 return@guard true
             }
         }
 
-        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.DROP)
+        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.Drop)
         false
     }
 
-    override fun updateName(newName: String): Boolean = guard(false) {
-        if (newName.isNotBlank()) {
+    override fun setName(name: String): Boolean = guard(false) {
+        if (name.isNotBlank()) {
             var updated = false
             synchronized(startedSpan) {
                 if (!spanStarted() || isRecording) {
-                    spanName = newName
+                    spanName = name
                     startedSpan.get()?.setName(spanName)
                     updated = true
                 }
@@ -473,10 +453,15 @@ private class EmbraceSpanImpl(
             EmbraceLinkData(linkedSpanContext, attrs)
         }
 
-    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, String>): Boolean =
-        addCustomLink(linkedSpanContext, attributes)
+    override fun addLink(
+        linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+        attributes: Map<String, Any>,
+    ): Boolean = guard(false) {
+        val context = linkedSpanContext.resolveSpanContext() ?: return@guard false
+        addLink(context.toOtelSpanContext(), attributes)
+    }
 
-    override fun addCustomLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean = guard(false) {
+    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean = guard(false) {
         recordLink(system = false, max = deps.dataValidator.otelLimitsConfig.getMaxCustomLinkCount()) {
             EmbraceLinkData(linkedSpanContext, deps.dataValidator.truncateAttributes(attributes, false))
         }
@@ -493,8 +478,8 @@ private class EmbraceSpanImpl(
             io.embrace.android.embracesdk.internal.payload.Span(
                 traceId = traceId,
                 spanId = spanId,
-                parentSpanId = parent?.spanId
-                    ?: parentContext.extractSpan().spanContext.takeIf { it.isValid }?.spanId
+                parentSpanId = parent?.spanContext?.takeIf { it.isValid }?.spanId
+                    ?: parentContext.span.spanContext.takeIf { it.isValid }?.spanId
                     ?: OtelIds.INVALID_SPAN_ID,
                 name = name(),
                 startTimeNanos = spanStartTimeMs.takeIf { it > UNSET_TIME }?.millisToNanos(),
@@ -536,7 +521,7 @@ private class EmbraceSpanImpl(
                 return
             }
         }
-        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.DROP)
+        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.Drop)
     }
 
     override fun removeSystemAttribute(key: String) {
@@ -614,7 +599,7 @@ private class EmbraceSpanImpl(
     private fun getAttributesPayload(): List<Attribute> =
         systemAttributes.toEmbracePayload() + customAttributes.redactIfSensitive().toEmbracePayload()
 
-    private fun canSnapshot(): Boolean = spanId != null && spanStartTimeMs > UNSET_TIME
+    private fun canSnapshot(): Boolean = spanStarted() && spanStartTimeMs > UNSET_TIME
 
     /**
      * Adds the event from [eventSupplier] to the system or custom event collection, unless the span is not
@@ -644,7 +629,7 @@ private class EmbraceSpanImpl(
             return true
         }
 
-        deps.telemetryService.trackAppliedLimit(SPAN_EVENT_TELEMETRY_TYPE, AppliedLimitType.DROP)
+        deps.telemetryService.trackAppliedLimit(SPAN_EVENT_TELEMETRY_TYPE, AppliedLimitType.Drop)
         return false
     }
 
@@ -653,9 +638,9 @@ private class EmbraceSpanImpl(
      */
     private inline fun recordLink(system: Boolean, max: Int, linkSupplier: () -> EmbraceLinkData): Boolean {
         var added = false
-        if (isRecording && linkCount(system) < max) {
+        if (canAddCustomData() && linkCount(system) < max) {
             synchronized(collectionLock) {
-                if (linkCount(system) < max && isRecording) {
+                if (linkCount(system) < max && canAddCustomData()) {
                     val link = linkSupplier()
                     if (system) {
                         systemLinks().add(link)
@@ -670,11 +655,13 @@ private class EmbraceSpanImpl(
         }
 
         if (added) {
-            notifyChanged()
+            if (!applyingStartAction) {
+                notifyChanged()
+            }
             return true
         }
 
-        deps.telemetryService.trackAppliedLimit(SPAN_LINK_TELEMETRY_TYPE, AppliedLimitType.DROP)
+        deps.telemetryService.trackAppliedLimit(SPAN_LINK_TELEMETRY_TYPE, AppliedLimitType.Drop)
         return false
     }
 
@@ -699,10 +686,43 @@ private class EmbraceSpanImpl(
 
     /**
      * Whether this span's own data can still be changed: freely before it starts, and while it is
-     * recording. A stopped span is immutable. Mirrors the condition [updateName] applies, and is
+     * recording. A stopped span is immutable. Mirrors the condition [setName] applies, and is
      * deliberately a lock-free read so callers holding another monitor never acquire [startedSpan].
      */
     private fun mutable() = !spanStarted() || isRecording
+
+    private fun canAddCustomData() = isRecording || applyingStartAction
+
+    /**
+     * Runs [action] before the OTel span starts and returns what must be passed at its creation so samplers can see it.
+     */
+    private fun applyStartAction(action: SpanStartDsl.() -> Unit): (SpanCreationAction.() -> Unit)? {
+        applyingStartAction = true
+        val applied = guard(false) {
+            deps.errorHandler.guardUserCode { SpanStartDslAdapter(this).action() }
+            true
+        }
+        applyingStartAction = false
+        if (!applied) {
+            // nothing else can add custom data before start, so this drops exactly what the failed action added
+            customAttributes.clear()
+            synchronized(collectionLock) {
+                customLinks = null
+                customLinkCount = 0
+            }
+            return null
+        }
+        val attributes = customAttributes.redactIfSensitive()
+        val links = withLinkCopies { _, custom -> redactCustomLinks(custom) }
+        if (attributes.isEmpty() && links.isEmpty()) {
+            return null
+        }
+        creationLinkCount = links.size
+        return {
+            setTypedAttributes(attributes)
+            addLinks(links)
+        }
+    }
 
     /**
      * Tells the repository this span's data changed. Must be called after the monitor is released.
@@ -722,17 +742,9 @@ private class EmbraceSpanImpl(
         return if (redacted == payloadValue) value else redacted
     }
 
-    /**
-     * Writes attributes to the OTel span as their payload string, so OTLP exporters receive
-     * string values rather than the type they are stored as.
-     */
-    private fun AttributesMutator.setPayloadStringAttributes(attributes: Map<String, Any>) {
-        attributes.forEach { (key, value) -> setStringAttribute(key, value.toPayloadString().orEmpty()) }
-    }
-
     private fun populateAttributes(spanToStop: Span) {
-        spanToStop.setPayloadStringAttributes(systemAttributes)
-        spanToStop.setPayloadStringAttributes(customAttributes.redactIfSensitive())
+        spanToStop.setTypedAttributes(systemAttributes)
+        spanToStop.setTypedAttributes(customAttributes.redactIfSensitive())
     }
 
     private fun populateEvents(spanToStop: Span) {
@@ -744,7 +756,7 @@ private class EmbraceSpanImpl(
                     name = event.name,
                     timestamp = event.timestampNanos,
                 ) {
-                    setPayloadStringAttributes(eventAttributes)
+                    setTypedAttributes(eventAttributes)
                 }
             }
         }
@@ -752,11 +764,15 @@ private class EmbraceSpanImpl(
 
     private fun populateLinks(spanToStop: Span) {
         withLinkCopies { system, custom ->
-            (system + redactCustomLinks(custom)).forEach {
-                val linkAttributes = deps.dataValidator.truncateAttributes(it.attributes, false)
-                spanToStop.addLink(it.spanContext) {
-                    setPayloadStringAttributes(linkAttributes)
-                }
+            spanToStop.addLinks(system + redactCustomLinks(custom.drop(creationLinkCount)))
+        }
+    }
+
+    private fun SpanLinkCreator.addLinks(links: List<EmbraceLinkData>) {
+        links.forEach {
+            val linkAttributes = deps.dataValidator.truncateAttributes(it.attributes, false)
+            addLink(it.spanContext) {
+                setTypedAttributes(linkAttributes)
             }
         }
     }
@@ -769,4 +785,14 @@ private class EmbraceSpanImpl(
             name = name,
             internal = internal,
         )
+}
+
+private class SpanStartDslAdapter(private val span: EmbraceSpan) : SpanStartDsl {
+    override fun setAttribute(key: String, value: Any): Boolean = span.setAttribute(key, value)
+
+    override fun addLink(
+        linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+        attributes: Map<String, Any>,
+    ): Boolean =
+        span.addLink(linkedSpanContext, attributes)
 }

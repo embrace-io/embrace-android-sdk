@@ -12,7 +12,7 @@ class PowerStateDataSource(
 ) : StateDataSource<PowerMode>(
     args = args,
     stateTypeFactory = ::PowerState,
-    defaultValue = PowerMode.UNKNOWN,
+    defaultValue = PowerMode.Unknown,
 ) {
     private val powerSaveModeSourceProvider: Provider<PowerSaveModeSource?> = { args.powerSaveModeSource() }
     private val receiver =
@@ -38,12 +38,12 @@ class PowerStateDataSource(
 
     private fun onPowerSaveModeChanged(powerSaveMode: Boolean) {
         val timestamp = clock.now()
-        if (getCurrentStateValue() != PowerMode.UNKNOWN || powerSaveMode) {
+        if (getCurrentStateValue() != PowerMode.Unknown || powerSaveMode) {
             onStateChange(
                 newState = if (powerSaveMode) {
-                    PowerMode.LOW
+                    PowerMode.Low
                 } else {
-                    PowerMode.NORMAL
+                    PowerMode.Normal
                 },
                 transitionTimeMs = timestamp,
             )

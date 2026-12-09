@@ -54,21 +54,21 @@ internal class OrphanSweeperTest {
     @Test
     fun `declared entries are kept in every dir`() {
         val kept = listOf(
-            SdkDir.REMOTE_CONFIG to "most_recent_response",
-            SdkDir.REMOTE_CONFIG to "etag",
-            SdkDir.REMOTE_CONFIG to "cached_config",
-            SdkDir.INSTALL_STATE to "ordinals.bin",
-            SdkDir.INSTALL_STATE to "persisted_sdk_state.bin",
-            SdkDir.INSTALL_STATE to "network_capture.bin",
-            SdkDir.INSTALL_STATE to "aei_delivered.bin",
-            SdkDir.INSTALL_STATE to "crash_marker",
-            SdkDir.TELEMETRY_READY to V2_PAYLOAD,
-            SdkDir.TELEMETRY_PENDING_SNAPSHOTS to V2_PAYLOAD,
-            SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES to V2_PAYLOAD,
-            SdkDir.TELEMETRY_LOG_ENVELOPES to V2_PAYLOAD,
-            SdkDir.TELEMETRY_PENDING_SESSION_PARTS to "$SESSION_PART_DIR/metadata.pb",
-            SdkDir.TELEMETRY_PENDING_SESSION_PARTS to "$SESSION_PART_DIR/completed_spans.pb",
-            SdkDir.TELEMETRY_PENDING_SESSION_PARTS to "$SESSION_PART_DIR/span_snapshots.pb",
+            SdkDir.RemoteConfig to "most_recent_response",
+            SdkDir.RemoteConfig to "etag",
+            SdkDir.RemoteConfig to "cached_config",
+            SdkDir.InstallState to "ordinals.bin",
+            SdkDir.InstallState to "persisted_sdk_state.bin",
+            SdkDir.InstallState to "network_capture.bin",
+            SdkDir.InstallState to "aei_delivered.bin",
+            SdkDir.InstallState to "crash_marker",
+            SdkDir.TelemetryReady to V2_PAYLOAD,
+            SdkDir.TelemetryPendingSnapshots to V2_PAYLOAD,
+            SdkDir.TelemetryPendingNativeCrashes to V2_PAYLOAD,
+            SdkDir.TelemetryLogEnvelopes to V2_PAYLOAD,
+            SdkDir.TelemetryPendingSessionParts to "$SESSION_PART_DIR/metadata.pb",
+            SdkDir.TelemetryPendingSessionParts to "$SESSION_PART_DIR/completed_spans.pb",
+            SdkDir.TelemetryPendingSessionParts to "$SESSION_PART_DIR/span_snapshots.pb",
         ).map { (dir, name) -> staleWithAncestors(write(storage.dir(dir) / name)) }
 
         assertEquals(0, sweep())
@@ -84,14 +84,14 @@ internal class OrphanSweeperTest {
             root / "unknown_dir/file",
             root / "telemetry/unknown",
             root / "telemetry/pending/unknown_dir/file",
-            storage.dir(SdkDir.REMOTE_CONFIG) / "old_config",
-            storage.dir(SdkDir.INSTALL_STATE) / "embrace_crash_marker",
-            storage.dir(SdkDir.TELEMETRY_READY) / "not_a_payload.json",
-            storage.dir(SdkDir.TELEMETRY_READY) / "1_2_3_4_true_x_v3.json",
-            storage.dir(SdkDir.TELEMETRY_READY) / V1_PAYLOAD,
-            storage.dir(SdkDir.TELEMETRY_READY) / "$V2_PAYLOAD/nested",
-            storage.dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS) / "v2_1_uuid_none_none/metadata.pb",
-            storage.dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS) / "$SESSION_PART_DIR/unknown.pb",
+            storage.dir(SdkDir.RemoteConfig) / "old_config",
+            storage.dir(SdkDir.InstallState) / "embrace_crash_marker",
+            storage.dir(SdkDir.TelemetryReady) / "not_a_payload.json",
+            storage.dir(SdkDir.TelemetryReady) / "1_2_3_4_true_x_v3.json",
+            storage.dir(SdkDir.TelemetryReady) / V1_PAYLOAD,
+            storage.dir(SdkDir.TelemetryReady) / "$V2_PAYLOAD/nested",
+            storage.dir(SdkDir.TelemetryPendingSessionParts) / "v2_1_uuid_none_none/metadata.pb",
+            storage.dir(SdkDir.TelemetryPendingSessionParts) / "$SESSION_PART_DIR/unknown.pb",
         ).map { stale(write(it)) }
         orphans.forEach { stale(it.parent!!) }
 
@@ -99,20 +99,20 @@ internal class OrphanSweeperTest {
 
         orphans.forEach { assertFalse("$it survived", fileSystem.exists(it)) }
         assertFalse(fileSystem.exists(root / "unknown_dir"))
-        assertFalse(fileSystem.exists(storage.path(SdkDir.TELEMETRY_PENDING_SESSION_PARTS) / "v2_1_uuid_none_none"))
-        assertTrue(fileSystem.exists(storage.path(SdkDir.TELEMETRY_PENDING_SESSION_PARTS) / SESSION_PART_DIR))
+        assertFalse(fileSystem.exists(storage.path(SdkDir.TelemetryPendingSessionParts) / "v2_1_uuid_none_none"))
+        assertTrue(fileSystem.exists(storage.path(SdkDir.TelemetryPendingSessionParts) / SESSION_PART_DIR))
         assertTrue(fileSystem.exists(marker))
     }
 
     @Test
     fun `stale temp files are deleted and fresh ones kept`() {
-        val staleTmp = stale(write(storage.dir(SdkDir.TELEMETRY_READY) / "$V2_PAYLOAD.tmp"))
-        val staleSnapshotTmp = stale(write(storage.dir(SdkDir.TELEMETRY_PENDING_SNAPSHOTS) / "$V2_PAYLOAD.tmp"))
-        val freshTmp = write(storage.dir(SdkDir.TELEMETRY_LOG_ENVELOPES) / "$V2_PAYLOAD.tmp")
-        val partDir = storage.dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS) / SESSION_PART_DIR
+        val staleTmp = stale(write(storage.dir(SdkDir.TelemetryReady) / "$V2_PAYLOAD.tmp"))
+        val staleSnapshotTmp = stale(write(storage.dir(SdkDir.TelemetryPendingSnapshots) / "$V2_PAYLOAD.tmp"))
+        val freshTmp = write(storage.dir(SdkDir.TelemetryLogEnvelopes) / "$V2_PAYLOAD.tmp")
+        val partDir = storage.dir(SdkDir.TelemetryPendingSessionParts) / SESSION_PART_DIR
         val stalePartTmp = stale(write(partDir / "metadata.pb.tmp"))
         val freshPartTmp = write(partDir / "completed_spans.pb.tmp")
-        val freshStateTmp = write(storage.dir(SdkDir.INSTALL_STATE) / "ordinals.bin.tmp")
+        val freshStateTmp = write(storage.dir(SdkDir.InstallState) / "ordinals.bin.tmp")
 
         assertEquals(3, sweep())
 
@@ -126,7 +126,7 @@ internal class OrphanSweeperTest {
 
     @Test
     fun `fresh unknown entries are only deleted outside leaf dirs`() {
-        val freshInLeaf = write(storage.dir(SdkDir.TELEMETRY_READY) / "unknown")
+        val freshInLeaf = write(storage.dir(SdkDir.TelemetryReady) / "unknown")
         val freshInTelemetry = write(root / "telemetry/unknown")
         val freshInRoot = write(root / "unknown")
 
@@ -198,8 +198,8 @@ internal class OrphanSweeperTest {
 
     @Test
     fun `entries modified at process start or with no mtime are kept`() {
-        val atStart = write(storage.dir(SdkDir.TELEMETRY_READY) / "at_start")
-        val noMtime = write(storage.dir(SdkDir.TELEMETRY_READY) / "no_mtime")
+        val atStart = write(storage.dir(SdkDir.TelemetryReady) / "at_start")
+        val noMtime = write(storage.dir(SdkDir.TelemetryReady) / "no_mtime")
         mtimes[atStart] = PROCESS_START_MS
         mtimes[noMtime] = null
 
@@ -211,8 +211,8 @@ internal class OrphanSweeperTest {
 
     @Test
     fun `entries younger than the minimum age are kept after the clock steps back`() {
-        val inFlight = stale(write(storage.dir(SdkDir.TELEMETRY_READY) / "$V2_PAYLOAD.tmp"))
-        val old = write(storage.dir(SdkDir.TELEMETRY_LOG_ENVELOPES) / "$V2_PAYLOAD.tmp")
+        val inFlight = stale(write(storage.dir(SdkDir.TelemetryReady) / "$V2_PAYLOAD.tmp"))
+        val old = write(storage.dir(SdkDir.TelemetryLogEnvelopes) / "$V2_PAYLOAD.tmp")
         wallClockMs = STALE_MS + 1
         mtimes[old] = wallClockMs - OrphanSweeper.MIN_STALE_AGE_MS
 

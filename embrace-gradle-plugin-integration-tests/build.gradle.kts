@@ -16,15 +16,13 @@ dependencies {
     implementation(libs.kotlinx.serialization.json.gradle.plugin)
 
     implementation(libs.junit)
-    implementation(platform(libs.okhttp.bom))
-    implementation(libs.mockwebserver)
     implementation(libs.zstd.jni)
     implementation(libs.bundletool)
     implementation(libs.smali.baksmali)
 
     testImplementation(libs.okio)
     testImplementation(project(":embrace-test-common"))
-    testImplementation(libs.okio)
+    testImplementation(project(":embrace-test-api-server"))
 }
 
 val integrationRepo = fileTree(isolated.rootProject.projectDirectory.dir(INTEGRATION_TEST_REPO_PATH)) {
@@ -53,10 +51,12 @@ tasks.withType<Test>().configureEach {
         )
     }
 
-    systemProperty("embrace.maxVersion.agp", findVersion("agp"))
-    systemProperty("embrace.maxVersion.gradle", gradle.gradleVersion)
-    systemProperty("embrace.maxVersion.kotlin", findVersion("kotlinGradlePlugin"))
-    systemProperty("embrace.maxVersion.compileSdk", findVersion("compileSdk"))
+    // TestMatrix reads its versions from the version catalog
+    val testMatrixVersions = listOf("minAgpVersion", "minGradleVersion", "kotlinCoreLibrariesVersion", "minCompileSdk") +
+        versionCatalog().versionAliases.filter { it.startsWith("testMatrix") }
+    testMatrixVersions.forEach { alias ->
+        systemProperty("embrace.version.$alias", findVersion(alias))
+    }
 
     maxParallelForks = providers.gradleProperty("integrationTestForks").map(String::toInt).getOrElse(2)
 }

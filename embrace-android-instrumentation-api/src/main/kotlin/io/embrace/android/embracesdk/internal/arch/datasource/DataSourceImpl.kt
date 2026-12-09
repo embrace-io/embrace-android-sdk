@@ -53,7 +53,7 @@ abstract class DataSourceImpl(
             destination.action()
         } else {
             // Track that a limit was exceeded
-            telemetryService.trackAppliedLimit(instrumentationName, AppliedLimitType.DROP)
+            telemetryService.trackAppliedLimit(instrumentationName, AppliedLimitType.Drop)
             null
         }
     }

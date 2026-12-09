@@ -28,8 +28,6 @@ internal class PersistedSdkStateCodecTest {
         userSession = UserSessionMetadata.Classified(2000L, "session-id", 3L, 4L, 5L, 6, 7000L, true),
         hostedSdkVersion = "1.2.3",
         hostedPlatformVersion = "0.79.0",
-        unityBuildIdNumber = "unity-build",
-        javaScriptPatchNumber = "patch",
         rnBundleUrl = "assets://index.android.bundle",
         rnBundleId = "bundle-id",
         appVersionStartupScope = "2.1.0",

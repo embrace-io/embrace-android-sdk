@@ -19,20 +19,21 @@ internal class AppDataStorage(
     private val sdkRoot = dataDir / NO_BACKUP_DIR / SdkStorageLayout.ROOT_DIR_NAME
 
     /**
-     * Where multi-file mode keeps session parts: [SdkDir.TELEMETRY_PENDING_SESSION_PARTS].
+     * Where multi-file mode keeps session parts: [SdkDir.TelemetryPendingSessionParts].
      */
-    val sessionsDir: Path = sdkDir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
+    val sessionsDir: Path = sdkDir(SdkDir.TelemetryPendingSessionParts)
 
     /**
-     * The cache of incomplete payloads, which the SDK may pass resurrected parts through on their way to
-     * being stored: [SdkDir.TELEMETRY_PENDING_SNAPSHOTS].
+     * The cache of incomplete payloads: where single-file mode caches the payload of a session part in progress,
+     * and which the SDK may pass resurrected parts through on their way to being stored:
+     * [SdkDir.TelemetryPendingSnapshots].
      */
-    val cacheDir: Path = sdkDir(SdkDir.TELEMETRY_PENDING_SNAPSHOTS)
+    val cacheDir: Path = sdkDir(SdkDir.TelemetryPendingSnapshots)
 
     /**
-     * Where the SDK persists the remote config: [SdkDir.REMOTE_CONFIG].
+     * Where the SDK persists the remote config: [SdkDir.RemoteConfig].
      */
-    val remoteConfigDir: Path = sdkDir(SdkDir.REMOTE_CONFIG)
+    val remoteConfigDir: Path = sdkDir(SdkDir.RemoteConfig)
 
     private fun sdkDir(dir: SdkDir): Path = SdkStorageLayout.path(sdkRoot, dir)
 
@@ -42,14 +43,9 @@ internal class AppDataStorage(
     fun sessionPartDirs(): List<String> = list(sessionsDir).map(Path::name).sorted()
 
     /**
-     * How many payloads are in [cacheDir].
+     * The file names of the payloads in [cacheDir].
      */
-    fun cachedPayloadCount(): Int = list(cacheDir).size
-
-    /**
-     * Whether the session part named [name] is in [sessionsDir].
-     */
-    fun hasSessionPart(name: String): Boolean = fileSystem.exists(sessionsDir / name)
+    fun cachedPayloads(): List<String> = list(cacheDir).map(Path::name).sorted()
 
     /**
      * Writes [json] as the remote config response the SDK reads at startup (RemoteConfigStoreImpl), and

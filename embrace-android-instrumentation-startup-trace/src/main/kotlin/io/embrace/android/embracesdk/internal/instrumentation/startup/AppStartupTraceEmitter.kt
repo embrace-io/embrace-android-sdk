@@ -53,17 +53,17 @@ internal class AppStartupTraceEmitter(
     private val processInfo: ProcessInfo,
 ) : AppStartupDataCollector {
     private val additionalTrackedIntervals = ConcurrentLinkedQueue<TrackedInterval>()
-    private val customAttributes: MutableMap<String, String> = ConcurrentHashMap()
+    private val customAttributes: MutableMap<String, Any> = ConcurrentHashMap()
     private val trackRender = hasRenderEvent(versionChecker)
     private val trackFrameCommit = supportFrameCommitCallback(versionChecker)
     private val appStartupRootSpan = AtomicReference<SpanToken?>(null)
     private val recordStartupOnce = OneShot()
     private val traceEnd = if (manualEnd) {
-        TraceEnd.READY
+        TraceEnd.Ready
     } else if (trackRender) {
-        TraceEnd.RENDERED
+        TraceEnd.Rendered
     } else {
-        TraceEnd.RESUMED
+        TraceEnd.Resumed
     }
 
     private val processCreatedMs: Long? = processInfo.startRequestedTimeMs()
@@ -102,7 +102,7 @@ internal class AppStartupTraceEmitter(
     private var appStartupCompleteCallback: (() -> Unit)? = null
 
     private val recordColdStart: Boolean
-        get() = startupClassifier.startupType() == StartupType.COLD
+        get() = startupClassifier.startupType() == StartupType.Cold
 
     override fun applicationInitStart(timestampMs: Long?) {
         applicationInitStartMs = timestampMs ?: nowMs()
@@ -158,7 +158,7 @@ internal class AppStartupTraceEmitter(
         val timeMs = timestampMs ?: nowMs()
         startupActivityName = activityName
         startupActivityResumedMs = timeMs
-        if (traceEnd == TraceEnd.RESUMED) {
+        if (traceEnd == TraceEnd.Resumed) {
             dataCollectionComplete(timeMs)
         }
     }
@@ -170,13 +170,13 @@ internal class AppStartupTraceEmitter(
         val timeMs = timestampMs ?: nowMs()
         startupActivityName = activityName
         firstFrameRenderedMs = timeMs
-        if (traceEnd == TraceEnd.RENDERED) {
+        if (traceEnd == TraceEnd.Rendered) {
             dataCollectionComplete(timeMs)
         }
     }
 
     override fun appReady(timestampMs: Long?) {
-        if (traceEnd == TraceEnd.READY) {
+        if (traceEnd == TraceEnd.Ready) {
             dataCollectionComplete(timestampMs ?: nowMs())
         }
     }
@@ -185,7 +185,7 @@ internal class AppStartupTraceEmitter(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        attributes: Map<String, String>,
+        attributes: Map<String, Any>,
         events: List<SpanEvent>,
         errorCode: ErrorCodeAttribute?,
     ) {
@@ -201,7 +201,7 @@ internal class AppStartupTraceEmitter(
         )
     }
 
-    override fun addAttribute(key: String, value: String) {
+    override fun addAttribute(key: String, value: Any) {
         customAttributes[key] = value
     }
 
@@ -326,7 +326,7 @@ internal class AppStartupTraceEmitter(
         applicationInitEndMs: Long?,
         sdkInitStartMs: Long?,
         sdkInitEndMs: Long?,
-        sdkInitAttributes: Map<String, String>,
+        sdkInitAttributes: Map<String, Any>,
         firstActivityInitMs: Long?,
         activityInitStartMs: Long?,
         activityInitEndMs: Long?,
@@ -357,7 +357,7 @@ internal class AppStartupTraceEmitter(
                 val counter = startupServiceProvider()?.getAppVersionStartupCounter()
                 val attributes = buildMap(sdkInitAttributes.size + 1) {
                     if (counter != null) {
-                        put(EmbAppAttributes.EMB_APP_VERSION_STARTUP_COUNTER, counter.toString())
+                        put(EmbAppAttributes.EMB_APP_VERSION_STARTUP_COUNTER, counter)
                     }
                     putAll(sdkInitAttributes)
                 }
@@ -408,7 +408,7 @@ internal class AppStartupTraceEmitter(
                 )
             }
 
-            if (traceEnd == TraceEnd.READY && uiLoadedMs != null && completed) {
+            if (traceEnd == TraceEnd.Ready && uiLoadedMs != null && completed) {
                 destination.recordCompletedSpan(
                     name = APP_READY_SPAN,
                     startTimeMs = uiLoadedMs,
@@ -444,15 +444,15 @@ internal class AppStartupTraceEmitter(
         val name: String,
         val startTimeMs: Long,
         val endTimeMs: Long,
-        val attributes: Map<String, String>,
+        val attributes: Map<String, Any>,
         val events: List<SpanEvent>,
         val errorCode: ErrorCodeAttribute?,
     )
 
     private enum class TraceEnd {
-        RESUMED,
-        RENDERED,
-        READY,
+        Resumed,
+        Rendered,
+        Ready,
     }
 
     companion object {

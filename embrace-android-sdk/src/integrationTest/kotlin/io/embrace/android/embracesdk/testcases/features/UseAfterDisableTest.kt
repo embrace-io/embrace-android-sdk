@@ -118,8 +118,8 @@ internal class UseAfterDisableTest(
                     errorMessageSupplier = { "disable() did not clear storage: ${persistedFiles()}" },
                 )
                 recordSession {
-                    embrace.startSpan("span").stop()
-                    embrace.logInfo("log")
+                    embrace.startSpan("span").end()
+                    embrace.logMessage("log")
                     embrace.addBreadcrumb("breadcrumb")
                 }
                 testRule.setup.getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).runCurrentlyBlocked()

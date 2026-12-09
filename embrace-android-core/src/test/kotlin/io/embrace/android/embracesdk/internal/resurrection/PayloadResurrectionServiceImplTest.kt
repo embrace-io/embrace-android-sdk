@@ -37,7 +37,7 @@ import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.CRASH
+import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.Crash
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeResult
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeServiceImpl
@@ -64,7 +64,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayInputStream
-import java.io.EOFException
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
@@ -154,7 +153,7 @@ class PayloadResurrectionServiceImplTest {
             expectedStartTimeMs = expectedStartTimeMs,
             expectedEndTimeMs = expectedStartTimeMs,
             expectedParentId = OtelIds.INVALID_SPAN_ID,
-            expectedErrorCode = ErrorCode.FAILURE,
+            expectedErrorCode = ErrorCode.Failure,
             expectedCustomAttributes = mapOf(
                 EmbType.Ux.Session.asPair(),
                 AppTerminationCause.Crash.asPair(),
@@ -291,7 +290,7 @@ class PayloadResurrectionServiceImplTest {
             expectedStartTimeMs = checkNotNull(spanSnapshot.startTimeNanos?.nanosToMillis()),
             expectedEndTimeMs = checkNotNull(sessionPartSpan.endTimeNanos?.nanosToMillis()),
             expectedParentId = OtelIds.INVALID_SPAN_ID,
-            expectedErrorCode = ErrorCode.FAILURE,
+            expectedErrorCode = ErrorCode.Failure,
             expectedCustomAttributes = mapOf(
                 EmbType.Performance.Default.asPair(),
             ),
@@ -512,27 +511,36 @@ class PayloadResurrectionServiceImplTest {
     }
 
     @Test
-    fun `session payload skipped and tracked and stream closed when gzip header is bad or truncated`() {
-        val badHeaders = listOf(
-            "hi there".toByteArray() to ZipException::class,
-            // the gzip magic and compression method, then EOF before the rest of the header
-            byteArrayOf(0x1f, 0x8b.toByte(), 0x08) to EOFException::class,
-        )
-        badHeaders.forEachIndexed { index, (bytes, expectedType) ->
-            cacheStorageService.addFakePayload(sessionMetadata)
-            val stream = CloseTrackingInputStream(bytes)
-            val service = serviceWithPayloadStream(stream)
+    fun `session payload skipped and tracked and stream closed when gzip header is bad`() {
+        cacheStorageService.addFakePayload(sessionMetadata)
+        val stream = CloseTrackingInputStream("hi there".toByteArray())
+        val service = serviceWithPayloadStream(stream)
 
-            service.resurrectOldPayloads(nativeCrashServiceProvider = { nativeCrashService })
+        service.resurrectOldPayloads(nativeCrashServiceProvider = { nativeCrashService })
 
-            assertEquals(0, payloadStorageService.storedPayloadCount())
-            assertEquals(0, cacheStorageService.storedPayloadCount())
-            assertEquals(index + 1, cacheStorageService.deleteCount.get())
-            val error = errorHandler.sdkErrorMessages[index]
-            assertEquals(SdkErrorType.PayloadResurrectionPayloadFail.toString(), error.msg)
-            assertTrue(expectedType.isInstance(error.throwable))
-            assertTrue(stream.closed)
-        }
+        assertEquals(0, payloadStorageService.storedPayloadCount())
+        assertEquals(0, cacheStorageService.storedPayloadCount())
+        assertEquals(1, cacheStorageService.deleteCount.get())
+        val error = errorHandler.sdkErrorMessages.single()
+        assertEquals(SdkErrorType.PayloadResurrectionPayloadFail.toString(), error.msg)
+        assertTrue(error.throwable is ZipException)
+        assertTrue(stream.closed)
+    }
+
+    @Test
+    fun `session payload skipped without error and stream closed when gzip header is truncated`() {
+        cacheStorageService.addFakePayload(sessionMetadata)
+        // the gzip magic and compression method, then EOF before the rest of the header
+        val stream = CloseTrackingInputStream(byteArrayOf(0x1f, 0x8b.toByte(), 0x08))
+        val service = serviceWithPayloadStream(stream)
+
+        service.resurrectOldPayloads(nativeCrashServiceProvider = { nativeCrashService })
+
+        assertEquals(0, payloadStorageService.storedPayloadCount())
+        assertEquals(0, cacheStorageService.storedPayloadCount())
+        assertEquals(1, cacheStorageService.deleteCount.get())
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+        assertTrue(stream.closed)
     }
 
     @Test
@@ -566,6 +574,46 @@ class PayloadResurrectionServiceImplTest {
     }
 
     @Test
+    fun `a session payload that decompresses past the cap is deleted and the next payload is resurrected`() {
+        cacheStorageService.store(sessionMetadata) { stream ->
+            stream.write(ByteArray(MAX_DECOMPRESSED_PAYLOAD_BYTES.toInt()) { ' '.code.toByte() })
+            serializer.toJson(deadSessionEnvelope, Envelope.sessionEnvelopeSerializer, stream)
+        }
+        assertTrue(cachedSizeOf(sessionMetadata) < MAX_CACHED_PAYLOAD_BYTES)
+        val nextMetadata = fakeSessionStoredTelemetryMetadata2.copy(complete = false)
+        cacheStorageService.addPayload(
+            metadata = nextMetadata,
+            data = fakeIncompleteSessionEnvelope(userSessionId = "session-b", startMs = nextMetadata.timestamp),
+        )
+
+        resurrectInBackground()
+
+        assertEquals(
+            listOf(FAKE_USER_SESSION_ID_2 to FAKE_SESSION_PART_ID_2),
+            payloadStorageService.storedPayloadMetadata().map { it.userSessionId to it.sessionPartId },
+        )
+        assertEquals(0, cacheStorageService.storedPayloadCount())
+        val error = errorHandler.sdkErrorMessages.single()
+        assertEquals(SdkErrorType.PayloadResurrectionPayloadFail.toString(), error.msg)
+        assertEquals(OVERSIZED_DECOMPRESSED_PAYLOAD_MSG, error.throwable?.message)
+    }
+
+    @Test
+    fun `a session payload exactly at the decompressed cap is resurrected`() {
+        cacheStorageService.addPayload(metadata = sessionMetadata, data = deadSessionEnvelope)
+        val decompressedSize = GZIPInputStream(cacheStorageService.loadPayloadAsStream(sessionMetadata)).use {
+            it.readBytes().size.toLong()
+        }
+        val service =
+            serviceWithMaxPayloadBytes(MAX_CACHED_PAYLOAD_BYTES, maxDecompressedPayloadBytes = decompressedSize)
+        service.resurrectOldPayloads(nativeCrashServiceProvider = { nativeCrashService })
+
+        assertEquals(1, payloadStorageService.storedPayloadCount())
+        assertEquals(0, cacheStorageService.storedPayloadCount())
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
     fun `a cached crash envelope larger than the maximum file size does not abort resurrection`() {
         val deadSessionCrashData = createNativeCrashData(
             nativeCrashId = "native-crash-1",
@@ -588,10 +636,7 @@ class PayloadResurrectionServiceImplTest {
         assertEquals(deadSessionCrashData, nativeCrashService.nativeCrashesSent.single().first)
 
         assertEquals(
-            listOf(
-                SdkErrorType.PayloadResurrectionPayloadFail.toString(),
-                SdkErrorType.NativeCrashResurrectionError.toString(),
-            ),
+            listOf(SdkErrorType.PayloadResurrectionPayloadFail.toString()),
             errorHandler.sdkErrorMessages.map { it.msg },
         )
     }
@@ -620,11 +665,7 @@ class PayloadResurrectionServiceImplTest {
             assertEquals(deadSessionCrashData, first)
         }
 
-        assertEquals(1, errorHandler.sdkErrorMessages.size)
-        assertEquals(
-            SdkErrorType.NativeCrashResurrectionError.toString(),
-            errorHandler.sdkErrorMessages.single().msg,
-        )
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test
@@ -664,7 +705,7 @@ class PayloadResurrectionServiceImplTest {
             timestamp = earlierDeadSession.getStartTime(),
             uuid = "fake-uuid",
             processIdentifier = "fakePid",
-            envelopeType = SupportedEnvelopeType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = false,
         )
         nativeCrashService.addNativeCrashData(earlierSessionCrashData)
@@ -813,7 +854,7 @@ class PayloadResurrectionServiceImplTest {
                 metadata: StoredTelemetryMetadata,
                 staleEntry: StoredTelemetryMetadata?,
                 onStored: (() -> Unit)?,
-            ): Future<IntakeResult> = FutureTask { IntakeResult.STORED }.apply { cancel(false) }
+            ): Future<IntakeResult> = FutureTask { IntakeResult.Stored }.apply { cancel(false) }
         }
         val service = PayloadResurrectionServiceImpl(
             intakeService = cancellingIntakeService,
@@ -828,7 +869,7 @@ class PayloadResurrectionServiceImplTest {
         service.addResurrectionCompleteListener { listenerCalled = true }
 
         assertEquals(
-            ResurrectionOutcome.INTERRUPTED,
+            ResurrectionOutcome.Interrupted,
             service.resurrectOldPayloads(nativeCrashServiceProvider = { nativeCrashService }),
         )
         assertFalse(listenerCalled)
@@ -887,7 +928,7 @@ class PayloadResurrectionServiceImplTest {
     }
 
     @Test
-    fun `resurrection timeout logged when future throws timeout on get`() {
+    fun `resurrection timeout not logged when future throws timeout on get`() {
         val hangingIntakeService = object : IntakeService {
             override fun shutdown() {}
             override fun take(
@@ -921,13 +962,9 @@ class PayloadResurrectionServiceImplTest {
         val outcome = service.resurrectOldPayloads(nativeCrashServiceProvider = { nativeCrashService })
 
         // a timed-out intake isn't a refusal: the pass completes
-        assertEquals(ResurrectionOutcome.COMPLETE, outcome)
+        assertEquals(ResurrectionOutcome.Complete, outcome)
         assertTrue(listenerCalled)
-        assertTrue(
-            errorHandler.sdkErrorMessages.any {
-                it.throwable is TimeoutException
-            },
-        )
+        assertTrue(errorHandler.sdkErrorMessages.none { it.throwable is TimeoutException })
     }
 
     /**
@@ -965,7 +1002,10 @@ class PayloadResurrectionServiceImplTest {
     private fun cachedSizeOf(metadata: StoredTelemetryMetadata): Long =
         checkNotNull(cacheStorageService.payloadSizeBytes(metadata))
 
-    private fun serviceWithMaxPayloadBytes(maxPayloadBytes: Long): PayloadResurrectionServiceImpl {
+    private fun serviceWithMaxPayloadBytes(
+        maxPayloadBytes: Long,
+        maxDecompressedPayloadBytes: Long = MAX_DECOMPRESSED_PAYLOAD_BYTES,
+    ): PayloadResurrectionServiceImpl {
         return PayloadResurrectionServiceImpl(
             intakeService = IntakeServiceImpl(
                 schedulingService,
@@ -981,6 +1021,7 @@ class PayloadResurrectionServiceImplTest {
             errorHandler = errorHandler,
             serializer = serializer,
             maxPayloadBytes = maxPayloadBytes,
+            maxDecompressedPayloadBytes = maxDecompressedPayloadBytes,
         )
     }
 
@@ -1064,17 +1105,17 @@ class PayloadResurrectionServiceImplTest {
             timestamp = 1000L,
             uuid = "old-session-id",
             processIdentifier = "old-process-id",
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = false,
-            payloadType = PayloadType.UNKNOWN,
+            payloadType = PayloadType.Unknown,
         )
         val jvmCrashLogMetadata = StoredTelemetryMetadata(
             timestamp = 2000L,
             uuid = "jvm-crash-log",
             processIdentifier = "new-process-id",
-            envelopeType = CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = true,
-            payloadType = PayloadType.JVM_CRASH,
+            payloadType = PayloadType.JvmCrash,
         )
     }
 

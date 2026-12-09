@@ -1,14 +1,19 @@
 package io.embrace.android.embracesdk.internal.otel.spans
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.clock.normalizeTimestampAsMillis
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.spans.SpanDsl
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
-import io.opentelemetry.kotlin.tracing.SpanContext
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.tracing.Tracer
 
 /**
@@ -25,14 +30,14 @@ class SpanServiceImpl(
 
     override fun createSpan(
         name: String,
-        parent: EmbraceSpan?,
-        parentSpanContext: SpanContext?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        terminationMode: SpanTerminationMode,
+        autoTerminationMode: AutoTerminationMode,
+        startAction: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSdkSpan {
-        return if (name.isNotBlank() && canStartNewSpan(parent, internal, type)) {
+        return if (name.isNotBlank() && canStartNewSpan(parent as? EmbraceSpan, internal, type)) {
             embraceSpanFactory.create(
                 OtelSpanStartArgs(
                     name = dataValidator.truncateName(name, internal),
@@ -40,10 +45,10 @@ class SpanServiceImpl(
                     internal = internal,
                     private = private,
                     tracer = tracer,
-                    terminationMode = terminationMode,
-                    parentCtx = (parent as? EmbraceSdkSpan)?.createContext(openTelemetry)
-                        ?: parentSpanContext?.let { openTelemetry.context.root().storeSpanContext(it) },
+                    autoTerminationMode = autoTerminationMode,
+                    parentCtx = parent.toParentContext(),
                     openTelemetry = openTelemetry,
+                    startAction = startAction,
                 ),
             )
         } else {
@@ -68,22 +73,22 @@ class SpanServiceImpl(
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         startTimeMs: Long?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        terminationMode: SpanTerminationMode,
-        parentSpanContext: SpanContext?,
+        autoTerminationMode: AutoTerminationMode,
+        startAction: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSdkSpan {
         val newSpan = createSpan(
             name = name,
             parent = parent,
-            parentSpanContext = parentSpanContext,
             type = type,
             internal = internal,
             private = private,
-            terminationMode = terminationMode,
+            autoTerminationMode = autoTerminationMode,
+            startAction = startAction,
         )
         return when {
             newSpan.start(startTimeMs) -> newSpan
@@ -93,58 +98,43 @@ class SpanServiceImpl(
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
-        attributes: Map<String, Any>,
-        events: List<SpanEvent>,
-        terminationMode: SpanTerminationMode,
-        code: () -> T,
+        autoTerminationMode: AutoTerminationMode,
+        startAction: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
-        val returnValue: T
-        val span = createSpan(
+        val span = startSpan(
             name = name,
             parent = parent,
             type = type,
             internal = internal,
             private = private,
-            terminationMode = terminationMode,
+            autoTerminationMode = autoTerminationMode,
+            startAction = startAction,
         )
-        try {
-            if (span.start()) {
-                attributes.forEach { attribute ->
-                    span.addCustomAttribute(attribute.key, attribute.value)
-                }
-                events.forEach { event ->
-                    span.addCustomEvent(
-                        event.name,
-                        event.timestampNanos.nanosToMillis(),
-                        event.attributes,
-                    )
-                }
-            }
-            returnValue = code()
-            span.stop()
+        return try {
+            code(span).also { span.end() }
         } catch (t: Throwable) {
             span.stopWithErrorCode(ErrorCodeAttribute.Failure)
             throw t
         }
-
-        return returnValue
     }
 
     override fun recordCompletedSpan(
         name: String,
         startTimeMs: Long,
         endTimeMs: Long,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         type: EmbType,
         internal: Boolean,
         private: Boolean,
         attributes: Map<String, Any>,
         events: List<SpanEvent>,
         errorCode: ErrorCodeAttribute?,
+        action: (SpanDsl.() -> Unit)?,
     ): Boolean {
         // callers may supply nanosecond timestamps - normalize before validating so that the check below compares like with like
         val validStartTimeMs = startTimeMs.normalizeTimestampAsMillis()
@@ -158,7 +148,7 @@ class SpanServiceImpl(
         val validEvents = dataValidator.truncateEvents(events, internal)
         val validAttributes = dataValidator.truncateAttributes(attributes, internal)
 
-        if (canStartNewSpan(parent, internal, type)) {
+        if (canStartNewSpan(parent as? EmbraceSpan, internal, type)) {
             val newSpan = embraceSpanFactory.create(
                 OtelSpanStartArgs(
                     name = validName,
@@ -166,17 +156,18 @@ class SpanServiceImpl(
                     internal = internal,
                     private = private,
                     tracer = tracer,
-                    parentCtx = (parent as? EmbraceSdkSpan)?.createContext(openTelemetry),
+                    parentCtx = parent.toParentContext(),
                     openTelemetry = openTelemetry,
                 ),
             )
             if (newSpan.start(validStartTimeMs)) {
                 validAttributes.forEach {
-                    newSpan.addCustomAttribute(it.key, it.value)
+                    newSpan.setAttribute(it.key, it.value)
                 }
                 validEvents.forEach {
-                    newSpan.addCustomEvent(it.name, it.timestampNanos.nanosToMillis(), it.attributes)
+                    newSpan.addEvent(it.name, it.timestampNanos.nanosToMillis(), it.attributes)
                 }
+                action?.invoke(newSpan)
                 return newSpan.stopWithErrorCode(errorCode, endTimeMs)
             }
         }
@@ -185,4 +176,10 @@ class SpanServiceImpl(
     }
 
     override fun getSpan(spanId: String): EmbraceSpan? = spanRepository.getEmbraceSpan(spanId = spanId)
+
+    private fun SpanContext?.toParentContext(): Context? = when (this) {
+        null -> null
+        is EmbraceSdkSpan -> createContext()
+        else -> rootContext().storeSpanContext(toOtelSpanContext())
+    }
 }

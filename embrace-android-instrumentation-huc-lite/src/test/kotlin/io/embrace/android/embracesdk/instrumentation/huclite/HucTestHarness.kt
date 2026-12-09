@@ -8,8 +8,6 @@ import io.embrace.android.embracesdk.fakes.FakeSpanToken
 import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.instrumentation.HucLiteDataSource
-import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
-import io.embrace.android.embracesdk.internal.utils.VersionChecker
 import io.mockk.every
 import io.mockk.mockk
 import io.opentelemetry.kotlin.semconv.ErrorAttributes
@@ -23,7 +21,7 @@ import java.io.IOException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-internal class HucTestHarness(versionChecker: VersionChecker = BuildVersionChecker) {
+internal class HucTestHarness {
     val fakeTelemetryDestination: FakeTelemetryDestination = FakeTelemetryDestination()
     val fakeClock = FakeClock(FAKE_TIME_MS)
     val fakeErrorHandler = FakeErrorHandler(throwOnSdkError = false)
@@ -49,7 +47,6 @@ internal class HucTestHarness(versionChecker: VersionChecker = BuildVersionCheck
         wrappedConnection = mockWrappedConnection,
         clock = fakeClock,
         hucLiteDataSource = hucLiteDataSource,
-        versionChecker = versionChecker,
     )
 
     fun runTest(test: HucTestHarness.() -> Unit) = test()
@@ -61,7 +58,7 @@ internal class HucTestHarness(versionChecker: VersionChecker = BuildVersionCheck
     fun assertSingleClientError(
         expectedStartTime: Long = FAKE_TIME_MS,
         expectedEndTime: Long = FAKE_TIME_MS,
-        expectedUrl: String = testUrl.toString(),
+        expectedUrl: String = STRIPPED_TEST_URL,
         expectedMethod: String = "GET",
         expectedErrorType: String? = FakeIOException::class.java.canonicalName,
         expectedErrorMessage: String = "Nope",
@@ -80,7 +77,7 @@ internal class HucTestHarness(versionChecker: VersionChecker = BuildVersionCheck
         expectedStartTime: Long = FAKE_TIME_MS,
         expectedEndTime: Long = FAKE_TIME_MS + 1L,
         expectedResponseCode: Int = 200,
-        expectedUrl: String = testUrl.toString(),
+        expectedUrl: String = STRIPPED_TEST_URL,
         expectedMethod: String = "GET",
     ) {
         fakeTelemetryDestination.createdSpans.single().assertSuccessfulRequest(
@@ -149,5 +146,6 @@ internal const val FAKE_TIME_MS = DEFAULT_FAKE_CURRENT_TIME
 internal const val FAKE_FIELD_NAME = "fakeField"
 internal const val FAKE_VALUE = "fakeValue"
 internal val testUrl = URL("https://fakeurl.pizza/test/xyz?doStuff=true")
+internal const val STRIPPED_TEST_URL = "https://fakeurl.pizza/test/xyz"
 
 internal class FakeIOException : IOException("Nope")

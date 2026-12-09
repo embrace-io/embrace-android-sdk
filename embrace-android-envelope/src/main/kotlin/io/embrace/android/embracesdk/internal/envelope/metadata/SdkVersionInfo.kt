@@ -27,12 +27,6 @@ class SdkVersionInfo(
     override val hostedPlatformVersion: String?
         get() = stateStore.snapshot().hostedPlatformVersion
 
-    override val unityBuildIdNumber: String?
-        get() = stateStore.snapshot().unityBuildIdNumber
-
-    override val javaScriptPatchNumber: String?
-        get() = stateStore.snapshot().javaScriptPatchNumber
-
     override fun update(action: HostedSdkVersionEditor.() -> Unit) {
         val current = stateStore.snapshot()
         if (current.edit { applyHosted(action) } != current) {
@@ -49,22 +43,14 @@ class SdkVersionInfo(
     }
 
     private fun PersistedSdkStateEditor.applyHosted(action: HostedSdkVersionEditor.() -> Unit) {
-        if (appFramework == AppFramework.NATIVE) {
+        if (appFramework == AppFramework.Native) {
             return
         }
         val editor = HostedSdkVersionEditor(
             hostedSdkVersion,
             hostedPlatformVersion,
-            unityBuildIdNumber,
-            javaScriptPatchNumber,
         ).apply(action)
         hostedSdkVersion = editor.hostedSdkVersion
         hostedPlatformVersion = editor.hostedPlatformVersion
-        if (appFramework == AppFramework.UNITY) {
-            unityBuildIdNumber = editor.unityBuildIdNumber
-        }
-        if (appFramework == AppFramework.REACT_NATIVE) {
-            javaScriptPatchNumber = editor.javaScriptPatchNumber
-        }
     }
 }

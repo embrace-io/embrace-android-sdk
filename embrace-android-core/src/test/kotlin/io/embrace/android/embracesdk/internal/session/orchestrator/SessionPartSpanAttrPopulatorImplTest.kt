@@ -26,9 +26,9 @@ internal class SessionPartSpanAttrPopulatorImplTest {
         sessionPartId = "id",
         userSessionId = "fake-user-session-id",
         startTime = 1,
-        processState = ProcessState.FOREGROUND,
+        processState = ProcessState.Foreground,
         isColdStart = false,
-        startType = LifeEventType.STATE,
+        startType = LifeEventType.State,
         userSessionPartIndex = 5,
         sessionPartNumber = 12,
     )
@@ -106,7 +106,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
 
     @Test
     fun `end attributes populated for non-cold start`() {
-        populator.populateSessionPartSpanEndAttrs(LifeEventType.STATE, "crashId", false, emptyMap())
+        populator.populateSessionPartSpanEndAttrs(LifeEventType.State, "crashId", false, emptyMap())
 
         val attrs = destination.attributes
         val expected = mapOf(
@@ -122,7 +122,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
 
     @Test
     fun `end attributes populated for cold start`() {
-        populator.populateSessionPartSpanEndAttrs(LifeEventType.STATE, null, true, emptyMap())
+        populator.populateSessionPartSpanEndAttrs(LifeEventType.State, null, true, emptyMap())
 
         val attrs = destination.attributes
         val expected = mapOf(
@@ -140,7 +140,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
     @Test
     fun `end attributes - final session part`() {
         populator.populateSessionPartSpanEndAttrs(
-            LifeEventType.STATE,
+            LifeEventType.State,
             null,
             false,
             mapOf(
@@ -198,7 +198,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
             experimentRecordsProvider = { null },
         )
 
-        populator.populateSessionPartSpanEndAttrs(LifeEventType.STATE, "crashId", false, emptyMap())
+        populator.populateSessionPartSpanEndAttrs(LifeEventType.State, "crashId", false, emptyMap())
 
         val attrs = destination.attributes
         val expected = mapOf(

@@ -48,7 +48,7 @@ class ConfigInstrumentationTest {
         rule.runTest(
             fixture = "android-with-code",
             tasks = listOf("assembleRelease", "assembleOverrides"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = {
                 setupEmptyHandshakeResponse()
             },

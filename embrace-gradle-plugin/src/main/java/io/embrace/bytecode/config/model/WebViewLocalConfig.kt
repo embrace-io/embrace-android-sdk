@@ -21,19 +21,19 @@ data class WebViewLocalConfig(
     }
 
     /**
-     * Mirrors the SDK's own WebViewFragmentCapture enum, which is instrumented by constant name.
-     * Declaring the states here rather than taking a String means an unsupported value fails the
-     * build instead of silently falling back to the default.
+     * Mirrors the SDK's own WebViewFragmentCapture enum, which is instrumented by constant name: [sdkConstant] is
+     * the SDK constant each state selects. Declaring the states here rather than taking a String means an
+     * unsupported value fails the build instead of silently falling back to the default.
      */
-    enum class FragmentCapture {
+    enum class FragmentCapture(val sdkConstant: String) {
 
         @SerialName("keep")
-        KEEP,
+        Keep("KEEP"),
 
         @SerialName("redact")
-        REDACT,
+        Redact("REDACT"),
 
         @SerialName("remove")
-        REMOVE,
+        Remove("REMOVE"),
     }
 }

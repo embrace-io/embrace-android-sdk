@@ -41,7 +41,7 @@ class SpanRepository(
      * Track the [EmbraceSpan] if it has been started and it's not already tracked.
      */
     fun trackStartedEmbraceSpan(embraceSpan: EmbraceSdkSpan) {
-        val spanId = embraceSpan.spanId ?: return
+        val spanId = embraceSpan.spanContext.takeIf { it.isValid }?.spanId ?: return
         val existing = spans.putIfAbsent(spanId, embraceSpan)
         if (existing != null && existing !== embraceSpan) {
             errorHandler.trackSdkError(
@@ -55,7 +55,7 @@ class SpanRepository(
      * Stop tracking [embraceSpan], so it no longer appears among the active or completed spans.
      */
     fun untrackEmbraceSpan(embraceSpan: EmbraceSdkSpan) {
-        val spanId = embraceSpan.spanId ?: return
+        val spanId = embraceSpan.spanContext.takeIf { it.isValid }?.spanId ?: return
         spans.remove(spanId, embraceSpan)
     }
 
@@ -85,9 +85,9 @@ class SpanRepository(
      */
     fun stopTimedOutSpans(now: Long) {
         getActiveEmbraceSpans().forEach { span ->
-            val mode = span.terminationMode
+            val mode = span.autoTerminationMode
             val startTimeMs = span.getStartTimeMs()
-            if (mode is SpanTerminationMode.Timeout && startTimeMs != null) {
+            if (mode is AutoTerminationMode.Timeout && startTimeMs != null) {
                 val deadlineMs = startTimeMs + mode.timeoutMs
                 if (now >= deadlineMs) {
                     errorHandler.guardSdkCode(SdkErrorType.SpanStopFail) { span.stopWithErrorCode(ErrorCodeAttribute.Failure, deadlineMs) }
@@ -144,7 +144,7 @@ class SpanRepository(
      */
     fun autoTerminateEmbraceSpans(now: Long) {
         val roots = buildSpanTree()
-        terminateSpansIfRequired(now, roots.filter { it.span.autoTerminationMode == AutoTerminationMode.ON_BACKGROUND })
+        terminateSpansIfRequired(now, roots.filter { it.span.autoTerminationMode == AutoTerminationMode.OnBackground })
     }
 
     /**
@@ -157,11 +157,11 @@ class SpanRepository(
                 true
             }
             if (!stored) {
-                return StoreDataResult.FAILURE
+                return StoreDataResult.Failure
             }
             handOver(spans, completedSpansListeners)
         }
-        return StoreDataResult.SUCCESS
+        return StoreDataResult.Success
     }
 
     /**
@@ -246,7 +246,7 @@ class SpanRepository(
     private fun terminateSpansIfRequired(endTimeMs: Long, nodes: List<SpanNode>) {
         nodes.forEach { node ->
             if (node.span.isRecording) {
-                errorHandler.guardSdkCode(SdkErrorType.SpanStopFail) { node.span.stop(endTimeMs = endTimeMs) }
+                errorHandler.guardSdkCode(SdkErrorType.SpanStopFail) { node.span.end(endTimeMs = endTimeMs) }
             }
             terminateSpansIfRequired(endTimeMs, node.children)
         }

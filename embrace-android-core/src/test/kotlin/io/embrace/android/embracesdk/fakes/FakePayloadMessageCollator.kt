@@ -22,8 +22,8 @@ class FakePayloadMessageCollator(
 
     override fun buildInitialPart(params: InitialEnvelopeParams): SessionPartToken = with(params) {
         when (processState) {
-            ProcessState.FOREGROUND -> sessionCount.incrementAndGet()
-            ProcessState.BACKGROUND -> baCount.incrementAndGet()
+            ProcessState.Foreground -> sessionCount.incrementAndGet()
+            ProcessState.Background -> baCount.incrementAndGet()
         }
         SessionPartToken(
             sessionPartId = currentSessionPartSpan.getId(),
@@ -45,8 +45,13 @@ class FakePayloadMessageCollator(
         params: FinalEnvelopeParams,
     ): Envelope<SessionPartPayload> {
         finalEnvelopeCount++
+        val snapshots = if (params.endType == SessionPartSnapshotType.PeriodicCache) {
+            listOfNotNull(currentSessionPartSpan.sessionPartSpan?.snapshot())
+        } else {
+            null
+        }
         endSessionPartSpan(params)
-        return Envelope(data = SessionPartPayload())
+        return Envelope(data = SessionPartPayload(spanSnapshots = snapshots))
     }
 
     override fun endSessionPart(params: FinalEnvelopeParams) {
@@ -55,7 +60,7 @@ class FakePayloadMessageCollator(
     }
 
     private fun endSessionPartSpan(params: FinalEnvelopeParams) {
-        if (params.endType != SessionPartSnapshotType.PERIODIC_CACHE) {
+        if (params.endType != SessionPartSnapshotType.PeriodicCache) {
             currentSessionPartSpan.endSession(startNewSession = params.startNewSession)
         }
     }

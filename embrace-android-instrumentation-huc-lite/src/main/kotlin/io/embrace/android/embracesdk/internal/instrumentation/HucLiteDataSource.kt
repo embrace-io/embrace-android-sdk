@@ -1,7 +1,6 @@
 package io.embrace.android.embracesdk.internal.instrumentation
 
 import android.annotation.SuppressLint
-import android.os.Build
 import io.embrace.android.embracesdk.instrumentation.huclite.DelegatingInstrumentedURLStreamHandlerFactory
 import io.embrace.android.embracesdk.instrumentation.huclite.HucLitePathOverrideRequest
 import io.embrace.android.embracesdk.instrumentation.huclite.InstrumentedUrlStreamHandlerFactory
@@ -14,7 +13,6 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.instrumentation.network.getOverriddenURLString
-import io.embrace.android.embracesdk.internal.instrumentation.network.toStatusCodeString
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
@@ -53,7 +51,7 @@ class HucLiteDataSource(
     private val recordForUrl = args.configService.networkBehavior::isUrlEnabled
     private var initializationAttempted = false
 
-    private val dataSourceRef = AtomicReference<HucLiteDataSource?>(this)
+    private val dataSourceRef = AtomicReference(this)
 
     override fun onDataCaptureEnabled() {
         dataSourceRef.set(this)
@@ -83,12 +81,13 @@ class HucLiteDataSource(
                     connection = wrappedConnection,
                     shouldRecord = domainCountLimiter::canLogNetworkRequest,
                     onLimitReached = {
-                        telemetryService.trackAppliedLimit("huc_network_request", AppliedLimitType.DROP)
+                        telemetryService.trackAppliedLimit("huc_network_request", AppliedLimitType.Drop)
                     },
                     clock = clock,
                     telemetryDestination = telemetryDestination,
                     errorHandler = ::trackCaptureError,
                     httpRequestInfoModifierChain = args.httpRequestInfoModifierChain,
+                    apiLevel = args.systemInfo.androidOsApiLevel,
                 )
             }.onFailure {
                 trackCaptureError(it)
@@ -134,7 +133,7 @@ class HucLiteDataSource(
     }
 
     internal fun trackCaptureError(t: Throwable) {
-        errorHandler.trackSdkError(SdkErrorType.DataSourceDataCaptureFail, InstrumentationException(t))
+        errorHandler.trackSdkError(SdkErrorType.DataSourceDataCaptureFail, t)
     }
 
     class RequestData(
@@ -145,6 +144,7 @@ class HucLiteDataSource(
         val telemetryDestination: TelemetryDestination,
         val errorHandler: (t: Throwable) -> Unit,
         private val httpRequestInfoModifierChain: HttpRequestInfoModifierChain,
+        private val apiLevel: String,
     ) {
         private val creationTimeMs = clock.now()
         private val telemetryUrlProvider = {
@@ -220,12 +220,12 @@ class HucLiteDataSource(
             url: String,
             httpMethod: String,
             responseCode: Int,
-        ): Map<String, String> = buildMap {
-            put(UrlAttributes.URL_FULL, url)
+        ): Map<String, Any> = buildMap {
+            put(UrlAttributes.URL_FULL, NetworkUtils.stripUrl(url))
             put(HttpAttributes.HTTP_REQUEST_METHOD, httpMethod)
-            put(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, responseCode.toStatusCodeString())
+            put(HttpAttributes.HTTP_RESPONSE_STATUS_CODE, responseCode)
             put(UserAgentAttributes.USER_AGENT_NAME, HUC_USER_AGENT_NAME)
-            put(UserAgentAttributes.USER_AGENT_VERSION, Build.VERSION.SDK_INT.toString())
+            put(UserAgentAttributes.USER_AGENT_VERSION, apiLevel)
         }
 
         private fun incompleteRequestAttributes(
@@ -233,13 +233,13 @@ class HucLiteDataSource(
             httpMethod: String,
             errorType: String,
             errorMessage: String,
-        ): Map<String, String> = buildMap {
-            put(UrlAttributes.URL_FULL, url)
+        ): Map<String, Any> = buildMap {
+            put(UrlAttributes.URL_FULL, NetworkUtils.stripUrl(url))
             put(HttpAttributes.HTTP_REQUEST_METHOD, httpMethod)
             put(ErrorAttributes.ERROR_TYPE, errorType)
-            put(ExceptionAttributes.EXCEPTION_MESSAGE, errorMessage)
+            put(ExceptionAttributes.EXCEPTION_MESSAGE, NetworkUtils.stripUrlsInText(errorMessage))
             put(UserAgentAttributes.USER_AGENT_NAME, HUC_USER_AGENT_NAME)
-            put(UserAgentAttributes.USER_AGENT_VERSION, Build.VERSION.SDK_INT.toString())
+            put(UserAgentAttributes.USER_AGENT_VERSION, apiLevel)
         }
 
         private fun getValidStartTime(): Long =
@@ -280,10 +280,6 @@ class HucLiteDataSource(
             const val HUC_USER_AGENT_NAME = "HttpURLConnection"
         }
     }
-
-    private class InstrumentationException(
-        cause: Throwable,
-    ) : RuntimeException("Unexpected error during HUC instrumentation", cause)
 }
 
 @SuppressLint("PrivateApi")

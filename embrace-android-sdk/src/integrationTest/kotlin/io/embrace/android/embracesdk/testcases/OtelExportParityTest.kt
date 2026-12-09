@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterfac
 import io.embrace.android.embracesdk.testframework.actions.EmbraceOtelExportAssertionInterface
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.attributes.AnyValue
+import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -50,9 +51,9 @@ internal class OtelExportParityTest(
             testCaseAction = {
                 recordSession {
                     embrace.startSpan(SPAN_NAME).apply {
-                        addAttribute("my-attribute", "my-value")
+                        setAttribute("my-attribute", "my-value")
                         addEvent("my-event")
-                    }.stop()
+                    }.end()
                 }
             },
             otelExportAssertion = {
@@ -69,7 +70,7 @@ internal class OtelExportParityTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    embrace.logMessage(LOG_MESSAGE, Severity.WARNING, mapOf("my-attribute" to "my-value"))
+                    embrace.logMessage(LOG_MESSAGE, Severity.Warning, mapOf("my-attribute" to "my-value"))
                 }
             },
             otelExportAssertion = {
@@ -171,7 +172,7 @@ internal class OtelExportParityTest(
             testCaseAction = {
                 recordSession {
                     val parent = tracer.startSpan("aaa-parent-span")
-                    val parentContext = otel.context.root().storeSpan(parent)
+                    val parentContext = rootContext().storeSpan(parent)
                     val child = tracer.startSpan("bbb-child-span", parentContext = parentContext)
                     val linking = tracer.startSpan("ccc-linking-span") {
                         addLink(parent.spanContext) {
@@ -272,7 +273,7 @@ internal class OtelExportParityTest(
                         body = "in-span",
                         timestamp = timestamp,
                         observedTimestamp = timestamp,
-                        context = otel.context.root().storeSpan(span),
+                        context = rootContext().storeSpan(span),
                         severityNumber = SeverityNumber.WARN,
                         severityText = "WARN",
                     ) {
@@ -316,7 +317,7 @@ internal class OtelExportParityTest(
     ) {
         testRule.runTest(
             testCaseAction = {
-                otel = embrace.getOpenTelemetryKotlin()
+                otel = embrace.getOpenTelemetry()
                 tracer = otel.tracerProvider.getTracer(name = TRACER_NAME, version = "1.0.0")
                 logger = otel.loggerProvider.getLogger(name = LOGGER_NAME, version = "1.1.0")
                 testCaseAction()

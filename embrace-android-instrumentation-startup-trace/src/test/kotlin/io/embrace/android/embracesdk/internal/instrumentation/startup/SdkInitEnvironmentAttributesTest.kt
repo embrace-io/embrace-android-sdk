@@ -67,7 +67,7 @@ internal class SdkInitEnvironmentAttributesTest {
     }
 
     @Test
-    fun `a device that answers nothing records an error for every attribute it should have had`() {
+    fun `a device that answers nothing records an error for every failed lookup except package info, memory and ART`() {
         val attributes = buildEnvironmentAttributes(
             powerManagerProvider = { error("no power manager") },
             activityManagerProvider = { error("no activity manager") },
@@ -94,11 +94,8 @@ internal class SdkInitEnvironmentAttributesTest {
         attributes.assertAbsent(APP_IMAGE_AT_INIT)
         assertCaptureFailureReported(
             THERMAL_STATUS,
-            SECONDS_SINCE_INSTALL,
-            MEM_AVAILABLE_PCT,
             SECONDS_SINCE_BOOT,
             PERSISTED_SDK_STATE_BYTES,
-            ART_COMPILER_FILTER,
         )
     }
 
@@ -163,7 +160,7 @@ internal class SdkInitEnvironmentAttributesTest {
 
     @Test
     fun `a forecast outside the calibrated range is coerced into it`() {
-        listOf(2.5f to "100", 1f to "100", 0f to "0", -1f to "0").forEach { (headroom, expected) ->
+        listOf(2.5f to 100L, 1f to 100L, 0f to 0L, -1f to 0L).forEach { (headroom, expected) ->
             shadowPowerManager.thermalHeadroom = headroom
             val attributes = buildEnvironmentAttributes()
             attributes.assertAttribute(THERMAL_HEADROOM_PCT, expected)
@@ -215,19 +212,19 @@ internal class SdkInitEnvironmentAttributesTest {
     fun `an app installed in the same second reports zero rather than nothing`() {
         setPackageTimestamps(firstInstallTime = NOW_MS, lastUpdateTime = NOW_MS)
         val attributes = buildEnvironmentAttributes()
-        attributes.assertAttribute(SECONDS_SINCE_INSTALL, "0")
-        attributes.assertAttribute(SECONDS_SINCE_UPDATE, "0")
+        attributes.assertAttribute(SECONDS_SINCE_INSTALL, 0L)
+        attributes.assertAttribute(SECONDS_SINCE_UPDATE, 0L)
         attributes.assertDefaultsExcept(SECONDS_SINCE_INSTALL, SECONDS_SINCE_UPDATE)
         assertNoSdkErrors()
     }
 
     @Test
-    fun `no package info at all fails both recency attributes but is reported once`() {
+    fun `no package info at all fails both recency attributes without reporting an error`() {
         val attributes = buildEnvironmentAttributes(packageInfo = null)
         attributes.assertNumberError(SECONDS_SINCE_INSTALL)
         attributes.assertNumberError(SECONDS_SINCE_UPDATE)
         attributes.assertDefaultsExcept(SECONDS_SINCE_INSTALL, SECONDS_SINCE_UPDATE)
-        assertCaptureFailureReported(SECONDS_SINCE_INSTALL)
+        assertNoSdkErrors()
     }
 
     @Test
@@ -235,7 +232,7 @@ internal class SdkInitEnvironmentAttributesTest {
         setMemoryInfo(availMem = 1_500_000_000L, totalMem = 4_000_000_000L, lowMemory = false)
         val attributes = buildEnvironmentAttributes()
         // 37.5% rounds to 38
-        attributes.assertAttribute(MEM_AVAILABLE_PCT, "38")
+        attributes.assertAttribute(MEM_AVAILABLE_PCT, 38L)
         // the low memory flag is present only when the system reports it
         attributes.assertAbsent(LOW_MEMORY)
         attributes.assertDefaultsExcept(MEM_AVAILABLE_PCT, LOW_MEMORY)
@@ -243,38 +240,38 @@ internal class SdkInitEnvironmentAttributesTest {
     }
 
     @Test
-    fun `a missing ActivityManager results in an error`() {
+    fun `a missing ActivityManager results in an error value without reporting`() {
         val attributes = buildEnvironmentAttributes(activityManagerProvider = { null })
         attributes.assertNumberError(MEM_AVAILABLE_PCT)
         attributes.assertAbsent(LOW_MEMORY)
         attributes.assertDefaultsExcept(MEM_AVAILABLE_PCT, LOW_MEMORY)
-        assertCaptureFailureReported(MEM_AVAILABLE_PCT)
+        assertNoSdkErrors()
     }
 
     @Test
-    fun `a memory read that throws is an error`() {
+    fun `a memory read that throws is an error value without reporting`() {
         val attributes = buildEnvironmentAttributes(activityManagerProvider = { error("binder died") })
         attributes.assertNumberError(MEM_AVAILABLE_PCT)
         attributes.assertAbsent(LOW_MEMORY)
         attributes.assertDefaultsExcept(MEM_AVAILABLE_PCT, LOW_MEMORY)
-        assertCaptureFailureReported(MEM_AVAILABLE_PCT)
+        assertNoSdkErrors()
     }
 
     @Test
-    fun `a total memory of zero is an error rather than a device with no RAM`() {
+    fun `a total memory of zero is an error value rather than a device with no RAM`() {
         setMemoryInfo(availMem = 0L, totalMem = 0L, lowMemory = false)
         val attributes = buildEnvironmentAttributes()
         attributes.assertNumberError(MEM_AVAILABLE_PCT)
         attributes.assertAbsent(LOW_MEMORY)
         attributes.assertDefaultsExcept(MEM_AVAILABLE_PCT, LOW_MEMORY)
-        assertCaptureFailureReported(MEM_AVAILABLE_PCT)
+        assertNoSdkErrors()
     }
 
     @Test
     fun `seconds since boot reported from awake time, not wall time since boot`() {
         uptimeMs = 90_500L
         val attributes = buildEnvironmentAttributes()
-        attributes.assertAttribute(SECONDS_SINCE_BOOT, "90")
+        attributes.assertAttribute(SECONDS_SINCE_BOOT, 90L)
         attributes.assertDefaultsExcept(SECONDS_SINCE_BOOT)
         assertNoSdkErrors()
     }
@@ -283,7 +280,7 @@ internal class SdkInitEnvironmentAttributesTest {
     fun `an app launched during boot reports zero rather than nothing`() {
         uptimeMs = 0L
         val attributes = buildEnvironmentAttributes()
-        attributes.assertAttribute(SECONDS_SINCE_BOOT, "0")
+        attributes.assertAttribute(SECONDS_SINCE_BOOT, 0L)
         attributes.assertDefaultsExcept(SECONDS_SINCE_BOOT)
         assertNoSdkErrors()
     }
@@ -310,7 +307,7 @@ internal class SdkInitEnvironmentAttributesTest {
         listOf(null, 0L, -1L).forEach { bytes ->
             persistedSdkStateBytes = bytes
             val attributes = buildEnvironmentAttributes()
-            attributes.assertAttribute(PERSISTED_SDK_STATE_BYTES, "0")
+            attributes.assertAttribute(PERSISTED_SDK_STATE_BYTES, 0L)
             attributes.assertDefaultsExcept(PERSISTED_SDK_STATE_BYTES)
             assertNoSdkErrors()
         }
@@ -329,7 +326,7 @@ internal class SdkInitEnvironmentAttributesTest {
         artOptimizationState = ArtOptimizationState(artCompilerFilter = "verify", hasAppImage = false)
         val attributes = buildEnvironmentAttributes()
         attributes.assertAttribute(ART_COMPILER_FILTER, "verify")
-        attributes.assertAttribute(APP_IMAGE_AT_INIT, "false")
+        attributes.assertAttribute(APP_IMAGE_AT_INIT, false)
         attributes.assertDefaultsExcept(ART_COMPILER_FILTER, APP_IMAGE_AT_INIT)
         assertNoSdkErrors()
     }
@@ -341,7 +338,7 @@ internal class SdkInitEnvironmentAttributesTest {
             artOptimizationState = ArtOptimizationState(artCompilerFilter = filter, hasAppImage = true)
             val attributes = buildEnvironmentAttributes()
             attributes.assertAttribute(ART_COMPILER_FILTER, filter)
-            attributes.assertAttribute(APP_IMAGE_AT_INIT, "true")
+            attributes.assertAttribute(APP_IMAGE_AT_INIT, true)
             attributes.assertDefaultsExcept(ART_COMPILER_FILTER)
             assertNoSdkErrors()
         }
@@ -358,12 +355,12 @@ internal class SdkInitEnvironmentAttributesTest {
     }
 
     @Test
-    fun `an ART state read that blows up is an error and costs the app image reading`() {
+    fun `an ART state read that blows up is an error value without reporting and costs the app image reading`() {
         val attributes = buildEnvironmentAttributes(artOptimizationProvider = { error("bleep bloop oh noes") })
         attributes.assertStringError(ART_COMPILER_FILTER)
         attributes.assertAbsent(APP_IMAGE_AT_INIT)
         attributes.assertDefaultsExcept(ART_COMPILER_FILTER, APP_IMAGE_AT_INIT)
-        assertCaptureFailureReported(ART_COMPILER_FILTER)
+        assertNoSdkErrors()
     }
 
     private fun buildEnvironmentAttributes(
@@ -376,7 +373,7 @@ internal class SdkInitEnvironmentAttributesTest {
         uptimeProvider: () -> Long = { uptimeMs },
         persistedSdkStateFileSizeProvider: () -> Long? = { persistedSdkStateBytes },
         artOptimizationProvider: () -> ArtOptimizationState? = { artOptimizationState },
-    ): Map<String, String> = sdkInitEnvironmentAttributes(
+    ): Map<String, Any> = sdkInitEnvironmentAttributes(
         nowMs = NOW_MS,
         errorHandler = errorHandler,
         packageInfo = packageInfo,
@@ -410,24 +407,24 @@ internal class SdkInitEnvironmentAttributesTest {
      * Asserts that every attribute carries the value the defaults set up in [setUp] produce, so that a test which
      * breaks one input has to say so for every attribute it affects and no others.
      */
-    private fun Map<String, String>.assertDefaults() = assertDefaultsExcept()
+    private fun Map<String, Any>.assertDefaults() = assertDefaultsExcept()
 
-    private fun Map<String, String>.assertDefaultsExcept(vararg exceptions: String) {
+    private fun Map<String, Any>.assertDefaultsExcept(vararg exceptions: String) {
         assertEquals(
             DEFAULT_ATTRIBUTES.filterKeys { it !in exceptions },
             filterKeys { it !in exceptions },
         )
     }
 
-    private fun Map<String, String>.assertAttribute(key: String, value: String) {
+    private fun Map<String, Any>.assertAttribute(key: String, value: Any) {
         assertEquals(value, this[key])
     }
 
-    private fun Map<String, String>.assertNumberError(key: String) = assertAttribute(key, NUMERIC_ERROR)
+    private fun Map<String, Any>.assertNumberError(key: String) = assertAttribute(key, NUMERIC_ERROR)
 
-    private fun Map<String, String>.assertStringError(key: String) = assertAttribute(key, STRING_ERROR)
+    private fun Map<String, Any>.assertStringError(key: String) = assertAttribute(key, STRING_ERROR)
 
-    private fun Map<String, String>.assertAbsent(key: String) {
+    private fun Map<String, Any>.assertAbsent(key: String) {
         assertFalse(containsKey(key))
     }
 
@@ -457,15 +454,15 @@ internal class SdkInitEnvironmentAttributesTest {
          */
         val DEFAULT_ATTRIBUTES = mapOf(
             THERMAL_STATUS to "moderate",
-            THERMAL_HEADROOM_PCT to "50",
-            SECONDS_SINCE_INSTALL to "90",
-            SECONDS_SINCE_UPDATE to "30",
-            MEM_AVAILABLE_PCT to "25",
-            LOW_MEMORY to "true",
-            SECONDS_SINCE_BOOT to "45",
-            PERSISTED_SDK_STATE_BYTES to "512",
+            THERMAL_HEADROOM_PCT to 50L,
+            SECONDS_SINCE_INSTALL to 90L,
+            SECONDS_SINCE_UPDATE to 30L,
+            MEM_AVAILABLE_PCT to 25L,
+            LOW_MEMORY to true,
+            SECONDS_SINCE_BOOT to 45L,
+            PERSISTED_SDK_STATE_BYTES to 512L,
             ART_COMPILER_FILTER to "speed-profile",
-            APP_IMAGE_AT_INIT to "true",
+            APP_IMAGE_AT_INIT to true,
         )
     }
 }

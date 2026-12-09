@@ -2,7 +2,9 @@ package io.embrace.android.embracesdk.internal.vitals
 
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.Message
+import androidx.annotation.WorkerThread
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
@@ -11,6 +13,12 @@ internal interface VitalsScheduler {
     fun post(action: Runnable)
     fun scheduleSettle(delayMs: Long, action: Runnable)
     fun cancelSettle(action: Runnable)
+
+    /**
+     * Runs [action] on the main thread, after whatever the main thread is already doing. Called on the Vitals thread.
+     */
+    @WorkerThread
+    fun postToMain(action: Runnable)
 }
 
 internal class HandlerVitalsScheduler(private val errorHandler: ErrorHandler) : VitalsScheduler {
@@ -24,6 +32,10 @@ internal class HandlerVitalsScheduler(private val errorHandler: ErrorHandler) : 
         private set
 
     private var thread: HandlerThread? = null
+
+    // Created on the first main-thread post rather than with the scheduler, to keep it off the startup path. Only touched on the
+    // Vitals thread.
+    private var mainHandler: Handler? = null
 
     @Volatile
     private var stopped = false
@@ -65,6 +77,14 @@ internal class HandlerVitalsScheduler(private val errorHandler: ErrorHandler) : 
 
     override fun cancelSettle(action: Runnable) {
         handler.removeCallbacks(action)
+    }
+
+    @WorkerThread
+    override fun postToMain(action: Runnable) {
+        if (!stopped) {
+            val main = mainHandler ?: Handler(Looper.getMainLooper()).also { mainHandler = it }
+            main.post(action)
+        }
     }
 
     private companion object {

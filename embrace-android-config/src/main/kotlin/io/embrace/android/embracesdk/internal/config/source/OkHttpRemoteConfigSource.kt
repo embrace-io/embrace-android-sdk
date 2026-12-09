@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.utils.BoundedInputStream
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -64,7 +65,13 @@ class OkHttpRemoteConfigSource internal constructor(
     private var etag: String? = null
 
     private fun fetchConfigImpl(): ConfigHttpResponse? {
-        val request = prepareRequest()
+        val request = try {
+            prepareRequest()
+        } catch (_: IllegalArgumentException) {
+            // a header OkHttp rejects must not wedge every later fetch: retry without the ETag
+            etag = null
+            prepareRequest()
+        }
         val call = okhttpClient.value.newCall(request)
         val response = call.execute()
         return processResponse(response)
@@ -83,16 +90,20 @@ class OkHttpRemoteConfigSource internal constructor(
     }
 
     private fun processResponse(response: Response): ConfigHttpResponse? = response.use {
-        response.header("etag")?.let { etagHeader ->
-            this.etag = etagHeader
+        val etagHeader = response.header("etag")
+        if (etagHeader != null && (response.isSuccessful || response.code == HTTP_NOT_MODIFIED)) {
+            this.etag = etagHeader.takeIf(::isValidEtag)
         }
         if (!response.isSuccessful) {
             return null
         }
         val cfg = try {
             response.body?.source()?.use { src ->
-                val gzipSource = GzipSource(src)
-                gzipSource.buffer().inputStream().use { stream ->
+                BoundedInputStream(
+                    GzipSource(src).buffer().inputStream(),
+                    MAX_CONFIG_SIZE_BYTES,
+                    "Remote config exceeded $MAX_CONFIG_SIZE_BYTES bytes",
+                ).use { stream ->
                     serializer.fromJson(stream, RemoteConfig.serializer())
                 }
             }
@@ -118,5 +129,10 @@ class OkHttpRemoteConfigSource internal constructor(
             headers["If-None-Match"] = it
         }
         return headers
+    }
+
+    private companion object {
+        const val HTTP_NOT_MODIFIED = 304
+        const val MAX_CONFIG_SIZE_BYTES = 3L * 1024L * 1024L
     }
 }

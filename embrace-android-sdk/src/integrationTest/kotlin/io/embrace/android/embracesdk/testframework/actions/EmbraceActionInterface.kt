@@ -1,14 +1,17 @@
 package io.embrace.android.embracesdk.testframework.actions
 
 import android.app.Activity
+import android.content.Context
 import androidx.compose.runtime.snapshots.Snapshot.Companion.sendApplyNotifications
 import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.Embrace
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.HasBackStack
 import io.embrace.android.embracesdk.fakes.HasNavController
 import io.embrace.android.embracesdk.fakes.TestNavHostFragmentActivity
-import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSource
 import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectionType
@@ -28,6 +31,7 @@ internal class EmbraceActionInterface(
     private val eventBusSupplier: () -> EventBus,
     private val embraceSupplier: () -> SdkApi,
     private val sdkStateSupplier: () -> SdkState,
+    private val startConfig: SdkConfig.() -> Unit,
 ) {
 
     /**
@@ -49,6 +53,16 @@ internal class EmbraceActionInterface(
 
     val clock: FakeClock
         get() = setup.getClock()
+
+    /**
+     * Starts the SDK, for tests that start it themselves, with [config] followed by the config the test rule starts it with.
+     */
+    fun startSdk(context: Context = ApplicationProvider.getApplicationContext(), config: SdkConfig.() -> Unit = {}) {
+        embrace.start(context) {
+            config()
+            startConfig()
+        }
+    }
 
     private var appHasStarted: Boolean = false
 
@@ -133,25 +147,25 @@ internal class EmbraceActionInterface(
             simulateConnectivityChange(connectionType.toOptimisticStatus())
         } else {
             when (connectionType) {
-                ConnectionType.WIFI -> {
+                ConnectionType.Wifi -> {
                     simulateConnectivityChange(ConnectivityStatus.Wifi(false))
                     clock.tick(CONNECTIVITY_VALIDATION_GAP)
                     simulateConnectivityChange(ConnectivityStatus.Wifi(true))
                 }
 
-                ConnectionType.WAN -> {
+                ConnectionType.Wan -> {
                     simulateConnectivityChange(ConnectivityStatus.Wan(false))
                     clock.tick(CONNECTIVITY_VALIDATION_GAP)
                     simulateConnectivityChange(ConnectivityStatus.Wan(true))
                 }
 
-                ConnectionType.UNKNOWN -> {
+                ConnectionType.Unknown -> {
                     simulateConnectivityChange(ConnectivityStatus.Unknown(false))
                     clock.tick(CONNECTIVITY_VALIDATION_GAP)
                     simulateConnectivityChange(ConnectivityStatus.Unknown(true))
                 }
 
-                ConnectionType.NONE -> {
+                ConnectionType.None -> {
                     simulateConnectivityChange(ConnectivityStatus.None)
                 }
             }
@@ -302,7 +316,7 @@ internal class EmbraceActionInterface(
         return checkNotNull(registry.findByType(T::class))
     }
 
-    private inline fun <reified T> simulateNavControllerNavigation(
+    inline fun <reified T> simulateNavControllerNavigation(
         routes: List<String>,
         activityController: ActivityController<T>,
         crossinline postResume: (Activity) -> Unit = {},

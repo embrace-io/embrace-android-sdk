@@ -27,7 +27,7 @@ internal class ApplicationContextTest {
 
     @Test
     fun `test environment`() {
-        assertEquals(Environment.DEV, AppEnvironment(true).environment)
-        assertEquals(Environment.PROD, AppEnvironment(false).environment)
+        assertEquals(Environment.Dev, AppEnvironment(true).environment)
+        assertEquals(Environment.Prod, AppEnvironment(false).environment)
     }
 }

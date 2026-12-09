@@ -5,7 +5,6 @@ import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakePersistedSdkStateStore
-import io.embrace.android.embracesdk.fakes.fakeContext
 import io.embrace.android.embracesdk.fakes.unimplemented
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
 import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersionInfo
@@ -28,9 +27,8 @@ internal class HostedSdkInternalInterfaceImplTest {
     fun setUp() {
         telemetryService = FakeInternalTelemetryService()
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
-        hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.FLUTTER, FakePersistedSdkStateStore(), errorHandler)
+        hostedSdkVersionInfo = createHostedSdkVersionInfo(AppFramework.Flutter, FakePersistedSdkStateStore(), errorHandler)
         impl = HostedSdkInternalInterfaceImpl(
-            logsApi = unimplemented(),
             configService = FakeConfigService(),
             resourceSource = FakeEnvelopeResourceSource(),
             instrumentationRegistry = unimplemented(),
@@ -54,37 +52,12 @@ internal class HostedSdkInternalInterfaceImplTest {
         )
     }
 
-    @Suppress("DEPRECATION")
-    @Test
-    fun `deprecated version setters update hosted sdk version info`() {
-        impl.setReactNativeSdkVersion("1.0")
-        impl.setReactNativeVersionNumber("0.7")
-        assertEquals("1.0", hostedSdkVersionInfo.hostedSdkVersion)
-        assertEquals("0.7", hostedSdkVersionInfo.hostedPlatformVersion)
-
-        impl.setEmbraceFlutterSdkVersion("2.0")
-        impl.setDartVersion("3.0")
-        assertEquals("2.0", hostedSdkVersionInfo.hostedSdkVersion)
-        assertEquals("3.0", hostedSdkVersionInfo.hostedPlatformVersion)
-
-        assertEquals(
-            listOf(
-                "set_react_native_sdk_version",
-                "set_react_native_version_number",
-                "set_embrace_flutter_sdk_version",
-                "set_dart_version",
-            ),
-            telemetryService.apiCalls,
-        )
-    }
-
     @Test
     fun `sdk exceptions are reported and a fallback is returned`() {
-        impl.setJavaScriptBundleUrl(fakeContext(), "url")
-        impl.logHandledUnityException("name", "message", null)
-        assertEquals(listOf("set_javascript_bundle_url", "log_handled_unity_exception"), telemetryService.apiCalls)
+        impl.setJavaScriptBundleUrl("url")
+        assertEquals(listOf("set_javascript_bundle_url"), telemetryService.apiCalls)
         assertEquals(
-            listOf(SdkErrorType.PublicApiFail.toString(), SdkErrorType.PublicApiFail.toString()),
+            listOf(SdkErrorType.PublicApiFail.toString()),
             errorHandler.sdkErrorMessages.map { it.msg },
         )
     }
@@ -92,7 +65,6 @@ internal class HostedSdkInternalInterfaceImplTest {
     @Test
     fun `network span forwarding defaults to disabled when the sdk throws`() {
         val throwingImpl = HostedSdkInternalInterfaceImpl(
-            logsApi = unimplemented(),
             configService = unimplemented(),
             resourceSource = unimplemented(),
             instrumentationRegistry = unimplemented(),

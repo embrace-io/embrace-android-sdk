@@ -8,10 +8,10 @@ import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.ContextKey
 import io.opentelemetry.kotlin.context.createContextKey
+import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.SpanKind
 import io.opentelemetry.kotlin.tracing.StatusData
@@ -20,6 +20,12 @@ import io.opentelemetry.kotlin.tracing.StatusData
  * An [EmbraceSpan] that has additional functionality to be used internally by the SDK
  */
 interface EmbraceSdkSpan : EmbraceSpan {
+
+    /**
+     * Internal, non-deprecated equivalent of [EmbraceSpan.start].
+     */
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun start(startTimeMs: Long?): Boolean
 
     /**
      * Stop the span with the given [ErrorCodeAttribute], the SDK's internal error-code representation. The public
@@ -33,12 +39,6 @@ interface EmbraceSdkSpan : EmbraceSpan {
      * was recording.
      */
     fun discard(): Boolean
-
-    /**
-     * How this span terminates automatically. Unlike the public [autoTerminationMode], this can also
-     * carry a [SpanTerminationMode.Timeout] used by the timeout sweep.
-     */
-    val terminationMode: SpanTerminationMode
 
     /**
      * Create a new context object based in this span and its parent's context. This can be used for the parent context for a new span
@@ -90,21 +90,6 @@ interface EmbraceSdkSpan : EmbraceSpan {
         attributes: Map<String, Any>?,
     ): Boolean
 
-    /**
-     * Typed equivalent of [addAttribute].
-     */
-    fun addCustomAttribute(key: String, value: Any): Boolean
-
-    /**
-     * Typed equivalent of [addEvent].
-     */
-    fun addCustomEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean
-
-    /**
-     * Typed equivalent of [addLink].
-     */
-    fun addCustomLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean
-
     fun getStartTimeMs(): Long?
 
     /**
@@ -113,6 +98,14 @@ interface EmbraceSdkSpan : EmbraceSpan {
     fun addSystemLink(
         linkedSpanContext: SpanContext,
         type: LinkType,
+        attributes: Map<String, Any> = emptyMap(),
+    ): Boolean
+
+    /**
+     * Add a custom link to the span with the given OTel [SpanContext].
+     */
+    fun addLink(
+        linkedSpanContext: SpanContext,
         attributes: Map<String, Any> = emptyMap(),
     ): Boolean
 
@@ -151,7 +144,7 @@ private val embraceSpanContextKey: ContextKey<EmbraceSdkSpan> = createContextKey
 
 fun Context.getEmbraceSpan(): EmbraceSdkSpan? = get(embraceSpanContextKey)
 
-fun EmbraceSdkSpan.createContext(openTelemetry: OpenTelemetry): Context {
-    val newParentContext = asNewContext() ?: openTelemetry.context.root()
+fun EmbraceSdkSpan.createContext(): Context {
+    val newParentContext = asNewContext() ?: rootContext()
     return newParentContext.set(embraceSpanContextKey, this)
 }

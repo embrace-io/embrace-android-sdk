@@ -20,6 +20,7 @@ import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.delivery.execution.ExecutionResult
 import io.embrace.android.embracesdk.internal.delivery.execution.ExecutionResult.Failure
 import io.embrace.android.embracesdk.internal.delivery.execution.ExecutionResult.Incomplete
+import io.embrace.android.embracesdk.internal.delivery.execution.ExecutionResult.TooManyRequests.Companion.MAX_RETRY_AFTER_MS
 import io.embrace.android.embracesdk.internal.delivery.scheduling.SchedulingServiceImpl.Companion.INITIAL_DELAY_MS
 import io.embrace.android.embracesdk.internal.delivery.scheduling.SchedulingServiceImpl.Companion.MAX_DELAY_MS
 import io.embrace.android.embracesdk.internal.delivery.scheduling.SchedulingServiceImpl.Companion.calculateNextRetryTime
@@ -177,7 +178,7 @@ internal class SchedulingServiceImplTest {
     @Test
     fun `payloads to blocked endpoint will not be sent or retried until duration lapses`() {
         val longBlockedDuration = 90_000L
-        serverBusy(endpoint = Endpoint.SESSIONS, retryAfterMs = longBlockedDuration)
+        serverBusy(endpoint = Endpoint.Sessions, retryAfterMs = longBlockedDuration)
         resetToSingleSessionPartPayload()
         waitForResurrectionAndDeliveryAttempt()
         assertEquals(1, executionService.sendAttempts())
@@ -191,7 +192,7 @@ internal class SchedulingServiceImplTest {
 
     @Test
     fun `payloads that fail to deliver because of a 429 will be retried before the default delay if endpoint is unblocked earlier`() {
-        serverBusy(endpoint = Endpoint.SESSIONS, retryAfterMs = SHORT_BLOCKED_DURATION)
+        serverBusy(endpoint = Endpoint.Sessions, retryAfterMs = SHORT_BLOCKED_DURATION)
         resetToSingleSessionPartPayload()
         waitForResurrectionAndDeliveryAttempt()
         allSendsSucceed()
@@ -202,7 +203,7 @@ internal class SchedulingServiceImplTest {
 
     @Test
     fun `a 429 with a zero retry-after backs off like one without the header`() {
-        serverBusy(endpoint = Endpoint.SESSIONS, retryAfterMs = 0L)
+        serverBusy(endpoint = Endpoint.Sessions, retryAfterMs = 0L)
         resetToSingleSessionPartPayload()
         waitForResurrectionAndDeliveryAttempt()
         assertEquals(1, executionService.sendAttempts())
@@ -215,8 +216,22 @@ internal class SchedulingServiceImplTest {
     }
 
     @Test
+    fun `a 429 with the maximum retry-after blocks the endpoint for the capped duration`() {
+        serverBusy(endpoint = Endpoint.Sessions, retryAfterMs = Long.MAX_VALUE)
+        resetToSingleSessionPartPayload()
+        waitForResurrectionAndDeliveryAttempt()
+        assertEquals(1, executionService.sendAttempts())
+        allSendsSucceed()
+        tickAndWaitForDeliveryAttempts(MAX_RETRY_AFTER_MS - 1)
+        assertEquals(1, executionService.sendAttempts())
+        tickAndWaitForDeliveryAttempts(2)
+        assertEquals(2, executionService.sendAttempts())
+        assertEquals(0, storageService.storedPayloadCount())
+    }
+
+    @Test
     fun `payloads to unblocked endpoint will not affect other endpoints`() {
-        serverBusy(endpoint = Endpoint.SESSIONS, retryAfterMs = SHORT_BLOCKED_DURATION)
+        serverBusy(endpoint = Endpoint.Sessions, retryAfterMs = SHORT_BLOCKED_DURATION)
         resetToSingleSessionPartPayload()
         waitForResurrectionAndDeliveryAttempt()
         assertEquals(1, executionService.sendAttempts())
@@ -279,13 +294,13 @@ internal class SchedulingServiceImplTest {
     @Test
     fun `losing network will cause payload sends to stop and reconnection makes it start again`() {
         allSendsFail()
-        switchToConnectionType(ConnectionType.WAN, 2)
+        switchToConnectionType(ConnectionType.Wan, 2)
         assertEquals(0, executionService.sendAttempts())
         assertEquals(2, storageService.storedPayloadCount())
         waitForResurrectionAndDeliveryAttempt(2)
         assertEquals(2, executionService.sendAttempts())
         assertEquals(2, storageService.storedPayloadCount())
-        switchToConnectionType(ConnectionType.NONE)
+        switchToConnectionType(ConnectionType.None)
 
         // failed requests should have been retried, but because there was no network, they did not
         tickAndWaitForDeliveryAttempts(INITIAL_DELAY_MS, 2)
@@ -294,14 +309,14 @@ internal class SchedulingServiceImplTest {
         allSendsSucceed()
 
         // once we switch to a connected network again, they will be delivered immediately
-        switchToConnectionType(ConnectionType.UNKNOWN, 2)
+        switchToConnectionType(ConnectionType.Unknown, 2)
         assertEquals(4, executionService.sendAttempts())
         assertEquals(0, storageService.storedPayloadCount())
     }
 
     @Test
     fun `burst of already queued payloads when there is no network will not be sent`() {
-        switchToConnectionType(ConnectionType.NONE, 2)
+        switchToConnectionType(ConnectionType.None, 2)
         waitForResurrectionAndDeliveryAttempt(2)
         assertEquals(0, executionService.sendAttempts())
         assertEquals(2, storageService.storedPayloadCount())
@@ -441,7 +456,7 @@ internal class SchedulingServiceImplTest {
         assertEquals(3, executionService.sendAttempts())
 
         // The connection changing will reset the connection blockage and make the previously blocked requests run and succeed
-        switchToConnectionType(ConnectionType.WIFI, 2)
+        switchToConnectionType(ConnectionType.Wifi, 2)
         assertEquals(5, executionService.sendAttempts())
         assertEquals(0, storageService.storedPayloadCount())
     }
@@ -509,8 +524,8 @@ internal class SchedulingServiceImplTest {
             timestamp = clock.now() + 20_000L,
             uuid = "c3c3c3c3-c3c3-c3c3-c3c3-c3c3c3c3c3c3",
             processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session,
         )
         storageService.addPayload(thirdSession, s3)
         waitForResurrectionAndDeliveryAttempt(3)
@@ -609,7 +624,7 @@ internal class SchedulingServiceImplTest {
 
         // Switching to a valid network connection should unblock the connection
         // Unblock and check sends one at a time to validate order
-        switchToConnectionType(ConnectionType.WAN)
+        switchToConnectionType(ConnectionType.Wan)
         // The session will be sent first because it never got in the retry queue, so unblock will send it immediately
         assertEquals(2, executionService.getRequests<SessionPartPayload>().size)
         assertEquals(0, executionService.getRequests<LogPayload>().size)
@@ -635,8 +650,8 @@ internal class SchedulingServiceImplTest {
             timestamp = clock.now() + 20_000L,
             uuid = "c3c3c3c3-c3c3-c3c3-c3c3-c3c3c3c3c3c3",
             processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-            envelopeType = SupportedEnvelopeType.SESSION,
-            payloadType = PayloadType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
+            payloadType = PayloadType.Session,
         )
         storageService.addPayload(thirdSession, s3)
 
@@ -713,7 +728,7 @@ internal class SchedulingServiceImplTest {
 
     @Test
     fun `realistic transition from having no connection to wifi`() {
-        switchToConnectionType(ConnectionType.NONE)
+        switchToConnectionType(ConnectionType.None)
         waitForResurrectionAndDeliveryAttempt(2)
         assertEquals(0, executionService.sendAttempts())
 
@@ -759,7 +774,7 @@ internal class SchedulingServiceImplTest {
         tickAndWaitForDeliveryAttempts(INITIAL_DELAY_MS * 2, 2)
         assertEquals(1, executionService.sendAttempts())
         allSendsSucceed()
-        switchToConnectionType(ConnectionType.UNKNOWN, 2)
+        switchToConnectionType(ConnectionType.Unknown, 2)
         assertEquals(3, executionService.sendAttempts())
     }
 
@@ -770,7 +785,7 @@ internal class SchedulingServiceImplTest {
         assertEquals(1, executionService.sendAttempts())
 
         // Switching to a valid connection will trigger a delivery attempt before the scheduled unblocking attempt
-        switchToConnectionType(ConnectionType.WAN, 2)
+        switchToConnectionType(ConnectionType.Wan, 2)
         assertEquals(2, executionService.sendAttempts())
 
         // The new network restarted the backoff, so the failed attempt only blocks for INITIAL_DELAY_MS and the original
@@ -784,7 +799,7 @@ internal class SchedulingServiceImplTest {
 
         // Switch to wifi which will trigger an unblocking attempt, which will yield two failed attempts as we are not blocked anymore
         allSendsFail()
-        switchToConnectionType(ConnectionType.WIFI, 2)
+        switchToConnectionType(ConnectionType.Wifi, 2)
         assertEquals(5, executionService.sendAttempts())
 
         // After the retry wait is over, the pending unblocking attempt runs and we try again
@@ -1022,22 +1037,22 @@ internal class SchedulingServiceImplTest {
      */
     private fun switchToConnectionType(connectionType: ConnectionType, payloadsToWaitFor: Int = 1) {
         when (connectionType) {
-            ConnectionType.WIFI -> {
+            ConnectionType.Wifi -> {
                 switchToConnectivityStatus(ConnectivityStatus.Wifi(false), payloadsToWaitFor)
                 clock.tick(VERIFICATION_DURATION)
                 switchToConnectivityStatus(ConnectivityStatus.Wifi(true), payloadsToWaitFor)
             }
-            ConnectionType.WAN -> {
+            ConnectionType.Wan -> {
                 switchToConnectivityStatus(ConnectivityStatus.Wan(false), payloadsToWaitFor)
                 clock.tick(VERIFICATION_DURATION)
                 switchToConnectivityStatus(ConnectivityStatus.Wan(true), payloadsToWaitFor)
             }
-            ConnectionType.UNKNOWN -> {
+            ConnectionType.Unknown -> {
                 switchToConnectivityStatus(ConnectivityStatus.Unknown(false), payloadsToWaitFor)
                 clock.tick(VERIFICATION_DURATION)
                 switchToConnectivityStatus(ConnectivityStatus.Unknown(true), payloadsToWaitFor)
             }
-            ConnectionType.NONE -> {
+            ConnectionType.None -> {
                 switchToConnectivityStatus(ConnectivityStatus.None)
             }
         }

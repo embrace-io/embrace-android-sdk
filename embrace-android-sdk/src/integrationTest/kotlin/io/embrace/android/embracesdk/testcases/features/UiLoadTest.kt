@@ -199,8 +199,8 @@ internal class UiLoadTest(
                             activitiesFullyLoaded = 1
                         ),
                         expectedParentId = OtelIds.INVALID_SPAN_ID,
-                        expectedStatus = Span.Status.ERROR,
-                        expectedErrorCode = ErrorCode.USER_ABANDON,
+                        expectedStatus = Span.Status.Error,
+                        expectedErrorCode = ErrorCode.UserAbandon,
                     )
                 }
             }
@@ -269,14 +269,14 @@ internal class UiLoadTest(
                 )
 
                 assertEmbraceSpanData(
-                    span = payload.findSpansByName("emb-${LifecycleStage.CREATE.spanName(ACTIVITY2_NAME)}").single(),
+                    span = payload.findSpansByName("emb-${LifecycleStage.Create.spanName(ACTIVITY2_NAME)}").single(),
                     expectedStartTimeMs = expectedTraceStartTime,
                     expectedEndTimeMs = expectedTraceStartTime + calculateTotalTime(lifecycleStages = 1),
                     expectedParentId = rootSpanId,
                 )
 
                 assertEmbraceSpanData(
-                    span = payload.findSpansByName("emb-${LifecycleStage.START.spanName(ACTIVITY2_NAME)}").single(),
+                    span = payload.findSpansByName("emb-${LifecycleStage.Start.spanName(ACTIVITY2_NAME)}").single(),
                     expectedStartTimeMs = expectedTraceStartTime + calculateTotalTime(lifecycleStages = 1),
                     expectedEndTimeMs = expectedTraceStartTime + calculateTotalTime(lifecycleStages = 2),
                     expectedParentId = rootSpanId,
@@ -322,7 +322,7 @@ internal class UiLoadTest(
 
                 assertEmbraceSpanData(
                     span = payload
-                        .findSpansByName("emb-${LifecycleStage.CREATE.spanName(ACTIVITY1_NAME)}")
+                        .findSpansByName("emb-${LifecycleStage.Create.spanName(ACTIVITY1_NAME)}")
                         .single(),
                     expectedStartTimeMs = expectedTraceStartTime,
                     expectedEndTimeMs = expectedTraceStartTime + calculateTotalTime(lifecycleStages = 1),
@@ -330,7 +330,7 @@ internal class UiLoadTest(
                 )
 
                 assertEmbraceSpanData(
-                    span = payload.findSpansByName("emb-${LifecycleStage.START.spanName(ACTIVITY1_NAME)}").single(),
+                    span = payload.findSpansByName("emb-${LifecycleStage.Start.spanName(ACTIVITY1_NAME)}").single(),
                     expectedStartTimeMs = expectedTraceStartTime + calculateTotalTime(lifecycleStages = 1),
                     expectedEndTimeMs = expectedTraceStartTime + calculateTotalTime(lifecycleStages = 2),
                     expectedParentId = rootSpanId,
@@ -375,7 +375,7 @@ internal class UiLoadTest(
                 )
 
                 assertEmbraceSpanData(
-                    span = payload.findSpansByName("emb-${LifecycleStage.START.spanName(ACTIVITY1_NAME)}").single(),
+                    span = payload.findSpansByName("emb-${LifecycleStage.Start.spanName(ACTIVITY1_NAME)}").single(),
                     expectedStartTimeMs = expectedTraceStartTime,
                     expectedEndTimeMs = expectedTraceStartTime + calculateTotalTime(lifecycleStages = 1),
                     expectedParentId = rootSpanId,

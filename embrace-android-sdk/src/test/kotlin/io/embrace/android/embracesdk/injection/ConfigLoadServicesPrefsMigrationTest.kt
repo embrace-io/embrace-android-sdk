@@ -45,7 +45,7 @@ internal class ConfigLoadServicesPrefsMigrationTest {
         prefs().edit()
             .putString("io.embrace.deviceid", LEGACY_DEVICE_ID)
             .putLong("io.embrace.installtimestamp", 1L)
-            .putInt(Ordinal.SESSION.key, 41)
+            .putInt(Ordinal.Session.key, 41)
             .commit()
         defaultPrefsFile(context).apply {
             checkNotNull(parentFile).mkdirs()
@@ -62,7 +62,7 @@ internal class ConfigLoadServicesPrefsMigrationTest {
     fun `the prefs migrate when a 9x config is present`() {
         File(context.filesDir, "embrace_remote_config").mkdirs()
         val services = createServices()
-        assertEquals(42, services.ordinalStore.value.incrementAndGet(Ordinal.SESSION))
+        assertEquals(42, services.ordinalStore.value.incrementAndGet(Ordinal.Session))
         assertEquals(LEGACY_DEVICE_ID, services.persistedSdkStateStore.value.snapshot().deviceId)
     }
 
@@ -83,7 +83,7 @@ internal class ConfigLoadServicesPrefsMigrationTest {
             dataProvider = { prefs().all.keys.none { it.startsWith("io.embrace.") } },
             condition = { it },
         )
-        assertEquals(1, services.ordinalStore.value.incrementAndGet(Ordinal.SESSION))
+        assertEquals(1, services.ordinalStore.value.incrementAndGet(Ordinal.Session))
         val stateFile = File(installStateDir(), SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME)
         assertTrue(!stateFile.exists() || !stateFile.readBytes().decodeToString().contains(LEGACY_DEVICE_ID))
     }
@@ -93,12 +93,12 @@ internal class ConfigLoadServicesPrefsMigrationTest {
         val services = createServices(stallMoveTo = SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME)
         assertTrue(stallReached.await(5, TimeUnit.SECONDS))
         assertEquals(LEGACY_DEVICE_ID, services.persistedSdkStateStore.value.snapshot().deviceId)
-        assertEquals(42, services.ordinalStore.value.incrementAndGet(Ordinal.SESSION))
+        assertEquals(42, services.ordinalStore.value.incrementAndGet(Ordinal.Session))
         stallReleased.countDown()
 
         val ordinals = File(installStateDir(), SdkStorageLayout.ORDINALS_FILE_NAME)
         waitUntilConditionMet(waitTimeMs = 5_000, dataProvider = { ordinals.exists() }, condition = { it })
-        assertEquals(43, checkNotNull(MmapOrdinalStore.open(ordinals, errorHandler)).incrementAndGet(Ordinal.SESSION))
+        assertEquals(43, checkNotNull(MmapOrdinalStore.open(ordinals, errorHandler)).incrementAndGet(Ordinal.Session))
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
@@ -110,12 +110,12 @@ internal class ConfigLoadServicesPrefsMigrationTest {
             migrationBudgetMs = 500,
         )
         assertTrue(stallReached.await(5, TimeUnit.SECONDS))
-        assertEquals(-1, services.ordinalStore.value.incrementAndGet(Ordinal.SESSION))
+        assertEquals(-1, services.ordinalStore.value.incrementAndGet(Ordinal.Session))
         stallReleased.countDown()
 
         val ordinals = File(installStateDir(), SdkStorageLayout.ORDINALS_FILE_NAME)
         waitUntilConditionMet(waitTimeMs = 5_000, dataProvider = { ordinals.exists() }, condition = { it })
-        assertEquals(1, checkNotNull(MmapOrdinalStore.open(ordinals, errorHandler)).incrementAndGet(Ordinal.SESSION))
+        assertEquals(1, checkNotNull(MmapOrdinalStore.open(ordinals, errorHandler)).incrementAndGet(Ordinal.Session))
     }
 
     private fun createServices(

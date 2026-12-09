@@ -50,8 +50,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify cold ui load trace from another activity in U`() {
         simulateApi(VERSION_CODES.UPSIDE_DOWN_CAKE)
         verifyOpen(
-            previousState = PreviousState.FROM_ACTIVITY,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromActivity,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -60,8 +60,8 @@ internal class UiLoadTraceEmitterTest {
         simulateApi(VERSION_CODES.UPSIDE_DOWN_CAKE)
         verifyOpen(
             lastActivityName = ACTIVITY_NAME,
-            previousState = PreviousState.FROM_ACTIVITY,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromActivity,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -69,8 +69,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify cold ui load trace from an interrupted opening of another activity in U`() {
         simulateApi(VERSION_CODES.UPSIDE_DOWN_CAKE)
         verifyOpen(
-            previousState = PreviousState.FROM_INTERRUPTED_LOAD,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromInterruptedLoad,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -79,8 +79,8 @@ internal class UiLoadTraceEmitterTest {
         simulateApi(VERSION_CODES.UPSIDE_DOWN_CAKE)
         verifyOpen(
             lastActivityName = ACTIVITY_NAME,
-            previousState = PreviousState.FROM_INTERRUPTED_LOAD,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromInterruptedLoad,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -88,8 +88,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify cold open trace from background in U`() {
         simulateApi(VERSION_CODES.UPSIDE_DOWN_CAKE)
         verifyOpen(
-            previousState = PreviousState.FROM_BACKGROUND,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromBackground,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -97,8 +97,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify hot ui load trace in from background in U`() {
         simulateApi(VERSION_CODES.UPSIDE_DOWN_CAKE)
         verifyOpen(
-            previousState = PreviousState.FROM_BACKGROUND,
-            uiLoadType = UiLoadType.HOT,
+            previousState = PreviousState.FromBackground,
+            uiLoadType = UiLoadType.Hot,
         )
     }
 
@@ -106,8 +106,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify cold ui load trace to be ended manually in U`() {
         simulateApi(VERSION_CODES.UPSIDE_DOWN_CAKE)
         verifyOpen(
-            previousState = PreviousState.FROM_ACTIVITY,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromActivity,
+            uiLoadType = UiLoadType.Cold,
             manualEnd = true,
         )
     }
@@ -116,8 +116,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify hot ui load trace to be ended manually in U`() {
         simulateApi(VERSION_CODES.UPSIDE_DOWN_CAKE)
         verifyOpen(
-            previousState = PreviousState.FROM_ACTIVITY,
-            uiLoadType = UiLoadType.HOT,
+            previousState = PreviousState.FromActivity,
+            uiLoadType = UiLoadType.Hot,
             manualEnd = true,
         )
     }
@@ -126,8 +126,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify cold ui load trace in from another activity L`() {
         simulateApi(VERSION_CODES.LOLLIPOP)
         verifyOpen(
-            previousState = PreviousState.FROM_ACTIVITY,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromActivity,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -135,8 +135,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify cold ui load trace from an interrupted opening of another activity in L`() {
         simulateApi(VERSION_CODES.LOLLIPOP)
         verifyOpen(
-            previousState = PreviousState.FROM_INTERRUPTED_LOAD,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromInterruptedLoad,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -145,8 +145,8 @@ internal class UiLoadTraceEmitterTest {
         simulateApi(VERSION_CODES.LOLLIPOP)
         verifyOpen(
             lastActivityName = ACTIVITY_NAME,
-            previousState = PreviousState.FROM_INTERRUPTED_LOAD,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromInterruptedLoad,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -154,8 +154,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify cold ui load trace from background in L`() {
         simulateApi(VERSION_CODES.LOLLIPOP)
         verifyOpen(
-            previousState = PreviousState.FROM_BACKGROUND,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromBackground,
+            uiLoadType = UiLoadType.Cold,
         )
     }
 
@@ -163,8 +163,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify hot ui load trace in L from background`() {
         simulateApi(VERSION_CODES.LOLLIPOP)
         verifyOpen(
-            previousState = PreviousState.FROM_BACKGROUND,
-            uiLoadType = UiLoadType.HOT,
+            previousState = PreviousState.FromBackground,
+            uiLoadType = UiLoadType.Hot,
         )
     }
 
@@ -172,8 +172,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify cold ui load trace to be ended manually in L`() {
         simulateApi(VERSION_CODES.LOLLIPOP)
         verifyOpen(
-            previousState = PreviousState.FROM_ACTIVITY,
-            uiLoadType = UiLoadType.COLD,
+            previousState = PreviousState.FromActivity,
+            uiLoadType = UiLoadType.Cold,
             manualEnd = true,
         )
     }
@@ -182,8 +182,8 @@ internal class UiLoadTraceEmitterTest {
     fun `verify hot ui load trace to be ended manually in L`() {
         simulateApi(VERSION_CODES.LOLLIPOP)
         verifyOpen(
-            previousState = PreviousState.FROM_ACTIVITY,
-            uiLoadType = UiLoadType.HOT,
+            previousState = PreviousState.FromActivity,
+            uiLoadType = UiLoadType.Hot,
             manualEnd = true,
         )
     }
@@ -236,8 +236,8 @@ internal class UiLoadTraceEmitterTest {
             assertTrue(trace.attributes.keys.none { it == "before-start" || it == "after-end" })
 
             val events = timestamps.third
-            if (uiLoadType == UiLoadType.COLD) {
-                checkNotNull(events[LifecycleStage.CREATE]).run {
+            if (uiLoadType == UiLoadType.Cold) {
+                checkNotNull(events[LifecycleStage.Create]).run {
                     assertEmbraceSpanData(
                         span = checkNotNull(spanMap["$activityName-create"]),
                         expectedStartTimeMs = startMs(),
@@ -249,7 +249,7 @@ internal class UiLoadTraceEmitterTest {
                 assertNull(spanMap["$activityName-create"])
             }
 
-            checkNotNull(events[LifecycleStage.START]).run {
+            checkNotNull(events[LifecycleStage.Start]).run {
                 assertEmbraceSpanData(
                     span = checkNotNull(spanMap["$activityName-start"]),
                     expectedStartTimeMs = startMs(),
@@ -259,7 +259,7 @@ internal class UiLoadTraceEmitterTest {
             }
 
             if (hasPreAndPostEvents) {
-                checkNotNull(events[LifecycleStage.RESUME]).run {
+                checkNotNull(events[LifecycleStage.Resume]).run {
                     assertEmbraceSpanData(
                         span = checkNotNull(spanMap["$activityName-resume"]),
                         expectedStartTimeMs = startMs(),
@@ -272,7 +272,7 @@ internal class UiLoadTraceEmitterTest {
             }
 
             if (hasRenderEvent) {
-                checkNotNull(events[LifecycleStage.RENDER]).run {
+                checkNotNull(events[LifecycleStage.Render]).run {
                     assertEmbraceSpanData(
                         span = checkNotNull(spanMap["$activityName-render"]),
                         expectedStartTimeMs = startMs(),
@@ -285,12 +285,12 @@ internal class UiLoadTraceEmitterTest {
             }
 
             val lastEventEndTimeMs = if (hasRenderEvent) {
-                checkNotNull(events[LifecycleStage.RENDER]).endMs()
+                checkNotNull(events[LifecycleStage.Render]).endMs()
             } else {
                 if (hasPreAndPostEvents) {
-                    checkNotNull(events[LifecycleStage.RESUME]).endMs()
+                    checkNotNull(events[LifecycleStage.Resume]).endMs()
                 } else {
-                    checkNotNull(events[LifecycleStage.RESUME]).startMs()
+                    checkNotNull(events[LifecycleStage.Resume]).startMs()
                 }
             }
 
@@ -325,21 +325,21 @@ internal class UiLoadTraceEmitterTest {
 
         // set state of tracker to simulate that at least one activity has been opened
         when (previousState) {
-            PreviousState.FROM_ACTIVITY -> {
+            PreviousState.FromActivity -> {
                 traceEmitter.discard(
                     instanceId = lastInstanceId,
                     timestampMs = lastActivityExitMs,
                 )
             }
 
-            PreviousState.FROM_BACKGROUND -> {
+            PreviousState.FromBackground -> {
                 activityCreate(
                     activityName = lastActivityName,
                     instanceId = lastInstanceId,
                 )
             }
 
-            PreviousState.FROM_INTERRUPTED_LOAD -> {
+            PreviousState.FromInterruptedLoad -> {
                 activityCreate(
                     activityName = lastActivityName,
                     instanceId = lastInstanceId,
@@ -355,7 +355,7 @@ internal class UiLoadTraceEmitterTest {
 
         traceEmitter.addAttribute(instanceId, "before-start", "stub")
 
-        val createEvents = if (uiLoadType == UiLoadType.COLD) {
+        val createEvents = if (uiLoadType == UiLoadType.Cold) {
             activityCreate(
                 activityName = activityName,
                 instanceId = instanceId,
@@ -364,7 +364,7 @@ internal class UiLoadTraceEmitterTest {
         } else {
             null
         }?.apply {
-            events[LifecycleStage.CREATE] = this
+            events[LifecycleStage.Create] = this
         }
 
         clock.tick()
@@ -374,7 +374,7 @@ internal class UiLoadTraceEmitterTest {
             instanceId = instanceId,
             manualEnd = manualEnd,
         ).apply {
-            events[LifecycleStage.START] = this
+            events[LifecycleStage.Start] = this
         }
 
         clock.tick()
@@ -412,7 +412,7 @@ internal class UiLoadTraceEmitterTest {
         )
 
         val resumeEvents = activityResume(instanceId).apply {
-            events[LifecycleStage.RESUME] = this
+            events[LifecycleStage.Resume] = this
         }
 
         clock.tick()
@@ -422,7 +422,7 @@ internal class UiLoadTraceEmitterTest {
         } else {
             null
         }?.apply {
-            events[LifecycleStage.RENDER] = this
+            events[LifecycleStage.Render] = this
         }
 
         val traceEndMs = if (manualEnd) {
@@ -559,9 +559,9 @@ internal class UiLoadTraceEmitterTest {
     }
 
     private enum class PreviousState {
-        FROM_ACTIVITY,
-        FROM_BACKGROUND,
-        FROM_INTERRUPTED_LOAD,
+        FromActivity,
+        FromBackground,
+        FromInterruptedLoad,
     }
 
     companion object {

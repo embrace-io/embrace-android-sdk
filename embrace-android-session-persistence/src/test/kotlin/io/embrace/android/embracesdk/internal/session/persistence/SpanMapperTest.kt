@@ -44,9 +44,9 @@ internal class SpanMapperTest {
     @Test
     fun `every status is mapped and a null status becomes unset`() {
         assertEquals(SpanProto.Status.UNSET, Span(status = null).toProto().status)
-        assertEquals(SpanProto.Status.UNSET, Span(status = Span.Status.UNSET).toProto().status)
-        assertEquals(SpanProto.Status.ERROR, Span(status = Span.Status.ERROR).toProto().status)
-        assertEquals(SpanProto.Status.OK, Span(status = Span.Status.OK).toProto().status)
+        assertEquals(SpanProto.Status.UNSET, Span(status = Span.Status.Unset).toProto().status)
+        assertEquals(SpanProto.Status.ERROR, Span(status = Span.Status.Error).toProto().status)
+        assertEquals(SpanProto.Status.OK, Span(status = Span.Status.Ok).toProto().status)
     }
 
     @Test
@@ -127,9 +127,9 @@ internal class SpanMapperTest {
 
     @Test
     fun `every status is mapped back and unset does not become null`() {
-        assertEquals(Span.Status.UNSET, SpanProto(status = SpanProto.Status.UNSET).toPayload().status)
-        assertEquals(Span.Status.ERROR, SpanProto(status = SpanProto.Status.ERROR).toPayload().status)
-        assertEquals(Span.Status.OK, SpanProto(status = SpanProto.Status.OK).toPayload().status)
+        assertEquals(Span.Status.Unset, SpanProto(status = SpanProto.Status.UNSET).toPayload().status)
+        assertEquals(Span.Status.Error, SpanProto(status = SpanProto.Status.ERROR).toPayload().status)
+        assertEquals(Span.Status.Ok, SpanProto(status = SpanProto.Status.OK).toPayload().status)
     }
 
     @Test

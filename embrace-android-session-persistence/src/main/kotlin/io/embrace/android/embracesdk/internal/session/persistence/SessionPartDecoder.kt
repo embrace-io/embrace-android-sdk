@@ -24,7 +24,7 @@ class SessionPartDecoder(
     fun decode(source: SessionPartSource): DecodedSessionPart? {
         val metadataProto = readPartFile(
             source,
-            SessionPartFile.METADATA,
+            SessionPartFile.Metadata,
             SessionMetadata.ADAPTER,
             SessionMetadata::format_version,
         ) ?: return null
@@ -135,7 +135,7 @@ class SessionPartDecoder(
     }
 
     private fun readCompletedSpansFile(source: SessionPartSource, budget: SpanBudget): DecodedSpanCollections =
-        readSpanCollectionFile(source, SessionPartFile.COMPLETED_SPANS, budget) { src, maxSpans ->
+        readSpanCollectionFile(source, SessionPartFile.CompletedSpans, budget) { src, maxSpans ->
             readCompletedSpans(src, maxSpans = maxSpans)
         }
 
@@ -144,7 +144,7 @@ class SessionPartDecoder(
         budget: SpanBudget,
         completedIds: Set<String>,
     ): DecodedSpanCollections =
-        readSpanCollectionFile(source, SessionPartFile.SPAN_SNAPSHOTS, budget) { src, maxSpans ->
+        readSpanCollectionFile(source, SessionPartFile.SpanSnapshots, budget) { src, maxSpans ->
             readSpanSnapshots(src, maxSpans = maxSpans, supersededIds = completedIds)
         }
 

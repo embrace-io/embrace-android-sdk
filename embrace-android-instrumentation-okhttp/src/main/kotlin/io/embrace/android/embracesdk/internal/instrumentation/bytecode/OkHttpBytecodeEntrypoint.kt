@@ -39,11 +39,11 @@ object OkHttpBytecodeEntrypoint {
         try {
             addInterceptor(
                 thiz.interceptors(),
-                EmbraceOkHttpInterceptor(InterceptorType.APPLICATION, provider),
+                EmbraceOkHttpInterceptor(InterceptorType.Application, provider),
             )
             addInterceptor(
                 thiz.networkInterceptors(),
-                EmbraceOkHttpInterceptor(InterceptorType.NETWORK, provider),
+                EmbraceOkHttpInterceptor(InterceptorType.Network, provider),
             )
         } catch (t: Throwable) {
             okhttpDataSource?.trackCaptureError(t)

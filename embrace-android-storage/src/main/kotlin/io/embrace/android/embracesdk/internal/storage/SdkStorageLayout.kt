@@ -24,7 +24,7 @@ object SdkStorageLayout {
     const val LAYOUT_VERSION_FILE_NAME: String = "layout_version"
 
     /*
-     * The files allowed in [SdkDir.INSTALL_STATE].
+     * The files allowed in [SdkDir.InstallState].
      */
 
     const val ORDINALS_FILE_NAME: String = "ordinals.bin"

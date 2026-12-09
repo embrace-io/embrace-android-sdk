@@ -10,12 +10,14 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
 import io.embrace.android.embracesdk.internal.otel.inheritedApiMethodNames
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactory
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.getTracer
@@ -83,6 +85,7 @@ internal class EmbSpanChangeNotificationTest(
         otelInstance = createSdkOtelInstance(
             clock = otelClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 export { FakeSpanProcessor() }
             },
@@ -99,7 +102,7 @@ internal class EmbSpanChangeNotificationTest(
             errorHandler = FakeErrorHandler(),
         )
         fakeClock.tick(100)
-        linkTarget = checkNotNull(createStartedSpan().spanContext)
+        linkTarget = checkNotNull(createStartedSpan().spanContext).toOtelSpanContext()
         observed.clear()
     }
 

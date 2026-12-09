@@ -154,9 +154,9 @@ class FileStorageServiceImplTest {
             timestamp = clock.now(),
             uuid = "aaaaaaaa-0000-0000-0000-000000000001",
             processIdentifier = "proc1",
-            envelopeType = SupportedEnvelopeType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = true,
-            payloadType = PayloadType.SESSION,
+            payloadType = PayloadType.Session,
         )
         storeDummyFile(staleMetadata)
         assertEquals(1, service.getStoredPayloads().size)
@@ -167,9 +167,9 @@ class FileStorageServiceImplTest {
             timestamp = clock.now(),
             uuid = "aaaaaaaa-0000-0000-0000-000000000002",
             processIdentifier = "proc1",
-            envelopeType = SupportedEnvelopeType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = true,
-            payloadType = PayloadType.SESSION,
+            payloadType = PayloadType.Session,
         )
         storeDummyFile(freshMetadata)
 
@@ -186,9 +186,9 @@ class FileStorageServiceImplTest {
             timestamp = clock.now(),
             uuid = "aaaaaaaa-0000-0000-0000-000000000001",
             processIdentifier = "proc1",
-            envelopeType = SupportedEnvelopeType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = true,
-            payloadType = PayloadType.SESSION,
+            payloadType = PayloadType.Session,
         )
         storeDummyFile(borderMetadata)
 
@@ -198,9 +198,9 @@ class FileStorageServiceImplTest {
             timestamp = clock.now(),
             uuid = "aaaaaaaa-0000-0000-0000-000000000002",
             processIdentifier = "proc1",
-            envelopeType = SupportedEnvelopeType.SESSION,
+            envelopeType = SupportedEnvelopeType.Session,
             complete = true,
-            payloadType = PayloadType.SESSION,
+            payloadType = PayloadType.Session,
         )
         storeDummyFile(anotherMetadata)
 
@@ -239,9 +239,10 @@ class FileStorageServiceImplTest {
             throw IOException("disk full")
         }
 
-        assertEquals(StorageOutcome.FAILED, outcome)
+        assertEquals(StorageOutcome.Failed, outcome)
         assertNoTempFile()
         assertNoStoredPayloads()
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test
@@ -250,9 +251,10 @@ class FileStorageServiceImplTest {
             throw IllegalStateException("unserializable span")
         }
 
-        assertEquals(StorageOutcome.FAILED, outcome)
+        assertEquals(StorageOutcome.Failed, outcome)
         assertNoTempFile()
         assertNoStoredPayloads()
+        assertTrue(errorHandler.sdkErrorMessages.single().throwable is IllegalStateException)
     }
 
     @Test
@@ -261,7 +263,7 @@ class FileStorageServiceImplTest {
             throw OutOfMemoryError("memory pressure")
         }
 
-        assertEquals(StorageOutcome.FAILED, outcome)
+        assertEquals(StorageOutcome.Failed, outcome)
         assertNoStoredPayloads()
     }
 
@@ -276,7 +278,7 @@ class FileStorageServiceImplTest {
 
         val outcome = failing.store(fakeSessionStoredTelemetryMetadata) { it.write(DUMMY_CONTENT.toByteArray()) }
 
-        assertEquals(StorageOutcome.FAILED, outcome)
+        assertEquals(StorageOutcome.Failed, outcome)
         assertTrue(errorHandler.sdkErrorMessages.single().throwable is IllegalStateException)
     }
 
@@ -290,7 +292,7 @@ class FileStorageServiceImplTest {
 
         val outcome = service.store(fakeSessionStoredTelemetryMetadata) { it.write(DUMMY_CONTENT.toByteArray()) }
 
-        assertEquals(StorageOutcome.FAILED, outcome)
+        assertEquals(StorageOutcome.Failed, outcome)
         assertNoTempFile()
         assertNoStoredPayloads()
     }
@@ -298,7 +300,7 @@ class FileStorageServiceImplTest {
     @Test
     fun `a success storage operation results in the a payload with the expected name in the output directory`() {
         assertEquals(
-            StorageOutcome.STORED,
+            StorageOutcome.Stored,
             service.store(fakeSessionStoredTelemetryMetadata) { it.write(DUMMY_CONTENT.toByteArray()) },
         )
         assertEquals(listOf(fakeSessionStoredTelemetryMetadata.filename), outputDir.list()?.toList())
@@ -363,9 +365,9 @@ class FileStorageServiceImplTest {
                     uuid = "aaaaaaaa-0000-0000-${threadIndex.toString().padStart(4, '0')}-" +
                         payloadIndex.toString().padStart(12, '0'),
                     processIdentifier = "proc1",
-                    envelopeType = SupportedEnvelopeType.SESSION,
+                    envelopeType = SupportedEnvelopeType.Session,
                     complete = true,
-                    payloadType = PayloadType.SESSION,
+                    payloadType = PayloadType.Session,
                 )
             }
         }
@@ -406,9 +408,9 @@ class FileStorageServiceImplTest {
     @Test
     fun `payloads are pruned by count starting with the lowest priority envelope type`() {
         val limited = createService(storageLimit = 2)
-        val crash = metadata("aaaaaaaa-0000-0000-0000-000000000001", SupportedEnvelopeType.CRASH)
-        val blob = metadata("aaaaaaaa-0000-0000-0000-000000000002", SupportedEnvelopeType.BLOB)
-        val session = metadata("aaaaaaaa-0000-0000-0000-000000000003", SupportedEnvelopeType.SESSION)
+        val crash = metadata("aaaaaaaa-0000-0000-0000-000000000001", SupportedEnvelopeType.Crash)
+        val blob = metadata("aaaaaaaa-0000-0000-0000-000000000002", SupportedEnvelopeType.Blob)
+        val session = metadata("aaaaaaaa-0000-0000-0000-000000000003", SupportedEnvelopeType.Session)
         storeDummyFile(crash, limited)
         storeDummyFile(blob, limited)
         storeDummyFile(session, limited)
@@ -420,15 +422,15 @@ class FileStorageServiceImplTest {
     @Test
     fun `a new payload is not written when it is the one pruned by count`() {
         val limited = createService(storageLimit = 2)
-        val crash = metadata("aaaaaaaa-0000-0000-0000-000000000001", SupportedEnvelopeType.CRASH)
-        val session = metadata("aaaaaaaa-0000-0000-0000-000000000002", SupportedEnvelopeType.SESSION)
-        val blob = metadata("aaaaaaaa-0000-0000-0000-000000000003", SupportedEnvelopeType.BLOB)
+        val crash = metadata("aaaaaaaa-0000-0000-0000-000000000001", SupportedEnvelopeType.Crash)
+        val session = metadata("aaaaaaaa-0000-0000-0000-000000000002", SupportedEnvelopeType.Session)
+        val blob = metadata("aaaaaaaa-0000-0000-0000-000000000003", SupportedEnvelopeType.Blob)
         storeDummyFile(crash, limited)
         storeDummyFile(session, limited)
         val outcome = limited.store(blob) { it.write(DUMMY_CONTENT.toByteArray()) }
 
         // the pruned payload was never written, and the caller is told so rather than left to assume it was kept
-        assertEquals(StorageOutcome.REJECTED, outcome)
+        assertEquals(StorageOutcome.Rejected, outcome)
         assertEquals(setOf(crash.uuid, session.uuid), limited.getStoredPayloads().map { it.uuid }.toSet())
         assertNull(limited.loadPayloadAsStream(blob))
     }
@@ -448,7 +450,7 @@ class FileStorageServiceImplTest {
         processIdentifier = "proc1",
         envelopeType = envelopeType,
         complete = true,
-        payloadType = PayloadType.SESSION,
+        payloadType = PayloadType.Session,
     )
 
     private fun storeDummyFile(metadata: StoredTelemetryMetadata, service: FileStorageService) {
@@ -475,8 +477,8 @@ class FileStorageServiceImplTest {
         timestamp = DEFAULT_FAKE_CURRENT_TIME + 1000L,
         uuid = "30690ad1-6b87-4e08-b72c-7deca14451d8",
         processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-        envelopeType = SupportedEnvelopeType.SESSION,
+        envelopeType = SupportedEnvelopeType.Session,
         true,
-        payloadType = PayloadType.SESSION,
+        payloadType = PayloadType.Session,
     )
 }

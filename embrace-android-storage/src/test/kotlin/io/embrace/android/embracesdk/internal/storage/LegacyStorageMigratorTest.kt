@@ -72,7 +72,7 @@ internal class LegacyStorageMigratorTest {
 
         migrator.migrateTelemetry()
 
-        assertFalse(fs.exists(layout(fs).path(SdkDir.REMOTE_CONFIG)))
+        assertFalse(fs.exists(layout(fs).path(SdkDir.RemoteConfig)))
         assertFalse(fs.exists(blocked))
         assertNull(migrator.legacyConfigDir())
         assertEquals(listOf("StorageMigrationFail"), errorHandler.sdkErrorMessages.map { it.msg })
@@ -81,7 +81,7 @@ internal class LegacyStorageMigratorTest {
     @Test
     fun `a config the SDK already wrote supersedes the 9x config instead of merging with it`() {
         val fs = fsRule.fileSystem
-        val config = layout(fs).path(SdkDir.REMOTE_CONFIG)
+        val config = layout(fs).path(SdkDir.RemoteConfig)
         fs.writeText(config / "most_recent_response", "fresh")
         fs.writeText(filesDir / "embrace_remote_config" / "etag", "legacy")
         fs.writeText(filesDir / "embrace_remote_config" / "cached_config", "legacy")
@@ -91,14 +91,14 @@ internal class LegacyStorageMigratorTest {
 
         assertEquals(mapOf("most_recent_response" to "fresh"), contents(fs, config))
         assertFalse(fs.exists(filesDir / "embrace_remote_config"))
-        assertEquals(mapOf("p" to "legacy"), contents(fs, layout(fs).path(SdkDir.TELEMETRY_READY)))
+        assertEquals(mapOf("p" to "legacy"), contents(fs, layout(fs).path(SdkDir.TelemetryReady)))
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test
     fun `an empty config dir left by a failed write doesn't supersede the 9x config`() {
         val fs = fsRule.fileSystem
-        val config = layout(fs).path(SdkDir.REMOTE_CONFIG)
+        val config = layout(fs).path(SdkDir.RemoteConfig)
         fs.createDirectories(config)
         fs.writeText(filesDir / "embrace_remote_config" / "most_recent_response", "legacy")
 
@@ -116,7 +116,7 @@ internal class LegacyStorageMigratorTest {
 
         migrator(fs).migrateTelemetry()
 
-        assertMigrated(fs, root, files - SdkDir.INSTALL_STATE)
+        assertMigrated(fs, root, files - SdkDir.InstallState)
         assertFalse(fs.exists(filesDir / "embrace"))
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
@@ -129,7 +129,7 @@ internal class LegacyStorageMigratorTest {
 
         migrator(fs).migrateTelemetry()
 
-        val installState = layout(fs).path(SdkDir.INSTALL_STATE)
+        val installState = layout(fs).path(SdkDir.InstallState)
         assertEquals(mapOf(SdkStorageLayout.CRASH_MARKER_FILE_NAME to "legacy"), contents(fs, installState))
         assertFalse(fs.exists(filesDir / "embrace"))
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
@@ -138,7 +138,7 @@ internal class LegacyStorageMigratorTest {
     @Test
     fun `a crash marker the SDK already wrote is kept`() {
         val fs = fsRule.fileSystem
-        val marker = layout(fs).path(SdkDir.INSTALL_STATE) / SdkStorageLayout.CRASH_MARKER_FILE_NAME
+        val marker = layout(fs).path(SdkDir.InstallState) / SdkStorageLayout.CRASH_MARKER_FILE_NAME
         fs.writeText(marker, "live")
         fs.writeText(filesDir / "embrace" / "embrace_crash_marker", "legacy")
 
@@ -152,7 +152,7 @@ internal class LegacyStorageMigratorTest {
     @Test
     fun `telemetry merges into dirs the SDK already wrote without overwriting`() {
         val fs = fsRule.fileSystem
-        val ready = layout(fs).path(SdkDir.TELEMETRY_READY)
+        val ready = layout(fs).path(SdkDir.TelemetryReady)
         fs.writeText(ready / "new", "live")
         fs.writeText(ready / "both", "live")
         fs.writeText(filesDir / "embrace_payloads" / "old", "legacy")
@@ -168,7 +168,7 @@ internal class LegacyStorageMigratorTest {
     @Test
     fun `a merge recurses into dirs present on both sides`() {
         val fs = fsRule.fileSystem
-        val parts = layout(fs).path(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
+        val parts = layout(fs).path(SdkDir.TelemetryPendingSessionParts)
         fs.writeText(parts / "p1" / "x", "live")
         fs.writeText(parts / "p1" / "y", "live")
         val legacy = filesDir / "embrace_sessions_split"
@@ -189,7 +189,7 @@ internal class LegacyStorageMigratorTest {
     fun `an entry that fails to move is deleted rather than retried`() {
         val legacy = filesDir / "embrace_payloads"
         val fs = BlockingFileSystem(fsRule.fileSystem, legacy / "b")
-        val ready = layout(fs).path(SdkDir.TELEMETRY_READY)
+        val ready = layout(fs).path(SdkDir.TelemetryReady)
         fs.writeText(ready / "live", "live")
         listOf("a", "b", "c").forEach { fs.writeText(legacy / it, it) }
 
@@ -209,7 +209,7 @@ internal class LegacyStorageMigratorTest {
 
         migrator.migrateTelemetry()
 
-        assertMigrated(fs, root, files - SdkDir.INSTALL_STATE - SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES)
+        assertMigrated(fs, root, files - SdkDir.InstallState - SdkDir.TelemetryPendingNativeCrashes)
         assertFalse(fs.exists(blocked))
         assertFalse(migrator.hasLegacyTelemetry())
         assertEquals(listOf("StorageMigrationFail"), errorHandler.sdkErrorMessages.map { it.msg })
@@ -246,7 +246,7 @@ internal class LegacyStorageMigratorTest {
 
         migrator.migrateTelemetry()
 
-        assertEquals("x", fs.read(layout(fs).path(SdkDir.TELEMETRY_READY) / "payload") { readUtf8() })
+        assertEquals("x", fs.read(layout(fs).path(SdkDir.TelemetryReady) / "payload") { readUtf8() })
         assertFalse(fs.exists(filesDir / "embrace_payloads"))
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
@@ -262,8 +262,8 @@ internal class LegacyStorageMigratorTest {
 
         migrator.moveTelemetry()
 
-        assertTrue(fs.exists(layout(fs).path(SdkDir.TELEMETRY_READY) / "payload"))
-        assertTrue(fs.exists(layout(fs).path(SdkDir.INSTALL_STATE) / SdkStorageLayout.CRASH_MARKER_FILE_NAME))
+        assertTrue(fs.exists(layout(fs).path(SdkDir.TelemetryReady) / "payload"))
+        assertTrue(fs.exists(layout(fs).path(SdkDir.InstallState) / SdkStorageLayout.CRASH_MARKER_FILE_NAME))
         assertTrue(fs.exists(filesDir / "embrace" / "other"))
         assertTrue(fs.exists(cached))
 
@@ -298,7 +298,7 @@ internal class LegacyStorageMigratorTest {
 
         migrator(fs).migrateTelemetry()
 
-        assertMigrated(fs, root, files - SdkDir.INSTALL_STATE)
+        assertMigrated(fs, root, files - SdkDir.InstallState)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
@@ -333,13 +333,13 @@ internal class LegacyStorageMigratorTest {
     @Test
     fun `every dir with a 9x location maps to its 9x name`() {
         val expected = mapOf(
-            SdkDir.REMOTE_CONFIG to "embrace_remote_config",
-            SdkDir.INSTALL_STATE to "embrace",
-            SdkDir.TELEMETRY_READY to "embrace_payloads",
-            SdkDir.TELEMETRY_PENDING_SNAPSHOTS to "embrace_cache",
-            SdkDir.TELEMETRY_PENDING_SESSION_PARTS to "embrace_sessions_split",
-            SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES to "embrace_native",
-            SdkDir.TELEMETRY_LOG_ENVELOPES to "embrace_envelopes",
+            SdkDir.RemoteConfig to "embrace_remote_config",
+            SdkDir.InstallState to "embrace",
+            SdkDir.TelemetryReady to "embrace_payloads",
+            SdkDir.TelemetryPendingSnapshots to "embrace_cache",
+            SdkDir.TelemetryPendingSessionParts to "embrace_sessions_split",
+            SdkDir.TelemetryPendingNativeCrashes to "embrace_native",
+            SdkDir.TelemetryLogEnvelopes to "embrace_envelopes",
         )
         assertEquals(expected, LegacyStorageMigrator.LEGACY_DIR_NAMES)
     }
@@ -354,7 +354,7 @@ internal class LegacyStorageMigratorTest {
 
         migrator.migrateTelemetry()
 
-        assertMigrated(fs, disk / "no_backup" / SdkStorageLayout.ROOT_DIR_NAME, files - SdkDir.INSTALL_STATE, disk / "files")
+        assertMigrated(fs, disk / "no_backup" / SdkStorageLayout.ROOT_DIR_NAME, files - SdkDir.InstallState, disk / "files")
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
@@ -400,8 +400,8 @@ internal class LegacyStorageMigratorTest {
     private fun seedLegacyLayout(fs: FileSystem, filesDir: Path): Map<SdkDir, String> =
         LegacyStorageMigrator.LEGACY_DIR_NAMES.mapValues { (dir, name) ->
             val file = when (dir) {
-                SdkDir.INSTALL_STATE -> "embrace_crash_marker"
-                SdkDir.TELEMETRY_PENDING_SESSION_PARTS -> "part-id/span"
+                SdkDir.InstallState -> "embrace_crash_marker"
+                SdkDir.TelemetryPendingSessionParts -> "part-id/span"
                 else -> "file-$name"
             }
             fs.writeText(filesDir / name / file, name)

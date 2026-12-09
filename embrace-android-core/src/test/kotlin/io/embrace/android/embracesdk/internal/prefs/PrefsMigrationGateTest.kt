@@ -13,7 +13,7 @@ internal class PrefsMigrationGateTest {
 
     @Test
     fun `settling while decoding abandons the migration`() {
-        assertEquals(PrefsMigrationPhase.ABANDONED, gate.settle())
+        assertEquals(PrefsMigrationPhase.Abandoned, gate.settle())
         assertTrue(gate.writes.isOpen)
         val decoded = MigratedInstallState(PersistedSdkState("device-id", 1L), emptyMap(), emptySet())
         assertFalse(gate.commit(decoded, null) { true })

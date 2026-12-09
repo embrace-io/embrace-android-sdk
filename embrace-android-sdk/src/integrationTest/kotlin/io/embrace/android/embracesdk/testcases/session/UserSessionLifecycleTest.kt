@@ -78,8 +78,8 @@ internal class UserSessionLifecycleTest(
                 recordSession()
             },
             assertAction = {
-                val bgSession = getSingleSessionEnvelope(ProcessState.BACKGROUND)
-                val fgSession = getSingleSessionEnvelope(ProcessState.FOREGROUND)
+                val bgSession = getSingleSessionEnvelope(ProcessState.Background)
+                val fgSession = getSingleSessionEnvelope(ProcessState.Foreground)
 
                 // the pre-foreground part belongs to the user session created eagerly at process start and classified as regular
                 // when the app entered the foreground
@@ -115,8 +115,8 @@ internal class UserSessionLifecycleTest(
                 recordSession()
             },
             assertAction = {
-                val bgSession = getSingleSessionEnvelope(ProcessState.BACKGROUND)
-                val fgSession = getSingleSessionEnvelope(ProcessState.FOREGROUND)
+                val bgSession = getSingleSessionEnvelope(ProcessState.Background)
+                val fgSession = getSingleSessionEnvelope(ProcessState.Foreground)
 
                 // The pre-foreground part is the background-only session (number 1): it carries the
                 // marker and ends with the background-only termination reason when the app foregrounds.
@@ -157,8 +157,8 @@ internal class UserSessionLifecycleTest(
             },
             testCaseAction = { recordSession() },
             assertAction = {
-                val bgSession = getSingleSessionEnvelope(ProcessState.BACKGROUND)
-                val fgSession = getSingleSessionEnvelope(ProcessState.FOREGROUND)
+                val bgSession = getSingleSessionEnvelope(ProcessState.Background)
+                val fgSession = getSingleSessionEnvelope(ProcessState.Foreground)
 
                 assertEquals(persistedId, bgSession.getUserSessionId())
                 assertTrue(bgSession.isBackgroundOnlyPart())
@@ -187,7 +187,7 @@ internal class UserSessionLifecycleTest(
                     userSessionNumbers = listOf(1, 2),
                     sessionPartNumbers = listOf(1, 2)
                 )
-                assertFalse(testRule.setup.defaultPrefs().contains(Ordinal.SESSION.key))
+                assertFalse(testRule.setup.defaultPrefs().contains(Ordinal.Session.key))
             }
         )
     }
@@ -212,7 +212,7 @@ internal class UserSessionLifecycleTest(
                     userSessionNumbers = listOf(1, 2),
                     sessionPartNumbers = listOf(1, 2)
                 )
-                assertFalse(testRule.setup.defaultPrefs().contains(Ordinal.USER_SESSION.key))
+                assertFalse(testRule.setup.defaultPrefs().contains(Ordinal.UserSession.key))
             }
         )
     }
@@ -265,7 +265,7 @@ internal class UserSessionLifecycleTest(
 
     /**
      * NOTE: this does NOT fire the inactivity timer (no unblockTimerThread). The timeout is detected lazily on the next
-     * foreground (TransitionType.INACTIVITY_FOREGROUND). The timer-driven path is covered separately by
+     * foreground (TransitionType.InactivityForeground). The timer-driven path is covered separately by
      * `inactivity timer firing in background with capture enabled advances user session number by one each time`.
      */
     @Test
@@ -282,8 +282,8 @@ internal class UserSessionLifecycleTest(
                 recordSession()
             },
             assertAction = {
-                val fgSessions = getSessionEnvelopes(2, ProcessState.FOREGROUND)
-                val bgSessions = getSessionEnvelopes(2, ProcessState.BACKGROUND)
+                val fgSessions = getSessionEnvelopes(2, ProcessState.Foreground)
+                val bgSessions = getSessionEnvelopes(2, ProcessState.Background)
 
                 assertDistinctUserSessions(fgSessions[0], fgSessions[1])
                 bgSessions[1].assertFinalPart(INACTIVITY)
@@ -356,8 +356,8 @@ internal class UserSessionLifecycleTest(
                 recordSession()
             },
             assertAction = {
-                val fgSessions = getSessionEnvelopes(2, ProcessState.FOREGROUND)
-                val bgSessionPart = getSessionEnvelopes(expectedSize = 3, state = ProcessState.BACKGROUND).last()
+                val fgSessions = getSessionEnvelopes(2, ProcessState.Foreground)
+                val bgSessionPart = getSessionEnvelopes(expectedSize = 3, state = ProcessState.Background).last()
                 assertDistinctUserSessions(fgSessions[0], bgSessionPart)
                 assertDistinctUserSessions(bgSessionPart, fgSessions[1])
                 assertDistinctUserSessions(fgSessions[0], fgSessions[1])
@@ -398,7 +398,7 @@ internal class UserSessionLifecycleTest(
                 recordSession()
             },
             assertAction = {
-                val sessions = getSessionEnvelopes(2, ProcessState.FOREGROUND)
+                val sessions = getSessionEnvelopes(2, ProcessState.Foreground)
 
                 assertSameUserSession(sessions[0], sessions[1])
                 assertUserSessionNumbers(
@@ -492,7 +492,7 @@ internal class UserSessionLifecycleTest(
             },
             assertAction = {
                 val sessions = getSessionEnvelopes(2)
-                val bgActivities = getSessionEnvelopes(2, state = ProcessState.BACKGROUND)
+                val bgActivities = getSessionEnvelopes(2, state = ProcessState.Background)
                 val firstBg = bgActivities[0].findSessionPartSpan()
                 val secondBg = bgActivities[1].findSessionPartSpan()
                 val firstSession = sessions[0].findSessionPartSpan()
@@ -530,8 +530,8 @@ internal class UserSessionLifecycleTest(
                 recordSession()
             },
             assertAction = {
-                val fgSessions = getSessionEnvelopes(2, ProcessState.FOREGROUND)
-                val bgSessions = getSessionEnvelopes(3, ProcessState.BACKGROUND)
+                val fgSessions = getSessionEnvelopes(2, ProcessState.Foreground)
+                val bgSessions = getSessionEnvelopes(3, ProcessState.Background)
 
                 // exactly one part is background-only: the long-lived middle session S2
                 val backgroundOnlyParts = bgSessions.filter {

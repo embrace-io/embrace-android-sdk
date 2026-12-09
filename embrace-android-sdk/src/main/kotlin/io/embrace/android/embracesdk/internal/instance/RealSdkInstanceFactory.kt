@@ -3,7 +3,6 @@ package io.embrace.android.embracesdk.internal.instance
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
-import io.embrace.android.embracesdk.SessionStateEvent
 import io.embrace.android.embracesdk.internal.api.delegate.BreadcrumbApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.ExperimentApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
@@ -35,6 +34,7 @@ import io.embrace.android.embracesdk.internal.injection.ConfigLoadServices
 import io.embrace.android.embracesdk.internal.injection.OtelSignalContext
 import io.embrace.android.embracesdk.internal.injection.PreStartServices
 import io.embrace.android.embracesdk.internal.injection.SdkOverrides
+import io.embrace.android.embracesdk.internal.injection.WorkerThreadPool
 import io.embrace.android.embracesdk.internal.injection.applicationContextOrSelf
 import io.embrace.android.embracesdk.internal.injection.createCachedLogEnvelopeStore
 import io.embrace.android.embracesdk.internal.injection.createCurrentSessionPartSpan
@@ -88,11 +88,13 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.session.UserSessionListener
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycleRelay
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
+import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.spans.TracingApiDelegate
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
@@ -108,6 +110,7 @@ import io.embrace.android.embracesdk.internal.worker.PriorityWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.network.http.HttpRequestInfo
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import io.embrace.android.embracesdk.spans.TracingApi
 import java.util.concurrent.TimeUnit
 
@@ -117,7 +120,10 @@ import java.util.concurrent.TimeUnit
  * SDK is not disabled.
  *
  * [SdkOverrides] are test seams and are null in production. Where they are null the real construction
- * below runs instead; because [resolve] and [init] are inlined that costs no lambda allocation on the default path.
+ * below runs instead; because [resolve] is inlined that costs no lambda allocation on the default path.
+ *
+ * [init] is deliberately not inlined: each service is built in its own lambda, so this method stays small enough for
+ * bytecode tools that recompute its stack frames, such as the Firebase Performance plugin (#5141).
  *
  * Services that are referenced before they are constructed, to break dependency cycles, are declared up front as
  * `lateinit` and captured by the lambdas that need them.
@@ -129,11 +135,13 @@ internal fun createRealSdkInstance(
     configLoadServices: ConfigLoadServices,
     sdkStartTimeMs: Long,
     sdkInitResourceUsageTracker: SdkInitResourceUsageTracker,
+    userSessionListeners: List<UserSessionListener>,
     overrides: SdkOverrides? = null,
 ): RealSdkInstance {
     val clock = preStartServices.clock
     val errorHandler = preStartServices.errorHandler
     val systemInfo = preStartServices.systemInfo
+    val versionChecker = overrides?.versionChecker.resolve { BuildVersionChecker }
     val telemetryService = preStartServices.telemetryService
     val jsonSerializer = configLoadServices.jsonSerializer
     val instrumentedConfig = configLoadServices.instrumentedConfig
@@ -309,7 +317,7 @@ internal fun createRealSdkInstance(
     val appVersionStartupCounter: Int by lazy {
         EmbTrace.trace("app-version-startup-counter-init") {
             ordinalStore.incrementAndGet(
-                ordinal = Ordinal.APP_VERSION_STARTUP,
+                ordinal = Ordinal.AppVersionStartup,
                 scope = instrumentedConfig.project.getVersionName() ?: "UNKNOWN",
             )
         }
@@ -340,7 +348,7 @@ internal fun createRealSdkInstance(
     }
 
     sessionPartTracker = init("session-part-tracker") {
-        createSessionPartTracker(appContext, errorHandler)
+        createSessionPartTracker(appContext, errorHandler, versionChecker)
     }
 
     sessionIdsProvider = init("session-ids-provider") {
@@ -388,7 +396,7 @@ internal fun createRealSdkInstance(
     }
 
     val crashMarkerFile = lazy {
-        (sdkStorage.dir(SdkDir.INSTALL_STATE) / CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).toFile()
+        (sdkStorage.dir(SdkDir.InstallState) / CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).toFile()
     }
 
     instrumentationRegistry = init("instrumentation-registry") {
@@ -401,6 +409,8 @@ internal fun createRealSdkInstance(
             destination = telemetryDestination,
             errorHandler = errorHandler,
             clock = clock,
+            versionChecker = versionChecker,
+            systemInfo = systemInfo,
             context = appContext,
             application = appContext as Application,
             deliveredAeiStoreProvider = { configLoadServices.deliveredAeiStore.value },
@@ -432,7 +442,7 @@ internal fun createRealSdkInstance(
                     if (networkSpanParentService.isInitialized()) {
                         networkSpanParentService.value.appDecision(request)
                     } else {
-                        NetworkSpanParent.USE_DEFAULT
+                        NetworkSpanParent.UseDefault
                     }
             },
         )
@@ -451,8 +461,6 @@ internal fun createRealSdkInstance(
     val lastRunCrashVerifier = init("last-run-crash-verifier") {
         LastRunCrashVerifier(crashMarker) { configLoadServices.legacyTelemetryMigration.isComplete }
     }
-
-    val versionChecker = overrides?.versionChecker.resolve { BuildVersionChecker }
 
     val startupService = init("startup-service") {
         createStartupService(
@@ -511,7 +519,7 @@ internal fun createRealSdkInstance(
         dataPersistenceWorker?.let { worker ->
             overrides?.payloadStorageService.resolve {
                 createPayloadStorageService(
-                    dir = SdkDir.TELEMETRY_READY,
+                    dir = SdkDir.TelemetryReady,
                     storage = sdkStorage,
                     worker = worker,
                     processIdProvider = processIdProvider,
@@ -528,7 +536,7 @@ internal fun createRealSdkInstance(
         dataPersistenceWorker?.let { worker ->
             overrides?.cacheStorageService.resolve {
                 createPayloadStorageService(
-                    dir = SdkDir.TELEMETRY_PENDING_SNAPSHOTS,
+                    dir = SdkDir.TelemetryPendingSnapshots,
                     storage = sdkStorage,
                     worker = worker,
                     processIdProvider = processIdProvider,
@@ -657,6 +665,7 @@ internal fun createRealSdkInstance(
             configService = configService,
             worker = workerThreadPool.backgroundWorker(Worker.Background.NonIoRegWorker),
             systemInfo = systemInfo,
+            versionChecker = versionChecker,
             errorHandler = errorHandler,
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             rnBundleIdTracker = rnBundleIdTracker,
@@ -810,27 +819,18 @@ internal fun createRealSdkInstance(
 
     // registered here, not when the service is created, so creating it never waits on the orchestrator's lock
     sessionOrchestrator.addUserSessionListener { event ->
-        if (event is SessionStateEvent.UserSessionEnded && networkSpanParentService.isInitialized()) {
+        if (event is UserSessionEvent.UserSessionEnded && networkSpanParentService.isInitialized()) {
             networkSpanParentService.value.onUserSessionEnded(event.userSessionId)
         }
     }
-
-    // the side effects of initialization, once every service is constructed
-    EmbTrace.trace("sdk-services-start") {
-        EmbTrace.trace(sectionName = "current-session-part-span-initialize-service", recordDuration = true) {
-            currentSessionPartSpan.initializeService(sdkStartTimeMs)
-        }
-        EmbTrace.trace("storage-telemetry-schedule") {
-            workerThreadPool
-                .backgroundWorker(Worker.Background.IoRegWorker)
-                .schedule<Unit>({ storageTelemetry.log() }, 1, TimeUnit.MINUTES)
-        }
-        EmbTrace.trace("otel-signal-context-mark-ready") {
-            otelSignalContext.markReady()
-        }
+    // the app's listeners, registered after the SDK's own so that its state is up to date when they are invoked
+    userSessionListeners.forEach { listener ->
+        sessionOrchestrator.addUserSessionListener(listener)
     }
 
-    return EmbTrace.trace("real-sdk-instance-init") {
+    startSdkServices(currentSessionPartSpan, sdkStartTimeMs, workerThreadPool, storageTelemetry, otelSignalContext)
+
+    return init("real-sdk-instance") {
         val logsApiDelegate = LogsApiDelegate(
             logService = logService,
             attachmentService = attachmentService,
@@ -850,7 +850,7 @@ internal fun createRealSdkInstance(
             activityLifecycleRelay = activityLifecycleRelay,
             appContext = appContext,
             sdkStorage = sdkStorage,
-            persistedSdkStateFile = sdkStorage.path(SdkDir.INSTALL_STATE) / SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME,
+            persistedSdkStateFile = sdkStorage.path(SdkDir.InstallState) / SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME,
             spanRepository = spanRepository,
             logSink = logSink,
             otelSdkConfig = otelSdkConfig,
@@ -894,8 +894,7 @@ internal fun createRealSdkInstance(
                 networkSpanParentService = networkSpanParentService,
             ),
             logsApiDelegate = logsApiDelegate,
-            hostedSdkInternalInterface = HostedSdkInternalInterfaceImpl(
-                logsApi = logsApiDelegate,
+            internalInterface = HostedSdkInternalInterfaceImpl(
                 configService = configService,
                 resourceSource = resourceSource,
                 instrumentationRegistry = instrumentationRegistry,
@@ -904,9 +903,6 @@ internal fun createRealSdkInstance(
                 hostedSdkVersionInfo = hostedSdkVersionInfo,
                 errorHandler = errorHandler,
                 telemetryService = telemetryService,
-            ),
-            viewTrackingApiDelegate = ViewTrackingApiDelegate(
-                registry = instrumentationRegistry,
             ),
             sdkStateApiDelegate = SdkStateApiDelegate(
                 deviceIdentifier = lazy { configService.deviceId },
@@ -922,9 +918,11 @@ internal fun createRealSdkInstance(
             ),
             instrumentationApiDelegate = InstrumentationApiDelegate(
                 clock = clock,
+                otelLimitsConfig = instrumentedConfig.otelLimits,
                 uiLoadTraceEmitter = uiLoadDataListener,
                 appStartupDataCollector = appStartupDataCollector,
                 navigationTrackingService = navigationTrackingService,
+                viewTrackingApi = ViewTrackingApiDelegate(instrumentationRegistry),
             ),
             experimentApiDelegate = ExperimentApiDelegate(
                 clock = clock,
@@ -939,5 +937,28 @@ internal fun createRealSdkInstance(
     }
 }
 
-private inline fun <T> init(name: String, recordDuration: Boolean = false, supplier: () -> T): T =
+// the side effects of initialization, once every service is constructed
+private fun startSdkServices(
+    currentSessionPartSpan: CurrentSessionPartSpan,
+    sdkStartTimeMs: Long,
+    workerThreadPool: WorkerThreadPool,
+    storageTelemetry: StorageTelemetry,
+    otelSignalContext: OtelSignalContext,
+) {
+    EmbTrace.trace("sdk-services-start") {
+        EmbTrace.trace(sectionName = "current-session-part-span-initialize-service", recordDuration = true) {
+            currentSessionPartSpan.initializeService(sdkStartTimeMs)
+        }
+        EmbTrace.trace("storage-telemetry-schedule") {
+            workerThreadPool
+                .backgroundWorker(Worker.Background.IoRegWorker)
+                .schedule<Unit>({ storageTelemetry.log() }, 1, TimeUnit.MINUTES)
+        }
+        EmbTrace.trace("otel-signal-context-mark-ready") {
+            otelSignalContext.markReady()
+        }
+    }
+}
+
+private fun <T> init(name: String, recordDuration: Boolean = false, supplier: () -> T): T =
     EmbTrace.trace("$name-init", recordDuration) { supplier() }

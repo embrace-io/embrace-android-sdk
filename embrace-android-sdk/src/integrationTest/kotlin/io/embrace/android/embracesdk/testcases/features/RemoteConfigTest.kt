@@ -137,7 +137,7 @@ internal class RemoteConfigTest(
     }
 
     private fun configStorageDir(): File {
-        return testRule.setup.sdkStorage().path(SdkDir.REMOTE_CONFIG).toFile()
+        return testRule.setup.sdkStorage().path(SdkDir.RemoteConfig).toFile()
     }
 
     private fun writeStaleBinaryConfigCache() {

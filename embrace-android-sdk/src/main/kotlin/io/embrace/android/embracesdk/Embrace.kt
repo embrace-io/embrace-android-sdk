@@ -2,7 +2,7 @@ package io.embrace.android.embracesdk
 
 import android.annotation.SuppressLint
 import android.util.Log
-import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.internal.clock.NormalizedIntervalClock
 import io.embrace.android.embracesdk.internal.injection.PreStartServices
 import io.embrace.android.embracesdk.internal.instance.NoopSdkInstance
@@ -36,18 +36,4 @@ private val sdkApi: SdkApi = try {
  * Contains a singleton instance of itself, and is used for initializing the SDK.
  */
 @SuppressLint("EmbracePublicApiPackageRule")
-public object Embrace : SdkApi by sdkApi {
-
-    /**
-     * Gets the singleton instance of the Embrace SDK.
-     *
-     * @return the instance of the Embrace SDK
-     */
-    @Deprecated(
-        "Calling Embrace.getInstance() is deprecated. Use the Embrace object directly instead. " +
-            "For example, Embrace.getInstance().start() is now Embrace.start()",
-        replaceWith = ReplaceWith("Embrace"),
-    )
-    @JvmStatic
-    public fun getInstance(): Embrace = this
-}
+public object Embrace : SdkApi by sdkApi

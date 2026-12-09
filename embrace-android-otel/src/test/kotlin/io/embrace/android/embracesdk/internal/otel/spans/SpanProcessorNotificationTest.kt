@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
@@ -53,6 +54,7 @@ internal class SpanProcessorNotificationTest(
         otelInstance = createSdkOtelInstance(
             clock = otelClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 export {
                     compositeSpanProcessor(
@@ -92,7 +94,7 @@ internal class SpanProcessorNotificationTest(
         span.start()
         assertEquals("start should be the only notification", listOf(span), observed)
 
-        span.stop()
+        span.end()
         assertEquals("stop should add exactly one more", listOf(span, span), observed)
     }
 
@@ -115,7 +117,7 @@ internal class SpanProcessorNotificationTest(
     fun `attributes written by a span processor do reach the exported span`() {
         createSpan().apply {
             start()
-            stop()
+            end()
         }
 
         val exported = spanExporter.exportedSpans.single { it.name == SPAN_NAME }.attributes

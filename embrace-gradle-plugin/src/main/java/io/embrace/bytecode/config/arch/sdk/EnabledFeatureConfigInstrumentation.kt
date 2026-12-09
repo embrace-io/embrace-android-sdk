@@ -27,12 +27,10 @@ fun createEnabledFeatureConfigInstrumentation(cfg: VariantConfig) = modelSdkConf
         boolMethod("isWebViewBreadcrumbCaptureEnabled") { webViewConfig?.captureWebViews }
         boolMethod("isWebViewBreadcrumbQueryParamCaptureEnabled") { webViewConfig?.captureQueryParams }
         enumMethod("getWebViewBreadcrumbFragmentCapture", WEB_VIEW_FRAGMENT_CAPTURE_CLASS) {
-            webViewConfig?.fragmentCapture?.name
+            webViewConfig?.fragmentCapture?.sdkConstant
         }
         boolMethod("isFcmPiiDataCaptureEnabled") { captureFcmPiiData }
-        boolMethod("isRequestContentLengthCaptureEnabled") { networking?.captureRequestContentLength }
         boolMethod("isOkHttpResponseBodySizeCaptureEnabled") { networking?.captureOkHttpResponseBodySize }
-        boolMethod("isHttpUrlConnectionCaptureEnabled") { networking?.enableNativeMonitoring }
         boolMethod("isHucLiteInstrumentationEnabled") { networking?.enableHucLiteInstrumentation }
         boolMethod("isNetworkSpanForwardingEnabled") { networking?.enableNetworkSpanForwarding }
         boolMethod("isTraceparentInjectionEnabled") { networking?.enableTraceparentInjection }

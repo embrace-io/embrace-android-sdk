@@ -8,7 +8,7 @@ versions, read `section-history.md`, which holds every version-specific rule.
 - **When a change on main adds, removes, renames or re-nests an `EmbTrace` section** (or changes
   whether it records a duration), update the tree below in the same change. If a renamed section
   does the same work as before, also add it to `OLDER_SECTION_NAMES` in
-  `embrace-analysis-cli/src/main/kotlin/io/embrace/analysis/startup/StartupReport.kt`, so traces
+  `embrace-analysis-cli/src/main/kotlin/io/embrace/analysis/startup/CanonicalSection.kt`, so traces
   from older SDKs still fill its row.
 - **After each release**, add a snapshot of that release to the top of `section-history.md`: the
   tree read with `scripts/section_tree.sql` from a startup trace of the released SDK, and what
@@ -17,7 +17,7 @@ versions, read `section-history.md`, which holds every version-specific rule.
 
 ## Nesting and execution order
 
-Last checked against a 9.4.0 startup trace, read with `scripts/section_tree.sql`.
+Last checked against a 9.5.0 startup trace, read with `scripts/section_tree.sql`.
 
 Indentation = nesting; a parent's duration includes its children. Presentation in reports should
 follow this order. `●` = also exported as a `<name>-duration-ms` attribute on the `sdk-init`
@@ -47,8 +47,7 @@ take a large share of the window, are shown; `--all-sections` lists every one.
 │  └─ ● start-first-session       the initial session-part transition
 ├─ ● post-services-setup
 │  ├─ ○ service-registration
-│  ├─ ● load-instrumentation
-│  └─ ● huc-init                  only when HttpURLConnection capture is enabled (off in ExampleApp)
+│  └─ ● load-instrumentation
 └─ ○ startup-tracking             after the durations are recorded, so never an attribute
 floating: ● key-value-store-init and ● prefs-first-read nest wherever the store is first touched
 ```
@@ -65,7 +64,7 @@ recording); those slices show under "other emb-* sections" and are not part of t
 
 | Environment | Sections present |
 |---|---|
-| Real device via `Embrace` entry point (this skill) | all of the above; `huc-init` only with HttpURLConnection capture on |
+| Real device via `Embrace` entry point (this skill) | all of the above |
 | Robolectric integration harness | all EXCEPT `embrace-impl-init` (harness bypasses the entry point). Authoritative list: `SpanAssertions.expectedSdkInitSections` in embrace-android-otel-fakes |
 
 ## Slow passes

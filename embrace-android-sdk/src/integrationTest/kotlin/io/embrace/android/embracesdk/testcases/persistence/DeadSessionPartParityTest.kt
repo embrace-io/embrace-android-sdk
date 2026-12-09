@@ -101,7 +101,7 @@ internal class DeadSessionPartParityTest(
             persistAfterOneInterval()
 
             clock.tick(10_000)
-            embrace.addUserSessionProperty("late", "value", PropertyScope.USER_SESSION)
+            embrace.addUserSessionProperty("late", "value", PropertyScope.UserSession)
             persistAfterOneInterval()
             lastWriteMs = clock.now()
         }
@@ -323,9 +323,9 @@ internal class DeadSessionPartParityTest(
             timestamp = nowMs,
             uuid = "EB96C6A8AF09449A8547C7703CE6BDAE",
             processIdentifier = "8115ec91-3e5e-4d8a-816d-cc40306f9822",
-            envelopeType = SupportedEnvelopeType.CRASH,
+            envelopeType = SupportedEnvelopeType.Crash,
             complete = false,
-            payloadType = PayloadType.NATIVE_CRASH,
+            payloadType = PayloadType.NativeCrash,
         ),
         cachedCrashEnvelopeMetadata = null,
         nativeCrash = crash,

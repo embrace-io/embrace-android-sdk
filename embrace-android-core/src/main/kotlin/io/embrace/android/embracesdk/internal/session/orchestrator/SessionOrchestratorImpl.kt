@@ -2,8 +2,6 @@
 
 package io.embrace.android.embracesdk.internal.session.orchestrator
 
-import io.embrace.android.embracesdk.SessionStateEvent.UserSessionActive
-import io.embrace.android.embracesdk.SessionStateEvent.UserSessionEnded
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.startup.StartupClassifier
@@ -37,6 +35,7 @@ import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
@@ -111,12 +110,6 @@ internal class SessionOrchestratorImpl(
 
                     // Current timestamp not congruent with stored user session's timestamp, so clear the cache
                     clock.now() < stored.startTimeMs -> {
-                        errorHandler.trackSdkError(
-                            SdkErrorType.ClockBackwardsShift,
-                            IllegalStateException(
-                                "Clock shifted backwards from previous user session.",
-                            ),
-                        )
                         stateStore.update { userSession = null }
                         userSessionRestoreDecision = stored.toTerminatedDecision(EmbUserSessionTerminationReasonValues.CLOCK_MISMATCH)
                         UserSessionState.NoActiveSession
@@ -162,7 +155,7 @@ internal class SessionOrchestratorImpl(
     private fun createInitialSessionPart() {
         val timestamp = clock.now()
         transitionState(
-            transitionType = TransitionType.INITIAL,
+            transitionType = TransitionType.Initial,
             timestamp = timestamp,
             newSessionAction = {
                 payloadFactory.startPayloadWithState(
@@ -184,13 +177,13 @@ internal class SessionOrchestratorImpl(
             inactivityTimerState = null
             val metadata = currentUserSession()
             val transitionType = if (metadata?.isBackgroundOnly == true) {
-                TransitionType.BACKGROUND_ONLY_SESSION_END
+                TransitionType.BackgroundOnlySessionEnd
             } else if (metadata?.isInactive(clock) == true) {
-                TransitionType.INACTIVITY_FOREGROUND
+                TransitionType.InactivityForeground
             } else if (metadata?.isOverMaxDuration(clock) == true) {
-                TransitionType.MAX_DURATION
+                TransitionType.MaxDuration
             } else {
-                TransitionType.ON_FOREGROUND
+                TransitionType.OnForeground
             }
 
             val timestamp = clock.now()
@@ -199,11 +192,11 @@ internal class SessionOrchestratorImpl(
                 transitionType = transitionType,
                 timestamp = timestamp,
                 oldSessionAction = { initial: SessionPartToken ->
-                    payloadFactory.endPayloadWithState(ProcessState.BACKGROUND, timestamp, initial)
+                    payloadFactory.endPayloadWithState(ProcessState.Background, timestamp, initial)
                 },
                 newSessionAction = {
                     payloadFactory.startPayloadWithState(
-                        state = ProcessState.FOREGROUND,
+                        state = ProcessState.Foreground,
                         timestamp = timestamp,
                         coldStart = coldStart,
                         userSessionPartIndex = ::incrementPartIndex,
@@ -221,14 +214,14 @@ internal class SessionOrchestratorImpl(
     override fun onBackground() {
         val timestamp = clock.now()
         transitionState(
-            transitionType = TransitionType.ON_BACKGROUND,
+            transitionType = TransitionType.OnBackground,
             timestamp = timestamp,
             oldSessionAction = { initial: SessionPartToken ->
-                payloadFactory.endPayloadWithState(ProcessState.FOREGROUND, timestamp, initial)
+                payloadFactory.endPayloadWithState(ProcessState.Foreground, timestamp, initial)
             },
             newSessionAction = {
                 payloadFactory.startPayloadWithState(
-                    state = ProcessState.BACKGROUND,
+                    state = ProcessState.Background,
                     timestamp = timestamp,
                     coldStart = false,
                     userSessionPartIndex = ::incrementPartIndex,
@@ -244,7 +237,7 @@ internal class SessionOrchestratorImpl(
     override fun endSessionWithManual() {
         val timestamp = clock.now()
         transitionState(
-            transitionType = TransitionType.END_MANUAL,
+            transitionType = TransitionType.EndManual,
             timestamp = timestamp,
             oldSessionAction = { initial: SessionPartToken ->
                 payloadFactory.endSessionWithManual(timestamp, initial)
@@ -276,7 +269,7 @@ internal class SessionOrchestratorImpl(
     override fun handleCrash(crashId: String) {
         val timestamp = clock.now()
         transitionState(
-            transitionType = TransitionType.CRASH,
+            transitionType = TransitionType.Crash,
             timestamp = timestamp,
             oldSessionAction = { initial: SessionPartToken ->
                 payloadFactory.endPayloadWithCrash(state, timestamp, initial, crashId)
@@ -288,7 +281,7 @@ internal class SessionOrchestratorImpl(
     }
 
     override fun onSessionDataUpdate() {
-        if (state == ProcessState.BACKGROUND) {
+        if (state == ProcessState.Background) {
             payloadCachingService?.reportBackgroundActivityStateChange()
         }
     }
@@ -302,7 +295,7 @@ internal class SessionOrchestratorImpl(
                 return
             }
             currentUserSession()?.let { metadata ->
-                userSessionEvents.notifyListener(listener, UserSessionActive(metadata.userSessionId))
+                userSessionEvents.notifyListener(listener, UserSessionEvent.UserSessionActive.create(metadata.userSessionId))
             }
         }
     }
@@ -375,7 +368,7 @@ internal class SessionOrchestratorImpl(
                             // persist the stopped session part span
                             sessionPartWriter?.onSessionPartEnded(
                                 sessionPartId = sessionPartId,
-                                crashing = transitionType == TransitionType.CRASH,
+                                crashing = transitionType == TransitionType.Crash,
                             )
                         },
                         startSessionPartCallback = {
@@ -402,13 +395,13 @@ internal class SessionOrchestratorImpl(
                             // persist partIndex to handle user session restoration in new process
                             setActiveUserSession(userSession.withPartIndex(newSessionPart.userSessionPartIndex))
 
-                            if (endAppState == ProcessState.FOREGROUND) {
+                            if (endAppState == ProcessState.Foreground) {
                                 sessionTracker.setProcessStateSummary(newSessionPart.sessionPartId, userSession.userSessionId)
                             }
                         }
                         boundaryDelegate.prepareForNewSessionPart()
                         sessionPartSpanAttrPopulator.populateSessionPartSpanStartAttrs(newSessionPart, userSession)
-                        if (transitionType != TransitionType.CRASH) {
+                        if (transitionType != TransitionType.Crash) {
                             // create the directory that holds this session part's telemetry
                             sessionPartWriter?.onSessionPartStarted(
                                 timestamp = timestamp,
@@ -435,7 +428,7 @@ internal class SessionOrchestratorImpl(
                                 }
                             }
                         }
-                    } else if (transitionType == TransitionType.ON_BACKGROUND) {
+                    } else if (transitionType == TransitionType.OnBackground) {
                         // if a new session hasn't been created when we background, cache an empty envelope to be used
                         // in case a native crash needs to be sent in the future after the current process dies
                         payloadStore?.cacheEmptyCrashEnvelope(payloadFactory.createEmptyLogEnvelope())
@@ -469,7 +462,7 @@ internal class SessionOrchestratorImpl(
      * hours apart.
      */
     private fun scheduleLastActivityUpdate(metadata: UserSessionMetadata?, endProcessState: ProcessState) {
-        if (endProcessState != ProcessState.FOREGROUND) {
+        if (endProcessState != ProcessState.Foreground) {
             return
         }
         val intervalMs = lastActivityUpdateIntervalMs(metadata)
@@ -518,10 +511,10 @@ internal class SessionOrchestratorImpl(
             }
             val currentAppState = state
             val timestamp = clock.now()
-            val captureNextPart = currentAppState != ProcessState.BACKGROUND ||
+            val captureNextPart = currentAppState != ProcessState.Background ||
                 configService.config.backgroundActivity.captureEnabled
             transitionState(
-                transitionType = TransitionType.MAX_DURATION,
+                transitionType = TransitionType.MaxDuration,
                 timestamp = timestamp,
                 oldSessionAction = { initial: SessionPartToken ->
                     payloadFactory.endPayloadWithState(currentAppState, timestamp, initial)
@@ -551,15 +544,15 @@ internal class SessionOrchestratorImpl(
             }
             val timestamp = clock.now()
             transitionState(
-                transitionType = TransitionType.INACTIVITY_TIMEOUT,
+                transitionType = TransitionType.InactivityTimeout,
                 timestamp = timestamp,
                 oldSessionAction = { initial: SessionPartToken ->
-                    payloadFactory.endPayloadWithState(ProcessState.BACKGROUND, timestamp, initial)
+                    payloadFactory.endPayloadWithState(ProcessState.Background, timestamp, initial)
                 },
                 newSessionAction = {
                     if (configService.config.backgroundActivity.captureEnabled) {
                         payloadFactory.startPayloadWithState(
-                            state = ProcessState.BACKGROUND,
+                            state = ProcessState.Background,
                             timestamp = timestamp,
                             coldStart = false,
                             userSessionPartIndex = ::incrementPartIndex,
@@ -569,7 +562,7 @@ internal class SessionOrchestratorImpl(
                         null
                     }
                 },
-                earlyTerminationCondition = { state != ProcessState.BACKGROUND },
+                earlyTerminationCondition = { state != ProcessState.Background },
             )
         }
     }
@@ -577,7 +570,7 @@ internal class SessionOrchestratorImpl(
     private fun incrementPartIndex(): Int = (currentUserSession()?.partIndex ?: 0) + 1
 
     private fun incrementSessionPartNumber(): Int {
-        return ordinalStore.incrementAndGet(Ordinal.SESSION_PART) {
+        return ordinalStore.incrementAndGet(Ordinal.SessionPart) {
             currentUserSession()?.userSessionNumber?.toInt() ?: 1
         }
     }
@@ -616,15 +609,15 @@ internal class SessionOrchestratorImpl(
     private fun transitionUserSession(transitionType: TransitionType, endProcessState: ProcessState, timestamp: Long) {
         when {
             // User session does not need to be modified when the part transition is happening due to a crash
-            transitionType == TransitionType.CRASH -> {}
+            transitionType == TransitionType.Crash -> {}
 
             // User session needs to be established when the SDK starts up.
             // Create an unclassified user session and schedule a task to classify as background-only if it's not classified when it runs.
-            transitionType == TransitionType.INITIAL && state == ProcessState.BACKGROUND -> {
+            transitionType == TransitionType.Initial && state == ProcessState.Background -> {
                 if (userSessionState !is Active) {
                     val newMetadata = createUnclassifiedUserSession(timestamp)
                     setActiveUserSession(newMetadata)
-                    userSessionEvents.enqueue(UserSessionActive(newMetadata.userSessionId))
+                    userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
                     backgroundStartupWindowTimerState = SessionTimerState(
                         backgroundWorker.schedule<Unit>(
                             { errorHandler.guardSdkCode(SdkErrorType.UserSessionTimerFail, ::makeCurrentUserSessionBackgroundOnly) },
@@ -639,7 +632,7 @@ internal class SessionOrchestratorImpl(
             transitionType.endsUserSession -> {
                 clearBackgroundStartupWindowTimer()
                 val backgroundCaptureDisabled = !configService.config.backgroundActivity.captureEnabled
-                if (endProcessState == ProcessState.BACKGROUND && backgroundCaptureDisabled) {
+                if (endProcessState == ProcessState.Background && backgroundCaptureDisabled) {
                     terminateActiveUserSession()
                 } else {
                     transitionToNewUserSession(timestamp, endProcessState)
@@ -655,7 +648,7 @@ internal class SessionOrchestratorImpl(
                 when (val current = currentUserSession()) {
                     is UserSessionMetadata.Unclassified -> setActiveUserSession(
                         current.classify(
-                            isBackgroundOnly = endProcessState == ProcessState.BACKGROUND,
+                            isBackgroundOnly = endProcessState == ProcessState.Background,
                             updatedLastActivityMs = timestamp,
                         ),
                     )
@@ -679,7 +672,7 @@ internal class SessionOrchestratorImpl(
         UserSessionMetadata.Unclassified(
             startTimeMs = startTimeMs,
             userSessionId = uuidSource.createUuid(),
-            userSessionNumber = ordinalStore.incrementAndGet(Ordinal.USER_SESSION).toLong(),
+            userSessionNumber = ordinalStore.incrementAndGet(Ordinal.UserSession).toLong(),
             maxDurationSecs = configService.sessionBehavior.getMaxSessionDurationMs() / 1_000L,
             inactivityTimeoutSecs = configService.sessionBehavior.getSessionInactivityTimeoutMs() / 1_000L,
             partIndex = 0,
@@ -695,7 +688,7 @@ internal class SessionOrchestratorImpl(
             val userSession = currentUserSession()
             if (userSession is UserSessionMetadata.Unclassified) {
                 startupClassifier.assumeBackgroundStartup()
-                if (startupClassifier.startupType() == StartupType.BACKGROUND) {
+                if (startupClassifier.startupType() == StartupType.Background) {
                     setActiveUserSession(userSession.classify(isBackgroundOnly = true))
                     destination.addSessionPartAttribute(
                         EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART,
@@ -711,9 +704,9 @@ internal class SessionOrchestratorImpl(
      */
     private fun scheduleSessionEndTimers(endProcessState: ProcessState) {
         val userSession = currentUserSessionIfClassified()
-        if (endProcessState == ProcessState.FOREGROUND && maxDurationTimerState == null) {
+        if (endProcessState == ProcessState.Foreground && maxDurationTimerState == null) {
             scheduleMaxDurationTimeout(userSession)
-        } else if (endProcessState == ProcessState.BACKGROUND) {
+        } else if (endProcessState == ProcessState.Background) {
             scheduleInactivityTimeout(userSession)
         }
     }
@@ -728,9 +721,9 @@ internal class SessionOrchestratorImpl(
 
         // Start new user session, make it active, and broadcast new user session being active to listeners. The caller is
         // responsible for scheduling the new session's end timers (see scheduleSessionEndTimers).
-        val newMetadata = createUnclassifiedUserSession(timestamp).classify(isBackgroundOnly = endProcessState == ProcessState.BACKGROUND)
+        val newMetadata = createUnclassifiedUserSession(timestamp).classify(isBackgroundOnly = endProcessState == ProcessState.Background)
         setActiveUserSession(newMetadata)
-        userSessionEvents.enqueue(UserSessionActive(newMetadata.userSessionId))
+        userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
     }
 
     /**
@@ -745,7 +738,7 @@ internal class SessionOrchestratorImpl(
             stateStore.update { userSession = null }
             userSessionState = UserSessionState.Terminated
             boundaryDelegate.cleanupAfterUserSessionEnd()
-            userSessionEvents.enqueue(UserSessionEnded(it.userSessionId))
+            userSessionEvents.enqueue(UserSessionEvent.UserSessionEnded.create(it.userSessionId))
         }
     }
 
@@ -776,15 +769,11 @@ internal class SessionOrchestratorImpl(
         when {
             // Don't continue session if current time is not congruent with the user session's timestamp
             timestamp < startTimeMs -> {
-                errorHandler.trackSdkError(
-                    SdkErrorType.ClockBackwardsShift,
-                    IllegalStateException("Clock shifted backwards from user session start time."),
-                )
                 false
             }
 
             // Don't continue user session if it's background-only and the app is going into the foreground
-            isBackgroundOnly && endProcessState == ProcessState.FOREGROUND -> false
+            isBackgroundOnly && endProcessState == ProcessState.Foreground -> false
 
             isOverMaxDuration(clock) -> false
 

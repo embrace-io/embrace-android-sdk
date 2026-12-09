@@ -67,12 +67,6 @@ internal class MainThreadProbe(
         removeMessages(WHAT)
     }
 
-    /**
-     * Returns true while the probe is running and its message is at least the block threshold past due.
-     */
-    @WorkerThread
-    fun isOverdue(nowUptimeMs: Long): Boolean = active && nowUptimeMs - dueMs >= blockThresholdMs
-
     override fun dispatchMessage(msg: Message) {
         errorHandler.guardSdkCode(SdkErrorType.UiCallbackFail) { super.dispatchMessage(msg) }
     }

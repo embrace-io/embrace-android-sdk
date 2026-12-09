@@ -8,8 +8,6 @@ import io.embrace.android.embracesdk.fakes.FakeSessionPartPayloadSource
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.fakes.injection.TestInitServices
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
-import io.embrace.android.embracesdk.internal.arch.state.ProcessState.BACKGROUND
-import io.embrace.android.embracesdk.internal.arch.state.ProcessState.FOREGROUND
 import io.embrace.android.embracesdk.internal.config.resolved.BackgroundActivityConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
@@ -57,31 +55,31 @@ internal class PayloadFactoryImplTest(
 
     @Test
     fun `payload generated`() {
-        val session = checkNotNull(factory.startPayloadWithState(FOREGROUND, 0, false, { 1 }, { 1 }))
-        checkNotNull(factory.endPayloadWithState(FOREGROUND, 0, session))
+        val session = checkNotNull(factory.startPayloadWithState(ProcessState.Foreground, 0, false, { 1 }, { 1 }))
+        checkNotNull(factory.endPayloadWithState(ProcessState.Foreground, 0, session))
     }
 
     @Test
     fun `verify expected payloads with ba enabled`() {
         configService.config = EmbraceConfig(backgroundActivity = { BackgroundActivityConfig(captureEnabled = { true }) })
-        verifyPayloadWithState(state = FOREGROUND, zygoteCreated = true, startNewSession = true)
-        verifyPayloadWithState(state = BACKGROUND, zygoteCreated = true, startNewSession = true)
+        verifyPayloadWithState(state = ProcessState.Foreground, zygoteCreated = true, startNewSession = true)
+        verifyPayloadWithState(state = ProcessState.Background, zygoteCreated = true, startNewSession = true)
         verifyPayloadWithManual()
     }
 
     @Test
     fun `verify expected payloads with ba disabled`() {
         configService.config = EmbraceConfig(backgroundActivity = { BackgroundActivityConfig(captureEnabled = { false }) })
-        verifyPayloadWithState(state = FOREGROUND, zygoteCreated = true, startNewSession = false)
-        verifyPayloadWithState(state = BACKGROUND, zygoteCreated = false, startNewSession = false)
+        verifyPayloadWithState(state = ProcessState.Foreground, zygoteCreated = true, startNewSession = false)
+        verifyPayloadWithState(state = ProcessState.Background, zygoteCreated = false, startNewSession = false)
         verifyPayloadWithManual()
     }
 
     @Test
     fun `no envelope is built when multi file persistence is enabled`() {
         configService.config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { true }) })
-        assertNull(factory.endPayloadWithState(FOREGROUND, 0, newSessionPart()))
-        assertNull(factory.endPayloadWithCrash(FOREGROUND, 0, newSessionPart(), "crashId"))
+        assertNull(factory.endPayloadWithState(ProcessState.Foreground, 0, newSessionPart()))
+        assertNull(factory.endPayloadWithCrash(ProcessState.Foreground, 0, newSessionPart(), "crashId"))
         assertNull(factory.endSessionWithManual(0, newSessionPart()))
         assertEquals(0, partPayloadSource.payloadBuiltCount)
         assertEquals(3, partPayloadSource.endedWithoutPayloadCount)
@@ -89,8 +87,8 @@ internal class PayloadFactoryImplTest(
 
     @Test
     fun `an envelope is built when multi file persistence is disabled`() {
-        assertNotNull(factory.endPayloadWithState(FOREGROUND, 0, newSessionPart()))
-        assertNotNull(factory.endPayloadWithCrash(FOREGROUND, 0, newSessionPart(), "crashId"))
+        assertNotNull(factory.endPayloadWithState(ProcessState.Foreground, 0, newSessionPart()))
+        assertNotNull(factory.endPayloadWithCrash(ProcessState.Foreground, 0, newSessionPart(), "crashId"))
         assertNotNull(factory.endSessionWithManual(0, newSessionPart()))
         assertEquals(3, partPayloadSource.payloadBuiltCount)
         assertEquals(0, partPayloadSource.endedWithoutPayloadCount)
@@ -99,11 +97,15 @@ internal class PayloadFactoryImplTest(
     @Test
     fun `a periodic cache snapshot still builds an envelope when multi file persistence is enabled`() {
         configService.config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { true }) })
-        assertNotNull(factory.snapshotPayload(FOREGROUND, 0, newSessionPart()))
+        assertNotNull(factory.snapshotPayload(ProcessState.Foreground, 0, newSessionPart()))
         assertEquals(1, partPayloadSource.payloadBuiltCount)
     }
 
-    private fun newSessionPart() = checkNotNull(factory.startPayloadWithState(FOREGROUND, 0, false, { 1 }, { 1 }))
+    private fun newSessionPart() = checkNotNull(
+        factory.startPayloadWithState(ProcessState.Foreground, 0, false, {
+            1
+        }, { 1 }),
+    )
 
     private fun verifyPayloadWithState(state: ProcessState, zygoteCreated: Boolean, startNewSession: Boolean) {
         val zygote = factory.startPayloadWithState(state, 0, false, { 1 }, { 1 })
@@ -117,7 +119,7 @@ internal class PayloadFactoryImplTest(
     }
 
     private fun verifyPayloadWithManual() {
-        val zygote = checkNotNull(factory.startSessionWithManual(FOREGROUND, 0, { 1 }, { 1 }))
+        val zygote = checkNotNull(factory.startSessionWithManual(ProcessState.Foreground, 0, { 1 }, { 1 }))
         assertTrue(zygote.sessionPartId.isNotBlank())
         assertNotNull(factory.endSessionWithManual(0, zygote))
         assertEquals(true, partPayloadSource.lastStartNewSession)

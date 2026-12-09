@@ -41,7 +41,7 @@ class LegacyPrefsReader(
         return LegacyPrefsSnapshot(
             persistedSdkState = readState(deviceId, installTimestampMs),
             ordinals = ordinals,
-            appVersionStartupScope = Ordinal.APP_VERSION_STARTUP.scopeKey?.let(::string),
+            appVersionStartupScope = Ordinal.AppVersionStartup.scopeKey?.let(::string),
             networkCaptureRemaining = readNetworkCaptureRemaining(),
             deliveredAeiIds = stringSet(KEY_DELIVERED_AEI_IDS) ?: emptySet(),
         )
@@ -49,16 +49,16 @@ class LegacyPrefsReader(
 
     private fun readState(deviceId: String, installTimestampMs: Long): PersistedSdkState {
         val hostedSdkVersionKey = when (appFramework) {
-            AppFramework.REACT_NATIVE -> KEY_REACT_NATIVE_SDK_VERSION
-            AppFramework.UNITY -> KEY_UNITY_SDK_VERSION
-            AppFramework.FLUTTER -> KEY_FLUTTER_SDK_VERSION
-            AppFramework.NATIVE -> null
+            AppFramework.ReactNative -> KEY_REACT_NATIVE_SDK_VERSION
+            AppFramework.Unity -> KEY_UNITY_SDK_VERSION
+            AppFramework.Flutter -> KEY_FLUTTER_SDK_VERSION
+            AppFramework.Native -> null
         }
         val hostedPlatformVersionKey = when (appFramework) {
-            AppFramework.REACT_NATIVE -> KEY_REACT_NATIVE_VERSION
-            AppFramework.UNITY -> KEY_UNITY_VERSION
-            AppFramework.FLUTTER -> KEY_DART_SDK_VERSION
-            AppFramework.NATIVE -> null
+            AppFramework.ReactNative -> KEY_REACT_NATIVE_VERSION
+            AppFramework.Unity -> KEY_UNITY_VERSION
+            AppFramework.Flutter -> KEY_DART_SDK_VERSION
+            AppFramework.Native -> null
         }
         return PersistedSdkState(
             deviceId = deviceId,
@@ -71,8 +71,6 @@ class LegacyPrefsReader(
             userSession = stringMap(KEY_USER_SESSION)?.let(::decodeUserSession),
             hostedSdkVersion = hostedSdkVersionKey?.let(::string),
             hostedPlatformVersion = hostedPlatformVersionKey?.let(::string),
-            unityBuildIdNumber = string(KEY_UNITY_BUILD_ID).takeIf { appFramework == AppFramework.UNITY },
-            javaScriptPatchNumber = string(KEY_JAVASCRIPT_PATCH).takeIf { appFramework == AppFramework.REACT_NATIVE },
             rnBundleUrl = string(KEY_RN_BUNDLE_URL),
             rnBundleId = string(KEY_RN_BUNDLE_ID),
         )
@@ -127,16 +125,16 @@ class LegacyPrefsReader(
     private companion object {
 
         /**
-         * [Ordinal.USER_SESSION] shares [Ordinal.SESSION]'s value, so its own stale key is not read.
+         * [Ordinal.UserSession] shares [Ordinal.Session]'s value, so its own stale key is not read.
          * [Ordinal.BACKGROUND_ACTIVITY] is never read.
          */
         val LIVE_ORDINALS = listOf(
-            Ordinal.SESSION,
-            Ordinal.SESSION_PART,
-            Ordinal.CRASH,
-            Ordinal.NATIVE_CRASH,
-            Ordinal.AEI_CRASH,
-            Ordinal.APP_VERSION_STARTUP,
+            Ordinal.Session,
+            Ordinal.SessionPart,
+            Ordinal.Crash,
+            Ordinal.NativeCrash,
+            Ordinal.AeiCrash,
+            Ordinal.AppVersionStartup,
         )
 
         val STRING_MAP_SERIALIZER: KSerializer<Map<String, String>> =
@@ -155,10 +153,8 @@ class LegacyPrefsReader(
         const val KEY_LAST_ACTIVITY_TS = "emb.user_session_last_activity_ts"
         const val KEY_REACT_NATIVE_SDK_VERSION = "io.embrace.reactnative.sdk.version"
         const val KEY_REACT_NATIVE_VERSION = "io.embrace.reactnative.version"
-        const val KEY_JAVASCRIPT_PATCH = "io.embrace.javascript.patch"
         const val KEY_UNITY_SDK_VERSION = "io.embrace.unity.sdk.version"
         const val KEY_UNITY_VERSION = "io.embrace.unity.version"
-        const val KEY_UNITY_BUILD_ID = "io.embrace.unity.build.id"
         const val KEY_FLUTTER_SDK_VERSION = "io.embrace.flutter.sdk.version"
         const val KEY_DART_SDK_VERSION = "io.embrace.dart.sdk.version"
         const val KEY_RN_BUNDLE_URL = "io.embrace.jsbundle.url"

@@ -1,16 +1,17 @@
 package io.embrace.android.embracesdk.internal.network.parent
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.fakes.FakeEmbraceSdkSpan
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
-import io.embrace.android.embracesdk.fakes.FakeSpanContext
 import io.embrace.android.embracesdk.fakes.FakeSpanService
 import io.embrace.android.embracesdk.internal.network.http.MutableHttpRequestInfoImpl
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
+import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.network.NetworkSpanStartInfo
 import io.embrace.android.embracesdk.semconv.EmbNetworkSpanParentAttributes
-import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,7 +73,7 @@ internal class NetworkSpanParentServiceImplTest {
         service.set(span.spanContext)
 
         service.onSpanStopped(checkNotNull(trackedSpan().spanId))
-        assertEquals(span.spanContext?.spanId, currentParentSpanId())
+        assertEquals(span.spanContext.spanId, currentParentSpanId())
         service.onSpanStopped(checkNotNull(span.spanId))
         assertNull(currentParentSpanId())
     }
@@ -106,12 +107,13 @@ internal class NetworkSpanParentServiceImplTest {
     fun `rejected parents keep the previous parent and warn once`() {
         val context = untrackedContext()
         service.set(context)
-        val ended = trackedSpan().apply { stop() }
+        val ended = trackedSpan().apply { end() }
 
-        assertSame(NoopNetworkSpanParentToken, service.set(FakeSpanContext()))
+        assertSame(NoopNetworkSpanParentToken, service.set(invalidEmbraceSpanContext))
         assertSame(NoopNetworkSpanParentToken, service.set(null))
         assertSame(NoopNetworkSpanParentToken, service.set(ended.spanContext))
-        assertSame(NoopNetworkSpanParentToken, service.set(FakeEmbraceSdkSpan.started().apply { stop() }))
+        assertSame(NoopNetworkSpanParentToken, service.set(FakeEmbraceSdkSpan.started().apply { end() }))
+        assertSame(NoopNetworkSpanParentToken, service.set(FakeEmbraceSdkSpan.started().apply { end() } as SpanContext))
         assertEquals(context.spanId, currentParentSpanId())
         assertEquals(1, errorHandler.warningMessages.size)
     }
@@ -143,10 +145,11 @@ internal class NetworkSpanParentServiceImplTest {
     @Test
     fun `setting the active parent again is not a conflict and keeps its token`() {
         val checkout = trackedSpan("checkout")
-        val context = checkNotNull(checkout.spanContext)
+        val context = checkout.spanContext
         val token = service.set(context)
         assertSame(token, service.set(context))
-        assertSame(token, service.set(createSpanContext(context.traceId, context.spanId) { isSampled = true }))
+        val sampled = createSpanContext(context.traceId, context.spanId) { isSampled = true }.toEmbraceSpanContext()
+        assertSame(token, service.set(sampled))
 
         assertTrue(errorHandler.warningMessages.isEmpty())
         assertTrue(checkout.events.isEmpty())
@@ -167,7 +170,7 @@ internal class NetworkSpanParentServiceImplTest {
             assertEquals("emb-network-span-parent-replaced", name)
             assertEquals(
                 mapOf(
-                    EmbNetworkSpanParentAttributes.EMB_REPLACED_BY_SPAN_ID to checkNotNull(search.spanContext).spanId,
+                    EmbNetworkSpanParentAttributes.EMB_REPLACED_BY_SPAN_ID to search.spanContext.spanId,
                     EmbNetworkSpanParentAttributes.EMB_REPLACED_BY_NAME to "search",
                 ),
                 attributes,
@@ -194,7 +197,7 @@ internal class NetworkSpanParentServiceImplTest {
     fun `an ended replaced span gets no event`() {
         val checkout = trackedSpan("checkout")
         service.set(checkout.spanContext)
-        checkout.stop()
+        checkout.end()
         service.set(untrackedContext())
 
         assertTrue(checkout.events.isEmpty())
@@ -211,7 +214,7 @@ internal class NetworkSpanParentServiceImplTest {
         service.set(second)
 
         assertEquals(2, errorHandler.warningMessages.size)
-        assertEquals(listOf("network_span_parent_conflict" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertEquals(listOf("network_span_parent_conflict" to AppliedLimitType.Drop), telemetryService.appliedLimits)
 
         service.onUserSessionEnded(userSessionId)
         service.set(first)
@@ -224,7 +227,7 @@ internal class NetworkSpanParentServiceImplTest {
         repeat(12) { service.set(untrackedContext()) }
 
         assertEquals(10, errorHandler.warningMessages.size)
-        assertEquals(listOf("network_span_parent_conflict" to AppliedLimitType.DROP), telemetryService.appliedLimits)
+        assertEquals(listOf("network_span_parent_conflict" to AppliedLimitType.Drop), telemetryService.appliedLimits)
 
         service.onUserSessionEnded(userSessionId)
         service.set(untrackedContext())
@@ -244,11 +247,11 @@ internal class NetworkSpanParentServiceImplTest {
         val received = mutableListOf<NetworkSpanStartInfo>()
         service.setAppProvider { info ->
             received.add(info)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
         service.appDecision(request)
         val tracked = trackedSpan()
-        val trackedContext = checkNotNull(tracked.spanContext)
+        val trackedContext = tracked.spanContext
         service.set(trackedContext)
         service.appDecision(request)
         val untracked = untrackedContext()
@@ -270,7 +273,7 @@ internal class NetworkSpanParentServiceImplTest {
 
     @Test
     fun `the decision of the most recently registered app provider applies`() {
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
         val chosen = NetworkSpanParent.parent(untrackedContext())
         service.setAppProvider { chosen }
         assertSame(chosen, service.appDecision(request))
@@ -281,8 +284,19 @@ internal class NetworkSpanParentServiceImplTest {
         service.set(untrackedContext())
         service.setAppProvider { info -> checkNotNull(info.currentParent) }
         assertSame(service.currentParent(), service.appDecision(request))
+        service.setAppProvider { NetworkSpanParent.NoParent }
+        assertSame(NetworkSpanParent.NoParent, service.appDecision(request))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun `deprecated decision constants are the same instances`() {
+        assertSame(NetworkSpanParent.NoParent, NetworkSpanParent.NO_PARENT)
+        assertSame(NetworkSpanParent.UseDefault, NetworkSpanParent.USE_DEFAULT)
         service.setAppProvider { NetworkSpanParent.NO_PARENT }
-        assertSame(NetworkSpanParent.NO_PARENT, service.appDecision(request))
+        assertSame(NetworkSpanParent.NoParent, service.appDecision(request))
+        service.setAppProvider { NetworkSpanParent.USE_DEFAULT }
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
     }
 
     @Test
@@ -291,8 +305,8 @@ internal class NetworkSpanParentServiceImplTest {
         val failure = IllegalStateException("provider failed")
         service.setAppProvider { throw failure }
 
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
 
         val warning = errorHandler.warningMessages.single()
         assertEquals("Network span parent provider threw an exception", warning.msg)
@@ -305,14 +319,14 @@ internal class NetworkSpanParentServiceImplTest {
     @Test
     fun `an app provider that returns null is treated as the default`() {
         service.setAppProvider { javaNull() }
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
     }
 
     @Test
     fun `invalid IDs from the app provider are treated as the default and warned about once`() {
         val context = untrackedContext()
         val invalid = listOf(
-            NetworkSpanParent.parent(FakeSpanContext()),
+            NetworkSpanParent.parent(invalidEmbraceSpanContext),
             object : NetworkSpanParent {
                 override val traceId = "4BF92F3577B34DA6A3CE929D0E0E4736"
                 override val spanId = "00f067aa0ba902b7"
@@ -322,7 +336,7 @@ internal class NetworkSpanParentServiceImplTest {
         )
         invalid.forEach { decision ->
             service.setAppProvider { decision }
-            assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+            assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
         }
         assertEquals(1, errorHandler.warningMessages.size)
     }
@@ -347,7 +361,7 @@ internal class NetworkSpanParentServiceImplTest {
                 override val spanId: String? = null
             }
         }
-        assertSame(NetworkSpanParent.USE_DEFAULT, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, service.appDecision(request))
     }
 
     @Test
@@ -357,11 +371,11 @@ internal class NetworkSpanParentServiceImplTest {
         service.setAppProvider {
             calls++
             nested = service.appDecision(request)
-            NetworkSpanParent.NO_PARENT
+            NetworkSpanParent.NoParent
         }
 
-        assertSame(NetworkSpanParent.NO_PARENT, service.appDecision(request))
-        assertSame(NetworkSpanParent.USE_DEFAULT, nested)
+        assertSame(NetworkSpanParent.NoParent, service.appDecision(request))
+        assertSame(NetworkSpanParent.UseDefault, nested)
         assertEquals(1, calls)
     }
 
@@ -370,7 +384,7 @@ internal class NetworkSpanParentServiceImplTest {
         val context = untrackedContext()
         service.setAppProvider {
             thread { service.set(context) }.join(1000)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
 
         service.appDecision(request)
@@ -382,7 +396,7 @@ internal class NetworkSpanParentServiceImplTest {
         service = NetworkSpanParentServiceImpl(spanService, errorHandler, telemetryService, 0) { userSessionId }
         service.setAppProvider {
             Thread.sleep(1)
-            NetworkSpanParent.USE_DEFAULT
+            NetworkSpanParent.UseDefault
         }
         val request = MutableHttpRequestInfoImpl("GET", "https://example.com/cart?token=secret")
         repeat(2) { service.appDecision(request) }
@@ -396,7 +410,7 @@ internal class NetworkSpanParentServiceImplTest {
 
     @Test
     fun `app provider calls within the threshold are not reported`() {
-        service.setAppProvider { NetworkSpanParent.USE_DEFAULT }
+        service.setAppProvider { NetworkSpanParent.UseDefault }
         service.appDecision(request)
 
         assertTrue(errorHandler.warningMessages.isEmpty())
@@ -409,7 +423,7 @@ internal class NetworkSpanParentServiceImplTest {
 
     private fun currentParentSpanId(): String? = service.currentParent()?.spanId
 
-    private fun untrackedContext(): SpanContext = checkNotNull(FakeEmbraceSdkSpan.started().spanContext)
+    private fun untrackedContext(): SpanContext = FakeEmbraceSdkSpan.started().spanContext
 
     private fun trackedSpan(): FakeEmbraceSdkSpan = FakeEmbraceSdkSpan.started().also(spanService::addKnownSpan)
 

@@ -154,6 +154,41 @@ class OkHttpRemoteConfigSourceTest {
     }
 
     @Test
+    fun `a config over the size limit is a failed fetch`() {
+        val body = Buffer()
+        GzipSink(body).buffer().use {
+            it.writeUtf8("""{"threshold":1""")
+            it.writeUtf8(" ".repeat(4 * 1024 * 1024))
+            it.writeUtf8("""}""")
+        }
+        assertTrue(body.size < 100 * 1024)
+
+        val (cfg, request) = executeRequest(
+            MockResponse().setResponseCode(200).setBody(body),
+        )
+        assertConfigRequestReceived(request)
+        assertConfigResponseNotDeserialized(cfg)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `a config just under the size limit parses`() {
+        val body = Buffer()
+        GzipSink(body).buffer().use {
+            val prefix = """{"threshold":1"""
+            it.writeUtf8(prefix)
+            it.writeUtf8(" ".repeat(3 * 1024 * 1024 - prefix.length - 1))
+            it.writeUtf8("""}""")
+        }
+
+        val (cfg, request) = executeRequest(
+            MockResponse().setResponseCode(200).setBody(body),
+        )
+        assertConfigRequestReceived(request)
+        assertEquals(1, cfg?.threshold)
+    }
+
+    @Test
     fun `test etag header respected`() {
         val etagValue = "attempt_1"
         val (cfg, request) = executeRequest(
@@ -173,6 +208,52 @@ class OkHttpRemoteConfigSourceTest {
         assertConfigRequestReceived(secondRequest)
         assertEquals(etagValue, secondRequest?.getHeader("If-None-Match"))
         assertConfigResponseNotDeserialized(secondCfg)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `an etag that cannot be sent as a request header is not replayed`() {
+        listOf("café", "a\u0001b", "a".repeat(257)).forEach { etag ->
+            executeRequest(
+                MockResponse().setResponseCode(200)
+                    .setBody(configResponseBuffer.copy())
+                    .addHeaderLenient("etag", etag),
+            )
+            val (cfg, request) = executeRequest(
+                MockResponse().setResponseCode(200).setBody(configResponseBuffer.copy()),
+            )
+            assertConfigRequestReceived(request)
+            assertNull(request?.getHeader("If-None-Match"))
+            assertConfigResponseDeserialized(cfg)
+        }
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `an etag on an error response does not replace the stored etag`() {
+        executeRequest(
+            MockResponse().setResponseCode(200)
+                .setBody(configResponseBuffer)
+                .setHeader("etag", "attempt_1"),
+        )
+        executeRequest(
+            MockResponse().setResponseCode(500)
+                .setHeader("etag", "attempt_2"),
+        )
+        val (_, request) = executeRequest(MockResponse().setResponseCode(304))
+        assertConfigRequestReceived(request)
+        assertEquals("attempt_1", request?.getHeader("If-None-Match"))
+    }
+
+    @Test
+    fun `an initial etag that cannot be sent is dropped and the fetch retried`() {
+        source.setInitialEtag("café")
+        val (cfg, request) = executeRequest(
+            MockResponse().setResponseCode(200).setBody(configResponseBuffer),
+        )
+        assertConfigRequestReceived(request)
+        assertNull(request?.getHeader("If-None-Match"))
+        assertConfigResponseDeserialized(cfg)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 

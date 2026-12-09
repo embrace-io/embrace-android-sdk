@@ -33,7 +33,7 @@ internal class SimpleSessionFixture(
 
     val resource: EnvelopeResource = EnvelopeResource(
         appVersion = "3.14.2",
-        appFramework = AppFramework.NATIVE,
+        appFramework = AppFramework.Native,
         buildId = "5b3a1c9e-2f4d-4f7a-9c1b-8d6e0f2a7b41",
         appEcosystemId = "io.embrace.exampleapp",
         buildType = "release",
@@ -132,7 +132,7 @@ internal class SimpleSessionFixture(
 
     private fun EmbraceSdkSpan.populate(index: Int) {
         repeat(attributesPerSpan) { attribute ->
-            addAttribute("work.attribute.$attribute", "work-attribute-value-$index-$attribute")
+            setAttribute("work.attribute.$attribute", "work-attribute-value-$index-$attribute")
         }
         addEvent(
             name = "work-progressed-$index",

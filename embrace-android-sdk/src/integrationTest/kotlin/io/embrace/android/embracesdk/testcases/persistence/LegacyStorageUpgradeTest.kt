@@ -77,7 +77,7 @@ internal class LegacyStorageUpgradeTest(
                 shutdownSdkWithIncompleteSession()
             },
         )
-        moveToLegacyLayout(SdkDir.REMOTE_CONFIG, SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
+        moveToLegacyLayout(SdkDir.RemoteConfig, SdkDir.TelemetryPendingSessionParts)
         val deadPart = deadSessionPart()
 
         testRule.runTest(
@@ -88,11 +88,11 @@ internal class LegacyStorageUpgradeTest(
                 writeLegacyFile("embrace_payloads/${fakeLogStoredTelemetryMetadata.filename}", legacyLogPayload())
             },
             testCaseAction = {
-                assertEquals(LastRunEndState.CRASH, embrace.lastRunEndState)
+                assertEquals(LastRunEndState.Crash, embrace.lastRunEndState)
                 assertEquals(7, testRule.services.configService.sessionBehavior.getMaxUserSessionProperties())
             },
             assertAction = {
-                val resurrected = getSessionEnvelopes(1, ProcessState.FOREGROUND).single()
+                val resurrected = getSessionEnvelopes(1, ProcessState.Foreground).single()
                 assertEquals(deadPart.sessionPartId, resurrected.getSessionPartId())
                 val log = getLogEnvelopes(1).single().data.logs?.single()
                 assertEquals(LEGACY_LOG_BODY, log?.body)
@@ -117,7 +117,7 @@ internal class LegacyStorageUpgradeTest(
             },
             testCaseAction = {
                 assertEquals(emptyList<File>(), leftBehind)
-                assertEquals(LastRunEndState.CRASH, embrace.lastRunEndState)
+                assertEquals(LastRunEndState.Crash, embrace.lastRunEndState)
             },
             assertAction = {
                 val session = getSessionEnvelopes(1, assertOrdering = false).single()
@@ -183,12 +183,12 @@ internal class LegacyStorageUpgradeTest(
             setupAction = { fakeNetworkConnectivityService.connectivityStatus = ConnectivityStatus.None },
             testCaseAction = {
                 awaitDeleted(File(ctx.filesDir, "embrace"))
-                val moved = testSdkStorage(ctx).path(SdkDir.TELEMETRY_READY) / legacyLogFile.name
+                val moved = testSdkStorage(ctx).path(SdkDir.TelemetryReady) / legacyLogFile.name
                 assertTrue(moved.toFile().exists())
             },
         )
         testRule.runTest(
-            testCaseAction = { assertEquals(LastRunEndState.CLEAN_EXIT, embrace.lastRunEndState) },
+            testCaseAction = { assertEquals(LastRunEndState.CleanExit, embrace.lastRunEndState) },
             assertAction = {
                 val log = getLogEnvelopes(1).single().data.logs?.single()
                 assertEquals(LEGACY_LOG_BODY, log?.body)
@@ -202,7 +202,7 @@ internal class LegacyStorageUpgradeTest(
     }
 
     private fun awaitMigrationMarker() {
-        val marker = testSdkStorage(ctx).path(SdkDir.INSTALL_STATE) / SdkStorageLayout.ORDINALS_FILE_NAME
+        val marker = testSdkStorage(ctx).path(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME
         waitUntilConditionMet(dataProvider = { marker.toFile().exists() }, condition = { it })
     }
 
@@ -293,7 +293,7 @@ internal class LegacyStorageUpgradeTest(
     }
 
     private fun deadSessionPart(): SessionPartDirectory {
-        val parts = checkNotNull(legacyDir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS).listFiles())
+        val parts = checkNotNull(legacyDir(SdkDir.TelemetryPendingSessionParts).listFiles())
         return checkNotNull(SessionPartDirectory.fromDirName(parts.single().name))
     }
 

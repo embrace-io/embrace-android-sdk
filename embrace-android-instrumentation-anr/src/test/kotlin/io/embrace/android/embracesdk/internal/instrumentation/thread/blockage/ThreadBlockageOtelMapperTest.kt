@@ -13,6 +13,7 @@ import io.opentelemetry.kotlin.semconv.JvmAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import kotlin.random.Random
@@ -105,7 +106,7 @@ internal class ThreadBlockageOtelMapperTest {
 
     @Test
     fun `map completed interval`() {
-        val span = listOf(completedInterval).map { mapIntervalToSpan(it, clock, random) }.single()
+        val span = mapInterval(completedInterval)
         span.assertCommonOtelCharacteristics()
         assertEquals(END_TIME_MS, span.endTimeNanos?.nanosToMillis())
         assertEquals("0", span.attributes?.findAttribute(EmbAnrAttributes.INTERVAL_CODE)?.data)
@@ -119,7 +120,7 @@ internal class ThreadBlockageOtelMapperTest {
 
     @Test
     fun `map in progress interval`() {
-        val span = listOf(inProgressInterval).map { mapIntervalToSpan(it, clock, random) }.single()
+        val span = mapInterval(inProgressInterval)
         span.assertCommonOtelCharacteristics()
 
         assertEquals(clock.now().millisToNanos(), span.endTimeNanos)
@@ -137,7 +138,7 @@ internal class ThreadBlockageOtelMapperTest {
 
     @Test
     fun `map cleared interval`() {
-        val span = listOf(clearedInterval).map { mapIntervalToSpan(it, clock, random) }.single()
+        val span = mapInterval(clearedInterval)
         span.assertCommonOtelCharacteristics()
         assertEquals("1", span.attributes?.findAttribute(EmbAnrAttributes.INTERVAL_CODE)?.data)
         assertEquals(0, span.events?.size)
@@ -145,7 +146,7 @@ internal class ThreadBlockageOtelMapperTest {
 
     @Test
     fun `map limited sample`() {
-        val span = listOf(intervalWithLimitedSample).map { mapIntervalToSpan(it, clock, random) }.single()
+        val span = mapInterval(intervalWithLimitedSample)
         span.assertCommonOtelCharacteristics()
         assertEquals("0", span.attributes?.findAttribute(EmbAnrAttributes.INTERVAL_CODE)?.data)
 
@@ -163,17 +164,14 @@ internal class ThreadBlockageOtelMapperTest {
 
     @Test
     fun `truncated stack shows the pre-truncated frame count`() {
-        val span = listOf(completedIntervalWithTruncatedSample).map {
-            mapIntervalToSpan(
-                it,
-                clock,
-                random,
-            )
-        }.single()
+        val span = mapInterval(completedIntervalWithTruncatedSample)
         val events = checkNotNull(span.events)
         assertEquals(2, events.size)
         assertSampleMapped(events[1], truncatedSecondSample)
     }
+
+    private fun mapInterval(interval: ThreadBlockageInterval): Span =
+        mapIntervalToSpan(interval, clock, generateId(16, random), generateId(8, random))
 
     private fun Span.assertCommonOtelCharacteristics() {
         assertNotNull(traceId)
@@ -181,8 +179,22 @@ internal class ThreadBlockageOtelMapperTest {
         assertEquals("0000000000000000", parentSpanId)
         assertEquals("emb-thread-blockage", name)
         assertEquals(START_TIME_MS, startTimeNanos?.nanosToMillis())
-        assertNotEquals(Span.Status.ERROR, status)
+        assertNotEquals(Span.Status.Error, status)
         assertEquals("perf.thread_blockage", attributes?.findAttribute("emb.type")?.data)
+    }
+
+    @Test
+    fun `generateId matches format-based hex encoding`() {
+        listOf(0, 1, 42, 12345).forEach { seed ->
+            listOf(16, 8).forEach { numBytes ->
+                val id = generateId(numBytes, Random(seed))
+                val expectedBytes = ByteArray(numBytes).also { Random(seed).nextBytes(it) }
+                val expected = expectedBytes.joinToString("") { "%02x".format(it) }
+                assertEquals(numBytes * 2, id.length)
+                assertTrue(id.all { it in '0'..'9' || it in 'a'..'f' })
+                assertEquals(expected, id)
+            }
+        }
     }
 
     private fun assertSampleMapped(event: SpanEvent, sample: ThreadBlockageSample) {

@@ -22,11 +22,11 @@ internal class StorageTelemetryTest {
     @Test
     fun `counts nested telemetry and ignores files outside the sdk dirs`() {
         val storage = createSdkStorage(fsRule.fileSystem, dataDir / "no_backup", errorHandler)
-        write(storage.dir(SdkDir.REMOTE_CONFIG) / "config", 3)
-        write(storage.dir(SdkDir.INSTALL_STATE) / "crash_marker", 5)
-        write(storage.dir(SdkDir.TELEMETRY_READY) / "payload", 7)
-        write(storage.dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS) / "part" / "spans" / "span", 11)
-        write(storage.dir(SdkDir.TELEMETRY_LOG_ENVELOPES) / "envelope", 13)
+        write(storage.dir(SdkDir.RemoteConfig) / "config", 3)
+        write(storage.dir(SdkDir.InstallState) / "crash_marker", 5)
+        write(storage.dir(SdkDir.TelemetryReady) / "payload", 7)
+        write(storage.dir(SdkDir.TelemetryPendingSessionParts) / "part" / "spans" / "span", 11)
+        write(storage.dir(SdkDir.TelemetryLogEnvelopes) / "envelope", 13)
         write(storage.root / "layout_version", 100)
         write(dataDir / "no_backup" / "app_file", 1000)
         write(dataDir / "cache" / "app_cache", 10000)

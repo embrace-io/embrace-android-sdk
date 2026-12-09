@@ -17,5 +17,5 @@ interface NavigationTrackingService : NavigationTrackingInitListener {
     /**
      * Writes the attributes from every registered source to [sink]; called by the instrumentation that records screen transitions.
      */
-    fun collectScreenAttributes(sink: (key: String, value: String) -> Unit)
+    fun collectScreenAttributes(sink: (key: String, value: Any) -> Unit)
 }

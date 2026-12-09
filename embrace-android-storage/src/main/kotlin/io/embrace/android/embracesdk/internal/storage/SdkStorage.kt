@@ -56,7 +56,7 @@ fun createSdkStorage(fileSystem: FileSystem, noBackupFilesDir: Path, errorHandle
 fun SdkStorage.lazyFile(dir: SdkDir): Lazy<File> = lazy { dir(dir).toFile() }
 
 /**
- * Whether this directory is, or is in, [SdkDir.TELEMETRY].
+ * Whether this directory is, or is in, [SdkDir.Telemetry].
  */
 internal val SdkDir.isTelemetry: Boolean
-    get() = generateSequence(this, SdkDir::parent).any { it == SdkDir.TELEMETRY }
+    get() = generateSequence(this, SdkDir::parent).any { it == SdkDir.Telemetry }

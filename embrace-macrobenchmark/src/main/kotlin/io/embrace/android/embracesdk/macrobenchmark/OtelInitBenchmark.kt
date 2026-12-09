@@ -11,6 +11,7 @@ import androidx.benchmark.perfetto.PerfettoConfig
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import io.embrace.android.embracesdk.benchmark.capture.CaptureProfile
+import io.embrace.android.embracesdk.benchmark.endpoint.LocalEmbraceEndpointRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +26,9 @@ internal class OtelInitBenchmark(otelSdkMode: OtelSdkMode) {
     @get:Rule
     val otelSdkModeRule = OtelSdkModeRule(otelSdkMode)
 
+    @get:Rule
+    val endpointRule = LocalEmbraceEndpointRule()
+
     @OptIn(ExperimentalBenchmarkConfigApi::class, ExperimentalPerfettoCaptureApi::class, ExperimentalMetricApi::class)
     @Test
     fun otelInit() {
@@ -37,7 +41,7 @@ internal class OtelInitBenchmark(otelSdkMode: OtelSdkMode) {
                 TraceSectionMetric("emb-otel-logger-init", mode = TraceSectionMetric.Mode.Sum),
             ),
             iterations = ITERATIONS,
-            experimentalConfig = ExperimentalConfig(perfettoConfig = PerfettoConfig.Text(CaptureProfile.APP_ONLY.traceConfig)),
+            experimentalConfig = ExperimentalConfig(perfettoConfig = PerfettoConfig.Text(CaptureProfile.AppOnly.traceConfig)),
             startupMode = StartupMode.COLD,
             setupBlock = {
                 device.executeShellCommand("pm clear $packageName")

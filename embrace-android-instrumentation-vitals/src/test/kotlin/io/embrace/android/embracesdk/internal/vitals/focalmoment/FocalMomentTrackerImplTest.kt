@@ -239,7 +239,7 @@ internal class FocalMomentTrackerImplTest {
     }
 
     @Test
-    fun `each focal moment emits one start and one end, with the input that opened it and how it ended`() {
+    fun `each focal moment emits one start and one end, a touch-down's window starting at its event and a move's when it opened`() {
         val downMs = nowMs()
         tracker.touchDown(eventTime = downMs - 20) // occurred 20ms before it was processed
         tracker.touchEnd()
@@ -251,12 +251,13 @@ internal class FocalMomentTrackerImplTest {
             inputEventUptimeMs = downMs - 20,
             inputProcessedUptimeMs = downMs,
         )
-        assertEquals(listOf(opened), starts)
+        assertEquals("the start keeps when the moment opened", listOf(opened), starts)
         assertTrue("a settled moment hasn't ended yet", ends.isEmpty())
 
         tracker.screenStop() // ends it, settled at the frame
         assertEquals(
-            FocalMomentEnd(FocalMomentType.Interaction, FocalOutcome.Settled, start, 0L, start + 16.ms, reported = false),
+            "the window starts at the touch-down's event, its epoch 20ms back from the clock's 0",
+            FocalMomentEnd(FocalMomentType.Interaction, FocalOutcome.Settled, start - 20.ms, -20L, start + 16.ms, reported = false),
             ends.single(),
         )
 
@@ -265,6 +266,7 @@ internal class FocalMomentTrackerImplTest {
         tracker.screenStop() // and a screen change interrupts it at its last activity
         assertFalse("a move carries no input timing", starts.last().hasInput)
         assertEquals(FocalMomentStart.NO_INPUT, starts.last().inputEventUptimeMs)
+        assertEquals("nor is it back-dated to the earlier touch-down", starts.last().openedUptimeNanos, ends.last().startUptimeNanos)
         assertEquals(FocalOutcome.Interrupted, ends.last().outcome)
         assertEquals(start + 170.ms, ends.last().endUptimeNanos)
         assertEquals(2, starts.size)
@@ -314,13 +316,13 @@ internal class FocalMomentTrackerImplTest {
     }
 
     @Test
-    fun `an in-flight frame back-dates the start to its render dispatch, but ends at its visible vsync`() {
-        tracker.touchDown(nowMs()) // focal moment opens here, at start (the touch-down)
+    fun `an in-flight frame back-dates the start to its render dispatch, even before the touch-down, but ends at its visible vsync`() {
+        tracker.touchDown(nowMs() - 10) // focal moment opens here, at start, for a touch-down that occurred 10ms earlier
         tracker.touchEnd() // finger up -> tight threshold
 
         // A frame already being rendered when the user touched: its render was dispatched 30ms before the
-        // touch-down and it became visible 10ms after. It's part of the moment in full, so the moment must
-        // cover the whole render — back-dated to the dispatch — while ending at the visible vsync.
+        // moment opened (20ms before the touch-down) and it became visible 10ms after. It's part of the moment in full, so the
+        // moment must cover the whole render — back-dated past the touch-down to the dispatch — while ending at the visible vsync.
         redraw(
             vsyncNanos = start + 10.ms, // becomes visible 10ms in
             frameDispatchNanos = start - 30.ms, // render dispatched 30ms before the touch

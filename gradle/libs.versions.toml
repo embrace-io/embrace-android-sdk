@@ -21,7 +21,7 @@ wire = "7.2.2"
 okio = "3.18.2"
 # The Gradle plugin must stay on the okio OkHttp 4 brings: Gradle 8.0.2 build scripts can't read newer okio metadata.
 # Dependabot can't tell this apart from okio, so it will propose bumps to this version too: close those PRs.
-okioGradlePlugin = "3.6.0"
+okioGradlePlugin = "3.18.2"
 profileinstaller = "1.4.1"
 okhttp = "4.12.1"
 firebase = "26.0.2"

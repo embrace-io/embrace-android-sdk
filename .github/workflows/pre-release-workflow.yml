@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       rc_version:
-        description: 'Version to release. Specify <major.minor>.0, e.g. 7.1.0 (use the Upload Artifacts workflow for hotfixes). A new branch called "release/<version>" will be created where the release-specific changes will be committed.'
+        description: 'Version to release. Specify <major.minor>.0, e.g. 7.1.0, or a prerelease of it, e.g. 10.0.0-beta01 (use the Upload Artifacts workflow for later prereleases, the final release after a prerelease, and hotfixes). A new branch called "release/<major.minor>.0" will be created where the release-specific changes will be committed.'
         required: true
 
 jobs:
@@ -21,9 +21,9 @@ jobs:
         env:
           RC_VERSION: ${{ inputs.rc_version }}
         run: |
-          # Later jobs check out release/<major.minor>.0, so only .0 releases can be cut here.
-          if [[ ! "$RC_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.0$ ]]; then
-            echo "rc_version must be <major.minor>.0, got '$RC_VERSION'. Use the Upload Artifacts workflow for hotfixes."
+          # Only <major.minor>.0 or its prereleases can be cut here; create-release-branch validates the suffix.
+          if [[ ! "${RC_VERSION%%-*}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.0$ ]]; then
+            echo "::error::rc_version must be <major.minor>.0 or a prerelease of it, got '$RC_VERSION'. Use the Upload Artifacts workflow for hotfixes."
             exit 1
           fi
           NEXT_VERSION="${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + 1)).0"
@@ -44,7 +44,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    needs: resolve-next-version
+    needs: [resolve-next-version, create-release-branch]
     uses: $/.github/workflows/bump-snapshot-version.yml
     with:
       next_version: ${{ needs.resolve-next-version.outputs.next_version }}
@@ -55,16 +55,6 @@ jobs:
       contents: write
     needs: create-release-branch
     uses: $/.github/workflows/upload-artifacts-to-maven-central.yml # zizmor: ignore[secrets-inherit]
-    with:
-      rc_version: ${{ inputs.rc_version }}
-    secrets: inherit
-
-  publish-api-docs:
-    name: Publish API docs and record SDK version
-    permissions:
-      contents: write
-    needs: upload-artifacts-to-sonatype
-    uses: $/.github/workflows/publish-api-docs.yml # zizmor: ignore[secrets-inherit]
     with:
       rc_version: ${{ inputs.rc_version }}
     secrets: inherit

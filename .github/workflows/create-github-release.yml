@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       rc_version:
-        description: 'Version to release. Specify <major.minor.patch>, e.g. 7.1.2. The tag must already exist.'
+        description: 'Version to release. Specify <major.minor.patch>, e.g. 7.1.2, or <major.minor>.0-(alpha|beta|rc)NN, e.g. 10.0.0-beta01. The tag must already exist.'
         required: true
       changelog:
         description: 'Changelog entry in markdown, starting with the "### <version>" heading. Trigger via the gh CLI so newlines are preserved.'
@@ -24,13 +24,24 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/release-version.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Validate changelog entry
         env:
           RC_VERSION: ${{ inputs.rc_version }}
           CHANGELOG: ${{ inputs.changelog }}
         run: |
-          if [[ ! "$RC_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::rc_version must be <major.minor.patch>, got '$RC_VERSION'"
+          if [[ ! -x scripts/release-version.sh ]]; then
+            echo "::error::scripts/release-version.sh is missing on ${GITHUB_REF_NAME}. Run this workflow from main."
+            exit 1
+          fi
+          if ! scripts/release-version.sh validate "$RC_VERSION"; then
+            echo "::error::rc_version must be <major.minor.patch> or <major.minor>.0-(alpha|beta|rc)NN, got '$RC_VERSION'"
             exit 1
           fi
           printf '%s\n' "$CHANGELOG" | tr -d '\r' > entry.md
@@ -64,7 +75,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RC_VERSION: ${{ inputs.rc_version }}
         run: |
+          prerelease_flags=()
+          if [[ "$RC_VERSION" == *-* ]]; then
+            prerelease_flags=(--prerelease --latest=false)
+          fi
           gh release create "$RC_VERSION" \
               --verify-tag \
               --title "$RC_VERSION" \
-              --notes-file notes.md
+              --notes-file notes.md \
+              "${prerelease_flags[@]}"

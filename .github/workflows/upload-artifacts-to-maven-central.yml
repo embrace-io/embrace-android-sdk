@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       rc_version:
-        description: 'Version to create new RC for. Specify <major.minor.patch>, e.g. 7.1.2'
+        description: 'Version to publish from release/<major.minor>.0. Specify <major.minor.patch>, e.g. 7.1.2, or <major.minor>.0-(alpha|beta|rc)NN, e.g. 10.0.0-beta02. Also records the SDK version and, for stable versions, publishes the API docs.'
         required: true
 
 permissions:
@@ -32,16 +32,26 @@ jobs:
           git config --global user.name 'embrace-ci[bot]'
           git config --global user.email 'embrace-ci@users.noreply.github.com'
 
+      # The release branch may not have the helper, so use this ref's copy.
+      - name: Checkout release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: release-tooling
+          sparse-checkout: scripts/release-version.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Extract base version (major.minor.0)
         id: base_version
         env:
           RC_VERSION: ${{ inputs.rc_version }}
         run: |
-          if [[ ! "$RC_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "rc_version must be <major.minor.patch>, got '$RC_VERSION'"
-            exit 1
-          fi
-          base_version=$(echo "$RC_VERSION" | cut -d. -f1,2).0
+          # Moved out of the workspace because the next checkout clears it.
+          mv release-tooling/scripts/release-version.sh "$RUNNER_TEMP/release-version.sh" ||
+            { echo "::error::scripts/release-version.sh is missing on ${GITHUB_REF_NAME}. Run this workflow from main."; exit 1; }
+          rm -rf release-tooling
+          "$RUNNER_TEMP/release-version.sh" validate "$RC_VERSION"
+          base_version=$("$RUNNER_TEMP/release-version.sh" base "$RC_VERSION")
           echo "base_version=$base_version" >> $GITHUB_OUTPUT
 
       - name: Checkout
@@ -50,30 +60,31 @@ jobs:
           ref: release/${{ steps.base_version.outputs.base_version }}
           persist-credentials: true
 
-      # Hotfixes reuse the release/X.Y.0 branch, so the version needs bumping before publishing.
+      # release/X.Y.0 is reused for later versions; its version only moves forward.
       - name: Set version in gradle.properties
         env:
           RC_VERSION: ${{ inputs.rc_version }}
+          BASE_VERSION: ${{ steps.base_version.outputs.base_version }}
           RELEASE_BRANCH: release/${{ steps.base_version.outputs.base_version }}
         run: |
           current_version=$(sed -n -r "s#^version=(.*)#\1#p" gradle.properties)
-          if [[ ! "$current_version" =~ ^([0-9]+\.[0-9]+)\.([0-9]+)$ ]]; then
-            echo "Unexpected version '$current_version' in gradle.properties on ${RELEASE_BRANCH}"
+          if ! current_base=$("$RUNNER_TEMP/release-version.sh" base "$current_version" 2>/dev/null) ||
+            [[ "$current_base" != "$BASE_VERSION" ]]; then
+            echo "::error::Unexpected version '${current_version}' in gradle.properties on ${RELEASE_BRANCH}"
             exit 1
           fi
-          current_minor=${BASH_REMATCH[1]}
-          current_patch=${BASH_REMATCH[2]}
-          [[ "$RC_VERSION" =~ ^([0-9]+\.[0-9]+)\.([0-9]+)$ ]]
-          if [[ "$current_minor" != "${BASH_REMATCH[1]}" ]] || (( 10#$current_patch > 10#${BASH_REMATCH[2]} )); then
-            echo "Refusing to change version from ${current_version} to ${RC_VERSION} on ${RELEASE_BRANCH}"
+          order=$("$RUNNER_TEMP/release-version.sh" compare "$current_version" "$RC_VERSION")
+          if [[ "$order" == 1 ]]; then
+            echo "::error::Refusing to move ${RELEASE_BRANCH} back from ${current_version} to ${RC_VERSION}. Versions only go forward: alpha < beta < rc < X.Y.0 < X.Y.1."
             exit 1
           fi
           sed -i -r "s#^version=.*#version=${RC_VERSION}#" gradle.properties
           if ! grep -qx "version=${RC_VERSION}" gradle.properties; then
-            echo "Failed to set version=${RC_VERSION} in gradle.properties"
+            echo "::error::Failed to set version=${RC_VERSION} in gradle.properties"
             exit 1
           fi
-          if [[ `git status --porcelain` ]]; then
+          changes=$(git status --porcelain gradle.properties)
+          if [[ -n "$changes" ]]; then
             git add gradle.properties
             git commit -m "CI/CD: change version to be released: ${RC_VERSION}"
             git push origin HEAD:${RELEASE_BRANCH}
@@ -101,3 +112,13 @@ jobs:
           git push origin :refs/tags/${RC_VERSION}
           git tag -f ${RC_VERSION}
           git push origin --tags
+
+  publish-api-docs:
+    name: Publish API docs and record SDK version
+    permissions:
+      contents: write
+    needs: release
+    uses: $/.github/workflows/publish-api-docs.yml # zizmor: ignore[secrets-inherit]
+    with:
+      rc_version: ${{ inputs.rc_version }}
+    secrets: inherit

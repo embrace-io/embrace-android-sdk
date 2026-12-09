@@ -8,16 +8,20 @@
 
 repo_url="https://github.com/${GITHUB_REPOSITORY:-embrace-io/embrace-android-sdk}"
 
-version="${1:-$(sed -n -E 's/^version=(.*)-SNAPSHOT$/\1/p; s/^version=([^-]*)$/\1/p' gradle.properties)}"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Error: invalid version '$version'" >&2; exit 1; }
+version="${1:-$(sed -n -E 's/^version=//p' gradle.properties)}"
+version="${version%-SNAPSHOT}"
+"$(dirname "$0")/release-version.sh" validate "$version"
+stable_version="${version%%-*}"
+tags=$(git tag --list '[0-9]*.[0-9]*.[0-9]*')
 
-# Release tags live on release branches and are not reachable from main, so pick the highest tag below this version.
+# Release tags live on release branches and are not reachable from main, so pick the highest stable tag below
+# this version, so a prerelease's entry also covers earlier prereleases of that version.
 prior_version=$(
-  { git tag --list '[0-9]*.[0-9]*.[0-9]*'; echo "$version"; } \
+  { echo "$tags"; echo "$stable_version"; } \
     | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
     | sort -uV \
-    | grep -B1 -x -F "$version" \
-    | grep -v -x -F "$version" || true
+    | grep -B1 -x -F "$stable_version" \
+    | grep -v -x -F "$stable_version" || true
 )
 [[ -n "$prior_version" ]] || { echo "Error: no release tag found before $version" >&2; exit 1; }
 

@@ -44,6 +44,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.GZIPOutputStream
 
 /**
@@ -106,17 +107,23 @@ internal class LegacyStorageUpgradeTest(
     @Test
     fun `a 9x install's telemetry is in place before the SDK reads it`() {
         val legacyDirs = listOf("embrace_payloads", "embrace_cache").map { File(ctx.filesDir, it) }
-        var leftBehind: List<File>? = null
+        val leftBehind = AtomicReference<List<File>>()
+        val awaited = CountDownLatch(1)
         testRule.runTest(
             setupAction = {
                 writeLegacyFile("embrace/embrace_crash_marker", "1".toByteArray())
                 writeLegacyFile("embrace_payloads/${fakeLogStoredTelemetryMetadata.filename}", legacyLogPayload())
                 writeLegacyFile("embrace_payloads/${fakeSessionStoredTelemetryMetadata.filename}", legacySessionPayload())
                 writeLegacyFile("embrace_cache/${fakeCachedSessionStoredTelemetryMetadata.filename}", legacySessionPayload())
-                awaitLegacyTelemetryMigration = { leftBehind = legacyDirs.filter(File::exists) }
+                // the SDK calls this on its workers, so the test case waits for the first call before asserting
+                awaitLegacyTelemetryMigration = {
+                    leftBehind.compareAndSet(null, legacyDirs.filter(File::exists))
+                    awaited.countDown()
+                }
             },
             testCaseAction = {
-                assertEquals(emptyList<File>(), leftBehind)
+                assertTrue(awaited.await(5, TimeUnit.SECONDS))
+                assertEquals(emptyList<File>(), leftBehind.get())
                 assertEquals(LastRunEndState.Crash, embrace.lastRunEndState)
             },
             assertAction = {

@@ -3,7 +3,7 @@
 Conventions and rules for AI coding agents and human contributors. Distilled from `CONTRIBUTING.md`, `buildSrc/`,
 `config/detekt/`, `.editorconfig`, module READMEs and build scripts; update this file when those change.
 
-> **Last update**: November 19 2026.
+> **Last update**: December 1 2026.
 
 ## Project Overview
 
@@ -92,6 +92,8 @@ Formatting and style are enforced by detekt (`config/detekt/`, zero tolerance), 
 - Kotlin only. Internal code lives in `io.embrace.android.embracesdk.internal.*`; public API in non-`internal` packages.
 - Prefer `internal` visibility. Mark technically-visible internal APIs with `@InternalApi`.
 - Public APIs: prefer interfaces over concrete classes/constructors, and keep the surface minimal.
+- Extension functions for a class live in a file named after it, `<Class>Ext.kt` (for example `ClockExt.kt`,
+  `EnvelopeExt.kt`).
 - **The SDK must not crash.** Program defensively; anything thrown must be caught before it reaches the consumer.
 - **Concurrency**: no coroutines. Use `BackgroundWorker` (`embrace-android-infra`, wrapping
   `ScheduledExecutorService`) and `WorkerThreadPool`.

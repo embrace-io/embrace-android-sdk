@@ -6,19 +6,22 @@ import io.embrace.android.embracesdk.internal.arch.datasource.DataSourceImpl
 import io.embrace.android.embracesdk.internal.arch.limits.NoopLimitStrategy
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 
-class LeakDetectionDataSource(args: InstrumentationArgs) :
-    DataSourceImpl(
-        args,
-        limitStrategy = NoopLimitStrategy,
-        "leak-detection",
-    ),
-    SessionPartEndListener {
-
+class LeakDetectionDataSource internal constructor(
+    args: InstrumentationArgs,
     /**
      * Visible so that tests can drive tracking and reclamation directly, rather than depending on real Activity
-     * lifecycle callbacks and real collections.
+     * lifecycle callbacks and real collections, and supplied by them to control the GC count it reads.
      */
-    internal val leakDetector = LeakDetector(args.clock, args.errorHandler)
+    internal val leakDetector: LeakDetector,
+) : DataSourceImpl(
+    args,
+    limitStrategy = NoopLimitStrategy,
+    "leak-detection",
+),
+    SessionPartEndListener {
+
+    constructor(args: InstrumentationArgs) :
+        this(args, LeakDetector(args.clock, args.errorHandler))
 
     private val webViewLeakDetectionEnabled = args.configService.config.autoDataCapture.webViewLeakDetectionEnabled
 
@@ -39,6 +42,8 @@ class LeakDetectionDataSource(args: InstrumentationArgs) :
         webViewLeakDetectionEnabled,
     )
 
+    private var previousReportedCycleCount = 0L
+
     override fun onDataCaptureEnabled() {
         callbacks.subscribe()
         leakDetector.start()
@@ -51,15 +56,25 @@ class LeakDetectionDataSource(args: InstrumentationArgs) :
     }
 
     /**
-     * Encodes every currently-tracked suspect into one session attribute, back-attributed to whichever session part
-     * originally tracked each one closed - see [encodeLeakSuspects]. Nothing is written when there is nothing to report,
-     * rather than setting an empty attribute on every session part.
+     * Writes the GC cycles every currently-tracked suspect survived since the previous report as one session attribute,
+     * and the close times of those confirmed since then as another - see [encodeLeakSuspects] and [encodeLeakCandidates].
+     * Both are back-attributed to whichever session part originally tracked each suspect closed. Nothing is written for an
+     * attribute with nothing to report, rather than setting an empty one on every session part.
      */
     override fun onPreSessionEnd() {
-        val encoded = encodeLeakSuspects(leakDetector.suspects())
-        if (encoded.isNotEmpty()) {
+        // read once, so that no collection falls between this report and the baseline for the next one
+        val cycleCount = leakDetector.currentGcCycleCount()
+        val suspects = leakDetector.suspects(previousReportedCycleCount, cycleCount)
+        previousReportedCycleCount = cycleCount
+        addIfNotEmpty(EmbSessionAttributes.EMB_MEMORY_LEAK_SUSPECTS, encodeLeakSuspects(suspects))
+        val candidates = encodeLeakCandidates(suspects, clock.now(), leakDetector.takeDropped())
+        addIfNotEmpty(EmbSessionAttributes.EMB_MEMORY_LEAK_CANDIDATES, candidates)
+    }
+
+    private fun addIfNotEmpty(key: String, value: String) {
+        if (value.isNotEmpty()) {
             captureTelemetry {
-                addSessionPartAttribute(EmbSessionAttributes.EMB_MEMORY_LEAK_SUSPECTS, encoded)
+                addSessionPartAttribute(key, value)
             }
         }
     }

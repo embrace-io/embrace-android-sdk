@@ -42,7 +42,7 @@ jobs:
     runs-on: ${{ needs.environment.outputs.where }}
     timeout-minutes: ${{ fromJSON(needs.environment.outputs.job-timeout) }}
     env:
-      ORG_GRADLE_PROJECT_embrace.testTaskTimeoutMinutes: ${{ needs.environment.outputs.test-timeout }}
+      ORG_GRADLE_PROJECT_embraceTestTaskTimeoutMinutes: ${{ needs.environment.outputs.test-timeout }}
     strategy:
       matrix:
         gradle-task: ['build', 'bundleReleaseExampleApp', 'test']

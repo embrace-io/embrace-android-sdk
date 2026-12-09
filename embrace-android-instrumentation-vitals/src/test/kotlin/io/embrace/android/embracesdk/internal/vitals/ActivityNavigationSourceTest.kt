@@ -6,7 +6,7 @@ import org.junit.Test
 
 internal class ActivityNavigationSourceTest {
 
-    private val callbacks = FakeFocalInteractionCallbacks()
+    private val callbacks = FakeSignalListener()
     private val source = ActivityNavigationSource(callbacks)
 
     @Test

@@ -7,7 +7,11 @@ plugins {
 android {
     namespace = "io.embrace.android.benchmark"
     // the app's: the endpoint's MockWebServer brings the app's OkHttp, which requires it
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         minSdk = 24

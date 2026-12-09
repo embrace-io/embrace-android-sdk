@@ -21,11 +21,11 @@ fun Project.testHeapSize(): String = if (path in LARGE_TEST_MODULES) "2g" else "
 
 /**
  * Upper bound on a single Test task. The slowest (plugin integration tests) takes ~7 min on CI, so
- * a hang fails fast and names the stuck task instead of running until the CI job timeout. Slower machines,
- * can raise this with the `embrace.testTaskTimeoutMinutes` property.
+ * a hang fails fast and names the stuck task instead of running until the CI job timeout. Slower machines
+ * can raise this with the `embraceTestTaskTimeoutMinutes` property.
  */
 fun Project.testTaskTimeout(): Provider<Duration> =
-    providers.gradleProperty("embrace.testTaskTimeoutMinutes")
+    providers.gradleProperty("embraceTestTaskTimeoutMinutes")
         .map { Duration.ofMinutes(it.toLong()) }
         .orElse(Duration.ofMinutes(15))
 

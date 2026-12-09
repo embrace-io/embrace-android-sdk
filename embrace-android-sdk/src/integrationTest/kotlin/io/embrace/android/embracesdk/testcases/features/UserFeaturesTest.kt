@@ -54,6 +54,29 @@ internal class UserFeaturesTest(
     }
 
     @Test
+    fun `last user identifier set before start replaces the persisted one on the first session`() {
+        testRule.runTest(
+            setupAction = {
+                seedPersistedSdkState {
+                    userId = "persistedId"
+                }
+            },
+            preSdkStartAction = {
+                embrace.userIdentifier = "ignored"
+                embrace.userIdentifier = "u1"
+            },
+            testCaseAction = {
+                recordSession {
+                    assertEquals("u1", embrace.userIdentifier)
+                }
+            },
+            assertAction = {
+                getSingleSessionEnvelope().assertUserId("u1")
+            }
+        )
+    }
+
+    @Test
     fun `user identifier stays out of prefs`() {
         testRule.runTest(
             testCaseAction = {

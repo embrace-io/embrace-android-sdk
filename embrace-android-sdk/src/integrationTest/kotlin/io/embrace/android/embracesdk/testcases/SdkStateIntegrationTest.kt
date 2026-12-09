@@ -86,6 +86,7 @@ internal class SdkStateIntegrationTest(
         private const val LOG_2 = "${TEST_PREFIX}2"
         private const val LOG_3 = "${TEST_PREFIX}3"
         private const val COMPLETED_SPAN = "${TEST_PREFIX}completed"
+        private const val USER_ID = "${TEST_PREFIX}user"
         private const val RESOURCE_ATTR_KEY = "${TEST_PREFIX}resource"
         private const val RESOURCE_ATTR_VALUE = "value"
         private const val TEST_SUBDIR_NAME = "emb_test_dir"
@@ -162,6 +163,7 @@ internal class SdkStateIntegrationTest(
                 assertEquals(calls.startMs.millisToNanos(), span.startTimeNanos)
                 assertEquals(calls.endMs.millisToNanos(), span.endTimeNanos)
                 assertEquals("value", span.attributes?.findAttributeValue("key"))
+                assertEquals(USER_ID, getSingleSessionEnvelope().metadata?.userId)
                 assertEquals(
                     calls.experimentRecords,
                     testRule.services.experimentTrackingService.getRecords(),
@@ -846,6 +848,7 @@ internal class SdkStateIntegrationTest(
             )
             embrace.untrackFeatureFlag("flag-a", endMs)
             embrace.untrackFeatureFlags(listOf("flag-b"), endMs)
+            embrace.userIdentifier = USER_ID
             return embrace.recordCompletedSpan(
                 name = COMPLETED_SPAN,
                 startTimeMs = startMs,
@@ -882,8 +885,6 @@ internal class SdkStateIntegrationTest(
             assertFalse(embrace.removeUserSessionProperty("key"))
             embrace.endUserSession()
             embrace.removeUserSessionEventListener { }
-            embrace.userIdentifier = "user-id"
-            embrace.userIdentifier = null
             embrace.addBreadcrumb("breadcrumb")
             embrace.appReady()
             embrace.activityLoaded(activity)

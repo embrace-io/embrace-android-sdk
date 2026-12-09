@@ -4,18 +4,18 @@ enum class PayloadType(
     val value: String,
     val filenameComponent: String,
 ) {
-    SESSION("ux.session", "session"),
-    LOG("sys.log", "log"),
-    JVM_CRASH("sys.android.crash", "crash"),
-    NATIVE_CRASH("sys.android.native_crash", "native"),
-    REACT_NATIVE_CRASH("sys.android.react_native_crash", "react"),
-    FLUTTER_EXCEPTION("sys.flutter_exception", "flutter"),
-    AEI("sys.exit", "aei"),
-    EXCEPTION("sys.exception", "exception"),
-    NETWORK_CAPTURE("sys.network_capture", "network"),
-    SDK_ERROR("sys.internal", "internal"),
-    ATTACHMENT("attachment", "attachment"),
-    UNKNOWN("unknown", "unknown"),
+    Session("ux.session", "session"),
+    Log("sys.log", "log"),
+    JvmCrash("sys.android.crash", "crash"),
+    NativeCrash("sys.android.native_crash", "native"),
+    ReactNativeCrash("sys.android.react_native_crash", "react"),
+    FlutterException("sys.flutter_exception", "flutter"),
+    Aei("sys.exit", "aei"),
+    Exception("sys.exception", "exception"),
+    NetworkCapture("sys.network_capture", "network"),
+    SdkError("sys.internal", "internal"),
+    Attachment("attachment", "attachment"),
+    Unknown("unknown", "unknown"),
     ;
 
     companion object {
@@ -23,9 +23,9 @@ enum class PayloadType(
         private val filenameMap = PayloadType.entries.associateBy { it.filenameComponent }
 
         fun fromValue(value: String?): PayloadType {
-            return PayloadType.entries.firstOrNull { it.value == value } ?: UNKNOWN
+            return PayloadType.entries.firstOrNull { it.value == value } ?: Unknown
         }
 
-        fun fromFilenameComponent(component: String): PayloadType = filenameMap[component] ?: UNKNOWN
+        fun fromFilenameComponent(component: String): PayloadType = filenameMap[component] ?: Unknown
     }
 }

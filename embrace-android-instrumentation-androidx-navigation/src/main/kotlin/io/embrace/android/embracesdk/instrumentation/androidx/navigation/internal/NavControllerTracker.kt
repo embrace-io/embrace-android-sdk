@@ -72,7 +72,7 @@ internal class NavControllerTracker(
             synchronized(tracked) {
                 if (tracked.screenOpen) {
                     tracked.screenOpen = false
-                    stopScreen(tracked.activityId, clock.now(), ScreenStop.Reason.HIDDEN)
+                    stopScreen(tracked.activityId, clock.now(), ScreenStop.Reason.Hidden)
                 }
             }
         }
@@ -129,16 +129,16 @@ internal class NavControllerTracker(
             eventBus.emit(NavigationSignal.KEY, ScreenChanged(activityId, name, timestampMs))
             synchronized(tracked) {
                 if (tracked.screenOpen) {
-                    stopScreen(activityId, timestampMs, ScreenStop.Reason.NAVIGATED)
+                    stopScreen(activityId, timestampMs, ScreenStop.Reason.Navigated)
                 }
                 tracked.screenOpen = true
-                eventBus.emit(ScreenStart.KEY, ScreenStart(name, ScreenSource.NAVIGATION, activityId, timestampMs))
+                eventBus.emit(ScreenStart.KEY, ScreenStart(name, ScreenSource.Navigation, activityId, timestampMs))
             }
         }
     }
 
     private fun stopScreen(activityId: Int, timestampMs: Long, reason: ScreenStop.Reason) {
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.NAVIGATION, activityId, timestampMs, reason))
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, activityId, timestampMs, reason))
     }
 
     private fun findNavController(activity: Activity): NavController? {

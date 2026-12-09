@@ -2,12 +2,15 @@ package io.embrace.android.embracesdk.benchmark.fakes
 
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.Severity
-import io.embrace.android.embracesdk.internal.api.SdkApi
-import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
+import io.embrace.android.embracesdk.api.SdkApi
+import io.embrace.android.embracesdk.context.SpanContext
+import io.embrace.android.embracesdk.logs.LogDsl
+import io.embrace.android.embracesdk.network.NetworkRequestDsl
+import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import java.lang.reflect.Proxy
 
 /**
@@ -20,7 +23,7 @@ import java.lang.reflect.Proxy
 internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdkApi() {
 
     val breadcrumbs: MutableList<String> = mutableListOf()
-    val networkRequests: MutableList<EmbraceNetworkRequest> = mutableListOf()
+    val networkRequests: MutableList<FakeNetworkRequest> = mutableListOf()
     val spans: MutableList<FakeEmbraceSpan> = mutableListOf()
     val logs: MutableList<Log> = mutableListOf()
     val userSessionProperties: MutableMap<String, String> = mutableMapOf()
@@ -35,32 +38,37 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
         breadcrumbs += message
     }
 
-    override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) {
-        networkRequests += networkRequest
+    override fun recordNetworkRequest(
+        url: String,
+        httpMethod: HttpMethod,
+        startTimeMs: Long,
+        endTimeMs: Long,
+        action: NetworkRequestDsl.() -> Unit,
+    ) {
+        networkRequests += FakeNetworkRequest(url, httpMethod, startTimeMs, endTimeMs).apply(action)
     }
 
     override fun startSpan(
         name: String,
-        parent: EmbraceSpan?,
+        parent: SpanContext?,
         startTimeMs: Long?,
         autoTerminationMode: AutoTerminationMode,
-    ): EmbraceSpan = newSpan(name, parent, autoTerminationMode, startTimeMs)
+        configure: (SpanStartDsl.() -> Unit)?,
+    ): EmbraceSpan = newSpan(name, parent as? EmbraceSpan, autoTerminationMode, startTimeMs)
 
     override fun <T> recordSpan(
         name: String,
-        parent: EmbraceSpan?,
-        attributes: Map<String, String>,
-        events: List<EmbraceSpanEvent>,
+        parent: SpanContext?,
         autoTerminationMode: AutoTerminationMode,
-        code: () -> T,
+        configure: (SpanStartDsl.() -> Unit)?,
+        code: (EmbraceSpan) -> T,
     ): T {
-        check(events.isEmpty()) { "FakeSdkApi does not model the events passed to recordSpan" }
-        val span = newSpan(name, parent, autoTerminationMode, startTimeMs = null)
-        attributes.forEach(span::addAttribute)
+        val span = newSpan(name, parent as? EmbraceSpan, autoTerminationMode, startTimeMs = null)
+        configure?.invoke(span)
         try {
-            return code().also { span.stop() }
+            return code(span).also { span.end() }
         } catch (exc: Throwable) {
-            span.stop(ErrorCode.FAILURE)
+            span.end(ErrorCode.Failure)
             throw exc
         }
     }
@@ -70,28 +78,31 @@ internal class FakeSdkApi(private val clock: () -> Long) : SdkApi by throwingSdk
         return true
     }
 
-    override fun logInfo(message: String) {
-        logs += Log(Severity.INFO, message)
+    override fun logMessage(
+        message: String,
+        severity: Severity,
+        attributes: Map<String, Any>,
+        action: (LogDsl.() -> Unit)?,
+    ) {
+        logs += Log(severity, message, attributes).apply { action?.invoke(this) }
     }
 
-    override fun logWarning(message: String) {
-        logs += Log(Severity.WARNING, message)
-    }
-
-    override fun logError(message: String) {
-        logs += Log(Severity.ERROR, message)
-    }
-
-    override fun logException(throwable: Throwable, severity: Severity, properties: Map<String, Any>, message: String?) {
-        logs += Log(severity, message ?: throwable.message.orEmpty(), properties, throwable)
-    }
-
-    data class Log(
+    class Log(
         val severity: Severity,
         val message: String,
-        val properties: Map<String, Any> = emptyMap(),
-        val throwable: Throwable? = null,
-    )
+        val properties: Map<String, Any>,
+    ) : LogDsl {
+        var throwable: Throwable? = null
+        var stacktraceElements: Array<StackTraceElement>? = null
+
+        override fun setException(throwable: Throwable) {
+            this.throwable = throwable
+        }
+
+        override fun setCustomStacktrace(stacktraceElements: Array<StackTraceElement>) {
+            this.stacktraceElements = stacktraceElements
+        }
+    }
 
     private fun newSpan(
         name: String,

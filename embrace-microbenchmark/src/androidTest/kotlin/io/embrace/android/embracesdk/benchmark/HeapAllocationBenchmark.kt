@@ -108,9 +108,9 @@ class HeapAllocationBenchmark(private val otelSdkMode: OtelSdkMode) {
 
     private fun complexSpan(): EmbraceSpan = newSpan().apply {
         start()
-        updateName("complex.operation")
+        setName("complex.operation")
         repeat(COMPLEX_SPAN_ATTRIBUTES) { i ->
-            addAttribute("complex.attribute.key.$i", "complex-attribute-value-$i")
+            setAttribute("complex.attribute.key.$i", "complex-attribute-value-$i")
         }
         repeat(COMPLEX_SPAN_EVENTS) { i ->
             addEvent(name = "complex-span-event-$i", attributes = freshAttributes(EVENT_ATTRIBUTES))
@@ -123,7 +123,7 @@ class HeapAllocationBenchmark(private val otelSdkMode: OtelSdkMode) {
     private fun minimalLog(index: Int) {
         destination.addLog(
             schemaType = SchemaType.Log(TelemetryAttributes()),
-            severity = LogSeverity.INFO,
+            severity = LogSeverity.Info,
             message = "user reached the checkout screen $index",
         )
     }
@@ -131,7 +131,7 @@ class HeapAllocationBenchmark(private val otelSdkMode: OtelSdkMode) {
     private fun complexLog(index: Int) {
         destination.addLog(
             schemaType = SchemaType.Log(TelemetryAttributes(customAttributes = freshAttributes(COMPLEX_LOG_ATTRIBUTES))),
-            severity = LogSeverity.WARNING,
+            severity = LogSeverity.Warning,
             message = "checkout flow failed at the payment step for order $index with a retryable gateway error",
             isPrivate = true,
         )

@@ -49,10 +49,10 @@ object PersistenceScenarios {
         id = "browse_feed",
         description = "6 feed pages, each opening one item",
     ) {
-        embrace.addUserSessionProperty("user.tier", "free", PropertyScope.USER_SESSION)
+        embrace.addUserSessionProperty("user.tier", "free", PropertyScope.UserSession)
 
         repeat(6) { page ->
-            embrace.recordSpan("feed-page-load", attributes = mapOf("feed.page" to page.toString())) {
+            embrace.recordSpan("feed-page-load", configure = { setAttribute("feed.page", page.toString()) }) {
                 recordRequest("https://api.example.com/v1/feed?page=$page")
                 repeat(4) { index ->
                     recordRequest("https://cdn.example.com/thumb/$page-$index.webp", bytesReceived = 24_000)
@@ -63,7 +63,7 @@ object PersistenceScenarios {
 
             // user reads the page, then opens one item from it
             advanceTime(1_400)
-            embrace.recordSpan("item-detail-load", attributes = mapOf("item.id" to "$page-2")) {
+            embrace.recordSpan("item-detail-load", configure = { setAttribute("item.id", "$page-2") }) {
                 recordRequest("https://api.example.com/v1/items/$page-2")
                 recordRequest("https://cdn.example.com/hero/$page-2.webp", bytesReceived = 180_000)
                 advanceTime(220)
@@ -77,10 +77,10 @@ object PersistenceScenarios {
         id = "checkout_flow",
         description = "checkout with a failed payment and a successful retry",
     ) {
-        embrace.addUserSessionProperty("user.tier", "member", PropertyScope.USER_SESSION)
-        embrace.addUserSessionProperty("cart.currency", "GBP", PropertyScope.USER_SESSION)
+        embrace.addUserSessionProperty("user.tier", "member", PropertyScope.UserSession)
+        embrace.addUserSessionProperty("cart.currency", "GBP", PropertyScope.UserSession)
 
-        embrace.recordSpan("cart-load", attributes = mapOf("cart.items" to "3")) {
+        embrace.recordSpan("cart-load", configure = { setAttribute("cart.items", "3") }) {
             recordRequest("https://api.example.com/v1/cart")
             advanceTime(240)
         }
@@ -95,20 +95,18 @@ object PersistenceScenarios {
         advanceTime(3_500)
 
         embrace.recordSpan("payment-submit") {
-            recordRequest("https://pay.example.com/v1/charge", method = HttpMethod.POST, statusCode = 503)
-            embrace.logWarning("payment gateway unavailable, retrying")
+            recordRequest("https://pay.example.com/v1/charge", method = HttpMethod.Post, statusCode = 503)
+            embrace.logMessage("payment gateway unavailable, retrying", Severity.Warning)
             advanceTime(1_400)
-            recordRequest("https://pay.example.com/v1/charge", method = HttpMethod.POST)
+            recordRequest("https://pay.example.com/v1/charge", method = HttpMethod.Post)
             advanceTime(900)
         }
         embrace.addBreadcrumb("payment accepted")
 
         // the receipt fails to render from cache, which the app handles and logs
-        embrace.logException(
-            IOException("receipt cache miss"),
-            severity = Severity.WARNING,
-            properties = mapOf("order.id" to "A-99213"),
-        )
+        embrace.logMessage("receipt cache miss", Severity.Warning, mapOf("order.id" to "A-99213")) {
+            setException(IOException("receipt cache miss"))
+        }
         advanceTime(2_500)
 
         embrace.recordSpan("order-confirmation-load") {
@@ -123,7 +121,7 @@ object PersistenceScenarios {
         description = "session interrupted four times by leaving and returning to the app",
     ) {
         repeat(4) { visit ->
-            embrace.recordSpan("screen-load", attributes = mapOf("screen.name" to "inbox")) {
+            embrace.recordSpan("screen-load", configure = { setAttribute("screen.name", "inbox") }) {
                 recordRequest("https://api.example.com/v1/messages?since=$visit")
                 advanceTime(170)
             }
@@ -142,10 +140,10 @@ object PersistenceScenarios {
         id = "long_engaged_session",
         description = "~36 screens with a break in the middle",
     ) {
-        embrace.addUserSessionProperty("user.tier", "member", PropertyScope.USER_SESSION)
+        embrace.addUserSessionProperty("user.tier", "member", PropertyScope.UserSession)
 
         repeat(18) { step ->
-            embrace.recordSpan("screen-load", attributes = mapOf("screen.name" to "category-$step")) {
+            embrace.recordSpan("screen-load", configure = { setAttribute("screen.name", "category-$step") }) {
                 recordRequest("https://api.example.com/v1/categories/$step")
                 repeat(3) { index ->
                     recordRequest("https://cdn.example.com/thumb/$step-$index.webp", bytesReceived = 24_000)
@@ -160,7 +158,7 @@ object PersistenceScenarios {
         backgroundAndReturn(ms = 1_500)
 
         repeat(18) { step ->
-            embrace.recordSpan("screen-load", attributes = mapOf("screen.name" to "saved-$step")) {
+            embrace.recordSpan("screen-load", configure = { setAttribute("screen.name", "saved-$step") }) {
                 recordRequest("https://api.example.com/v1/saved/$step")
                 advanceTime(180)
             }

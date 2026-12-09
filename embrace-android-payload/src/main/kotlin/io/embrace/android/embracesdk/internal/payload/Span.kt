@@ -61,17 +61,17 @@ data class Span(
     /**
      * The status of the span. Can be one of 'Unset', 'Error', or 'Ok'
      *
-     * Values: UNSET,ERROR,OK
+     * Values: Unset,Error,Ok
      */
     @Serializable
     enum class Status(val value: String) {
         @SerialName("Unset")
-        UNSET("Unset"),
+        Unset("Unset"),
 
         @SerialName("Error")
-        ERROR("Error"),
+        Error("Error"),
 
         @SerialName("Ok")
-        OK("Ok"),
+        Ok("Ok"),
     }
 }

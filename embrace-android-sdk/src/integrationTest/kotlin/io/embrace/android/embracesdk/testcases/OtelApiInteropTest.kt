@@ -61,7 +61,7 @@ internal class OtelApiInteropTest(
     }
 
     private fun EmbraceActionInterface.recordKotlinApiTelemetry() {
-        val otel = embrace.getOpenTelemetryKotlin()
+        val otel = embrace.getOpenTelemetry()
         val span = otel.tracerProvider.getTracer(TRACER_NAME).startSpan(SPAN) {
             setStringAttribute(ATTR_KEY, ATTR_VALUE)
         }
@@ -81,10 +81,10 @@ internal class OtelApiInteropTest(
      */
     private fun EmbraceActionInterface.recordEmbraceApiTelemetry() {
         val span = checkNotNull(embrace.startSpan(SPAN))
-        span.addAttribute(ATTR_KEY, ATTR_VALUE)
+        span.setAttribute(ATTR_KEY, ATTR_VALUE)
         span.addEvent(EVENT, attributes = mapOf(ATTR_KEY to ATTR_VALUE))
-        embrace.logMessage(LOG, Severity.INFO, mapOf(ATTR_KEY to ATTR_VALUE))
-        span.stop()
+        embrace.logMessage(LOG, Severity.Info, mapOf(ATTR_KEY to ATTR_VALUE))
+        span.end()
     }
 
     private fun assertTelemetryExported(action: EmbraceActionInterface.() -> Unit) {

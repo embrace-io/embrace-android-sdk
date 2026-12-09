@@ -27,7 +27,7 @@ internal class LeakDetectionDataSourceTest {
     fun setUp() {
         gcCycleCount = 2L
         args = FakeInstrumentationArgs(RuntimeEnvironment.getApplication())
-        val detector = LeakDetector(args.clock, args.errorHandler, args.versionChecker) { gcCycleCount.toString() }
+        val detector = LeakDetector(args.clock, args.errorHandler) { gcCycleCount.toString() }
         dataSource = LeakDetectionDataSource(args, detector)
 
         // nothing is tracked unless the detector is running, and this is how it is started in production
@@ -71,9 +71,11 @@ internal class LeakDetectionDataSourceTest {
         assertNull("a reopened suspect is no longer reported", encoded())
     }
 
-    private fun encoded(): String? = args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_SUSPECTS]
+    private fun encoded(): String? =
+        args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_SUSPECTS] as? String
 
-    private fun candidates(): String? = args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_CANDIDATES]
+    private fun candidates(): String? =
+        args.destination.attributes[EmbSessionAttributes.EMB_MEMORY_LEAK_CANDIDATES] as? String
 
     @Test
     fun `a suspect past the tracked-suspect cap is reported as dropped in the next candidates attribute`() {

@@ -11,19 +11,19 @@ internal class StartupReportTest {
     fun `the window source is described when every trace has the same one`() {
         assertTrue(
             report(
-                startupMetrics(source = StartupWindow.Source.SDK_START),
-            ).contains("source: ${StartupWindow.Source.SDK_START.description}\n"),
+                startupMetrics(source = StartupWindow.Source.SdkStart),
+            ).contains("source: ${StartupWindow.Source.SdkStart.description}\n"),
         )
         assertTrue(
             report(
-                startupMetrics(source = StartupWindow.Source.COMPOSED),
-            ).contains("source: ${StartupWindow.Source.COMPOSED.description}\n"),
+                startupMetrics(source = StartupWindow.Source.Composed),
+            ).contains("source: ${StartupWindow.Source.Composed.description}\n"),
         )
     }
 
     @Test
     fun `traces with different window sources are called out, one without a window as a question mark`() {
-        val text = report(startupMetrics(source = StartupWindow.Source.SDK_START), startupMetrics(windowMs = null))
+        val text = report(startupMetrics(source = StartupWindow.Source.SdkStart), startupMetrics(windowMs = null))
         assertTrue(
             text.contains(
                 "source: MIXED sources across traces: ['?', 'emb-sdk-start'] — do not compare iterations across sources\n",
@@ -51,7 +51,7 @@ internal class StartupReportTest {
     @Test
     fun `a canonical section no trace has reads as not in these traces`() {
         val text = report(startupMetrics())
-        assertTrue(lines(text).contains("  ${"  ↳ emb-huc-init".padEnd(60)}${"-- not in these traces --".padStart(41)}"))
+        assertTrue(lines(text).contains("  ${"  ↳ emb-load-instrumentation".padEnd(60)}${"-- not in these traces --".padStart(41)}"))
     }
 
     @Test
@@ -112,19 +112,19 @@ internal class StartupReportTest {
     @Test
     fun `every trace's health is counted, and each that isn't ok is listed with what it lost and the guidance once`() {
         val lossy = traceHealth(
-            verdict = TraceHealth.Verdict.LOSSY,
+            verdict = TraceHealth.Verdict.Lossy,
             losses = listOf(TraceHealth.StatCounter("traced_buf_data_loss_overwrite", 1, 12)),
         )
         val text = report(startupMetrics(), startupMetrics(health = lossy), startupMetrics(health = lossy))
         assertTrue(lines(text).contains("trace health: 1/3 ok, 2 lossy"))
         assertTrue(lines(text).contains("  ${"iter001_x".padEnd(52)}${"lossy".padEnd(11)}traced_buf_data_loss_overwrite[1]=12"))
-        assertEquals(1, lines(text).count { it == "  lossy (2): ${TraceHealth.Verdict.LOSSY.guidance}" })
+        assertEquals(1, lines(text).count { it == "  lossy (2): ${TraceHealth.Verdict.Lossy.guidance}" })
     }
 
     @Test
     fun `a wrap counted as loss is named as such, and traces whose stats predate their data are counted`() {
         val text = report(
-            startupMetrics(health = traceHealth(verdict = TraceHealth.Verdict.LOSSY, lossCountersReported = false, bufferWraps = 3)),
+            startupMetrics(health = traceHealth(verdict = TraceHealth.Verdict.Lossy, lossCountersReported = false, bufferWraps = 3)),
             startupMetrics(health = traceHealth(lossCountersReported = false)),
             startupMetrics(health = traceHealth(statsAfterData = false)),
         )
@@ -152,7 +152,7 @@ internal class StartupReportTest {
             startupMetrics(
                 sections = mapOf("emb-modules-init" to 99.0),
                 windowMs = null,
-                health = traceHealth(verdict = TraceHealth.Verdict.UNUSABLE),
+                health = traceHealth(verdict = TraceHealth.Verdict.Unusable),
             ),
         )
         assertTrue(lines(text).contains("trace health: 1/2 ok, 1 unusable"))
@@ -162,7 +162,7 @@ internal class StartupReportTest {
 
     @Test
     fun `traces with no scheduling data say so instead of reading as zero`() {
-        val none = traceHealth(scheduling = TraceHealth.SchedulingCoverage.NONE)
+        val none = traceHealth(scheduling = TraceHealth.SchedulingCoverage.None)
         val all = report(startupMetrics(health = none), startupMetrics(health = none))
         assertTrue(lines(all).contains("  none: these traces hold no scheduling data, as the capture records none."))
         assertFalse(all.contains("iterations contended"))
@@ -175,8 +175,8 @@ internal class StartupReportTest {
     @Test
     fun `scheduling that starts inside the window is flagged and not judged, and an unknown start is judged but noted`() {
         val text = report(
-            startupMetrics(waitMs = 5.0, health = traceHealth(scheduling = TraceHealth.SchedulingCoverage.PARTIAL)),
-            startupMetrics(health = traceHealth(scheduling = TraceHealth.SchedulingCoverage.UNKNOWN)),
+            startupMetrics(waitMs = 5.0, health = traceHealth(scheduling = TraceHealth.SchedulingCoverage.Partial)),
+            startupMetrics(health = traceHealth(scheduling = TraceHealth.SchedulingCoverage.Unknown)),
         )
         val partial = lines(text).single { it.startsWith("  iter000_x") }
         assertTrue(partial, partial.endsWith("  PARTIAL: scheduling starts inside the window"))

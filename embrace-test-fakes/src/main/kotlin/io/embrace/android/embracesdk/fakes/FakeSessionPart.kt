@@ -13,9 +13,9 @@ fun fakeSessionPartToken(): SessionPartToken = SessionPartToken(
     sessionPartId = "fakeSessionPartId",
     userSessionId = "fakeUserSessionId",
     startTime = 160000000000L,
-    processState = ProcessState.FOREGROUND,
+    processState = ProcessState.Foreground,
     isColdStart = true,
-    startType = LifeEventType.STATE,
+    startType = LifeEventType.State,
     userSessionPartIndex = 1,
     sessionPartNumber = 1,
 )

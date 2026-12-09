@@ -25,8 +25,8 @@ class AndroidxProcessLifecycleTracker(
     private var listener: ProcessStateListener? = null
 
     override fun getProcessState(): ProcessState = when {
-        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) -> ProcessState.FOREGROUND
-        else -> ProcessState.BACKGROUND
+        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) -> ProcessState.Foreground
+        else -> ProcessState.Background
     }
 
     @Volatile

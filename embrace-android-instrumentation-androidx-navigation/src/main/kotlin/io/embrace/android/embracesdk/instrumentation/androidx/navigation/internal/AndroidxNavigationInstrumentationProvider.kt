@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.instrumentation.androidx.navigation.internal
 
 import android.app.Activity
+import io.embrace.android.embracesdk.annotation.InternalApi
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.InstrumentationProvider
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSource
@@ -15,6 +16,7 @@ import io.embrace.android.embracesdk.internal.arch.navigation.getId
 /**
  * Initializes androidx navigation tracking instrumentation
  */
+@InternalApi
 public class AndroidxNavigationInstrumentationProvider : InstrumentationProvider {
 
     override fun register(args: InstrumentationArgs): DataSourceFactory<DataSource> = {

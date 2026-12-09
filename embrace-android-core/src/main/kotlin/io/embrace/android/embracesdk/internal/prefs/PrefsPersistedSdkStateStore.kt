@@ -29,22 +29,18 @@ class PrefsPersistedSdkStateStore(
 ) : PersistedSdkStateStore {
 
     private val hostedSdkVersionKey: String? = when (appFramework) {
-        AppFramework.REACT_NATIVE -> KEY_REACT_NATIVE_SDK_VERSION
-        AppFramework.UNITY -> KEY_UNITY_SDK_VERSION
-        AppFramework.FLUTTER -> KEY_FLUTTER_SDK_VERSION
-        AppFramework.NATIVE -> null
+        AppFramework.ReactNative -> KEY_REACT_NATIVE_SDK_VERSION
+        AppFramework.Unity -> KEY_UNITY_SDK_VERSION
+        AppFramework.Flutter -> KEY_FLUTTER_SDK_VERSION
+        AppFramework.Native -> null
     }
 
     private val hostedPlatformVersionKey: String? = when (appFramework) {
-        AppFramework.REACT_NATIVE -> KEY_REACT_NATIVE_VERSION
-        AppFramework.UNITY -> KEY_UNITY_VERSION
-        AppFramework.FLUTTER -> KEY_DART_SDK_VERSION
-        AppFramework.NATIVE -> null
+        AppFramework.ReactNative -> KEY_REACT_NATIVE_VERSION
+        AppFramework.Unity -> KEY_UNITY_VERSION
+        AppFramework.Flutter -> KEY_DART_SDK_VERSION
+        AppFramework.Native -> null
     }
-
-    private val unityBuildIdKey: String? = KEY_UNITY_BUILD_ID.takeIf { appFramework == AppFramework.UNITY }
-
-    private val javaScriptPatchKey: String? = KEY_JAVASCRIPT_PATCH.takeIf { appFramework == AppFramework.REACT_NATIVE }
 
     private val lock = Any()
 
@@ -88,8 +84,6 @@ class PrefsPersistedSdkStateStore(
             userSession = store.getStringMap(KEY_USER_SESSION)?.let(::decodeUserSession),
             hostedSdkVersion = hostedSdkVersionKey?.let(store::getString),
             hostedPlatformVersion = hostedPlatformVersionKey?.let(store::getString),
-            unityBuildIdNumber = unityBuildIdKey?.let(store::getString),
-            javaScriptPatchNumber = javaScriptPatchKey?.let(store::getString),
             rnBundleUrl = store.getString(KEY_RN_BUNDLE_URL),
             rnBundleId = store.getString(KEY_RN_BUNDLE_ID),
         )
@@ -118,12 +112,6 @@ class PrefsPersistedSdkStateStore(
         }
         hostedPlatformVersionKey?.let { key ->
             putIfChanged(previous.hostedPlatformVersion, state.hostedPlatformVersion) { putString(key, it) }
-        }
-        unityBuildIdKey?.let { key ->
-            putIfChanged(previous.unityBuildIdNumber, state.unityBuildIdNumber) { putString(key, it) }
-        }
-        javaScriptPatchKey?.let { key ->
-            putIfChanged(previous.javaScriptPatchNumber, state.javaScriptPatchNumber) { putString(key, it) }
         }
         putIfChanged(previous.rnBundleUrl, state.rnBundleUrl) { putString(KEY_RN_BUNDLE_URL, it) }
         putIfChanged(previous.rnBundleId, state.rnBundleId) { putString(KEY_RN_BUNDLE_ID, it) }
@@ -173,10 +161,8 @@ class PrefsPersistedSdkStateStore(
         const val KEY_LAST_ACTIVITY_TS = "emb.user_session_last_activity_ts"
         const val KEY_REACT_NATIVE_SDK_VERSION = "io.embrace.reactnative.sdk.version"
         const val KEY_REACT_NATIVE_VERSION = "io.embrace.reactnative.version"
-        const val KEY_JAVASCRIPT_PATCH = "io.embrace.javascript.patch"
         const val KEY_UNITY_SDK_VERSION = "io.embrace.unity.sdk.version"
         const val KEY_UNITY_VERSION = "io.embrace.unity.version"
-        const val KEY_UNITY_BUILD_ID = "io.embrace.unity.build.id"
         const val KEY_FLUTTER_SDK_VERSION = "io.embrace.flutter.sdk.version"
         const val KEY_DART_SDK_VERSION = "io.embrace.dart.sdk.version"
         const val KEY_RN_BUNDLE_URL = "io.embrace.jsbundle.url"

@@ -92,7 +92,7 @@ internal fun deadSessionPart(id: String, contents: PartContents): ScenarioSpec =
         "${contents.inFlightSpans} spans still running when the app instance dies",
 ) {
     repeat(contents.sessionProperties) { index ->
-        embrace.addUserSessionProperty("benchmark.property.$index", "value-$index", PropertyScope.USER_SESSION)
+        embrace.addUserSessionProperty("benchmark.property.$index", "value-$index", PropertyScope.UserSession)
     }
     repeat(contents.requests) { request ->
         val endMs = nowMs
@@ -107,9 +107,9 @@ internal fun deadSessionPart(id: String, contents: PartContents): ScenarioSpec =
         val endMs = nowMs
         val startMs = endMs - durationMs(span)
         embrace.startSpan("item-load", startTimeMs = startMs).apply {
-            spanAttributes(span).forEach { (key, value) -> addAttribute(key, value) }
+            spanAttributes(span).forEach { (key, value) -> setAttribute(key, value) }
             addEvent("item-fetched", startMs + durationMs(span) / 2, emptyMap())
-            stop(endTimeMs = endMs)
+            end(endTimeMs = endMs)
         }
     }
     repeat(contents.breadcrumbs) { breadcrumb ->
@@ -119,7 +119,7 @@ internal fun deadSessionPart(id: String, contents: PartContents): ScenarioSpec =
     // the uploads still running when the app instance dies, which it leaves behind as span snapshots
     repeat(contents.inFlightSpans) { upload ->
         embrace.startSpan("upload-photo", startTimeMs = nowMs).apply {
-            spanAttributes(upload).forEach { (key, value) -> addAttribute(key, value) }
+            spanAttributes(upload).forEach { (key, value) -> setAttribute(key, value) }
             addEvent("upload-started", nowMs, emptyMap())
         }
     }

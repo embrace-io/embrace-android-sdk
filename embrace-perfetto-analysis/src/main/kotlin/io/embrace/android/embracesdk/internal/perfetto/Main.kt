@@ -45,7 +45,7 @@ internal fun analyseTrace(args: Array<String>, fileSystem: FileSystem) {
         exitProcess(EXIT_BAD_TRACE)
     }
     val format = validateTrace(fileSystem, options.input)
-    if (format != TraceFormat.PERFETTO) {
+    if (format != TraceFormat.Perfetto) {
         System.err.println("${absolute(options.input)} is ${format.label}")
         exitProcess(EXIT_BAD_TRACE)
     }

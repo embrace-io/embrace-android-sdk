@@ -123,7 +123,7 @@ class HucLiteDataSourceTest {
 
         // 4 spans should be recorded, 1 should be dropped
         assertEquals(4, fakeTelemetryDestination.createdSpans.size)
-        assertEquals("huc_network_request" to AppliedLimitType.DROP, fakeTelemetryService.appliedLimits.first())
+        assertEquals("huc_network_request" to AppliedLimitType.Drop, fakeTelemetryService.appliedLimits.first())
     }
 
     @Test

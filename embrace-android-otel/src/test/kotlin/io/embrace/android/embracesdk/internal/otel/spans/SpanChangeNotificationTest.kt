@@ -9,10 +9,10 @@ import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.LinkType
-import io.embrace.android.embracesdk.internal.otel.apiMethodNames
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
+import io.embrace.android.embracesdk.internal.otel.inheritedApiMethodNames
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
-import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.getTracer
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -48,18 +48,27 @@ internal class SpanChangeNotificationTest(
 
     private val mutators: Map<String, EmbraceSdkSpan.() -> Unit> = mapOf(
         "start" to { start() },
-        "stop" to { stop() },
+        "end" to { end() },
+        "stop" to {
+            @Suppress("DEPRECATION")
+            stop()
+        },
         "stopWithErrorCode" to { stopWithErrorCode(ErrorCodeAttribute.Failure) },
         "discard" to { discard() },
-        "addEvent" to { addEvent("an-event") },
         "recordException" to { recordException(RuntimeException("boom")) },
         "addSystemEvent" to { addSystemEvent("a-system-event", null, null) },
-        "addAttribute" to { addAttribute("custom-key", "value") },
-        "addCustomAttribute" to { addCustomAttribute("custom-key", 1L) },
-        "addCustomEvent" to { addCustomEvent("an-event", null, mapOf("key" to true)) },
-        "updateName" to { updateName("renamed") },
-        "addLink" to { addLink(linkedSpanContext = linkTarget) },
-        "addCustomLink" to { addCustomLink(linkTarget, mapOf("key" to 2.0)) },
+        "setAttribute" to { setAttribute("custom-key", 1L) },
+        "addEvent" to { addEvent("an-event", null, mapOf("key" to true)) },
+        "addAttribute" to {
+            @Suppress("DEPRECATION")
+            addAttribute("custom-key", 1L)
+        },
+        "setName" to { setName("renamed") },
+        "updateName" to {
+            @Suppress("DEPRECATION")
+            updateName("renamed")
+        },
+        "addLink" to { addLink(linkTarget, mapOf("key" to 2.0)) },
         "addSystemLink" to { addSystemLink(linkTarget, LinkType.PreviousSessionPart) },
         "setSystemAttribute" to { setSystemAttribute("system-key-a", "value") },
         "addSystemAttribute" to { addSystemAttribute("system-key-b", "value") },
@@ -71,10 +80,15 @@ internal class SpanChangeNotificationTest(
         "getSpanContext",
         "getTraceId",
         "getSpanId",
+        "getSpanIdBytes",
+        "getTraceIdBytes",
+        "getTraceFlags",
+        "getTraceState",
+        "isValid",
+        "isRemote",
         "isRecording",
         "getParent",
         "getAutoTerminationMode",
-        "getTerminationMode",
         "getStatus",
         "getSpanKind",
         "asNewContext",
@@ -96,6 +110,7 @@ internal class SpanChangeNotificationTest(
         otelInstance = createSdkOtelInstance(
             clock = otelClock,
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 export { FakeSpanProcessor() }
             },
@@ -111,7 +126,7 @@ internal class SpanChangeNotificationTest(
             errorHandler = FakeErrorHandler(),
         )
         fakeClock.tick(100)
-        linkTarget = checkNotNull(createSpan().apply { start() }.spanContext)
+        linkTarget = checkNotNull(createSpan().apply { start() }.spanContext).toOtelSpanContext()
         observed.clear()
     }
 
@@ -130,7 +145,7 @@ internal class SpanChangeNotificationTest(
         val span = startedSpanFor("addLink")
         val other = createSpan().apply { start() }
         observed.clear()
-        span.addLink(linkedSpan = other)
+        span.addLink(linkedSpanContext = other)
         assertEquals(listOf(span), observed)
     }
 
@@ -151,7 +166,7 @@ internal class SpanChangeNotificationTest(
     }
 
     private fun declaredApi(): Set<String> =
-        EmbraceSdkSpan::class.java.apiMethodNames() + EmbraceSpan::class.java.apiMethodNames()
+        EmbraceSdkSpan::class.java.inheritedApiMethodNames()
 
     private fun startedSpanFor(mutator: String): EmbraceSdkSpan = createSpan().apply {
         if (mutator != "start") {

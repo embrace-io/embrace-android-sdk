@@ -25,14 +25,14 @@ internal class DefaultLogRecordExporter(
         }
         val result = logSink.storeLogs(telemetry.map(LogRecordData::toEmbracePayload))
 
-        if (result == StoreDataResult.SUCCESS && externalExporters.isNotEmpty()) {
+        if (result == StoreDataResult.Success && externalExporters.isNotEmpty()) {
             val snapshot = telemetry.map { (it as? ReadableLogRecord)?.toLogRecordData() ?: it }
             externalExportDispatcher.dispatch(externalExporters) { it.export(snapshot) }
         }
 
         return when (result) {
-            StoreDataResult.SUCCESS -> OperationResultCode.Success
-            StoreDataResult.FAILURE -> OperationResultCode.Failure
+            StoreDataResult.Success -> OperationResultCode.Success
+            StoreDataResult.Failure -> OperationResultCode.Failure
         }
     }
 

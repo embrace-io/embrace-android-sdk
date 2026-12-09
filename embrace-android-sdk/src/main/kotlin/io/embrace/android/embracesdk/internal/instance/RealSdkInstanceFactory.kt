@@ -3,7 +3,6 @@ package io.embrace.android.embracesdk.internal.instance
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
-import io.embrace.android.embracesdk.SessionStateEvent
 import io.embrace.android.embracesdk.internal.api.delegate.BreadcrumbApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.ExperimentApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
@@ -89,6 +88,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.session.UserSessionListener
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycleRelay
@@ -109,6 +109,7 @@ import io.embrace.android.embracesdk.internal.worker.PriorityWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.network.http.HttpRequestInfo
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import io.embrace.android.embracesdk.spans.TracingApi
 import java.util.concurrent.TimeUnit
 
@@ -133,6 +134,7 @@ internal fun createRealSdkInstance(
     configLoadServices: ConfigLoadServices,
     sdkStartTimeMs: Long,
     sdkInitResourceUsageTracker: SdkInitResourceUsageTracker,
+    userSessionListeners: List<UserSessionListener>,
     overrides: SdkOverrides? = null,
 ): RealSdkInstance {
     val clock = preStartServices.clock
@@ -309,7 +311,7 @@ internal fun createRealSdkInstance(
     val appVersionStartupCounter: Int by lazy {
         EmbTrace.trace("app-version-startup-counter-init") {
             ordinalStore.incrementAndGet(
-                ordinal = Ordinal.APP_VERSION_STARTUP,
+                ordinal = Ordinal.AppVersionStartup,
                 scope = instrumentedConfig.project.getVersionName() ?: "UNKNOWN",
             )
         }
@@ -335,7 +337,6 @@ internal fun createRealSdkInstance(
                 configService = configService,
                 worker = workerThreadPool.backgroundWorker(Worker.Background.NonIoRegWorker),
                 errorHandler = errorHandler,
-                versionChecker = versionChecker,
             )
         }
     }
@@ -389,7 +390,7 @@ internal fun createRealSdkInstance(
     }
 
     val crashMarkerFile = lazy {
-        (sdkStorage.dir(SdkDir.INSTALL_STATE) / CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).toFile()
+        (sdkStorage.dir(SdkDir.InstallState) / CrashFileMarkerImpl.CRASH_MARKER_FILE_NAME).toFile()
     }
 
     instrumentationRegistry = init("instrumentation-registry") {
@@ -435,7 +436,7 @@ internal fun createRealSdkInstance(
                     if (networkSpanParentService.isInitialized()) {
                         networkSpanParentService.value.appDecision(request)
                     } else {
-                        NetworkSpanParent.USE_DEFAULT
+                        NetworkSpanParent.UseDefault
                     }
             },
         )
@@ -512,7 +513,7 @@ internal fun createRealSdkInstance(
         dataPersistenceWorker?.let { worker ->
             overrides?.payloadStorageService.resolve {
                 createPayloadStorageService(
-                    dir = SdkDir.TELEMETRY_READY,
+                    dir = SdkDir.TelemetryReady,
                     storage = sdkStorage,
                     worker = worker,
                     processIdProvider = processIdProvider,
@@ -529,7 +530,7 @@ internal fun createRealSdkInstance(
         dataPersistenceWorker?.let { worker ->
             overrides?.cacheStorageService.resolve {
                 createPayloadStorageService(
-                    dir = SdkDir.TELEMETRY_PENDING_SNAPSHOTS,
+                    dir = SdkDir.TelemetryPendingSnapshots,
                     storage = sdkStorage,
                     worker = worker,
                     processIdProvider = processIdProvider,
@@ -813,9 +814,13 @@ internal fun createRealSdkInstance(
 
     // registered here, not when the service is created, so creating it never waits on the orchestrator's lock
     sessionOrchestrator.addUserSessionListener { event ->
-        if (event is SessionStateEvent.UserSessionEnded && networkSpanParentService.isInitialized()) {
+        if (event is UserSessionEvent.UserSessionEnded && networkSpanParentService.isInitialized()) {
             networkSpanParentService.value.onUserSessionEnded(event.userSessionId)
         }
+    }
+    // the app's listeners, registered after the SDK's own so that its state is up to date when they are invoked
+    userSessionListeners.forEach { listener ->
+        sessionOrchestrator.addUserSessionListener(listener)
     }
 
     startSdkServices(currentSessionPartSpan, sdkStartTimeMs, workerThreadPool, storageService, otelSignalContext)
@@ -882,8 +887,7 @@ internal fun createRealSdkInstance(
                 networkSpanParentService = networkSpanParentService,
             ),
             logsApiDelegate = logsApiDelegate,
-            hostedSdkInternalInterface = HostedSdkInternalInterfaceImpl(
-                logsApi = logsApiDelegate,
+            internalInterface = HostedSdkInternalInterfaceImpl(
                 configService = configService,
                 resourceSource = resourceSource,
                 instrumentationRegistry = instrumentationRegistry,
@@ -892,9 +896,6 @@ internal fun createRealSdkInstance(
                 hostedSdkVersionInfo = hostedSdkVersionInfo,
                 errorHandler = errorHandler,
                 telemetryService = telemetryService,
-            ),
-            viewTrackingApiDelegate = ViewTrackingApiDelegate(
-                registry = instrumentationRegistry,
             ),
             sdkStateApiDelegate = SdkStateApiDelegate(
                 deviceIdentifier = lazy { configService.deviceId },
@@ -910,9 +911,11 @@ internal fun createRealSdkInstance(
             ),
             instrumentationApiDelegate = InstrumentationApiDelegate(
                 clock = clock,
+                otelLimitsConfig = instrumentedConfig.otelLimits,
                 uiLoadTraceEmitter = uiLoadDataListener,
                 appStartupDataCollector = appStartupDataCollector,
                 navigationTrackingService = navigationTrackingService,
+                viewTrackingApi = ViewTrackingApiDelegate(instrumentationRegistry),
             ),
             experimentApiDelegate = ExperimentApiDelegate(
                 clock = clock,

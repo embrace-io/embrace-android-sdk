@@ -36,7 +36,7 @@ internal class PruningFeatureTest(
     fun `stored payloads are pruned appropriately`() {
         testRule.runTest(
             testCaseAction = {
-                simulateConnectionTypeChange(ConnectionType.NONE)
+                simulateConnectionTypeChange(ConnectionType.None)
                 repeat(STORAGE_LIMIT + OVERAGE) { k ->
                     recordSession {
                         embrace.addBreadcrumb("$k")
@@ -71,7 +71,7 @@ internal class PruningFeatureTest(
         val worker =
             workerThreadPool.priorityWorker<StoredTelemetryMetadata>(DataPersistenceWorker)
         worker.submit(fakeSessionStoredTelemetryMetadata) {
-            simulateConnectionTypeChange(ConnectionType.WIFI)
+            simulateConnectionTypeChange(ConnectionType.Wifi)
         }
     }
 

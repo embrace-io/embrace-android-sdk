@@ -91,23 +91,23 @@ internal class NetworkCallbackConnectivityServiceTest {
     @Test
     fun `onAvailable makes doesn't change connectivity status but onCapabilitiesChanged does`() {
         initService()
-        val newNetwork = setActiveNetwork(TestNetwork.CONNECTED_WIFI)
+        val newNetwork = setActiveNetwork(TestNetwork.ConnectedWifi)
         service.onAvailable(newNetwork)
         assertEquals(ConnectivityStatus.Unverified, receivedConnectivityStatuses.single())
-        service.onCapabilitiesChanged(newNetwork, TestNetwork.CONNECTED_WIFI.capabilities)
+        service.onCapabilitiesChanged(newNetwork, TestNetwork.ConnectedWifi.capabilities)
         assertEquals(2, receivedConnectivityStatuses.size)
-        assertEquals(TestNetwork.CONNECTED_WIFI.status, receivedConnectivityStatuses.last())
+        assertEquals(TestNetwork.ConnectedWifi.status, receivedConnectivityStatuses.last())
     }
 
     @Test
     fun `switching from a connected to a disconnected network of the same type will update listener`() {
-        initWithNetwork(TestNetwork.CONNECTED_WIFI)
-        assertEquals(TestNetwork.CONNECTED_WIFI.status, receivedConnectivityStatuses.single())
-        val newerNetwork = setActiveNetwork(TestNetwork.DISCONNECTED_WIFI)
+        initWithNetwork(TestNetwork.ConnectedWifi)
+        assertEquals(TestNetwork.ConnectedWifi.status, receivedConnectivityStatuses.single())
+        val newerNetwork = setActiveNetwork(TestNetwork.DisconnectedWifi)
         service.onAvailable(newerNetwork)
-        service.onCapabilitiesChanged(newerNetwork, TestNetwork.DISCONNECTED_WIFI.capabilities)
+        service.onCapabilitiesChanged(newerNetwork, TestNetwork.DisconnectedWifi.capabilities)
         assertEquals(2, receivedConnectivityStatuses.size)
-        assertEquals(TestNetwork.DISCONNECTED_WIFI.status, receivedConnectivityStatuses.last())
+        assertEquals(TestNetwork.DisconnectedWifi.status, receivedConnectivityStatuses.last())
     }
 
     @Test
@@ -127,79 +127,79 @@ internal class NetworkCallbackConnectivityServiceTest {
     fun `switching from unverified to connected unknown will result in a dispatch`() {
         initService()
         assertEquals(ConnectivityStatus.Unverified, receivedConnectivityStatuses.last())
-        setActiveNetwork(TestNetwork.CONNECTED_UNKNOWN).let { network ->
+        setActiveNetwork(TestNetwork.ConnectedUnknown).let { network ->
             service.onAvailable(network)
-            service.onCapabilitiesChanged(network, TestNetwork.CONNECTED_UNKNOWN.capabilities)
+            service.onCapabilitiesChanged(network, TestNetwork.ConnectedUnknown.capabilities)
         }
         assertEquals(2, receivedConnectivityStatuses.size)
-        assertEquals(TestNetwork.CONNECTED_UNKNOWN.status, receivedConnectivityStatuses.last())
+        assertEquals(TestNetwork.ConnectedUnknown.status, receivedConnectivityStatuses.last())
     }
 
     @Test
     fun `onCapabilitiesChanged for non-current network does not dispatch`() {
-        val originalNetwork = initWithNetwork(TestNetwork.CONNECTED_WIFI)
+        val originalNetwork = initWithNetwork(TestNetwork.ConnectedWifi)
         service.onAvailable(originalNetwork)
-        assertNotEquals(originalNetwork, setActiveNetwork(TestNetwork.CONNECTED_WAN))
-        service.onCapabilitiesChanged(originalNetwork, TestNetwork.CONNECTED_WIFI.capabilities)
-        assertEquals(TestNetwork.CONNECTED_WIFI.status, receivedConnectivityStatuses.single())
+        assertNotEquals(originalNetwork, setActiveNetwork(TestNetwork.ConnectedWan))
+        service.onCapabilitiesChanged(originalNetwork, TestNetwork.ConnectedWifi.capabilities)
+        assertEquals(TestNetwork.ConnectedWifi.status, receivedConnectivityStatuses.single())
     }
 
     @Test
     fun `onLost for current network will switch connectivity status to none`() {
-        val network = initWithNetwork(TestNetwork.CONNECTED_WIFI)
+        val network = initWithNetwork(TestNetwork.ConnectedWifi)
         service.onLost(network)
         assertEquals(2, receivedConnectivityStatuses.size)
-        assertEquals(TestNetwork.NONE.status, receivedConnectivityStatuses.last())
+        assertEquals(TestNetwork.None.status, receivedConnectivityStatuses.last())
     }
 
     @Test
     fun `onLost for current network make subsequent capability changes for that network not be processed`() {
-        initWithNetwork(TestNetwork.CONNECTED_WIFI)
-        val newNetwork = setActiveNetwork(TestNetwork.CONNECTED_WAN)
+        initWithNetwork(TestNetwork.ConnectedWifi)
+        val newNetwork = setActiveNetwork(TestNetwork.ConnectedWan)
         service.onAvailable(newNetwork)
         service.onLost(newNetwork)
-        service.onCapabilitiesChanged(newNetwork, TestNetwork.CONNECTED_WAN.capabilities)
-        assertEquals(TestNetwork.NONE.status, receivedConnectivityStatuses.last())
+        service.onCapabilitiesChanged(newNetwork, TestNetwork.ConnectedWan.capabilities)
+        assertEquals(TestNetwork.None.status, receivedConnectivityStatuses.last())
     }
 
     @Test
     fun `onLost for non-current network is ignored`() {
-        val oldNetwork = initWithNetwork(TestNetwork.CONNECTED_WIFI)
-        val newNetwork = setActiveNetwork(TestNetwork.CONNECTED_WAN)
+        val oldNetwork = initWithNetwork(TestNetwork.ConnectedWifi)
+        val newNetwork = setActiveNetwork(TestNetwork.ConnectedWan)
         service.onAvailable(newNetwork)
         service.onLost(oldNetwork)
-        assertEquals(TestNetwork.CONNECTED_WIFI.status, receivedConnectivityStatuses.last())
-        service.onCapabilitiesChanged(newNetwork, TestNetwork.CONNECTED_WAN.capabilities)
-        assertEquals(TestNetwork.CONNECTED_WAN.status, receivedConnectivityStatuses.last())
+        assertEquals(TestNetwork.ConnectedWifi.status, receivedConnectivityStatuses.last())
+        service.onCapabilitiesChanged(newNetwork, TestNetwork.ConnectedWan.capabilities)
+        assertEquals(TestNetwork.ConnectedWan.status, receivedConnectivityStatuses.last())
     }
 
     @Test
     fun `switching to the same or different networks with equivalent connectivity status will not result in multiple dispatches`() {
-        initWithNetwork(TestNetwork.CONNECTED_WIFI)
-        val newWifi = setActiveNetwork(TestNetwork.CONNECTED_WIFI)
+        initWithNetwork(TestNetwork.ConnectedWifi)
+        val newWifi = setActiveNetwork(TestNetwork.ConnectedWifi)
         service.onAvailable(newWifi)
-        service.onCapabilitiesChanged(newWifi, TestNetwork.CONNECTED_WIFI.capabilities)
-        service.onCapabilitiesChanged(newWifi, TestNetwork.CONNECTED_WIFI.capabilities)
+        service.onCapabilitiesChanged(newWifi, TestNetwork.ConnectedWifi.capabilities)
+        service.onCapabilitiesChanged(newWifi, TestNetwork.ConnectedWifi.capabilities)
         assertEquals(1, receivedConnectivityStatuses.size)
     }
 
     @Test
     fun `addNetworkConnectivityListener gets current status upon addition`() {
-        val newNetwork = setActiveNetwork(TestNetwork.CONNECTED_WIFI)
+        val newNetwork = setActiveNetwork(TestNetwork.ConnectedWifi)
         service.register()
         service.onAvailable(newNetwork)
-        service.onCapabilitiesChanged(newNetwork, TestNetwork.CONNECTED_WIFI.capabilities)
+        service.onCapabilitiesChanged(newNetwork, TestNetwork.ConnectedWifi.capabilities)
         service.addNetworkConnectivityListener(networkConnectivityListener)
-        assertEquals(TestNetwork.CONNECTED_WIFI.status, receivedConnectivityStatuses.single())
+        assertEquals(TestNetwork.ConnectedWifi.status, receivedConnectivityStatuses.single())
     }
 
     @Test
     fun `removeNetworkConnectivityListener stops updates`() {
         initService()
         service.removeNetworkConnectivityListener(networkConnectivityListener)
-        val newNetwork = setActiveNetwork(TestNetwork.CONNECTED_WIFI)
+        val newNetwork = setActiveNetwork(TestNetwork.ConnectedWifi)
         service.onAvailable(newNetwork)
-        service.onCapabilitiesChanged(newNetwork, TestNetwork.CONNECTED_WIFI.capabilities)
+        service.onCapabilitiesChanged(newNetwork, TestNetwork.ConnectedWifi.capabilities)
         assertEquals(ConnectivityStatus.Unverified, receivedConnectivityStatuses.single())
     }
 
@@ -278,25 +278,25 @@ internal class NetworkCallbackConnectivityServiceTest {
         val transportIds: Set<Int>,
         val status: ConnectivityStatus,
     ) {
-        CONNECTED_WIFI(
+        ConnectedWifi(
             setOf(NET_CAPABILITY_INTERNET, NET_CAPABILITY_VALIDATED),
             setOf(TRANSPORT_WIFI),
             ConnectivityStatus.Wifi(true),
         ),
-        DISCONNECTED_WIFI(setOf(NET_CAPABILITY_INTERNET), setOf(TRANSPORT_WIFI), ConnectivityStatus.Wifi(false)),
-        CONNECTED_WAN(
+        DisconnectedWifi(setOf(NET_CAPABILITY_INTERNET), setOf(TRANSPORT_WIFI), ConnectivityStatus.Wifi(false)),
+        ConnectedWan(
             setOf(NET_CAPABILITY_INTERNET, NET_CAPABILITY_VALIDATED),
             setOf(TRANSPORT_CELLULAR),
             ConnectivityStatus.Wan(true),
         ),
-        DISCONNECTED_WAN(setOf(NET_CAPABILITY_INTERNET), setOf(TRANSPORT_CELLULAR), ConnectivityStatus.Wan(false)),
-        CONNECTED_UNKNOWN(
+        DisconnectedWan(setOf(NET_CAPABILITY_INTERNET), setOf(TRANSPORT_CELLULAR), ConnectivityStatus.Wan(false)),
+        ConnectedUnknown(
             setOf(NET_CAPABILITY_INTERNET, NET_CAPABILITY_VALIDATED),
             emptySet(),
             ConnectivityStatus.Unknown(true),
         ),
-        DISCONNECTED_UNKNOWN(setOf(NET_CAPABILITY_INTERNET), emptySet(), ConnectivityStatus.Unknown(false)),
-        NONE(emptySet(), emptySet(), ConnectivityStatus.None),
+        DisconnectedUnknown(setOf(NET_CAPABILITY_INTERNET), emptySet(), ConnectivityStatus.Unknown(false)),
+        None(emptySet(), emptySet(), ConnectivityStatus.None),
         ;
 
         val capabilities = NetworkCapabilities()

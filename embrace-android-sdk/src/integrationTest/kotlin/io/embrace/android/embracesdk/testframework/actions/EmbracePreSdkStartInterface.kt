@@ -5,7 +5,7 @@ import io.embrace.android.embracesdk.fakes.testSdkStorage
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.fakes.FakeClock
-import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.internal.config.PersistedConfig
 import java.io.File
 
@@ -23,7 +23,7 @@ internal class EmbracePreSdkStartInterface(
      */
     internal fun assertNoConfigPersisted() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val storageDir = testSdkStorage(ctx).path(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = testSdkStorage(ctx).path(SdkDir.RemoteConfig).toFile()
         if (storageDir.exists()) {
             throw IllegalStateException("Did not expect config storage directory to exist.")
         }

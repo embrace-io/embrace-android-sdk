@@ -20,8 +20,10 @@ message PersistedSdkStateProto {
   UserSessionProto user_session = 8;
   optional string hosted_sdk_version = 9;
   optional string hosted_platform_version = 10;
-  optional string unity_build_id_number = 11;
-  optional string java_script_patch_number = 12;
+  reserved 11;
+  reserved "unity_build_id_number";
+  reserved 12;
+  reserved "java_script_patch_number";
   optional string rn_bundle_url = 13;
   optional string rn_bundle_id = 14;
   optional string app_version_startup_scope = 15;

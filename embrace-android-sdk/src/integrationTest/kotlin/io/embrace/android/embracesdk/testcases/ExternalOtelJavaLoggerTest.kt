@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.getLastLog
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeOtelJavaLogRecordExporter
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
@@ -19,7 +20,6 @@ import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
-import io.embrace.android.embracesdk.testframework.actions.EmbracePreSdkStartInterface
 import io.opentelemetry.kotlin.aliases.OtelJavaContext
 import io.opentelemetry.kotlin.aliases.OtelJavaLogRecordData
 import io.opentelemetry.kotlin.aliases.OtelJavaLogger
@@ -74,9 +74,11 @@ internal class ExternalOtelJavaLoggerTest(
         var exportedOTelLog: OtelJavaLogRecordData?
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
-                embrace.setResourceAttribute("my-resource-attr", "foo")
+                otel {
+                    setResourceAttribute("my-resource-attr", "foo")
+                }
             },
             testCaseAction = {
                 initializeOTel()
@@ -84,7 +86,7 @@ internal class ExternalOtelJavaLoggerTest(
                 clock.tick()
                 recordSession {
                     logTime = clock.now().millisToNanos()
-                    embrace.addUserSessionProperty("session-attr", "blah", PropertyScope.PERMANENT)
+                    embrace.addUserSessionProperty("session-attr", "blah", PropertyScope.Permanent)
                     otelLogger
                         .logRecordBuilder()
                         .setBody("test")
@@ -117,7 +119,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedSeverityText = "DANG",
                         expectedUserSessionId = userSessionId,
                         expectedSessionPartId = session.getSessionPartId(),
-                        expectedProcessState = ProcessState.FOREGROUND,
+                        expectedProcessState = ProcessState.Foreground,
                         expectedSessionProperties = mapOf("session-attr" to "blah"),
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
@@ -137,16 +139,18 @@ internal class ExternalOtelJavaLoggerTest(
         var exportedOTelLog: OtelJavaLogRecordData?
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
-            preSdkStartAction = {
+            sdkConfig = {
                 setupExporter()
-                embrace.setResourceAttribute("my-resource-attr", "foo")
+                otel {
+                    setResourceAttribute("my-resource-attr", "foo")
+                }
             },
             testCaseAction = {
                 initializeOTel()
                 observedTime = clock.now().millisToNanos()
                 clock.tick()
                 logTime = clock.now().millisToNanos()
-                embrace.addUserSessionProperty("bg-attr", "blah", PropertyScope.PERMANENT)
+                embrace.addUserSessionProperty("bg-attr", "blah", PropertyScope.Permanent)
                 val sessionIds = testRule.services.sessionIdsProvider.getActiveSessionIds()
                 userSessionId = sessionIds.userSessionId
                 sessionPartId = sessionIds.sessionPartId
@@ -184,7 +188,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedSeverityText = null,
                         expectedUserSessionId = userSessionId,
                         expectedSessionPartId = sessionPartId,
-                        expectedProcessState = ProcessState.BACKGROUND,
+                        expectedProcessState = ProcessState.Background,
                         expectedSessionProperties = mapOf("bg-attr" to "blah"),
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
@@ -194,8 +198,10 @@ internal class ExternalOtelJavaLoggerTest(
         )
     }
 
-    private fun EmbracePreSdkStartInterface.setupExporter() {
-        embrace.addJavaLogRecordExporter(logExporter)
+    private fun SdkConfig.setupExporter() {
+        otel {
+            addJavaLogRecordExporter(logExporter)
+        }
     }
 
     private fun EmbraceActionInterface.initializeOTel() {

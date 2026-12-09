@@ -3,13 +3,13 @@ package io.embrace.android.embracesdk.internal.payload
 /**
  * The frameworks in use by the app. Previous name: a.f
  *
- * Values: NATIVE,REACT_NATIVE,UNITY,FLUTTER
+ * Values: Native,ReactNative,Unity,Flutter
  */
 enum class AppFramework(val value: Int) {
-    NATIVE(1),
-    REACT_NATIVE(2),
-    UNITY(3),
-    FLUTTER(4),
+    Native(1),
+    ReactNative(2),
+    Unity(3),
+    Flutter(4),
     ;
 
     companion object {
@@ -17,10 +17,10 @@ enum class AppFramework(val value: Int) {
         fun fromInt(type: Int): AppFramework? = values().associateBy(AppFramework::value)[type]
 
         fun fromString(type: String?): AppFramework? = when (type) {
-            "react_native" -> REACT_NATIVE
-            "unity" -> UNITY
-            "flutter" -> FLUTTER
-            "native" -> NATIVE
+            "react_native" -> ReactNative
+            "unity" -> Unity
+            "flutter" -> Flutter
+            "native" -> Native
             else -> null
         }
     }

@@ -39,7 +39,7 @@ internal class ActivityScreenSource(
         errorHandler.guardSdkCode(SdkErrorType.UiCallbackFail) {
             val id = activity.getId()
             val startMs = clock.now()
-            eventBus.emit(ScreenStart.KEY, ScreenStart(activity.localClassName, ScreenSource.ACTIVITY, id, startMs))
+            eventBus.emit(ScreenStart.KEY, ScreenStart(activity.localClassName, ScreenSource.Activity, id, startMs))
         }
     }
 
@@ -47,7 +47,7 @@ internal class ActivityScreenSource(
         errorHandler.guardSdkCode(SdkErrorType.UiCallbackFail) {
             eventBus.emit(
                 ScreenStop.KEY,
-                ScreenStop(ScreenSource.ACTIVITY, activity.getId(), clock.now(), ScreenStop.Reason.HIDDEN),
+                ScreenStop(ScreenSource.Activity, activity.getId(), clock.now(), ScreenStop.Reason.Hidden),
             )
         }
     }

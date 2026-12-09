@@ -14,6 +14,12 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 
+kotlin {
+    compilerOptions {
+        optIn.add("io.embrace.android.embracesdk.annotation.InternalApi")
+    }
+}
+
 dependencies {
     api(project(":embrace-android-api"))
     implementation(project(":embrace-android-infra"))
@@ -26,6 +32,8 @@ dependencies {
     implementation(project(":embrace-android-envelope"))
     implementation(project(":embrace-internal-api"))
     implementation(project(":embrace-android-otel"))
+    implementation(project(":embrace-android-otel-kotlin"))
+    implementation(project(":embrace-android-otel-java"))
     implementation(project(":embrace-android-instrumentation-schema"))
     implementation(project(":embrace-android-instrumentation-api"))
     implementation(project(":embrace-android-instrumentation-network-common"))
@@ -65,14 +73,12 @@ dependencies {
     implementation(libs.okhttp)
 
     testImplementation(libs.opentelemetry.java.aliases)
-    testImplementation(project(":embrace-android-otel-java"))
     testImplementation(project(":embrace-test-fakes"))
     testImplementation(project(":embrace-android-session-persistence"))
     testImplementation(project(":embrace-android-config-fakes"))
     testImplementation(project(":embrace-android-delivery-fakes"))
     testImplementation(project(":embrace-android-instrumentation-api-fakes"))
     testImplementation(project(":embrace-android-otel-fakes"))
-    testImplementation(project(":embrace-android-instrumentation-huc"))
     testImplementation(project(":embrace-android-instrumentation-androidx-navigation"))
     testImplementation(project(":embrace-test-api-server"))
     testImplementation(platform(libs.okhttp.bom))

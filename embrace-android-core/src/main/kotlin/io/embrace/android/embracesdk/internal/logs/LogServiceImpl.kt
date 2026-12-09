@@ -42,7 +42,7 @@ class LogServiceImpl(
     ) {
         val telemetryType = "${severity.toString().lowercase()}_log"
         if (!logLimitingService.addIfAllowed(severity)) {
-            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.DROP)
+            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.Drop)
             return
         }
 
@@ -58,14 +58,14 @@ class LogServiceImpl(
     }
 
     private fun trimToMaxLength(message: String, telemetryType: String): String {
-        val maxLength = if (configService.appFramework == AppFramework.UNITY) {
+        val maxLength = if (configService.appFramework == AppFramework.Unity) {
             LOG_MESSAGE_UNITY_MAXIMUM_ALLOWED_LENGTH
         } else {
             cfg.maxMessageLength
         }
 
         if (message.length > maxLength) {
-            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.TRUNCATE_STRING)
+            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.TruncateString)
         }
         return truncate(message, maxLength)
     }
@@ -94,7 +94,7 @@ class LogServiceImpl(
             }
 
             if (attributes.size > MAX_PROPERTY_COUNT) {
-                telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.TRUNCATE_ATTRIBUTES)
+                telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.TruncateAttributes)
             }
 
             // Process entries, dropping only the ones that fail
@@ -115,7 +115,7 @@ class LogServiceImpl(
             }
             entries.toMap().also {
                 if (it.size < entries.size) {
-                    telemetryService.trackAppliedLimit("log_attribute_key", AppliedLimitType.DROP)
+                    telemetryService.trackAppliedLimit("log_attribute_key", AppliedLimitType.Drop)
                 }
             }
         }
@@ -148,7 +148,7 @@ class LogServiceImpl(
     ): String {
         val truncated = truncate(value, limit)
         if (truncated != value) {
-            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.TRUNCATE_STRING)
+            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.TruncateString)
         }
         return truncated
     }

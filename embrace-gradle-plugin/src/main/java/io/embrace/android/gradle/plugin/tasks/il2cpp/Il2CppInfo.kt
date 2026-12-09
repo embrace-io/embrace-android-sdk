@@ -15,12 +15,12 @@ internal sealed class Il2CppInfo(
      * Information relating to the line number mapping file.
      */
     object LineNumberMap :
-        Il2CppInfo("LineNumberMappings", "json", EmbraceEndpoint.LINE_MAP)
+        Il2CppInfo("LineNumberMappings", "json", EmbraceEndpoint.LineMap)
 
     /**
      * Information relating to the method mapping file.
      */
-    object MethodMap : Il2CppInfo("MethodMap", "tsv", EmbraceEndpoint.METHOD_MAP)
+    object MethodMap : Il2CppInfo("MethodMap", "tsv", EmbraceEndpoint.MethodMap)
 
     /**
      * Task name used for compressing IL2CPP symbol files.

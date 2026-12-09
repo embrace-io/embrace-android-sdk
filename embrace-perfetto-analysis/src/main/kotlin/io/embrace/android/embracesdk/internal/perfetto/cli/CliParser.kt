@@ -47,7 +47,7 @@ private fun build(spec: CliSpec, inputs: List<String>, values: Map<String, Strin
     if (allOperations && operations.isNotEmpty()) return null
     if (operations.any(String::isBlank)) return null
 
-    val format = ReportFormat.from(values["--format"] ?: ReportFormat.MARKDOWN.flag) ?: return null
+    val format = ReportFormat.from(values["--format"] ?: ReportFormat.Markdown.flag) ?: return null
     val paths = inputs.map { it.toPath() }
     return CliOptions(
         inputs = paths,

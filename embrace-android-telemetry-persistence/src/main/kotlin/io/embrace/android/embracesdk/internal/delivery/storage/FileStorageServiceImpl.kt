@@ -44,7 +44,7 @@ class FileStorageServiceImpl(
     override fun store(metadata: StoredTelemetryMetadata, action: SerializationAction): StorageOutcome {
         // If building the payload or writing it fails, a file system in trouble, such as a full disk, is
         // not expected to recover soon, so this is not worth retrying.
-        return errorHandler.guardSdkCode(SdkErrorType.PayloadStorageFail, StorageOutcome.FAILED) {
+        return errorHandler.guardSdkCode(SdkErrorType.PayloadStorageFail, StorageOutcome.Failed) {
             storeImpl(metadata, action)
         }
     }
@@ -55,7 +55,7 @@ class FileStorageServiceImpl(
     ): StorageOutcome = SystemTrace.trace(metadata.traceSection("payload-file-write")) {
         // A pruned entry may not be pruned in the next attempt once delivery frees up capacity
         if (index.prune(newEntry = metadata)) {
-            return@trace StorageOutcome.REJECTED
+            return@trace StorageOutcome.Rejected
         }
 
         // write to a temporary file then rename it, to avoid sending incomplete files
@@ -74,13 +74,13 @@ class FileStorageServiceImpl(
             if (tmpFile.renameTo(dst)) {
                 index.add(metadata)
                 counters.recordWrite(stream.written)
-                StorageOutcome.STORED
+                StorageOutcome.Stored
             } else {
                 // a failed rename is the file system failing, like any other write error
-                StorageOutcome.FAILED
+                StorageOutcome.Failed
             }
         } catch (_: IOException) {
-            StorageOutcome.FAILED
+            StorageOutcome.Failed
         } finally {
             // clean up the temp file on any failure
             tmpFile.delete()

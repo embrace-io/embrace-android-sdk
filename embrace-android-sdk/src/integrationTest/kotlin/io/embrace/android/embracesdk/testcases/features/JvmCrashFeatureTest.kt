@@ -101,7 +101,7 @@ internal class JvmCrashFeatureTest(
         testRule.runTest(
             testCaseAction = {
                 crashTimeMs = recordSession {
-                    embrace.addUserSessionProperty("foo", "bar", PropertyScope.PERMANENT)
+                    embrace.addUserSessionProperty("foo", "bar", PropertyScope.Permanent)
                     simulateJvmUncaughtException(testException)
                 }.actionTimeMs
             },
@@ -155,7 +155,7 @@ internal class JvmCrashFeatureTest(
                 simulateJvmUncaughtException(testException)
             },
             assertAction = {
-                val ba = payloadStorageService.getPersistedSession(ProcessState.BACKGROUND)
+                val ba = payloadStorageService.getPersistedSession(ProcessState.Background)
                 assertEquals(0, ba.data.spanSnapshots?.size)
                 payloadStorageService.getPersistedCrashLog().getLastLog().assertCrash(
                     crashIdFromSession = ba.getCrashedId(),
@@ -244,7 +244,7 @@ internal class JvmCrashFeatureTest(
                 waitUntilConditionMet(
                     dataProvider = payloadStorageService::deletedPayloadMetadata,
                     condition = { deleted ->
-                        deleted.any { it.payloadType == PayloadType.SESSION && it.complete && it.timestamp < crashTimeMs }
+                        deleted.any { it.payloadType == PayloadType.Session && it.complete && it.timestamp < crashTimeMs }
                     },
                     errorMessageSupplier = { "Timeout waiting for the resurrected session to be delivered" },
                 )
@@ -254,12 +254,12 @@ internal class JvmCrashFeatureTest(
             },
             assertAction = {
                 // The resurrected session is delivered normally and is not associated with the crash.
-                val resurrectedSession = getSingleSessionEnvelope(ProcessState.FOREGROUND)
+                val resurrectedSession = getSingleSessionEnvelope(ProcessState.Foreground)
                 assertEquals(resurrectedSessionId, resurrectedSession.getUserSessionId())
                 assertNull(resurrectedSession.getSessionPartSpan()?.attributes?.findAttributeValue(EmbSessionAttributes.EMB_CRASH_ID))
 
                 // The crashing process's own session part is held back during teardown, persisted, and carries the crash id.
-                val ba = payloadStorageService.getPersistedSession(ProcessState.BACKGROUND)
+                val ba = payloadStorageService.getPersistedSession(ProcessState.Background)
                 assertEquals(crashTimeMs, ba.getStartTime())
                 payloadStorageService.getPersistedCrashLog().getLastLog().assertCrash(
                     crashIdFromSession = ba.getCrashedId(),
@@ -280,7 +280,7 @@ internal class JvmCrashFeatureTest(
             },
             assertAction = {
                 val crashEnvelopes = payloadStorageService.storedPayloadMetadata().filter {
-                    it.payloadType == PayloadType.JVM_CRASH
+                    it.payloadType == PayloadType.JvmCrash
                 }
                 assertEquals(1, crashEnvelopes.size)
                 assertTrue(crashEnvelopes.single().complete)
@@ -299,7 +299,7 @@ internal class JvmCrashFeatureTest(
             },
             assertAction = {
                 val sessionPayloads = payloadStorageService.storedPayloadMetadata().filter {
-                    it.payloadType == PayloadType.SESSION
+                    it.payloadType == PayloadType.Session
                 }
                 assertEquals(1, sessionPayloads.size)
                 assertTrue(sessionPayloads.single().complete)
@@ -318,7 +318,7 @@ internal class JvmCrashFeatureTest(
             ),
             testCaseAction = {
                 crashTimeMs = recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.logUnhandledJsException(
+                    EmbraceInternalApi.internalInterface.logUnhandledJsException(
                         "name",
                         "message",
                         "type",
@@ -329,7 +329,7 @@ internal class JvmCrashFeatureTest(
                 }.actionTimeMs
             },
             assertAction = {
-                val log = payloadStorageService.getPersistedCrashLog(PayloadType.REACT_NATIVE_CRASH).getLastLog()
+                val log = payloadStorageService.getPersistedCrashLog(PayloadType.ReactNativeCrash).getLastLog()
                 assertOtelLogReceived(
                     logReceived = log,
                     expectedMessage = "",
@@ -366,11 +366,11 @@ internal class JvmCrashFeatureTest(
     }
 
     private fun FakePayloadStorageService.getPersistedSession(
-        state: ProcessState = ProcessState.FOREGROUND,
+        state: ProcessState = ProcessState.Foreground,
     ): Envelope<SessionPartPayload> {
         val expectedState = state.name.lowercase()
         return storedPayloadMetadata()
-            .filter { it.payloadType == PayloadType.SESSION && it.complete }
+            .filter { it.payloadType == PayloadType.Session && it.complete }
             .map { metadata ->
                 testSerializer.fromJson(
                     GZIPInputStream(loadPayloadAsStream(metadata)),
@@ -439,7 +439,7 @@ internal class JvmCrashFeatureTest(
      */
     private fun readSessionSpanOnDisk(sessionPartId: String): SpanProto? {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val sessionsDir = testSdkStorage(ctx).dir(SdkDir.TELEMETRY_PENDING_SESSION_PARTS).toFile()
+        val sessionsDir = testSdkStorage(ctx).dir(SdkDir.TelemetryPendingSessionParts).toFile()
         val partDir = (sessionsDir.list() ?: emptyArray())
             .mapNotNull(SessionPartDirectory::fromDirName)
             .singleOrNull { it.sessionPartId == sessionPartId }

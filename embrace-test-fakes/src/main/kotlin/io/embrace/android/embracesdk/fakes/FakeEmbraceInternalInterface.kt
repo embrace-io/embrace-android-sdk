@@ -1,13 +1,10 @@
 package io.embrace.android.embracesdk.fakes
 
 import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
-import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
 
 class FakeEmbraceInternalInterface(
     var networkSpanForwardingEnabled: Boolean = false,
 ) : EmbraceInternalInterface {
-
-    var networkRequests: MutableList<EmbraceNetworkRequest> = mutableListOf()
 
     override fun isNetworkSpanForwardingEnabled(): Boolean = networkSpanForwardingEnabled
 
@@ -18,5 +15,11 @@ class FakeEmbraceInternalInterface(
     }
 
     override fun setHostedPlatformVersion(version: String?) {
+    }
+
+    override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) {
+    }
+
+    override fun setJavaScriptBundleUrl(url: String) {
     }
 }

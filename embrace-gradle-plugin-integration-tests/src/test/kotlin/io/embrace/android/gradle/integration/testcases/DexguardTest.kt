@@ -21,7 +21,7 @@ class DexguardTest {
         rule.runTest(
             fixture = "android-dexguard",
             tasks = listOf("assemble"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             additionalArgs = listOf("-Pembrace.exportBuildInfo=true"),
             assertions = { projectDir ->
                 verifyBuildTelemetryRequestSent(variants)

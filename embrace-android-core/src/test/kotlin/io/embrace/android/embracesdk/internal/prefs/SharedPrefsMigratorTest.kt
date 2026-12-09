@@ -84,12 +84,12 @@ internal class SharedPrefsMigratorTest {
             persistedState(),
         )
         val ordinals = openOrdinals()
-        assertEquals(42, ordinals.incrementAndGet(Ordinal.SESSION) { 1 })
-        assertEquals(51, ordinals.incrementAndGet(Ordinal.SESSION_PART) { 1 })
-        assertEquals(3, ordinals.incrementAndGet(Ordinal.CRASH) { 1 })
-        assertEquals(4, ordinals.incrementAndGet(Ordinal.NATIVE_CRASH) { 1 })
-        assertEquals(5, ordinals.incrementAndGet(Ordinal.AEI_CRASH) { 1 })
-        assertEquals(8, ordinals.incrementAndGet(Ordinal.APP_VERSION_STARTUP) { 1 })
+        assertEquals(42, ordinals.incrementAndGet(Ordinal.Session) { 1 })
+        assertEquals(51, ordinals.incrementAndGet(Ordinal.SessionPart) { 1 })
+        assertEquals(3, ordinals.incrementAndGet(Ordinal.Crash) { 1 })
+        assertEquals(4, ordinals.incrementAndGet(Ordinal.NativeCrash) { 1 })
+        assertEquals(5, ordinals.incrementAndGet(Ordinal.AeiCrash) { 1 })
+        assertEquals(8, ordinals.incrementAndGet(Ordinal.AppVersionStartup) { 1 })
 
         val rules = networkCaptureStore()
         assertEquals(5, rules.remaining("1", 10))
@@ -117,12 +117,10 @@ internal class SharedPrefsMigratorTest {
             "io.embrace.javascript.patch" to "js-patch",
             "io.embrace.unity.sdk.version" to "unity-sdk",
         )
-        assertTrue(migrate(AppFramework.REACT_NATIVE))
+        assertTrue(migrate(AppFramework.ReactNative))
         val state = persistedState()
         assertEquals("rn-sdk", state.hostedSdkVersion)
         assertEquals("rn", state.hostedPlatformVersion)
-        assertEquals("js-patch", state.javaScriptPatchNumber)
-        assertNull(state.unityBuildIdNumber)
     }
 
     @Test
@@ -194,7 +192,7 @@ internal class SharedPrefsMigratorTest {
         assertEquals(SdkErrorType.PrefsMigrationFail.toString(), errorHandler.sdkErrorMessages.single().msg)
         assertFalse(fileSystem.exists(installStateDir / SdkStorageLayout.NETWORK_CAPTURE_FILE_NAME))
         assertEquals("device-id", persistedState().deviceId)
-        assertEquals(42, openOrdinals().incrementAndGet(Ordinal.SESSION) { 1 })
+        assertEquals(42, openOrdinals().incrementAndGet(Ordinal.Session) { 1 })
         assertTrue(prefs.all.isEmpty())
     }
 
@@ -222,7 +220,7 @@ internal class SharedPrefsMigratorTest {
         assertTrue(migrate(createPrefsFile = false))
         assertTrue(prefsLoaded)
         assertEquals("device-id", persistedState().deviceId)
-        assertEquals(42, openOrdinals().incrementAndGet(Ordinal.SESSION) { 1 })
+        assertEquals(42, openOrdinals().incrementAndGet(Ordinal.Session) { 1 })
     }
 
     @Test
@@ -242,7 +240,7 @@ internal class SharedPrefsMigratorTest {
         assertTrue(migrate(createPrefsFile = false))
         assertFalse(prefsLoaded)
         assertEquals(listOf(SdkStorageLayout.ORDINALS_FILE_NAME), fileSystem.list(installStateDir).map { it.name })
-        assertEquals(1, openOrdinals().incrementAndGet(Ordinal.SESSION) { 1 })
+        assertEquals(1, openOrdinals().incrementAndGet(Ordinal.Session) { 1 })
     }
 
     @Test
@@ -250,7 +248,7 @@ internal class SharedPrefsMigratorTest {
         prefs.seed("io.embrace.sessionnumber" to 41, "my.app.counter" to 3)
         assertTrue(migrate())
         assertEquals(listOf(SdkStorageLayout.ORDINALS_FILE_NAME), fileSystem.list(installStateDir).map { it.name })
-        assertEquals(1, openOrdinals().incrementAndGet(Ordinal.SESSION) { 1 })
+        assertEquals(1, openOrdinals().incrementAndGet(Ordinal.Session) { 1 })
         assertEquals(mapOf("my.app.counter" to 3), prefs.all)
     }
 
@@ -269,7 +267,7 @@ internal class SharedPrefsMigratorTest {
         assertEquals("device-id", state.deviceId)
         assertNull(state.userId)
         assertTrue(state.sessionProperties.isEmpty())
-        assertEquals(1, openOrdinals().incrementAndGet(Ordinal.SESSION) { 1 })
+        assertEquals(1, openOrdinals().incrementAndGet(Ordinal.Session) { 1 })
         assertEquals(10, networkCaptureStore().remaining("1", 10))
         assertTrue(deliveredAeiStore().ids().isEmpty())
         assertTrue(prefs.all.isEmpty())
@@ -349,7 +347,7 @@ internal class SharedPrefsMigratorTest {
     }
 
     private fun migrate(
-        appFramework: AppFramework = AppFramework.NATIVE,
+        appFramework: AppFramework = AppFramework.Native,
         fs: FileSystem = fileSystem,
         createPrefsFile: Boolean = true,
         loaded: SharedPreferences = prefs,

@@ -179,7 +179,7 @@ internal class NavControllerTrackerTest {
         controller.navigate("bar")
 
         val id = activity.getId()
-        assertEquals(listOf("start foo NAVIGATION $id", "stop NAVIGATED NAVIGATION $id", "start bar NAVIGATION $id"), screens)
+        assertEquals(listOf("start foo Navigation $id", "stop Navigated Navigation $id", "start bar Navigation $id"), screens)
         assertEquals(listOf("foo", "bar"), screenChanges.map { it.name })
     }
 
@@ -195,7 +195,7 @@ internal class NavControllerTrackerTest {
         eventBus.emit(ActivityLifecycle.DESTROYED, activity)
 
         val id = activity.getId()
-        assertEquals(listOf("start foo NAVIGATION $id", "stop HIDDEN NAVIGATION $id"), screens)
+        assertEquals(listOf("start foo Navigation $id", "stop Hidden Navigation $id"), screens)
     }
 
     @Test
@@ -213,7 +213,7 @@ internal class NavControllerTrackerTest {
         tracker.trackNavigation(activity, createTestNavController("foo"))
         tracker.onDataCaptureDisabled()
         eventBus.emit(ActivityLifecycle.DESTROYED, activity)
-        assertEquals(listOf("start foo NAVIGATION ${activity.getId()}"), screens)
+        assertEquals(listOf("start foo Navigation ${activity.getId()}"), screens)
     }
 
     @Test

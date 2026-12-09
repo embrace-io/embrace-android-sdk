@@ -1,14 +1,13 @@
 package io.embrace.android.embracesdk.internal.otel
 
+import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkFactory
+import io.embrace.android.embracesdk.internal.otel.sdk.selectOtelSdkFactory
 import io.embrace.android.embracesdk.internal.otel.spans.createContext
 import io.embrace.android.embracesdk.internal.otel.spans.getEmbraceSpan
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
-import io.opentelemetry.kotlin.context.createOtelJavaCurrentContextStorage
 import io.opentelemetry.kotlin.context.currentContext
-import io.opentelemetry.kotlin.createCompatOpenTelemetry
-import io.opentelemetry.kotlin.createOpenTelemetry
 import io.opentelemetry.kotlin.error.NoopSdkErrorHandler
 import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.init.LoggerProviderConfigDsl
@@ -16,27 +15,21 @@ import io.opentelemetry.kotlin.init.TracerProviderConfigDsl
 
 internal fun createSdkOtelInstance(
     useKotlinSdk: Boolean,
+    sdkFactories: List<OtelSdkFactory>,
     tracerProvider: TracerProviderConfigDsl.() -> Unit = {},
     loggerProvider: LoggerProviderConfigDsl.() -> Unit = {},
     clock: Clock,
     errorHandler: SdkErrorHandler = NoopSdkErrorHandler,
 ): OpenTelemetry {
-    return if (useKotlinSdk) {
-        createOpenTelemetry {
-            clock(clock)
-            // share implicit context with opentelemetry-java so getJavaOpenTelemetry() and customer OTel Java code interoperate
-            context { storage { createOtelJavaCurrentContextStorage() } }
-            errorHandler(errorHandler)
-            tracerProvider { tracerProvider() }
-            loggerProvider { loggerProvider() }
-        }
-    } else {
-        createCompatOpenTelemetry {
-            clock(clock)
-            errorHandler(errorHandler)
-            tracerProvider { tracerProvider() }
-            loggerProvider { loggerProvider() }
-        }
+    val factory = selectOtelSdkFactory(sdkFactories, useKotlinSdk)
+    // share implicit context with opentelemetry-java (when bundled) so customer OTel Java code interoperates
+    val sharedStorage = (sdkFactories - factory).firstNotNullOfOrNull { it.createSharedContextStorage() }
+    return factory.create {
+        clock(clock)
+        sharedStorage?.let { context { storage { it } } }
+        errorHandler(errorHandler)
+        tracerProvider { tracerProvider() }
+        loggerProvider { loggerProvider() }
     }
 }
 

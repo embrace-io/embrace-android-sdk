@@ -20,7 +20,7 @@ internal class NavigationTrackingServiceImpl(
         screenAttributesSources.add(source)
     }
 
-    override fun collectScreenAttributes(sink: (key: String, value: String) -> Unit) {
+    override fun collectScreenAttributes(sink: (key: String, value: Any) -> Unit) {
         errorHandler.guardSdkCodeEach(SdkErrorType.SessionPartListenerFail, screenAttributesSources) { source ->
             source.writeAttributes(sink)
         }

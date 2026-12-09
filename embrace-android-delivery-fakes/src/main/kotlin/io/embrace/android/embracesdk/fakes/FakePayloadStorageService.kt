@@ -68,20 +68,20 @@ class FakePayloadStorageService(
             throw IOException("Failed to store payload")
         }
         if (rejectStorage) {
-            return StorageOutcome.REJECTED
+            return StorageOutcome.Rejected
         }
         if (reportFailure) {
-            return StorageOutcome.FAILED
+            return StorageOutcome.Failed
         }
 
         val baos = ByteArrayOutputStream()
-        if (metadata.payloadType != PayloadType.ATTACHMENT) {
+        if (metadata.payloadType != PayloadType.Attachment) {
             action(GZIPOutputStream(baos))
         } else {
             action(baos)
         }
         cachedPayloads[metadata] = baos.toByteArray()
-        return StorageOutcome.STORED
+        return StorageOutcome.Stored
     }
 
     override fun loadPayloadAsStream(metadata: StoredTelemetryMetadata): InputStream? {
@@ -153,12 +153,12 @@ class FakePayloadStorageService(
 
     private fun createFakePayload(metadata: StoredTelemetryMetadata) =
         when (metadata.envelopeType) {
-            SupportedEnvelopeType.SESSION -> Envelope(data = SessionPartPayload())
-            SupportedEnvelopeType.CRASH,
-            SupportedEnvelopeType.LOG,
-            SupportedEnvelopeType.BLOB,
+            SupportedEnvelopeType.Session -> Envelope(data = SessionPartPayload())
+            SupportedEnvelopeType.Crash,
+            SupportedEnvelopeType.Log,
+            SupportedEnvelopeType.Blob,
             -> Envelope(data = LogPayload())
-            SupportedEnvelopeType.ATTACHMENT -> null
+            SupportedEnvelopeType.Attachment -> null
         }
 
     private fun deleteSynchronous(metadata: StoredTelemetryMetadata, callback: () -> Unit) {
@@ -169,7 +169,7 @@ class FakePayloadStorageService(
     }
 
     fun getPersistedCrashLog(
-        payloadType: PayloadType = PayloadType.JVM_CRASH,
+        payloadType: PayloadType = PayloadType.JvmCrash,
     ): Envelope<LogPayload> {
         val metadata = storedPayloadMetadata().single {
             it.payloadType == payloadType && it.complete

@@ -12,38 +12,21 @@ internal class SdkVersionInfoTest {
 
     private val store = FakePersistedSdkStateStore()
     private val errorHandler = FakeErrorHandler(throwOnSdkError = false)
-    private val info = SdkVersionInfo(store, errorHandler, AppFramework.UNITY)
+    private val info = SdkVersionInfo(store, errorHandler, AppFramework.Unity)
 
     @Test
-    fun `unity stores every value except the javascript patch`() {
-        info.updateAll()
-        assertEquals("4.1.0", store.state.hostedSdkVersion)
-        assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertEquals("5092abc", store.state.unityBuildIdNumber)
-        assertNull(store.state.javaScriptPatchNumber)
-    }
-
-    @Test
-    fun `react native stores every value except the unity build id`() {
-        SdkVersionInfo(store, errorHandler, AppFramework.REACT_NATIVE).updateAll()
-        assertEquals("4.1.0", store.state.hostedSdkVersion)
-        assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertNull(store.state.unityBuildIdNumber)
-        assertEquals("53", store.state.javaScriptPatchNumber)
-    }
-
-    @Test
-    fun `flutter stores only the sdk and platform versions`() {
-        SdkVersionInfo(store, errorHandler, AppFramework.FLUTTER).updateAll()
-        assertEquals("4.1.0", store.state.hostedSdkVersion)
-        assertEquals("0.72", store.state.hostedPlatformVersion)
-        assertNull(store.state.unityBuildIdNumber)
-        assertNull(store.state.javaScriptPatchNumber)
+    fun `hosted frameworks store every value`() {
+        listOf(AppFramework.Unity, AppFramework.ReactNative, AppFramework.Flutter).forEach { framework ->
+            val store = FakePersistedSdkStateStore()
+            SdkVersionInfo(store, errorHandler, framework).updateAll()
+            assertEquals(framework.name, "4.1.0", store.state.hostedSdkVersion)
+            assertEquals(framework.name, "0.72", store.state.hostedPlatformVersion)
+        }
     }
 
     @Test
     fun `native stores nothing and notifies no one`() {
-        val native = SdkVersionInfo(store, errorHandler, AppFramework.NATIVE)
+        val native = SdkVersionInfo(store, errorHandler, AppFramework.Native)
         var count = 0
         native.addChangeListener { count++ }
         native.updateAll()
@@ -89,7 +72,6 @@ internal class SdkVersionInfoTest {
         info.update {
             hostedPlatformVersion = "19"
             hostedSdkVersion = "1.2.0"
-            unityBuildIdNumber = "5092abc"
         }
         assertEquals(1, count)
 
@@ -114,7 +96,5 @@ internal class SdkVersionInfoTest {
     private fun SdkVersionInfo.updateAll() = update {
         hostedSdkVersion = "4.1.0"
         hostedPlatformVersion = "0.72"
-        unityBuildIdNumber = "5092abc"
-        javaScriptPatchNumber = "53"
     }
 }

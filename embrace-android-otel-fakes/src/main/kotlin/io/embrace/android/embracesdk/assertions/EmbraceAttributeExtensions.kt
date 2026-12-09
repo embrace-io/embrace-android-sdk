@@ -40,11 +40,11 @@ fun Span.assertDoesNotHaveEmbraceAttribute(embraceAttribute: EmbraceAttribute) {
 }
 
 fun Span.assertError(errorCode: ErrorCode) {
-    assertEquals(Span.Status.ERROR, status)
+    assertEquals(Span.Status.Error, status)
     assertHasEmbraceAttribute(errorCode.toErrorCodeAttribute())
 }
 
 fun Span.assertSuccessful() {
-    assertNotEquals(Span.Status.ERROR, status)
+    assertNotEquals(Span.Status.Error, status)
     assertEquals(0, checkNotNull(attributes).filter { it.key == ErrorCodeAttribute.Failure.key }.size)
 }

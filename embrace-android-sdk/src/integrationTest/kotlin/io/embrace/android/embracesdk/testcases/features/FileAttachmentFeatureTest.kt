@@ -276,25 +276,27 @@ internal class FileAttachmentFeatureTest(
         checkNotNull(UUID.fromString(id))
     }
 
+    @Suppress("DEPRECATION")
     private fun EmbraceActionInterface.logWithUserHostedAttachment(
         id: String,
         url: String,
     ) {
         embrace.logMessage(
             message = "test message",
-            severity = Severity.INFO,
+            severity = Severity.Info,
             properties = mapOf("key" to "value"),
             attachmentId = id,
             attachmentUrl = url,
         )
     }
 
+    @Suppress("DEPRECATION")
     private fun EmbraceActionInterface.logWithEmbraceHostedAttachment(
         byteArray: ByteArray,
     ) {
         embrace.logMessage(
             message = "test message",
-            severity = Severity.INFO,
+            severity = Severity.Info,
             properties = mapOf("key" to "value"),
             attachment = byteArray
         )

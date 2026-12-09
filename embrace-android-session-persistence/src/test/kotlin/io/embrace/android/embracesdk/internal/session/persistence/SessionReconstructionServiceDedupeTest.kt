@@ -36,7 +36,7 @@ internal class SessionReconstructionServiceDedupeTest {
             end_time_unix_nano = EARLY_END,
             status = SpanProto.Status.OK,
         )
-        private val earlySpan = inFlightSpan.copy(endTimeNanos = EARLY_END, status = Span.Status.OK)
+        private val earlySpan = inFlightSpan.copy(endTimeNanos = EARLY_END, status = Span.Status.Ok)
 
         private val lateSpanProto = earlySpanProto.copy(end_time_unix_nano = LATE_END)
         private val lateSpan = earlySpan.copy(endTimeNanos = LATE_END)

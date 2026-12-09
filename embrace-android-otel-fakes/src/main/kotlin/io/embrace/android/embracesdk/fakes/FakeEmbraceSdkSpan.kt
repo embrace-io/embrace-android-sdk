@@ -15,10 +15,12 @@ import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceLinkData
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
-import io.embrace.android.embracesdk.internal.otel.spans.SpanTerminationMode
 import io.embrace.android.embracesdk.internal.otel.spans.getEmbraceSpan
-import io.embrace.android.embracesdk.internal.otel.spans.toAutoTerminationMode
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
+import io.embrace.android.embracesdk.internal.otel.spans.resolveSpanContext
 import io.embrace.android.embracesdk.internal.otel.spans.toErrorCodeAttribute
+import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
+import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
@@ -46,12 +48,10 @@ class FakeEmbraceSdkSpan(
     val type: EmbType = EmbType.Performance.Default,
     val internal: Boolean = false,
     val private: Boolean = internal,
-    override val terminationMode: SpanTerminationMode = SpanTerminationMode.None,
+    override val autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
     private val fakeClock: FakeClock = FakeClock(),
     private val otelSpanStartArgs: OtelSpanStartArgs? = null,
 ) : EmbraceSdkSpan {
-
-    override val autoTerminationMode: AutoTerminationMode get() = terminationMode.toAutoTerminationMode()
 
     private var sdkSpan: Span? = null
     var spanStartTimeMs: Long? = null
@@ -65,14 +65,8 @@ class FakeEmbraceSdkSpan(
     override val parent: EmbraceSpan?
         get() = parentContext.getEmbraceSpan()
 
-    override val spanContext: SpanContext?
-        get() = sdkSpan?.spanContext
-
-    override val traceId: String?
-        get() = spanContext?.traceId
-
-    override val spanId: String?
-        get() = spanContext?.spanId
+    override val spanContext: io.embrace.android.embracesdk.context.SpanContext
+        get() = sdkSpan?.spanContext?.toEmbraceSpanContext() ?: invalidEmbraceSpanContext
 
     var discarded: Boolean = false
         private set
@@ -92,15 +86,15 @@ class FakeEmbraceSdkSpan(
     private fun createFakeKotlinSdkSpan(timestampMs: Long): Span = FakeSpan(
         name = name,
         spanContext = createSpanContext(
-            traceId = parent?.traceId ?: Random.nextBytes(16).toHexString(),
+            traceId = parent?.spanContext?.takeIf { it.isValid }?.traceId ?: Random.nextBytes(16).toHexString(),
             spanId = Random.nextBytes(8).toHexString(),
         ),
         startTimestamp = timestampMs.millisToNanos(),
-        parent = parentContext.getEmbraceSpan()?.spanContext
+        parent = parentContext.getEmbraceSpan()?.spanContext?.toOtelSpanContext()
             ?: createInvalidSpanContext()
     )
 
-    override fun stop(errorCode: ErrorCode?, endTimeMs: Long?): Boolean =
+    override fun end(errorCode: ErrorCode?, endTimeMs: Long?): Boolean =
         stopWithErrorCode(errorCode?.toErrorCodeAttribute(), endTimeMs)
 
     override fun stopWithErrorCode(errorCode: ErrorCodeAttribute?, endTimeMs: Long?): Boolean {
@@ -135,10 +129,7 @@ class FakeEmbraceSdkSpan(
         return true
     }
 
-    override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, String>): Boolean =
-        addCustomEvent(name, timestampMs, attributes)
-
-    override fun addCustomEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean {
+    override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean {
         events.add(
             SpanEventImpl(
                 name = name,
@@ -149,30 +140,30 @@ class FakeEmbraceSdkSpan(
         return true
     }
 
-    override fun recordException(exception: Throwable, attributes: Map<String, String>): Boolean =
+    override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean =
         addEvent(InstrumentedConfigImpl.otelLimits.getExceptionEventName(), null, attributes)
 
     override fun addSystemEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>?): Boolean =
-        addCustomEvent(name, timestampMs, attributes ?: emptyMap())
+        addEvent(name, timestampMs, attributes ?: emptyMap())
 
     override fun getStartTimeMs(): Long? = spanStartTimeMs
 
-    override fun addAttribute(key: String, value: String): Boolean = addCustomAttribute(key, value)
-
-    override fun addCustomAttribute(key: String, value: Any): Boolean {
+    override fun setAttribute(key: String, value: Any): Boolean {
         attributes[key] = value
         return true
     }
 
-    override fun updateName(newName: String): Boolean {
-        name = newName
+    override fun setName(name: String): Boolean {
+        this.name = name
         return true
     }
 
-    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, String>): Boolean =
-        addCustomLink(linkedSpanContext, attributes)
+    override fun addLink(
+        linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+        attributes: Map<String, Any>,
+    ): Boolean = linkedSpanContext.resolveSpanContext()?.let { addLink(it.toOtelSpanContext(), attributes) } ?: false
 
-    override fun addCustomLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean {
+    override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean {
         links.add(EmbraceLinkData(linkedSpanContext, attributes))
         return true
     }
@@ -191,13 +182,13 @@ class FakeEmbraceSdkSpan(
     override fun snapshot(): io.embrace.android.embracesdk.internal.payload.Span? {
         snapshotCount++
         snapshotFailure?.let { throw it }
-        return if (spanId == null) {
+        return if (!spanContext.isValid) {
             null
         } else {
             io.embrace.android.embracesdk.internal.payload.Span(
                 traceId = traceId,
                 spanId = spanId,
-                parentSpanId = parent?.spanId,
+                parentSpanId = parent?.spanContext?.takeIf { it.isValid }?.spanId,
                 name = name,
                 startTimeNanos = spanStartTimeMs?.millisToNanos(),
                 endTimeNanos = spanEndTimeMs?.millisToNanos(),
@@ -269,7 +260,7 @@ class FakeEmbraceSdkSpan(
                 name = "stopped"
             ).apply {
                 start()
-                stop()
+                end()
             }
 
         fun sessionPartSpan(
@@ -297,7 +288,7 @@ class FakeEmbraceSdkSpan(
                 setSystemAttribute(EmbSessionAttributes.EMB_PROCESS_IDENTIFIER, processIdentifier)
                 setSystemAttribute(EmbSessionAttributes.EMB_STATE, "foreground")
                 if (endTimeMs != null) {
-                    stop(endTimeMs = endTimeMs)
+                    end(endTimeMs = endTimeMs)
                 }
             }
     }

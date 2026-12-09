@@ -179,7 +179,7 @@ internal class ThreadBlockageOtelMapperTest {
         assertEquals("0000000000000000", parentSpanId)
         assertEquals("emb-thread-blockage", name)
         assertEquals(START_TIME_MS, startTimeNanos?.nanosToMillis())
-        assertNotEquals(Span.Status.ERROR, status)
+        assertNotEquals(Span.Status.Error, status)
         assertEquals("perf.thread_blockage", attributes?.findAttribute("emb.type")?.data)
     }
 

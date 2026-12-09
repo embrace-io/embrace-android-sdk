@@ -1,7 +1,6 @@
 package io.embrace.android.embracesdk.benchmark.scenario
 
-import io.embrace.android.embracesdk.internal.api.SdkApi
-import io.embrace.android.embracesdk.network.EmbraceNetworkRequest
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.network.http.HttpMethod
 
 /**
@@ -72,21 +71,16 @@ interface ScenarioScope {
         require(endTimeMs >= startTimeMs) {
             "a request to $url cannot end at $endTimeMs, before it starts at $startTimeMs"
         }
-        embrace.recordNetworkRequest(
-            EmbraceNetworkRequest.fromCompletedRequest(
-                url = url,
-                httpMethod = method,
-                startTime = startTimeMs,
-                endTime = endTimeMs,
-                bytesSent = REQUEST_BYTES_SENT,
-                bytesReceived = bytesReceived,
-                statusCode = statusCode,
-            ),
-        )
+        embrace.recordNetworkRequest(url, method, startTimeMs, endTimeMs) {
+            completed(statusCode) {
+                this.bytesSent = REQUEST_BYTES_SENT
+                this.bytesReceived = bytesReceived
+            }
+        }
     }
 }
 
-private val DEFAULT_METHOD = HttpMethod.GET
+private val DEFAULT_METHOD = HttpMethod.Get
 private const val DEFAULT_STATUS_CODE = 200
 private const val DEFAULT_BYTES_RECEIVED = 4_096L
 private const val REQUEST_DURATION_MS = 80L

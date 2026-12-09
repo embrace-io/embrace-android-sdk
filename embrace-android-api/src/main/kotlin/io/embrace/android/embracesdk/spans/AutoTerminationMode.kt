@@ -3,15 +3,51 @@ package io.embrace.android.embracesdk.spans
 /**
  * Defines how the span should terminate automatically
  */
-public enum class AutoTerminationMode {
+public sealed class AutoTerminationMode {
 
     /**
      * The span will not terminate automatically
      */
-    NONE,
+    public object None : AutoTerminationMode()
 
     /**
      * The span will terminate when the app goes to the background
      */
-    ON_BACKGROUND,
+    public object OnBackground : AutoTerminationMode()
+
+    /**
+     * The span will be stopped with a failure error code once [timeoutMs] has elapsed since it started
+     */
+    public class Timeout(
+        /** The timeout in milliseconds. */
+        public val timeoutMs: Long,
+    ) : AutoTerminationMode() {
+
+        /** Timeouts are equal when their [timeoutMs] match. */
+        override fun equals(other: Any?): Boolean = other is Timeout && other.timeoutMs == timeoutMs
+
+        /** Hash of [timeoutMs]. */
+        override fun hashCode(): Int = timeoutMs.hashCode()
+
+        /** A debug representation of the timeout. */
+        override fun toString(): String = "Timeout(timeoutMs=$timeoutMs)"
+    }
+
+    /** Deprecated upper-case aliases for the modes. */
+    public companion object {
+
+        /**
+         * The span will not terminate automatically
+         */
+        @Deprecated("Use AutoTerminationMode.None", ReplaceWith("AutoTerminationMode.None"))
+        @JvmStatic
+        public val NONE: AutoTerminationMode get() = None
+
+        /**
+         * The span will terminate when the app goes to the background
+         */
+        @Deprecated("Use AutoTerminationMode.OnBackground", ReplaceWith("AutoTerminationMode.OnBackground"))
+        @JvmStatic
+        public val ON_BACKGROUND: AutoTerminationMode get() = OnBackground
+    }
 }

@@ -1,27 +1,25 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.instance
 
+import io.embrace.android.embracesdk.UserSessionListener
+import io.embrace.android.embracesdk.api.SdkApi
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
-import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
-import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
-import io.embrace.android.embracesdk.fakes.FakeSpanExporter
-import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
-import io.embrace.android.embracesdk.internal.api.SdkApi
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentApiCall
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
-import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.opentelemetry.kotlin.NoopOpenTelemetry
-import io.opentelemetry.kotlin.logging.export.LogRecordExporter
-import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
-import io.opentelemetry.kotlin.tracing.export.SpanExporter
-import io.opentelemetry.kotlin.tracing.export.SpanProcessor
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -76,42 +74,8 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
-    fun `getOpenTelemetryKotlin returns noop`() {
-        assertSame(NoopOpenTelemetry, instance.getOpenTelemetryKotlin())
-    }
-
-    @Suppress("DEPRECATION")
-    @Test
-    fun `generateW3cTraceparent returns a valid traceparent`() {
-        val traceparent = checkNotNull(instance.generateW3cTraceparent())
-        assertTrue(traceparent.matches(Regex("00-[0-9a-f]{32}-[0-9a-f]{16}-01")))
-    }
-
-    @Test
-    fun `otel config calls are replayed in order when drained`() {
-        val spanExporter = FakeSpanExporter()
-        val spanProcessor = FakeSpanProcessor()
-        val logExporter = FakeLogRecordExporter()
-        val logProcessor = FakeLogRecordProcessor()
-        instance.addSpanExporter(spanExporter)
-        instance.setResourceAttribute("key", "value")
-        instance.addSpanProcessor(spanProcessor)
-        instance.addLogRecordExporter(logExporter)
-        instance.addLogRecordProcessor(logProcessor)
-        assertTrue(target.calls.isEmpty())
-
-        instance.drainOTelConfig(target)
-        assertEquals(
-            listOf(spanExporter, "key=value", spanProcessor, logExporter, logProcessor),
-            target.calls,
-        )
-    }
-
-    @Test
-    fun `otel config calls after draining are forwarded`() {
-        instance.drainOTelConfig(target)
-        instance.setResourceAttribute("key", "value")
-        assertEquals(listOf("key=value"), target.calls)
+    fun `getOpenTelemetry returns noop`() {
+        assertSame(NoopOpenTelemetry, instance.getOpenTelemetry())
     }
 
     @Test
@@ -166,10 +130,10 @@ internal class BufferingSdkInstanceTest {
                     ExperimentApiCall.Track(listOf(TrackedData.experiment("exp3", 12L, "v2"))),
                     ExperimentApiCall.Track(listOf(TrackedData.featureFlag("flag1", 13L, "on"))),
                     ExperimentApiCall.Track(listOf(TrackedData.featureFlag("flag2", 14L, null))),
-                    ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp1", "exp2"), 20L),
-                    ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp3"), 21L),
-                    ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1"), 22L),
-                    ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag2"), 23L),
+                    ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp1", "exp2"), 20L),
+                    ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp3"), 21L),
+                    ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1"), 22L),
+                    ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag2"), 23L),
                 ),
             ),
             replayed,
@@ -188,7 +152,7 @@ internal class BufferingSdkInstanceTest {
         assertEquals(
             listOf(
                 ExperimentApiCall.Track(listOf(TrackedData.experiment("exp1", callTime, null))),
-                ExperimentApiCall.Untrack(ExperimentKind.FEATURE_FLAG, listOf("flag1"), callTime),
+                ExperimentApiCall.Untrack(ExperimentKind.FeatureFlag, listOf("flag1"), callTime),
             ),
             replayed.single(),
         )
@@ -197,12 +161,12 @@ internal class BufferingSdkInstanceTest {
     @Test
     fun `experiment buffer admits entries up to the absolute record limit, keeping the earliest`() {
         repeat(MAX_BUFFERED_EXPERIMENT_ENTRIES - 1) {
-            instance.trackExperiment("exp-$it", startedAt = 1L)
+            instance.trackExperiment("exp-$it", startedAtMs = 1L)
         }
         instance.trackExperiments(
-            listOf(instance.createExperiment("exp-kept", startedAt = 1L), instance.createExperiment("exp-dropped")),
+            listOf(instance.createExperiment("exp-kept", startedAtMs = 1L), instance.createExperiment("exp-dropped")),
         )
-        instance.trackExperiment("exp-after-full", startedAt = 1L)
+        instance.trackExperiment("exp-after-full", startedAtMs = 1L)
 
         drainExperiments()
 
@@ -235,14 +199,12 @@ internal class BufferingSdkInstanceTest {
 
     @Test
     fun `calls are ignored after close whether or not their group was drained`() {
-        instance.drainOTelConfig(target)
         instance.drainCompletedSpans(target)
-        instance.trackExperiment("buffered", startedAt = 1L)
+        instance.trackExperiment("buffered", startedAtMs = 1L)
         instance.close()
 
-        instance.setResourceAttribute("key", "value")
         assertFalse(instance.recordCompletedSpan("span", 1, 2))
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
         instance.applicationInitStart()
         drainExperiments()
 
@@ -253,12 +215,11 @@ internal class BufferingSdkInstanceTest {
 
     @Test
     fun `groups drain independently`() {
-        instance.setResourceAttribute("key", "value")
         instance.recordCompletedSpan("span", 1, 2)
-        instance.trackExperiment("exp1", startedAt = 1L)
-        instance.drainOTelConfig(target)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
+        instance.drainCompletedSpans(target)
 
-        assertEquals(listOf("key=value"), target.calls)
+        assertEquals(listOf("span:1-2"), target.calls)
         assertTrue(replayed.isEmpty())
     }
 
@@ -278,15 +239,15 @@ internal class BufferingSdkInstanceTest {
 
     @Test
     fun `calls made during a replay are replayed in a later round, in order`() {
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
 
         instance.drainExperimentCalls(target) { calls ->
             replayed.add(calls)
             if (replayed.size == 1) {
-                instance.trackExperiment("exp2", startedAt = 2L)
+                instance.trackExperiment("exp2", startedAtMs = 2L)
             }
         }
-        instance.trackExperiment("exp3", startedAt = 3L)
+        instance.trackExperiment("exp3", startedAtMs = 3L)
 
         assertEquals(
             listOf(
@@ -302,7 +263,7 @@ internal class BufferingSdkInstanceTest {
     fun `callers do not wait for a replay to finish`() {
         val replayStarted = CountDownLatch(1)
         val releaseReplay = CountDownLatch(1)
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
 
         val drainer = thread {
             instance.drainExperimentCalls(target) { calls ->
@@ -315,7 +276,7 @@ internal class BufferingSdkInstanceTest {
         }
         assertTrue(replayStarted.await(5, TimeUnit.SECONDS))
 
-        val caller = thread { instance.trackExperiment("exp2", startedAt = 2L) }
+        val caller = thread { instance.trackExperiment("exp2", startedAtMs = 2L) }
         caller.join(5000)
         assertFalse(caller.isAlive)
 
@@ -347,6 +308,7 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `buffered spans are not affected by later changes to the caller's data`() {
         val attributes = mutableMapOf("key" to "value")
         val eventAttributes = mutableMapOf("eventKey" to "eventValue")
@@ -358,11 +320,48 @@ internal class BufferingSdkInstanceTest {
         events.clear()
         instance.drainCompletedSpans(target)
 
-        assertEquals(listOf(mapOf("key" to "value")), target.spanAttributes)
-        assertEquals(
-            listOf(listOf(Triple("event", TimeUnit.MILLISECONDS.toNanos(5L), mapOf("eventKey" to "eventValue")))),
-            target.spanEvents,
-        )
+        val span = target.spans.single()
+        assertEquals(mapOf("key" to "value"), span.attributes)
+        assertEquals(listOf(Triple("event", 5L, mapOf("eventKey" to "eventValue"))), span.events)
+    }
+
+    @Test
+    fun `buffered span action runs once when called and replays on drain`() {
+        val link = NoopEmbraceSdkSpan
+        val eventAttributes = mutableMapOf<String, Any>("eventKey" to "eventValue")
+        var invocations = 0
+        instance.recordCompletedSpan("span", 1, 2) {
+            invocations++
+            setAttribute("key", "value")
+            addEvent("event", attributes = eventAttributes)
+            addLink(link)
+        }
+        eventAttributes["eventKey"] = "changed"
+        clock.tick(100)
+        instance.drainCompletedSpans(target)
+
+        assertEquals(1, invocations)
+        val span = target.spans.single()
+        assertEquals(mapOf("key" to "value"), span.attributes)
+        assertEquals(listOf(Triple("event", 1000L, mapOf("eventKey" to "eventValue"))), span.events)
+        assertEquals(listOf(link), span.links)
+    }
+
+    @Test
+    fun `buffered exception replays as an exception event with its original time`() {
+        val exception = IllegalStateException("boom")
+        instance.recordCompletedSpan("span", 1, 2) {
+            recordException(exception, mapOf("key" to "value"))
+        }
+        clock.tick(100)
+        instance.drainCompletedSpans(target)
+
+        val (name, timestampMs, attributes) = target.spans.single().events.single()
+        assertEquals("exception", name)
+        assertEquals(1000L, timestampMs)
+        assertEquals("value", attributes["key"])
+        assertEquals("java.lang.IllegalStateException", attributes[ExceptionAttributes.EXCEPTION_TYPE])
+        assertEquals("boom", attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
     }
 
     @Test
@@ -379,13 +378,14 @@ internal class BufferingSdkInstanceTest {
         assertEquals(
             listOf(
                 ExperimentApiCall.Track(listOf(TrackedData.experiment("exp1", 1L, "v1"))),
-                ExperimentApiCall.Untrack(ExperimentKind.EXPERIMENT, listOf("exp1"), 2L),
+                ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp1"), 2L),
             ),
             replayed.single(),
         )
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `a throw while buffering a span does not use up the cap`() {
         val throwingAttributes = object : AbstractMap<String, String>() {
             override val entries: Set<Map.Entry<String, String>> get() = error("bad map")
@@ -405,12 +405,12 @@ internal class BufferingSdkInstanceTest {
         val throwingExperiment = object : TrackedExperiment {
             override val id: String get() = error("bad id")
             override val variant: String? = null
-            override val startedAt: Long? = null
+            override val startedAtMs: Long? = null
         }
         assertThrows(IllegalStateException::class.java) {
             instance.trackExperiments(listOf(throwingExperiment))
         }
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
         drainExperiments()
 
         assertEquals(
@@ -438,9 +438,9 @@ internal class BufferingSdkInstanceTest {
 
     @Test
     fun `a replayed experiment batch that throws is reported`() {
-        instance.trackExperiment("exp1", startedAt = 1L)
+        instance.trackExperiment("exp1", startedAtMs = 1L)
         instance.drainExperimentCalls(target) { error("replay failed") }
-        instance.trackExperiment("exp2", startedAt = 2L)
+        instance.trackExperiment("exp2", startedAtMs = 2L)
         assertEquals(listOf("track_experiments:exp2"), target.calls)
         assertSdkErrorReported()
     }
@@ -448,11 +448,56 @@ internal class BufferingSdkInstanceTest {
     @Test
     fun `calls that cannot be buffered are dropped with a log`() {
         instance.addBreadcrumb("crumb")
-        instance.logInfo("msg")
+        instance.logMessage("msg")
         assertEquals(
             "Embrace SDK is not initialized yet, cannot add_breadcrumb.",
             errorHandler.warningMessages.single().msg,
         )
+        assertTrue(target.calls.isEmpty())
+    }
+
+    @Test
+    fun `user session listeners are buffered without duplicates and registered when drained`() {
+        val first = UserSessionListener {}
+        val second = UserSessionListener {}
+        val removed = UserSessionListener {}
+        instance.addUserSessionListener(first)
+        instance.addUserSessionListener(removed)
+        instance.addUserSessionListener(second)
+        instance.addUserSessionListener(first)
+        instance.removeUserSessionListener(removed)
+        assertTrue(target.calls.isEmpty())
+
+        instance.drainUserSessionListeners(target)
+        assertEquals(listOf<Any>("add_listener" to first, "add_listener" to second), target.calls)
+    }
+
+    @Test
+    fun `user session listener calls after draining are forwarded`() {
+        val listener = UserSessionListener {}
+        instance.drainUserSessionListeners(target)
+        instance.addUserSessionListener(listener)
+        instance.removeUserSessionListener(listener)
+        assertEquals(listOf<Any>("add_listener" to listener, "remove_listener" to listener), target.calls)
+    }
+
+    @Test
+    fun `user session event listener removal is forwarded only after draining`() {
+        val listener = UserSessionEventListener {}
+        instance.removeUserSessionEventListener(listener)
+        instance.drainUserSessionListeners(target)
+        assertTrue(target.calls.isEmpty())
+
+        instance.removeUserSessionEventListener(listener)
+        assertEquals(listOf<Any>("remove_event_listener" to listener), target.calls)
+    }
+
+    @Test
+    fun `user session listener calls are dropped after close`() {
+        instance.addUserSessionListener {}
+        instance.close()
+        instance.addUserSessionListener {}
+        instance.drainUserSessionListeners(target)
         assertTrue(target.calls.isEmpty())
     }
 
@@ -467,45 +512,44 @@ internal class BufferingSdkInstanceTest {
         instance.drainExperimentCalls(target) { replayed.add(it) }
     }
 
+    private class CapturingSpanDsl : SpanDsl {
+        val attributes = mutableMapOf<String, Any>()
+        val events = mutableListOf<Triple<String, Long, Map<String, Any>>>()
+        val links = mutableListOf<io.embrace.android.embracesdk.context.SpanContext>()
+
+        override fun setAttribute(key: String, value: Any): Boolean {
+            attributes[key] = value
+            return true
+        }
+
+        override fun addLink(
+            linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
+            attributes: Map<String, Any>,
+        ): Boolean = links.add(linkedSpanContext)
+
+        override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean =
+            events.add(Triple(name, checkNotNull(timestampMs), attributes.toMap()))
+
+        override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean =
+            error("recordException is replayed as addEvent")
+    }
+
     private class RecordingSdkApi : SdkApi by NoopSdkInstance(FakeClock(), FakeErrorHandler(), "") {
         val calls = mutableListOf<Any>()
         var recordResult = true
         var onRecordCompletedSpan: () -> Unit = {}
-        val spanAttributes = mutableListOf<Map<String, String>>()
-        val spanEvents = mutableListOf<List<Triple<String, Long, Map<String, String>>>>()
-
-        override fun addSpanExporter(spanExporter: SpanExporter) {
-            calls.add(spanExporter)
-        }
-
-        override fun addSpanProcessor(spanProcessor: SpanProcessor) {
-            calls.add(spanProcessor)
-        }
-
-        override fun addLogRecordExporter(logRecordExporter: LogRecordExporter) {
-            calls.add(logRecordExporter)
-        }
-
-        override fun addLogRecordProcessor(logRecordProcessor: LogRecordProcessor) {
-            calls.add(logRecordProcessor)
-        }
-
-        override fun setResourceAttribute(key: String, value: String) {
-            calls.add("$key=$value")
-        }
+        val spans = mutableListOf<CapturingSpanDsl>()
 
         override fun recordCompletedSpan(
             name: String,
             startTimeMs: Long,
             endTimeMs: Long,
             errorCode: ErrorCode?,
-            parent: EmbraceSpan?,
-            attributes: Map<String, String>,
-            events: List<EmbraceSpanEvent>,
+            parent: io.embrace.android.embracesdk.context.SpanContext?,
+            action: (SpanDsl.() -> Unit)?,
         ): Boolean {
             calls.add("$name:$startTimeMs-$endTimeMs")
-            spanAttributes.add(attributes.toMap())
-            spanEvents.add(events.map { Triple(it.name, it.timestampNanos, it.attributes.toMap()) })
+            spans.add(CapturingSpanDsl().apply { action?.invoke(this) })
             onRecordCompletedSpan()
             return recordResult
         }
@@ -514,16 +558,30 @@ internal class BufferingSdkInstanceTest {
             calls.add("track_experiments:${experiments.joinToString { it.id }}")
         }
 
-        override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
-            calls.add("untrack_experiments:${ids.joinToString()}@$endedAt")
+        override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) {
+            calls.add("untrack_experiments:${ids.joinToString()}@$endedAtMs")
         }
 
         override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) {
             calls.add("track_feature_flags:${flags.joinToString { it.id }}")
         }
 
-        override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
-            calls.add("untrack_feature_flags:${ids.joinToString()}@$endedAt")
+        override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) {
+            calls.add("untrack_feature_flags:${ids.joinToString()}@$endedAtMs")
+        }
+
+        @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
+        override fun addUserSessionListener(listener: UserSessionListener) {
+            calls.add("add_listener" to listener)
+        }
+
+        @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
+        override fun removeUserSessionListener(listener: UserSessionListener) {
+            calls.add("remove_listener" to listener)
+        }
+
+        override fun removeUserSessionEventListener(listener: UserSessionEventListener) {
+            calls.add("remove_event_listener" to listener)
         }
     }
 

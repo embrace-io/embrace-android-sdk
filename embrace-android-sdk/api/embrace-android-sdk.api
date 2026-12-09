@@ -1,71 +1,69 @@
-public final class io/embrace/android/embracesdk/Embrace : io/embrace/android/embracesdk/internal/api/SdkApi {
+public final class io/embrace/android/embracesdk/Embrace : io/embrace/android/embracesdk/api/SdkApi {
 	public static final field INSTANCE Lio/embrace/android/embracesdk/Embrace;
 	public fun activityLoaded (Landroid/app/Activity;)V
 	public fun addBreadcrumb (Ljava/lang/String;)V
 	public fun addHttpRequestInfoModifier (Lio/embrace/android/embracesdk/network/http/HttpRequestInfoModifier;)V
-	public fun addLoadTraceAttribute (Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)V
-	public fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJ)V
+	public fun addLoadTraceAttribute (Landroid/app/Activity;Ljava/lang/String;Ljava/lang/Object;)V
+	public synthetic fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJ)V
+	public fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;)V
 	public fun addLoadTraceChildSpan (Landroid/app/Activity;Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
 	public fun addLogRecordExporter (Lio/opentelemetry/kotlin/logging/export/LogRecordExporter;)V
 	public fun addLogRecordProcessor (Lio/opentelemetry/kotlin/logging/export/LogRecordProcessor;)V
 	public fun addSpanExporter (Lio/opentelemetry/kotlin/tracing/export/SpanExporter;)V
 	public fun addSpanProcessor (Lio/opentelemetry/kotlin/tracing/export/SpanProcessor;)V
-	public fun addStartupTraceAttribute (Ljava/lang/String;Ljava/lang/String;)V
-	public fun addStartupTraceChildSpan (Ljava/lang/String;JJ)V
+	public fun addStartupTraceAttribute (Ljava/lang/String;Ljava/lang/Object;)V
+	public synthetic fun addStartupTraceChildSpan (Ljava/lang/String;JJ)V
+	public fun addStartupTraceChildSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lkotlin/jvm/functions/Function1;)V
 	public fun addStartupTraceChildSpan (Ljava/lang/String;JJLjava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/ErrorCode;)V
-	public fun addUserPersona (Ljava/lang/String;)V
 	public fun addUserSessionListener (Lio/embrace/android/embracesdk/UserSessionListener;)V
 	public fun addUserSessionProperty (Ljava/lang/String;Ljava/lang/String;Lio/embrace/android/embracesdk/PropertyScope;)Z
 	public fun appReady ()V
 	public fun applicationInitEnd ()V
 	public fun applicationInitStart ()V
-	public fun clearAllUserPersonas ()V
 	public fun clearNetworkSpanParent ()V
 	public fun clearNetworkSpanParent (Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;)Z
-	public fun clearUserEmail ()V
-	public fun clearUserIdentifier ()V
-	public fun clearUserPersona (Ljava/lang/String;)V
-	public fun clearUsername ()V
 	public fun createExperiment (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)Lio/embrace/android/embracesdk/experiments/TrackedExperiment;
 	public fun createFeatureFlag (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)Lio/embrace/android/embracesdk/experiments/TrackedFeatureFlag;
-	public fun createSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
+	public fun createSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
 	public fun disable ()V
 	public fun endUserSession ()V
 	public fun endView (Ljava/lang/String;)Z
-	public fun generateW3cTraceparent ()Ljava/lang/String;
 	public fun getCurrentUserSessionId ()Ljava/lang/String;
 	public fun getDeviceId ()Ljava/lang/String;
-	public static final fun getInstance ()Lio/embrace/android/embracesdk/Embrace;
 	public fun getLastRunEndState ()Lio/embrace/android/embracesdk/LastRunEndState;
+	public fun getOpenTelemetry ()Lio/opentelemetry/kotlin/OpenTelemetry;
 	public fun getOpenTelemetryKotlin ()Lio/opentelemetry/kotlin/OpenTelemetry;
 	public fun getSdkCurrentTimeMs ()J
 	public fun getSpan (Ljava/lang/String;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
+	public fun getUserIdentifier ()Ljava/lang/String;
 	public fun isStarted ()Z
 	public fun logCustomStacktrace ([Ljava/lang/StackTraceElement;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Ljava/lang/String;)V
 	public fun logError (Ljava/lang/String;)V
 	public fun logException (Ljava/lang/Throwable;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Ljava/lang/String;)V
 	public fun logInfo (Ljava/lang/String;)V
-	public fun logMessage (Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;)V
 	public fun logMessage (Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;)V
+	public fun logMessage (Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;Lkotlin/jvm/functions/Function1;)V
 	public fun logMessage (Ljava/lang/String;Lio/embrace/android/embracesdk/Severity;Ljava/util/Map;[B)V
-	public fun logPushNotification (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;)V
 	public fun logWarning (Ljava/lang/String;)V
 	public fun observeNavigation (Landroid/app/Activity;Ljava/lang/Object;)V
-	public fun recordCompletedSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/util/Map;Ljava/util/List;)Z
+	public fun recordCompletedSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;)Z
+	public fun recordCompletedSpan (Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Lkotlin/jvm/functions/Function1;)Z
 	public fun recordNetworkRequest (Lio/embrace/android/embracesdk/network/EmbraceNetworkRequest;)V
-	public fun recordSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public fun recordNetworkRequest (Ljava/lang/String;Lio/embrace/android/embracesdk/network/http/HttpMethod;JJLkotlin/jvm/functions/Function1;)V
+	public fun recordSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public synthetic fun recordSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public fun removeHttpRequestInfoModifier (Lio/embrace/android/embracesdk/network/http/HttpRequestInfoModifier;)V
+	public fun removeUserSessionEventListener (Lio/embrace/android/embracesdk/session/UserSessionEventListener;)V
 	public fun removeUserSessionListener (Lio/embrace/android/embracesdk/UserSessionListener;)V
 	public fun removeUserSessionProperty (Ljava/lang/String;)Z
+	public fun setNetworkSpanParent (Lio/embrace/android/embracesdk/context/SpanContext;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
 	public fun setNetworkSpanParent (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
-	public fun setNetworkSpanParent (Lio/opentelemetry/kotlin/tracing/SpanContext;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
 	public fun setNetworkSpanParentProvider (Lio/embrace/android/embracesdk/network/NetworkSpanParentProvider;)V
 	public fun setResourceAttribute (Ljava/lang/String;Ljava/lang/String;)V
-	public fun setUserEmail (Ljava/lang/String;)V
 	public fun setUserIdentifier (Ljava/lang/String;)V
-	public fun setUsername (Ljava/lang/String;)V
 	public fun start (Landroid/content/Context;)V
-	public fun startSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/spans/EmbraceSpan;Ljava/lang/Long;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
+	public fun start (Landroid/content/Context;Lkotlin/jvm/functions/Function1;)V
+	public fun startSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/lang/Long;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
 	public fun startView (Ljava/lang/String;)Z
 	public fun trackExperiment (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
 	public fun trackExperiments (Ljava/util/List;)V

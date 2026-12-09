@@ -36,7 +36,7 @@ internal class ThreadBlockageServiceImpl(
      * straight after construction.
      */
     fun scheduleStartupBackgroundCheck() {
-        if (appStateTracker.getAppState() == ProcessState.BACKGROUND) {
+        if (appStateTracker.getAppState() == ProcessState.Background) {
             scheduleDelayedBackgroundCheck()
         }
     }
@@ -129,7 +129,7 @@ internal class ThreadBlockageServiceImpl(
      * Called after a 10-second delay to handle slow startup scenarios.
      */
     private fun stopMonitoringIfStillInBackground() {
-        if (appStateTracker.getAppState() == ProcessState.BACKGROUND) {
+        if (appStateTracker.getAppState() == ProcessState.Background) {
             blockedThreadDetector.stop()
         }
         delayedBackgroundCheckTask = null

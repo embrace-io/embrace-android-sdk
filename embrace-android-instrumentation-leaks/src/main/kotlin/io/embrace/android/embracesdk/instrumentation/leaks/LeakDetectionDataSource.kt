@@ -21,7 +21,7 @@ class LeakDetectionDataSource internal constructor(
     SessionPartEndListener {
 
     constructor(args: InstrumentationArgs) :
-        this(args, LeakDetector(args.clock, args.errorHandler, args.versionChecker))
+        this(args, LeakDetector(args.clock, args.errorHandler))
 
     private val webViewLeakDetectionEnabled = args.configService.config.autoDataCapture.webViewLeakDetectionEnabled
 

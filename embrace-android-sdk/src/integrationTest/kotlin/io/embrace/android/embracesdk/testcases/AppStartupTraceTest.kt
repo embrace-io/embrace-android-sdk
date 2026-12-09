@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.testcases
 
 import android.os.Build
@@ -25,7 +27,6 @@ import io.embrace.android.embracesdk.internal.toEmbracePayload
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
@@ -34,6 +35,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterfac
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface.Companion.POST_ACTIVITY_ACTION_DWELL
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.opentelemetry.kotlin.aliases.OtelJavaSpanData
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -90,18 +92,11 @@ internal class AppStartupTraceTest(
                     name = "custom-span-with-stuff",
                     startTimeMs = customStartTimeMs,
                     endTimeMs = customEndTimeMs,
-                    attributes = mapOf("custom" to "attribute"),
-                    events = listOf(
-                        checkNotNull(
-                            EmbraceSpanEvent.create(
-                                name = "custom-event",
-                                timestampMs = customEndTimeMs,
-                                attributes = mapOf("custom" to "attribute")
-                            )
-                        )
-                    ),
-                    errorCode = ErrorCode.FAILURE
-                )
+                    errorCode = ErrorCode.Failure,
+                ) {
+                    setAttribute("custom", "attribute")
+                    addEvent("custom-event", customEndTimeMs, mapOf("custom" to "attribute"))
+                }
                 embrace.addStartupTraceAttribute("custom-attribute", "yes")
                 clock.tick(55)
                 activityInitStartMs = clock.now()
@@ -128,10 +123,47 @@ internal class AppStartupTraceTest(
                         assertEquals("attribute", attributesList.findAttributeValue("custom"))
                         assertEquals(true, attributesList.hasEmbraceAttribute(ErrorCodeAttribute.Failure))
                         assertNotNull(events?.single())
-                        assertEquals(Span.Status.ERROR.name, status.statusCode.name)
+                        assertEquals("ERROR", status.statusCode.name)
                     }
                     assertNotNull(activityInitSpan())
                     assertNotNull(activityResumeSpan())
+                }
+            }
+        )
+    }
+
+    @Test
+    fun `exception recorded in a startup child span action is exported as an exception event`() {
+        var eventTimeMs = 0L
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(
+                    bgActivityCapture = true
+                )
+            ),
+            testCaseAction = {
+                val startTimeMs = clock.tick()
+                eventTimeMs = clock.tick(95L)
+                embrace.addStartupTraceChildSpan("custom-span-with-exception", startTimeMs, eventTimeMs) {
+                    recordException(IllegalStateException("boom"), mapOf("key" to "value"))
+                }
+                clock.tick(55)
+                simulateOpeningActivities(
+                    addStartupActivity = false,
+                    startInBackground = true,
+                    endInBackground = false,
+                )
+            },
+            otelExportAssertion = {
+                with(awaitSpansWithType(6, EmbType.Performance.Default).associateBy { it.name }) {
+                    val event = getSpan("custom-span-with-exception").events.single()
+                    assertEquals("exception", event.name)
+                    assertEquals(eventTimeMs, event.epochNanos.nanosToMillis())
+                    with(event.attributes.toEmbracePayload()) {
+                        assertEquals("value", findAttributeValue("key"))
+                        assertEquals("java.lang.IllegalStateException", findAttributeValue(ExceptionAttributes.EXCEPTION_TYPE))
+                        assertEquals("boom", findAttributeValue(ExceptionAttributes.EXCEPTION_MESSAGE))
+                    }
                 }
             }
         )
@@ -399,7 +431,7 @@ internal class AppStartupTraceTest(
                 val session = payloadStorageService.getPersistedCrashedSession()
                 val spans = session.findSpansOfType(EmbType.Performance.Default).associateBy { it.name }
                 with(checkNotNull(spans["emb-app-startup-cold"])) {
-                    assertError(ErrorCode.FAILURE)
+                    assertError(ErrorCode.Failure)
                     assertEquals(crashTimestamp, checkNotNull(endTimeNanos).nanosToMillis())
                 }
 
@@ -429,7 +461,7 @@ internal class AppStartupTraceTest(
                 val session = getSingleSessionEnvelope()
                 val spans = session.findSpansOfType(EmbType.Performance.Default).associateBy { it.name }
                 with(checkNotNull(spans["emb-app-startup-cold"])) {
-                    assertError(ErrorCode.USER_ABANDON)
+                    assertError(ErrorCode.UserAbandon)
                     assertEquals(backgroundTime, checkNotNull(endTimeNanos).nanosToMillis())
                 }
 
@@ -463,7 +495,7 @@ internal class AppStartupTraceTest(
                 val session = payloadStorageService.getPersistedCrashedSession()
                 val spans = session.findSpansOfType(EmbType.Performance.Default).associateBy { it.name }
                 with(checkNotNull(spans["emb-app-startup-warm"])) {
-                    assertError(ErrorCode.FAILURE)
+                    assertError(ErrorCode.Failure)
                     assertEquals(startupActivityInitMs, checkNotNull(startTimeNanos).nanosToMillis())
                     assertEquals(crashTimestamp, checkNotNull(endTimeNanos).nanosToMillis())
                 }
@@ -496,7 +528,7 @@ internal class AppStartupTraceTest(
                 val session = getSingleSessionEnvelope()
                 val spans = session.findSpansOfType(EmbType.Performance.Default).associateBy { it.name }
                 with(checkNotNull(spans["emb-app-startup-warm"])) {
-                    assertError(ErrorCode.USER_ABANDON)
+                    assertError(ErrorCode.UserAbandon)
                     assertEquals(startupActivityInitMs, checkNotNull(startTimeNanos).nanosToMillis())
                     assertEquals(backgroundTime, checkNotNull(endTimeNanos).nanosToMillis())
                 }
@@ -517,7 +549,7 @@ internal class AppStartupTraceTest(
 
     private fun FakePayloadStorageService.getPersistedCrashedSession(): Envelope<SessionPartPayload> {
         return storedPayloadMetadata()
-            .filter { it.payloadType == PayloadType.SESSION && it.complete }
+            .filter { it.payloadType == PayloadType.Session && it.complete }
             .map { metadata ->
                 testSerializer.fromJson(
                     GZIPInputStream(loadPayloadAsStream(metadata)),

@@ -106,7 +106,7 @@ class V2PayloadStoreTest {
             System.ReactNativeCrash,
         ).forEach { type ->
             storeLogWithType(type)
-            assertEquals(SupportedEnvelopeType.CRASH, getLastLogMetadata().envelopeType)
+            assertEquals(SupportedEnvelopeType.Crash, getLastLogMetadata().envelopeType)
             assertEquals(type.value, getLastLogMetadata().payloadType.value)
         }
 
@@ -117,13 +117,13 @@ class V2PayloadStoreTest {
             System.Log,
         ).forEach { type ->
             storeLogWithType(type)
-            assertEquals(SupportedEnvelopeType.LOG, getLastLogMetadata().envelopeType)
+            assertEquals(SupportedEnvelopeType.Log, getLastLogMetadata().envelopeType)
             assertEquals(type.value, getLastLogMetadata().payloadType.value)
         }
 
         // network
         storeLogWithType(System.NetworkCapturedRequest)
-        assertEquals(SupportedEnvelopeType.BLOB, getLastLogMetadata().envelopeType)
+        assertEquals(SupportedEnvelopeType.Blob, getLastLogMetadata().envelopeType)
         assertEquals(System.NetworkCapturedRequest.value, getLastLogMetadata().payloadType.value)
     }
 

@@ -22,7 +22,7 @@ class DeliveryServiceFactoriesTest {
     fun testFactories() {
         assertNotNull(
             createPayloadStorageService(
-                dir = SdkDir.TELEMETRY_READY,
+                dir = SdkDir.TelemetryReady,
                 storage = storage,
                 worker = workerThreadPool.priorityWorker(Worker.Priority.DataPersistenceWorker),
                 processIdProvider = { "pid" },

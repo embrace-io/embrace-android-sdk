@@ -12,7 +12,7 @@ sealed class EmbType(type: String, subtype: String?) : EmbraceAttribute {
 
     override val key: String = "emb.type"
     override val value: String = type + (subtype?.run { ".$this" } ?: "")
-    open val sendMode: SendMode = SendMode.DEFAULT
+    open val sendMode: SendMode = SendMode.Default
 
     /**
      * Keys that track how fast a time interval is. Only applies to spans.
@@ -59,36 +59,36 @@ sealed class EmbType(type: String, subtype: String?) : EmbraceAttribute {
      */
     sealed class System(
         subtype: String,
-        override val sendMode: SendMode = SendMode.DEFAULT,
+        override val sendMode: SendMode = SendMode.Default,
     ) : EmbType("sys", subtype) {
 
         object Breadcrumb : System("breadcrumb")
 
         object Log : System("log")
 
-        object Exception : System("exception", SendMode.IMMEDIATE)
+        object Exception : System("exception", SendMode.Immediate)
 
         object SdkError : System("internal")
 
-        object Exit : System("exit", SendMode.IMMEDIATE)
+        object Exit : System("exit", SendMode.Immediate)
 
         object PushNotification : System("push_notification")
 
-        object Crash : System("android.crash", SendMode.DEFER) {
+        object Crash : System("android.crash", SendMode.Defer) {
             /**
              * The list of [Throwable] that caused the exception responsible for a crash
              */
             val embAndroidCrashExceptionCause: String = EmbAndroidAttributes.EMB_ANDROID_CRASH_EXCEPTION_CAUSE
         }
 
-        object ReactNativeCrash : System("android.react_native_crash", SendMode.DEFER) {
+        object ReactNativeCrash : System("android.react_native_crash", SendMode.Defer) {
             /**
              * The JavaScript unhandled exception from the ReactNative layer
              */
             val embAndroidReactNativeCrashJsException: String = EmbAndroidAttributes.EMB_ANDROID_REACT_NATIVE_CRASH_JS_EXCEPTION
         }
 
-        object NativeCrash : System("android.native_crash", SendMode.DEFER) {
+        object NativeCrash : System("android.native_crash", SendMode.Defer) {
             /**
              * Exception coming from the native layer
              */
@@ -102,7 +102,7 @@ sealed class EmbType(type: String, subtype: String?) : EmbraceAttribute {
 
         object LowPower : System("low_power")
 
-        object NetworkCapturedRequest : System("network_capture", SendMode.IMMEDIATE)
+        object NetworkCapturedRequest : System("network_capture", SendMode.Immediate)
 
         object NetworkStatus : System("network_status")
     }
@@ -115,6 +115,6 @@ sealed class EmbType(type: String, subtype: String?) : EmbraceAttribute {
     class Custom(
         type: String,
         subtype: String?,
-        override val sendMode: SendMode = SendMode.DEFAULT,
+        override val sendMode: SendMode = SendMode.Default,
     ) : EmbType(type, subtype)
 }

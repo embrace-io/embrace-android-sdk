@@ -18,7 +18,7 @@ class AndroidSimpleTest {
         rule.runTest(
             fixture = "android-simple",
             tasks = listOf("assembleDebug", "assembleRelease"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             assertions = { projectDir ->
                 verifyBuildTelemetryRequestSent(variants)
                 verifyJvmMappingRequestsSent(1)
@@ -40,7 +40,7 @@ class AndroidSimpleTest {
         rule.runTest(
             fixture = "android-simple",
             tasks = listOf("clean") + tasks,
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             assertions = {
                 verifyBuildTelemetryRequestSent(variants)
                 verifyJvmMappingRequestsSent(expectedUploads)
@@ -54,7 +54,7 @@ class AndroidSimpleTest {
             fixture = "android-simple",
             tasks = listOf("build"),
             additionalArgs = listOf("-Pandroid.lint.checkReleaseBuilds=true"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             assertions = {
                 verifyBuildTelemetryRequestSent(variants)
                 verifyJvmMappingRequestsSent(1)

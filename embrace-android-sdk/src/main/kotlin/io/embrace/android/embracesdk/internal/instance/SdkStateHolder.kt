@@ -2,10 +2,12 @@ package io.embrace.android.embracesdk.internal.instance
 
 import android.content.Context
 import android.util.Log
-import io.embrace.android.embracesdk.internal.api.SdkApi
+import io.embrace.android.embracesdk.api.SdkApi
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.Provider
@@ -16,15 +18,16 @@ import io.embrace.android.embracesdk.internal.utils.Provider
  * All lifecycle transitions happen under a single lock and follow [SdkState]:
  *
  * ```
- * NOT_STARTED --start() succeeds--> ENABLED --close()----> DISABLED
- *      |   |                                                ^  ^
- *      |   +--start() fails--> FAILED --close()-------------+  |
- *      +-------close() or start() disabled by config-----------+
+ * NotStarted --start() succeeds--> Enabled --close()----> Disabled
+ *      |   |                                               ^  ^
+ *      |   +--start() fails--> Failed --close()------------+  |
+ *      +-------close() or start() disabled by config----------+
  * ```
  *
  * Starting means the public start call, from when it is made until it returns. During it, the [SdkInstance] is created by
- * [realSdkInstanceFactory] and then enabled: the start fails if [SdkInstance.enable] does. Once it has succeeded, the SDK
- * transitions to [SdkState.ENABLED] and serves calls, including through the public `isStarted`, while
+ * [realSdkInstanceFactory], which applies the start's [SdkConfig], and then enabled: the start fails if
+ * [SdkInstance.enable] does. Once it has succeeded, the SDK transitions to [SdkState.Enabled] and serves calls, including
+ * through the public `isStarted`, while
  * [SdkInstance.onEnabled] finishes the instance's init before the start returns. A null instance means the SDK is
  * disabled by config. Each change of [SdkState] is a transition, which points the public API at the instance that serves
  * calls in the new state. The calls buffered before the SDK is enabled are handed to the instance before it is published,
@@ -32,12 +35,12 @@ import io.embrace.android.embracesdk.internal.utils.Provider
  * Once the SDK fails or is disabled, calls that still reach the buffer are dropped.
  *
  * Only one attempt is made to start the SDK. A start that does not succeed closes any instance that was created, keeping
- * the telemetry the SDK persisted, moves the SDK to [SdkState.FAILED], routes all subsequent calls to [failed] and
+ * the telemetry the SDK persisted, moves the SDK to [SdkState.Failed], routes all subsequent calls to [failed] and
  * discards any buffered calls. The holder coordinates deleting that telemetry, which only [close] does, once.
  * It disables the instance a start enabled, which deletes the telemetry once its own workers have stopped. After a start
  * that failed or was disabled by config, and so left no instance to disable, it runs the deletion that
  * [persistedTelemetryDeletion] returned for the start's context instead. Nothing else the SDK stores, such as remote
- * config, is deleted. Neither [SdkState.FAILED] nor [SdkState.DISABLED] can be started again. Exceptions are reported to
+ * config, is deleted. Neither [SdkState.Failed] nor [SdkState.Disabled] can be started again. Exceptions are reported to
  * [errorHandler] rather than thrown. A disable made during start, by code running on the start thread, is applied once
  * the start completes rather than interrupting it.
  */
@@ -49,6 +52,7 @@ internal class SdkStateHolder(
     private val persistedTelemetryDeletion: PersistedTelemetryDeletion,
     telemetryService: InternalTelemetryService,
     private val errorHandler: ErrorHandler,
+    otelConfig: ExternalOtelConfig,
 ) : AutoCloseable {
 
     private val lock = Any()
@@ -56,10 +60,10 @@ internal class SdkStateHolder(
     /**
      * The [SdkApi] that backs the public `Embrace` object.
      */
-    val api: SdkApiDispatcher = SdkApiDispatcher(preStart, telemetryService, errorHandler, ::start, ::close)
+    val api: SdkApiDispatcher = SdkApiDispatcher(preStart, telemetryService, errorHandler, otelConfig, ::start, ::close)
 
     @Volatile
-    var state: SdkState = SdkState.NOT_STARTED
+    var state: SdkState = SdkState.NotStarted
         private set
 
     // only read and written under lock
@@ -70,9 +74,9 @@ internal class SdkStateHolder(
     private var telemetryDeletionOnDisable: (() -> Unit)? = null
 
     /**
-     * Starts the SDK. Has no effect unless the SDK is in [SdkState.NOT_STARTED].
+     * Starts the SDK, configured by [config] if supplied. Has no effect unless the SDK is in [SdkState.NotStarted].
      */
-    fun start(context: Context) {
+    fun start(context: Context, config: (SdkConfig.() -> Unit)? = null) {
         EmbTrace.trace("sdk-start") {
             synchronized(lock) {
                 // the factory is invoked at most once, as only an SDK that no call has reached yet holds it. The lock is
@@ -80,7 +84,7 @@ internal class SdkStateHolder(
                 val pending = pendingCall
                 if (pending is PendingCall.None) {
                     pendingCall = PendingCall.Start
-                    runStart(pending.factory, context)
+                    runStart(pending.factory, context, config)
                 }
             }
         }
@@ -103,9 +107,9 @@ internal class SdkStateHolder(
 
             // Unless the SDK is already disabled, disable the instance, which deletes the telemetry if a start enabled it,
             // and shut down the error handler.
-            if (state != SdkState.DISABLED) {
+            if (state != SdkState.Disabled) {
                 val previous = api.target
-                transition(disabled(), SdkState.DISABLED)
+                transition(disabled(), SdkState.Disabled)
                 // calls that still reach the pre-start buffer are dropped, even in a group drained to the instance going
                 // away
                 errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { preStart.disable() }
@@ -124,18 +128,18 @@ internal class SdkStateHolder(
     }
 
     /**
-     * Creates an [SdkInstance] with [factory] and enables it, or ends the start without one if that fails or the SDK is
-     * disabled by config. Called under [lock], for the one start the SDK gets.
+     * Creates an [SdkInstance] with [factory], configured by [config], and enables it, or ends the start without one if
+     * that fails or the SDK is disabled by config. Called under [lock], for the one start the SDK gets.
      */
-    private fun runStart(factory: SdkInstanceFactory, context: Context) {
+    private fun runStart(factory: SdkInstanceFactory, context: Context, config: (SdkConfig.() -> Unit)?) {
         try {
             val next = try {
-                factory(context)
+                factory(context, config)
             } catch (exc: Throwable) {
                 reportStartFailure(exc)
                 terminate(
                     next = failed(),
-                    nextState = SdkState.FAILED,
+                    nextState = SdkState.Failed,
                     context = context,
                     deleteTelemetryOnDisable = true,
                 )
@@ -147,14 +151,14 @@ internal class SdkStateHolder(
             if (next == null) {
                 terminate(
                     next = disabled(),
-                    nextState = SdkState.DISABLED,
+                    nextState = SdkState.Disabled,
                     context = context,
                     deleteTelemetryOnDisable = true,
                 )
             } else {
                 val enabled = tryEnable(next, context)
                 if (enabled) {
-                    transition(next, SdkState.ENABLED)
+                    transition(next, SdkState.Enabled)
                     next.onEnabled()
                 } else if (pendingCall == PendingCall.Disable) {
                     // A disable was made during this start, so disable the instance, which deletes the telemetry once its
@@ -162,7 +166,7 @@ internal class SdkStateHolder(
                     errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { next.disable() }
                     terminate(
                         next = failed(),
-                        nextState = SdkState.FAILED,
+                        nextState = SdkState.Failed,
                         context = context,
                         deleteTelemetryOnDisable = false,
                     )
@@ -170,7 +174,7 @@ internal class SdkStateHolder(
                     errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { next.close() }
                     terminate(
                         next = failed(),
-                        nextState = SdkState.FAILED,
+                        nextState = SdkState.Failed,
                         context = context,
                         deleteTelemetryOnDisable = true,
                     )
@@ -268,9 +272,10 @@ internal class SdkStateHolder(
 }
 
 /**
- * Creates the [SdkInstance] that a start enables, or returns null if the SDK is disabled by config.
+ * Creates the [SdkInstance] that a start enables, configured by the start's [SdkConfig] if one was supplied, or returns
+ * null if the SDK is disabled by config.
  */
-internal typealias SdkInstanceFactory = (Context) -> SdkInstance?
+internal typealias SdkInstanceFactory = (Context, (SdkConfig.() -> Unit)?) -> SdkInstance?
 
 /**
  * Finds the telemetry the SDK persisted through the [Context] it was started with, and returns a function

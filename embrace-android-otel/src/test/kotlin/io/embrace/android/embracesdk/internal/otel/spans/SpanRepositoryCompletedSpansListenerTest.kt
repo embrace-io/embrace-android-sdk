@@ -25,7 +25,7 @@ internal class SpanRepositoryCompletedSpansListenerTest {
     @Test
     fun `the listener is notified with the batch that was stored`() {
         repository.addCompletedOtelSpansListener(recorder(observed))
-        assertEquals(StoreDataResult.SUCCESS, repository.storeCompletedOtelSpans(listOf(span("a"), span("b"))))
+        assertEquals(StoreDataResult.Success, repository.storeCompletedOtelSpans(listOf(span("a"), span("b"))))
         assertEquals(listOf(listOf("a", "b")), observed.map { batch -> batch.map(Span::name) })
     }
 
@@ -40,7 +40,7 @@ internal class SpanRepositoryCompletedSpansListenerTest {
     @Test
     fun `storing an empty batch does not notify`() {
         repository.addCompletedOtelSpansListener(recorder(observed))
-        assertEquals(StoreDataResult.SUCCESS, repository.storeCompletedOtelSpans(emptyList()))
+        assertEquals(StoreDataResult.Success, repository.storeCompletedOtelSpans(emptyList()))
         assertTrue(observed.isEmpty())
     }
 
@@ -104,7 +104,7 @@ internal class SpanRepositoryCompletedSpansListenerTest {
     fun `a throwing listener neither stops the others nor fails the store`() {
         repository.addCompletedOtelSpansListener { error("listener failed") }
         repository.addCompletedOtelSpansListener(recorder(observed))
-        assertEquals(StoreDataResult.SUCCESS, repository.storeCompletedOtelSpans(listOf(span("a"))))
+        assertEquals(StoreDataResult.Success, repository.storeCompletedOtelSpans(listOf(span("a"))))
 
         assertEquals(listOf("a"), observed.single().map(Span::name))
         assertEquals(listOf("a"), repository.completedOtelSpans().map(Span::name))

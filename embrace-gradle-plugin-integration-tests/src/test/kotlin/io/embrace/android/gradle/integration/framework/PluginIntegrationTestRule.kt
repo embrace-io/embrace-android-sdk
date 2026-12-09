@@ -86,7 +86,7 @@ class PluginIntegrationTestRule : ExternalResource() {
          * additional MVP files such as an AndroidManifest.xml, as this reduces
          * the boilerplate required in test fixtures.
          */
-        projectType: ProjectType = ProjectType.JVM,
+        projectType: ProjectType = ProjectType.Jvm,
 
         /**
          * The path to the android project root, relative to the parent folder. This is used on hosted SDK tests, where you also need
@@ -182,7 +182,7 @@ class PluginIntegrationTestRule : ExternalResource() {
         copyFakeFile(projectDir, "settings.gradle.kts", "fakesettings.gradle.kts")
 
         // create a minimal AndroidManifest.xml, embrace-config.json, and proguard-rules.pro
-        if (projectType == ProjectType.ANDROID) {
+        if (projectType == ProjectType.Android) {
             copyFakeFile(projectDir, "src/main/AndroidManifest.xml", "FakeAndroidManifest.xml")
             copyFakeFile(projectDir, "src/main/embrace-config.json", "fake-embrace-config.json")
             copyFakeFile(projectDir, "proguard-rules.pro", "fake-proguard-rules.pro")
@@ -254,7 +254,7 @@ class PluginIntegrationTestRule : ExternalResource() {
             ),
         )
         // Android projects currently require this flag to compile
-        if (projectType == ProjectType.ANDROID) {
+        if (projectType == ProjectType.Android) {
             args.add("-Pandroid.useAndroidX=true")
         }
         // skip lintVitalRelease by default as it's slow

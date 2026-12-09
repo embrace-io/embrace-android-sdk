@@ -8,15 +8,15 @@ enum class PropertyScope {
     /**
      * Cleared when the current user session ends.
      */
-    USER_SESSION,
+    UserSession,
 
     /**
      * Cleared when the process terminates.
      */
-    PROCESS,
+    Process,
 
     /**
      * Survives process death and is applied to all future sessions until explicitly removed.
      */
-    PERMANENT,
+    Permanent,
 }

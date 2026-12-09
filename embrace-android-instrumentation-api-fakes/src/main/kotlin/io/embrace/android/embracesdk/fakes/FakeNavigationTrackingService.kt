@@ -15,7 +15,7 @@ class FakeNavigationTrackingService(
         screenAttributesSources.add(source)
     }
 
-    override fun collectScreenAttributes(sink: (key: String, value: String) -> Unit) {
+    override fun collectScreenAttributes(sink: (key: String, value: Any) -> Unit) {
         screenAttributesSources.forEach { source -> source.writeAttributes(sink) }
     }
 

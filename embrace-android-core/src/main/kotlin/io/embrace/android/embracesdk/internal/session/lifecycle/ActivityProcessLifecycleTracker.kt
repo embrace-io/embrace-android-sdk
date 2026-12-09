@@ -101,8 +101,8 @@ class ActivityProcessLifecycleTracker(
     }
 
     override fun getProcessState(): ProcessState = when {
-        foreground -> ProcessState.FOREGROUND
-        else -> ProcessState.BACKGROUND
+        foreground -> ProcessState.Foreground
+        else -> ProcessState.Background
     }
 
     private val onStarted = EventHandler<Activity> { activity ->

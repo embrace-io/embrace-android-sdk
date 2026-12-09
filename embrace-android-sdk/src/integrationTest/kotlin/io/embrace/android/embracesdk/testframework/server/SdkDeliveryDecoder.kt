@@ -72,11 +72,11 @@ internal class SdkDeliveryDecoder(
         val endpoint = backendEndpoint.sdkEndpoint()
         deliveryTracer.onServerReceivedRequest(endpoint.name)
         when (endpoint) {
-            Endpoint.LOGS, Endpoint.SESSIONS -> handleEnvelopeRequest(request, endpoint)
-            Endpoint.ATTACHMENTS -> handleAttachmentRequest(request)
+            Endpoint.Logs, Endpoint.Sessions -> handleEnvelopeRequest(request, endpoint)
+            Endpoint.Attachments -> handleAttachmentRequest(request)
 
             // IMPORTANT NOTE: the config response is not used until the SDK next starts!
-            Endpoint.CONFIG -> handleConfigRequest(request)
+            Endpoint.Config -> handleConfigRequest(request)
         }
     }
 
@@ -92,8 +92,8 @@ internal class SdkDeliveryDecoder(
         headers["x-em-payload-types"]?.let { payloadTypesHeaders.add(it) }
 
         when (endpoint) {
-            Endpoint.SESSIONS -> handleSessionRequest(endpoint, envelope)
-            Endpoint.LOGS -> handleLogRequest(endpoint, envelope)
+            Endpoint.Sessions -> handleSessionRequest(endpoint, envelope)
+            Endpoint.Logs -> handleLogRequest(endpoint, envelope)
             else -> error("Unsupported endpoint $endpoint")
         }
     }
@@ -142,17 +142,17 @@ internal class SdkDeliveryDecoder(
     }
 
     private fun SdkBackendEndpoint.sdkEndpoint(): Endpoint = when (this) {
-        SdkBackendEndpoint.LOGS -> Endpoint.LOGS
-        SdkBackendEndpoint.SESSIONS -> Endpoint.SESSIONS
-        SdkBackendEndpoint.CONFIG -> Endpoint.CONFIG
-        SdkBackendEndpoint.ATTACHMENTS -> Endpoint.ATTACHMENTS
+        SdkBackendEndpoint.LOGS -> Endpoint.Logs
+        SdkBackendEndpoint.SESSIONS -> Endpoint.Sessions
+        SdkBackendEndpoint.CONFIG -> Endpoint.Config
+        SdkBackendEndpoint.ATTACHMENTS -> Endpoint.Attachments
     }
 
     private fun deserializeEnvelope(request: RecordedRequest, endpoint: Endpoint): Envelope<*> {
         try {
             val envelopeSerializer = when (endpoint) {
-                Endpoint.LOGS -> Envelope.logEnvelopeSerializer
-                Endpoint.SESSIONS -> Envelope.sessionEnvelopeSerializer
+                Endpoint.Logs -> Envelope.logEnvelopeSerializer
+                Endpoint.Sessions -> Envelope.sessionEnvelopeSerializer
                 else -> error("Unsupported endpoint $endpoint")
             }
             GZIPInputStream(request.body.inputStream()).use { stream ->

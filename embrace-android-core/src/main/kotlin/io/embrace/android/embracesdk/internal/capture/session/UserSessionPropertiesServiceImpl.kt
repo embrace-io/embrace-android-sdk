@@ -29,7 +29,7 @@ internal class UserSessionPropertiesServiceImpl(
         }
         val sanitizedKey = PropertyUtils.truncate(originalKey, SESSION_PROPERTY_KEY_LIMIT)
         if (sanitizedKey != originalKey) {
-            telemetryService.trackAppliedLimit("session_property_key", AppliedLimitType.TRUNCATE_STRING)
+            telemetryService.trackAppliedLimit("session_property_key", AppliedLimitType.TruncateString)
         }
 
         if (!isValidValue(originalValue)) {
@@ -41,7 +41,7 @@ internal class UserSessionPropertiesServiceImpl(
         } else {
             val truncatedValue = PropertyUtils.truncate(originalValue, SESSION_PROPERTY_VALUE_LIMIT)
             if (truncatedValue != originalValue) {
-                telemetryService.trackAppliedLimit("session_property_value", AppliedLimitType.TRUNCATE_STRING)
+                telemetryService.trackAppliedLimit("session_property_value", AppliedLimitType.TruncateString)
             }
             truncatedValue
         }

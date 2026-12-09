@@ -56,7 +56,7 @@ class OkHttpNetworkService(
 
     override fun postBuildTelemetry(request: BuildTelemetryRequest): HttpCallResult {
         return makePostRequest<BuildTelemetryRequest, String>(
-            endpoint = EmbraceEndpoint.BUILD_DATA,
+            endpoint = EmbraceEndpoint.BuildData,
             payload = request,
             payloadSerializer = BuildTelemetryRequest.serializer(),
             deserializationAction = defaultBodyDeserializer,
@@ -68,7 +68,7 @@ class OkHttpNetworkService(
         handshake: NdkUploadHandshakeRequest,
     ): HttpCallResult {
         return makePostRequest<NdkUploadHandshakeRequest, NdkUploadHandshakeResponse>(
-            endpoint = EmbraceEndpoint.NDK_HANDSHAKE,
+            endpoint = EmbraceEndpoint.NdkHandshake,
             payload = handshake,
             payloadSerializer = NdkUploadHandshakeRequest.serializer(),
             appId = appId,

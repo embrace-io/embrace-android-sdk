@@ -122,7 +122,7 @@ internal class CompareMainTest {
 
     private fun options() = CliOptions(
         inputs = listOf(BASELINE.toPath(), CANDIDATE.toPath()),
-        format = ReportFormat.HTML,
+        format = ReportFormat.Html,
         output = OUTPUT.toPath(),
     )
 

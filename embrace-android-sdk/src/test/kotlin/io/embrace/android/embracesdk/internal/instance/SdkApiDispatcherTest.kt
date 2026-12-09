@@ -2,18 +2,24 @@ package io.embrace.android.embracesdk.internal.instance
 
 import android.app.Activity
 import io.embrace.android.embracesdk.PropertyScope
+import io.embrace.android.embracesdk.config.SdkConfig
+import io.embrace.android.embracesdk.fakes.FakeEmbraceInternalInterface
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
-import io.embrace.android.embracesdk.fakes.FakeSpanContext
+import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
+import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
+import io.embrace.android.embracesdk.fakes.FakeSpanExporter
+import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
-import io.embrace.android.embracesdk.internal.InternalInterfaceApi
-import io.embrace.android.embracesdk.internal.NoopInternalInterfaceApi
+import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
+import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
+import io.embrace.android.embracesdk.spans.SpanStartDsl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -25,9 +31,11 @@ import java.lang.reflect.Proxy
 internal class SdkApiDispatcherTest {
 
     private val calls = mutableListOf<String>()
+    private val startConfigs = mutableListOf<(SdkConfig.() -> Unit)?>()
     private lateinit var telemetryService: FakeInternalTelemetryService
     private lateinit var errorHandler: FakeErrorHandler
     private lateinit var sdk: SdkApiDispatcher
+    private val otelConfig = ExternalOtelConfig()
 
     @Before
     fun setUp() {
@@ -37,16 +45,23 @@ internal class SdkApiDispatcherTest {
             recordingSdkApi(calls),
             telemetryService,
             errorHandler,
-            onStart = { calls += "onStart" },
+            otelConfig,
+            onStart = { _, config ->
+                calls += "onStart"
+                startConfigs += config
+            },
             onDisable = { calls += "onDisable" },
         )
     }
 
     @Test
     fun `lifecycle calls do not reach the target`() {
+        val config: SdkConfig.() -> Unit = {}
         sdk.start(Activity())
+        sdk.start(Activity(), config)
         sdk.disable()
-        assertEquals(listOf("onStart", "onDisable"), calls)
+        assertEquals(listOf("onStart", "onStart", "onDisable"), calls)
+        assertEquals(listOf(null, config), startConfigs)
     }
 
     @Test
@@ -55,7 +70,8 @@ internal class SdkApiDispatcherTest {
             recordingSdkApi(calls),
             telemetryService,
             errorHandler,
-            onStart = { error("start failed") },
+            otelConfig,
+            onStart = { _, _ -> error("start failed") },
             onDisable = { error("disable failed") },
         )
         dispatcher.start(Activity())
@@ -68,48 +84,94 @@ internal class SdkApiDispatcherTest {
 
     @Test
     fun `calls reach the target`() {
-        sdk.logInfo("message")
-        sdk.setUserIdentifier("user")
-        sdk.addUserSessionProperty("key", "value", PropertyScope.PERMANENT)
-        assertEquals(listOf("logInfo/1", "setUserIdentifier/1", "addUserSessionProperty/3"), calls)
+        sdk.logMessage("message")
+        sdk.userIdentifier = "user"
+        sdk.addUserSessionProperty("key", "value", PropertyScope.Permanent)
+        assertEquals(listOf("logMessage/4", "setUserIdentifier/1", "addUserSessionProperty/3"), calls)
     }
 
     @Test
     fun `calls reach a replaced target`() {
         val replacementCalls = mutableListOf<String>()
         sdk.target = recordingSdkApi(replacementCalls)
-        sdk.logInfo("message")
+        sdk.logMessage("message")
         assertEquals(emptyList<String>(), calls)
-        assertEquals(listOf("logInfo/1"), replacementCalls)
+        assertEquals(listOf("logMessage/4"), replacementCalls)
     }
 
     @Test
     fun `members with default bodies are forwarded rather than expanded`() {
-        val activity = Activity()
         sdk.trackExperiment("exp")
         sdk.untrackExperiment("exp")
         sdk.trackFeatureFlag("flag")
         sdk.untrackFeatureFlag("flag")
-        sdk.addLoadTraceChildSpan(activity, "span", 1, 2)
-        sdk.addStartupTraceChildSpan("span", 1, 2)
         assertEquals(
             listOf(
                 "trackExperiment/3",
                 "untrackExperiment/2",
                 "trackFeatureFlag/3",
                 "untrackFeatureFlag/2",
-                "addLoadTraceChildSpan/4",
-                "addStartupTraceChildSpan/3",
             ),
             calls,
         )
     }
 
     @Test
+    @Suppress("DEPRECATION")
+    fun `deprecated child span overloads reach the target through the action overload`() {
+        val activity = Activity()
+        sdk.addLoadTraceChildSpan(activity, "span", 1, 2)
+        sdk.addLoadTraceChildSpan(activity, "span", 1, 2, mapOf("key" to "value"), emptyList(), null)
+        sdk.addStartupTraceChildSpan("span", 1, 2)
+        sdk.addStartupTraceChildSpan("span", 1, 2, mapOf("key" to "value"), emptyList(), null)
+        assertEquals(
+            listOf(
+                "addLoadTraceChildSpan/6",
+                "addLoadTraceChildSpan/6",
+                "addStartupTraceChildSpan/5",
+                "addStartupTraceChildSpan/5",
+            ),
+            calls,
+        )
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `deprecated otel config is applied until start`() {
+        val spanExporter = FakeSpanExporter()
+        val spanProcessor = FakeSpanProcessor()
+        val logExporter = FakeLogRecordExporter()
+        val logProcessor = FakeLogRecordProcessor()
+        sdk.addSpanExporter(spanExporter)
+        sdk.addSpanProcessor(spanProcessor)
+        sdk.addLogRecordExporter(logExporter)
+        sdk.addLogRecordProcessor(logProcessor)
+        sdk.setResourceAttribute("key", "value")
+
+        sdk.start(Activity())
+        sdk.addSpanExporter(FakeSpanExporter())
+        sdk.setResourceAttribute("key", "late")
+
+        assertEquals(listOf(spanExporter), otelConfig.getSpanExporters())
+        assertEquals(listOf(spanProcessor), otelConfig.getSpanProcessors())
+        assertEquals(listOf(logExporter), otelConfig.getLogExporters())
+        assertEquals(listOf(logProcessor), otelConfig.getLogRecordProcessors())
+        assertEquals(mapOf("key" to "value"), otelConfig.getResourceAttributes())
+        assertEquals(
+            listOf(
+                "OTel must be configured before Embrace.start() is called, cannot add_span_exporter.",
+                "OTel must be configured before Embrace.start() is called, cannot set_resource_attribute.",
+            ),
+            errorHandler.warningMessages.map { it.msg },
+        )
+        assertEquals(listOf("onStart"), calls)
+    }
+
+    @Test
     fun `public api usage is recorded`() {
-        sdk.logInfo("message")
-        sdk.logException(RuntimeException())
-        sdk.setUserIdentifier("user")
+        sdk.logMessage("message")
+        sdk.logMessage("message") { setException(RuntimeException()) }
+        sdk.userIdentifier = "user"
         sdk.endUserSession()
         sdk.trackExperiment("exp")
         sdk.trackExperiments(emptyList())
@@ -117,9 +179,9 @@ internal class SdkApiDispatcherTest {
         sdk.deviceId
         sdk.applicationInitEnd()
         sdk.setNetworkSpanParent(NoopEmbraceSdkSpan)
-        sdk.setNetworkSpanParent(FakeSpanContext())
+        sdk.setNetworkSpanParent(invalidEmbraceSpanContext)
         sdk.clearNetworkSpanParent(NoopNetworkSpanParentToken)
-        sdk.setNetworkSpanParentProvider { NetworkSpanParent.USE_DEFAULT }
+        sdk.setNetworkSpanParentProvider { NetworkSpanParent.UseDefault }
         assertEquals(
             listOf(
                 "log_message",
@@ -141,6 +203,7 @@ internal class SdkApiDispatcherTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `untracked apis do not record usage`() {
         sdk.isStarted
         sdk.createSpan("span")
@@ -154,21 +217,23 @@ internal class SdkApiDispatcherTest {
     @Test
     fun `sdk exceptions are reported and a fallback is returned`() {
         sdk.target = throwingSdkApi()
-        sdk.logInfo("message")
+        sdk.logMessage("message")
         assertFalse(sdk.startView("view"))
         assertSame(NoopEmbraceSdkSpan, sdk.startSpan("span"))
         assertEquals("", sdk.deviceId)
         assertSame(NoopNetworkSpanParentToken, sdk.setNetworkSpanParent(NoopEmbraceSdkSpan))
-        assertSame(NoopNetworkSpanParentToken, sdk.setNetworkSpanParent(FakeSpanContext()))
+        assertSame(NoopNetworkSpanParentToken, sdk.setNetworkSpanParent(invalidEmbraceSpanContext))
         assertEquals(6, errorHandler.sdkErrorMessages.size)
     }
 
     @Test
-    fun `internal interface api follows the target`() {
-        assertSame(sdk.target, EmbraceInternalApi.internalInterfaceApi)
-        val replacement = recordingSdkApi(mutableListOf())
+    fun `internal interface follows the target`() {
+        assertSame(sdk.target.internalInterface, EmbraceInternalApi.delegate)
+        val replacement = object : SdkInstance by recordingSdkApi(mutableListOf()) {
+            override val internalInterface = FakeEmbraceInternalInterface()
+        }
         sdk.target = replacement
-        assertSame(replacement, EmbraceInternalApi.internalInterfaceApi)
+        assertSame(replacement.internalInterface, EmbraceInternalApi.delegate)
     }
 
     @Test
@@ -205,12 +270,11 @@ internal class SdkApiDispatcherTest {
         @Suppress("UNCHECKED_CAST")
         override fun <T> recordSpan(
             name: String,
-            parent: EmbraceSpan?,
-            attributes: Map<String, String>,
-            events: List<EmbraceSpanEvent>,
+            parent: io.embrace.android.embracesdk.context.SpanContext?,
             autoTerminationMode: AutoTerminationMode,
-            code: () -> T,
-        ): T = impl(code) as T
+            configure: (SpanStartDsl.() -> Unit)?,
+            code: (EmbraceSpan) -> T,
+        ): T = impl { code(NoopEmbraceSdkSpan) } as T
     }
 }
 
@@ -218,21 +282,20 @@ private fun throwingSdkApi(): SdkInstance = Proxy.newProxyInstance(
     SdkInstance::class.java.classLoader,
     arrayOf(SdkInstance::class.java),
 ) { _, method, _ ->
-    throw IllegalStateException(method.name)
+    if (method.name == "getInternalInterface") NoopEmbraceInternalInterface else throw IllegalStateException(method.name)
 } as SdkInstance
 
 /**
- * An [SdkInstance] that records each call as `name/argumentCount`, so that overloads are told apart. Internal
- * interfaces are served by [NoopInternalInterfaceApi].
+ * An [SdkInstance] that records each call as `name/argumentCount`, so that overloads are told apart. Its internal
+ * interface is [NoopEmbraceInternalInterface], and reading it isn't recorded.
  */
 internal fun recordingSdkApi(calls: MutableList<String>, prefix: String = ""): SdkInstance = Proxy.newProxyInstance(
     SdkInstance::class.java.classLoader,
     arrayOf(SdkInstance::class.java),
 ) { _, method, _ ->
-    calls += "$prefix${method.name}/${method.parameterCount}"
-    when {
-        method.declaringClass == InternalInterfaceApi::class.java -> method.invoke(NoopInternalInterfaceApi)
-        method.returnType == Boolean::class.javaPrimitiveType -> false
-        else -> null
+    if (method.name == "getInternalInterface") {
+        return@newProxyInstance NoopEmbraceInternalInterface
     }
+    calls += "$prefix${method.name}/${method.parameterCount}"
+    if (method.returnType == Boolean::class.javaPrimitiveType) false else null
 } as SdkInstance

@@ -15,7 +15,7 @@ data class StartupWindow(
      * [describes][description] it.
      */
     enum class Source(val key: String, val description: String) {
-        SDK_START(
+        SdkStart(
             key = "emb-sdk-start",
             description = "emb-sdk-start slice (wraps Embrace.start(); ~<1 ms wider than the exported emb-embrace-init span)",
         ),
@@ -24,7 +24,7 @@ data class StartupWindow(
          * Older SDKs (.claude/skills/startup-analysis/references/section-history.md): a trace without emb-sdk-start has
          * a window composed from the first modules-init start to the first post-services-setup end.
          */
-        COMPOSED(
+        Composed(
             key = "composed",
             description = "composed: modules-init start -> post-services-setup end (= exported emb-embrace-init span; " +
                 "emb-sdk-start absent in this SDK version)",

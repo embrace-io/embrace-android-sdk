@@ -1,9 +1,9 @@
 package io.embrace.android.embracesdk.internal.network.parent
 
+import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.opentelemetry.kotlin.tracing.SpanContext
 
 /**
  * Holds the network span parent that network spans started from now on are parented to.

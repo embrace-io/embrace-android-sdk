@@ -4,9 +4,9 @@ import io.embrace.android.embracesdk.LastRunEndState
 import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
-import io.embrace.android.embracesdk.fakes.FakeSpanContext
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,18 +33,19 @@ internal class NoopSdkInstanceTest {
         assertFalse(instance.isStarted)
         assertEquals("", instance.deviceId)
         assertNull(instance.currentUserSessionId)
-        assertEquals(LastRunEndState.INVALID, instance.lastRunEndState)
+        assertEquals(LastRunEndState.Invalid, instance.lastRunEndState)
         assertTrue(errorHandler.infoMessages.isEmpty())
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `records nothing`() {
-        assertFalse(instance.addUserSessionProperty("key", "value", PropertyScope.PERMANENT))
+        assertFalse(instance.addUserSessionProperty("key", "value", PropertyScope.Permanent))
         assertFalse(instance.recordCompletedSpan("span", 1, 2))
         assertSame(NoopEmbraceSdkSpan, instance.startSpan("span"))
         assertNull(instance.getSpan("id"))
         assertSame(NoopNetworkSpanParentToken, instance.setNetworkSpanParent(NoopEmbraceSdkSpan))
-        assertSame(NoopNetworkSpanParentToken, instance.setNetworkSpanParent(FakeSpanContext()))
+        assertSame(NoopNetworkSpanParentToken, instance.setNetworkSpanParent(invalidEmbraceSpanContext))
     }
 
     @Test
@@ -62,13 +63,13 @@ internal class NoopSdkInstanceTest {
         val experiment = instance.createExperiment("id", "variant", 5)
         assertEquals("id", experiment.id)
         assertEquals("variant", experiment.variant)
-        assertEquals(5L, experiment.startedAt)
+        assertEquals(5L, experiment.startedAtMs)
     }
 
     @Test
     fun `logs not initialized warning once`() {
         instance.addBreadcrumb("crumb")
-        instance.logInfo("msg")
+        instance.logMessage("msg")
         val msg = errorHandler.warningMessages.single()
         assertEquals("Embrace SDK is not initialized yet, cannot add_breadcrumb.", msg.msg)
         assertEquals(msg.msg, msg.throwable?.message)

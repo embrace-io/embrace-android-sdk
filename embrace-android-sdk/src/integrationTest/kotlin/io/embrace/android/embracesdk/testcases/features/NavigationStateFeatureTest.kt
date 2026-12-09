@@ -90,14 +90,14 @@ internal class NavigationStateFeatureTest(
                 }
             },
             testCaseAction = {
-                embrace.logInfo("navigation")
+                embrace.logMessage("navigation")
                 firstSessionTimestamps = simulateOpeningActivities(
                     addStartupActivity = false,
                     startInBackground = true,
                     activitiesAndActions = listOf(
                         loadedActivities[0] to {
                             foregroundTimes.add(clock.now())
-                            embrace.logInfo("navigation")
+                            embrace.logMessage("navigation")
                         },
                         loadedActivities[1] to {
                             foregroundTimes.add(clock.now())
@@ -173,7 +173,7 @@ internal class NavigationStateFeatureTest(
             },
             assertAction = {
                 val sessionPayloads = getSessionEnvelopes(2)
-                val baPayloads = getSessionEnvelopes(2, ProcessState.BACKGROUND)
+                val baPayloads = getSessionEnvelopes(2, ProcessState.Background)
 
                 val baStateSpan1 = checkNotNull(baPayloads[0].getNavigationStateSpan())
                 baStateSpan1.assertNavigationStateSpan()

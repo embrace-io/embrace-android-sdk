@@ -6,6 +6,7 @@ description = "Embrace Android SDK: OpenTelemetry Java API"
 
 android {
     namespace = "io.embrace.android.embracesdk.otel.java"
+    defaultConfig.consumerProguardFiles("embrace-proguard.cfg")
 }
 
 dependencies {
@@ -13,6 +14,9 @@ dependencies {
     compileOnly(platform(libs.opentelemetry.bom))
     compileOnly(libs.opentelemetry.sdk)
 
+    implementation(project(":embrace-android-otel"))
+    implementation(libs.opentelemetry.kotlin.api)
+    implementation(libs.opentelemetry.kotlin.sdk.api)
     implementation(libs.opentelemetry.java.aliases)
     implementation(libs.opentelemetry.kotlin.compat)
 }

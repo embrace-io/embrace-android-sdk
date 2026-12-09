@@ -34,16 +34,16 @@ internal class MainTest {
     @Test
     fun `the format decides the document, which is the whole of what a statistics run writes`() {
         val report = StatsReport("t.gz", 2048, 12, 3, 2, 1_200_000, TraceStats(emptyList(), emptyList(), emptyList()))
-        assertTrue(render(ReportFormat.MARKDOWN, report).startsWith("# Perfetto trace statistics"))
-        assertTrue(render(ReportFormat.JSON, report).startsWith("{"))
-        assertTrue(render(ReportFormat.HTML, report).startsWith("<!doctype html>"))
+        assertTrue(render(ReportFormat.Markdown, report).startsWith("# Perfetto trace statistics"))
+        assertTrue(render(ReportFormat.Json, report).startsWith("{"))
+        assertTrue(render(ReportFormat.Html, report).startsWith("<!doctype html>"))
     }
 
     @Test
     fun `a statistics run writes the document to the file it was given, and reports where that went`() {
         val events = trace(print(1000, "B|$TID|emb-zeta", tid = TID), print(1100, "E|$TID", tid = TID))
         val output = "/report.html".toPath()
-        val options = options(operations = listOf("emb-zeta"), format = ReportFormat.HTML, output = output)
+        val options = options(operations = listOf("emb-zeta"), format = ReportFormat.Html, output = output)
 
         assertEquals("wrote html statistics to $output", writeStats(fs, options, events))
         assertEquals(renderHtml(statsReport(fs, options, events)), fs.read(output, BufferedSource::readUtf8))
@@ -58,9 +58,9 @@ internal class MainTest {
     @Test
     fun `the inputs report the trace's size, or none when it is not there`() {
         fs.write(TRACE.toPath()) { writeUtf8("0123456789") }
-        assertTrue(describe(fs, options(), TraceFormat.PERFETTO).contains("trace: $TRACE (10 bytes)"))
+        assertTrue(describe(fs, options(), TraceFormat.Perfetto).contains("trace: $TRACE (10 bytes)"))
         fs.delete(TRACE.toPath())
-        assertTrue(describe(fs, options(), TraceFormat.PERFETTO).contains("trace: $TRACE (0 bytes)"))
+        assertTrue(describe(fs, options(), TraceFormat.Perfetto).contains("trace: $TRACE (0 bytes)"))
     }
 
     @Test
@@ -96,9 +96,9 @@ internal class MainTest {
 
     @Test
     fun `the inputs are reported before anything is read`() {
-        val text = describe(fs, options(format = ReportFormat.JSON), TraceFormat.PERFETTO)
+        val text = describe(fs, options(format = ReportFormat.Json), TraceFormat.Perfetto)
         assertTrue(text, text.contains("trace: $TRACE"))
-        assertTrue(text, text.contains("format: ${TraceFormat.PERFETTO.label}"))
+        assertTrue(text, text.contains("format: ${TraceFormat.Perfetto.label}"))
         assertTrue(text, text.contains("report: $OUTPUT (json)"))
     }
 
@@ -167,7 +167,7 @@ internal class MainTest {
 
     private fun options(
         operations: List<String> = emptyList(),
-        format: ReportFormat = ReportFormat.MARKDOWN,
+        format: ReportFormat = ReportFormat.Markdown,
         output: Path = OUTPUT.toPath(),
     ) = CliOptions(inputs = listOf(TRACE.toPath()), operations = operations, format = format, output = output)
 

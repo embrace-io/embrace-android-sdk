@@ -20,7 +20,7 @@ internal class SessionPartEnvelopeSourceImplTest {
 
     @Test
     fun getEnvelope() {
-        val payload = source.getEnvelope(SessionPartSnapshotType.NORMAL_END, true)
+        val payload = source.getEnvelope(SessionPartSnapshotType.NormalEnd, true)
         assertEquals(metadataSource.metadata, payload.metadata)
         assertEquals(resourceSource.resource, payload.resource)
         assertEquals(partPayloadSource.sessionPayload, payload.data)
@@ -31,7 +31,7 @@ internal class SessionPartEnvelopeSourceImplTest {
 
     @Test
     fun `ending a session part builds neither a resource nor metadata`() {
-        source.endSessionPart(SessionPartSnapshotType.NORMAL_END, true)
+        source.endSessionPart(SessionPartSnapshotType.NormalEnd, true)
         assertEquals(1, partPayloadSource.endedWithoutPayloadCount)
         assertEquals(0, partPayloadSource.payloadBuiltCount)
         assertEquals(0, resourceSource.readCount)

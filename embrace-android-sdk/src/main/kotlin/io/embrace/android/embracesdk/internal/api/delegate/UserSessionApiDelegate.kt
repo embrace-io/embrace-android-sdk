@@ -1,12 +1,13 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.PropertyScope
-import io.embrace.android.embracesdk.SessionStateEvent
 import io.embrace.android.embracesdk.UserSessionListener
-import io.embrace.android.embracesdk.internal.api.UserSessionApi
+import io.embrace.android.embracesdk.api.UserSessionApi
 import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropertiesService
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
-import io.embrace.android.embracesdk.internal.session.UserSessionListener as InternalUserSessionListener
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 
 internal class UserSessionApiDelegate(
     private val userSessionPropertiesService: UserSessionPropertiesService,
@@ -18,9 +19,9 @@ internal class UserSessionApiDelegate(
      */
     override fun addUserSessionProperty(key: String, value: String, scope: PropertyScope): Boolean {
         val internalScope = when (scope) {
-            PropertyScope.USER_SESSION -> io.embrace.android.embracesdk.internal.capture.session.PropertyScope.USER_SESSION
-            PropertyScope.PROCESS -> io.embrace.android.embracesdk.internal.capture.session.PropertyScope.PROCESS
-            PropertyScope.PERMANENT -> io.embrace.android.embracesdk.internal.capture.session.PropertyScope.PERMANENT
+            PropertyScope.UserSession -> io.embrace.android.embracesdk.internal.capture.session.PropertyScope.UserSession
+            PropertyScope.Process -> io.embrace.android.embracesdk.internal.capture.session.PropertyScope.Process
+            PropertyScope.Permanent -> io.embrace.android.embracesdk.internal.capture.session.PropertyScope.Permanent
         }
         return userSessionPropertiesService.addProperty(key, value, internalScope)
     }
@@ -39,23 +40,17 @@ internal class UserSessionApiDelegate(
         sessionOrchestrator.endSessionWithManual()
     }
 
+    @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
     override fun addUserSessionListener(listener: UserSessionListener) {
-        sessionOrchestrator.addUserSessionListener(ListenerWrapper(listener))
+        sessionOrchestrator.addUserSessionListener(UserSessionListenerAdapter(listener))
     }
 
+    override fun removeUserSessionEventListener(listener: UserSessionEventListener) {
+        sessionOrchestrator.removeUserSessionListener(UserSessionEventListenerAdapter(listener))
+    }
+
+    @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
     override fun removeUserSessionListener(listener: UserSessionListener) {
-        sessionOrchestrator.removeUserSessionListener(ListenerWrapper(listener))
-    }
-
-    /**
-     * Bridges a public [UserSessionListener] to the internal one. Delegates [equals]/[hashCode] to the wrapped listener so that a
-     * listener registered via [addUserSessionListener] can be found again (for dedup and removal) despite being wrapped.
-     */
-    private class ListenerWrapper(
-        private val delegate: UserSessionListener,
-    ) : InternalUserSessionListener {
-        override fun onSessionStateEvent(event: SessionStateEvent) = delegate.onSessionStateEvent(event)
-        override fun equals(other: Any?): Boolean = other is ListenerWrapper && other.delegate == delegate
-        override fun hashCode(): Int = delegate.hashCode()
+        sessionOrchestrator.removeUserSessionListener(UserSessionListenerAdapter(listener))
     }
 }

@@ -3,7 +3,6 @@ package io.embrace.android.embracesdk.testcases.features
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.config.FakeProjectConfig
-import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
@@ -33,9 +32,9 @@ internal class PayloadTypesHeaderTest(
     fun `batched logs of the same type send a single header type`() {
         testRule.runTest(
             testCaseAction = {
-                embrace.logInfo("first message")
-                embrace.logWarning("second message")
-                embrace.logError("third message")
+                embrace.logMessage("first message")
+                embrace.logMessage("second message", Severity.Warning)
+                embrace.logMessage("third message", Severity.Error)
                 clock.tick(2000L)
             },
             assertAction = {
@@ -61,9 +60,9 @@ internal class PayloadTypesHeaderTest(
                 errorHandler = getFakeErrorHandler()
             },
             testCaseAction = {
-                embrace.logInfo("some message")
+                embrace.logMessage("some message")
                 errorHandler.trackSdkError(SdkErrorType.InternalInterfaceFail, RuntimeException("some SDK error"))
-                embrace.logWarning("uh oh!")
+                embrace.logMessage("uh oh!", Severity.Warning)
                 clock.tick(2000L)
             },
             assertAction = {
@@ -96,11 +95,11 @@ internal class PayloadTypesHeaderTest(
                 errorHandler = getFakeErrorHandler()
             },
             testCaseAction = {
-                embrace.logInfo("log message")
+                embrace.logMessage("log message")
                 errorHandler.trackSdkError(SdkErrorType.InternalInterfaceFail, RuntimeException("some SDK error"))
                 embrace.logMessage(
                     "Flutter error occurred",
-                    Severity.ERROR,
+                    Severity.Error,
                     mapOf(
                         "emb.type" to "sys.flutter_exception",
                         EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to "immediate",
@@ -121,51 +120,6 @@ internal class PayloadTypesHeaderTest(
                 // Check that all expected types are present
                 assertEquals(
                     listOf("sys.flutter_exception", "sys.log,sys.internal"),
-                    headers
-                )
-            }
-        )
-    }
-
-    @Test
-    fun `unity exceptions are sent immediately in separate envelopes`() {
-        val instrumentedConfig = FakeInstrumentedConfig(
-            project = FakeProjectConfig(
-                appId = "abcde",
-                appFramework = "unity"
-            )
-        )
-        lateinit var errorHandler: ErrorHandler
-
-        testRule.runTest(
-            instrumentedConfig = instrumentedConfig,
-            setupAction = {
-                getFakeErrorHandler().throwOnSdkError = false
-                errorHandler = getFakeErrorHandler()
-            },
-            testCaseAction = {
-                embrace.logInfo("log message")
-                errorHandler.trackSdkError(SdkErrorType.InternalInterfaceFail, RuntimeException("some SDK error"))
-                EmbraceInternalApi.unityInternalInterface.logUnhandledUnityException(
-                    "UnityException",
-                    "Unity error occurred",
-                    "Unity stacktrace"
-                )
-                clock.tick(2000L)
-            },
-            assertAction = {
-                // Expect 2 envelopes:
-                // 1. Batched logs (log message + SDK error)
-                // 2. Unity exception (sent immediately)
-                getLogEnvelopes(2)
-
-                // Assert 2 headers were tracked
-                val headers = getPayloadTypesHeaders()
-                assertEquals(2, headers.size)
-
-                // Check that all expected types are present
-                assertEquals(
-                    listOf("sys.exception", "sys.log,sys.internal"),
                     headers
                 )
             }

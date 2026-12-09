@@ -24,7 +24,7 @@ class NdkCrashInstrumentationProvider : InstrumentationProvider {
             val delegate = jniDelegateTestOverride ?: JniDelegateImpl()
             val sharedObjectLoader =
                 sharedObjectLoaderTestOverride ?: SharedObjectLoaderImpl(args.errorHandler)
-            val nativeOutputDir = args.sdkStorage.lazyFile(SdkDir.TELEMETRY_PENDING_NATIVE_CRASHES)
+            val nativeOutputDir = args.sdkStorage.lazyFile(SdkDir.TelemetryPendingNativeCrashes)
 
             val processor = NativeCrashProcessorImpl(
                 args,

@@ -3,21 +3,19 @@ package io.embrace.android.embracesdk.internal.instance
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import io.embrace.android.embracesdk.api.BreadcrumbApi
+import io.embrace.android.embracesdk.api.ExperimentApi
+import io.embrace.android.embracesdk.api.InstrumentationApi
+import io.embrace.android.embracesdk.api.LoggingApi
+import io.embrace.android.embracesdk.api.NetworkRequestApi
+import io.embrace.android.embracesdk.api.OTelApi
+import io.embrace.android.embracesdk.api.SdkStateApi
+import io.embrace.android.embracesdk.api.UserApi
+import io.embrace.android.embracesdk.api.UserSessionApi
 import io.embrace.android.embracesdk.core.BuildConfig
-import io.embrace.android.embracesdk.internal.InternalInterfaceApi
-import io.embrace.android.embracesdk.internal.api.BreadcrumbApi
-import io.embrace.android.embracesdk.internal.api.ExperimentApi
-import io.embrace.android.embracesdk.internal.api.InstrumentationApi
-import io.embrace.android.embracesdk.internal.api.LogsApi
-import io.embrace.android.embracesdk.internal.api.NetworkRequestApi
-import io.embrace.android.embracesdk.internal.api.OTelApi
-import io.embrace.android.embracesdk.internal.api.SdkStateApi
-import io.embrace.android.embracesdk.internal.api.UserApi
-import io.embrace.android.embracesdk.internal.api.UserSessionApi
-import io.embrace.android.embracesdk.internal.api.ViewTrackingApi
+import io.embrace.android.embracesdk.internal.EmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.api.delegate.BreadcrumbApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.ExperimentApiDelegate
-import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
 import io.embrace.android.embracesdk.internal.api.delegate.InstrumentationApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.LogsApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.NetworkRequestApiDelegate
@@ -25,7 +23,6 @@ import io.embrace.android.embracesdk.internal.api.delegate.OTelApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.SdkStateApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserSessionApiDelegate
-import io.embrace.android.embracesdk.internal.api.delegate.ViewTrackingApiDelegate
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.InstrumentationProvider
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
@@ -45,8 +42,6 @@ import io.embrace.android.embracesdk.internal.instrumentation.crash.LastRunCrash
 import io.embrace.android.embracesdk.internal.instrumentation.crash.jvm.JvmCrashDataSource
 import io.embrace.android.embracesdk.internal.instrumentation.crash.jvm.JvmCrashInstrumentationProvider
 import io.embrace.android.embracesdk.internal.instrumentation.crash.ndk.NativeCrashDataSource
-import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkCaptureDataSource
-import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkRequestDataSource
 import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkStateDataSource
 import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkStatusDataSource
 import io.embrace.android.embracesdk.internal.instrumentation.startup.AppStartupDataCollector
@@ -140,30 +135,24 @@ internal class RealSdkInstance(
     sessionApiDelegate: UserSessionApiDelegate,
     networkRequestApiDelegate: NetworkRequestApiDelegate,
     logsApiDelegate: LogsApiDelegate,
-    hostedSdkInternalInterface: HostedSdkInternalInterfaceImpl,
-    viewTrackingApiDelegate: ViewTrackingApiDelegate,
+    override val internalInterface: EmbraceInternalInterface,
     sdkStateApiDelegate: SdkStateApiDelegate,
     private val otelApiDelegate: OTelApiDelegate,
     breadcrumbApiDelegate: BreadcrumbApiDelegate,
-    instrumentationApiDelegate: InstrumentationApiDelegate,
+    private val instrumentationApiDelegate: InstrumentationApiDelegate,
     private val experimentApiDelegate: ExperimentApiDelegate,
     private val tracingApi: TracingApi,
 ) : SdkInstance,
-    LogsApi by logsApiDelegate,
+    LoggingApi by logsApiDelegate,
     NetworkRequestApi by networkRequestApiDelegate,
     UserSessionApi by sessionApiDelegate,
     UserApi by userApiDelegate,
     SdkStateApi by sdkStateApiDelegate,
     OTelApi by otelApiDelegate,
-    ViewTrackingApi by viewTrackingApiDelegate,
     BreadcrumbApi by breadcrumbApiDelegate,
     InstrumentationApi by instrumentationApiDelegate,
     ExperimentApi by experimentApiDelegate,
-    InternalInterfaceApi by hostedSdkInternalInterface,
     TracingApi by tracingApi {
-
-    @Volatile
-    private var applicationInitStartMs: Long? = null
 
     @Volatile
     private var enabled: Boolean = false
@@ -171,13 +160,14 @@ internal class RealSdkInstance(
     override val isStarted: Boolean
         get() = enabled
 
-    override fun getOpenTelemetryKotlin(): OpenTelemetry = otelApiDelegate.getOpenTelemetryKotlin()
+    override fun getOpenTelemetry(): OpenTelemetry = otelApiDelegate.getOpenTelemetry()
 
     override fun onTransition(buffer: BufferingSdkInstance) {
         buffer.drainCompletedSpans(tracingApi)
         buffer.drainExperimentCalls(experimentApiDelegate, experimentApiDelegate::replay)
+        buffer.drainUserSessionListeners(this)
         // the buffered value was recorded first, so takes precedence
-        buffer.applicationInitStartMs?.let { applicationInitStartMs = it }
+        buffer.applicationInitStartMs?.let { instrumentationApiDelegate.applicationInitStartMs = it }
 
         // drained last so errors raised by the drains above are captured
         buffer.drainSdkErrors(
@@ -238,7 +228,6 @@ internal class RealSdkInstance(
         runCatching { processStateTracker.close() }
         runCatching { networkConnectivityService.close() }
         runCatching { instrumentationRegistry.close() }
-        runCatching { resetHucInstrumentation() }
         runCatching { threadBlockageService?.close() }
         runCatching { startupTracker.close() }
         runCatching { otelSdkConfig.value.close() }
@@ -272,19 +261,6 @@ internal class RealSdkInstance(
         }
         // lets the queued deletion finish, then releases the worker thread
         executor.shutdown()
-    }
-
-    override fun applicationInitStart() {
-        if (applicationInitStartMs == null) {
-            applicationInitStartMs = clock.now()
-        }
-    }
-
-    override fun applicationInitEnd() {
-        appStartupDataCollector.run {
-            this@RealSdkInstance.applicationInitStartMs?.let { applicationInitStart(it) }
-            applicationInitEnd()
-        }
     }
 
     /**
@@ -370,8 +346,6 @@ internal class RealSdkInstance(
                     workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 )
             }
-
-            initializeHucInstrumentation()
         }
     }
 
@@ -394,49 +368,11 @@ internal class RealSdkInstance(
     }
 
     /**
-     * Initializes HttpUrlConnection instrumentation via reflection, if the module is present and capture is enabled.
-     */
-    private fun initializeHucInstrumentation() {
-        val networkBehavior = configService.networkBehavior
-        errorHandler.guardSdkCode(SdkErrorType.Ignored) {
-            if (networkBehavior.isHttpUrlConnectionCaptureEnabled()) {
-                EmbTrace.trace(sectionName = "huc-init", recordDuration = true) {
-                    val trackerClass = Class.forName("io.embrace.android.embracesdk.instrumentation.huc.HttpUrlConnectionTracker")
-                    val objectField = trackerClass.getDeclaredField("INSTANCE")
-                    val trackerObject = objectField.get(null)
-                    val initMethod = trackerClass.getDeclaredMethod(
-                        "registerUrlStreamHandlerFactory",
-                        Boolean::class.java,
-                        InstrumentationArgs::class.java,
-                        NetworkRequestDataSource::class.java,
-                        NetworkCaptureDataSource::class.java,
-                    )
-                    initMethod.invoke(
-                        trackerObject,
-                        networkBehavior.isRequestContentLengthCaptureEnabled(),
-                        instrumentationArgs,
-                        instrumentationRegistry.findByType(NetworkRequestDataSource::class),
-                        instrumentationRegistry.findByType(NetworkCaptureDataSource::class),
-                    )
-                }
-            }
-        }
-    }
-
-    /**
      * Cancels HTTP calls that are already running, which would otherwise block worker shutdown until they time out.
      */
     private fun cancelHttpRequests() {
         if (okHttpClient.isInitialized()) {
             okHttpClient.value.dispatcher.cancelAll()
-        }
-    }
-
-    private fun resetHucInstrumentation() {
-        if (configService.networkBehavior.isHttpUrlConnectionCaptureEnabled()) {
-            val trackerClass = Class.forName("io.embrace.android.embracesdk.instrumentation.huc.HttpUrlConnectionTracker")
-            val trackerObject = trackerClass.getDeclaredField("INSTANCE").get(null)
-            trackerClass.getDeclaredMethod("reset").invoke(trackerObject)
         }
     }
 
@@ -486,7 +422,7 @@ internal class RealSdkInstance(
                 if (!enabled) {
                     return@submit
                 }
-                var resurrectionOutcome = ResurrectionOutcome.COMPLETE
+                var resurrectionOutcome = ResurrectionOutcome.Complete
                 errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionFail) {
                     // Get real network status as soon as we can on the worker.
                     // This allows the delivery triggered by resurrection to get the most accurate network status as possible
@@ -532,7 +468,7 @@ internal class RealSdkInstance(
                 // be delivered in this process. The exception is a pass the intake interrupted because the SDK is shutting down (a
                 // crash, disable() or close()): the payloads it left on disk go out on the next launch, and nothing newer may
                 // overtake them.
-                if (resurrectionOutcome == ResurrectionOutcome.COMPLETE) {
+                if (resurrectionOutcome == ResurrectionOutcome.Complete) {
                     schedulingService?.onResurrectionComplete()
                 }
             }
@@ -587,7 +523,7 @@ internal class RealSdkInstance(
             val appId = configService.appId
             val startMsg = "Embrace SDK version ${BuildConfig.VERSION_NAME} started" +
                 (appId?.let { " for appId = $it" } ?: " without an app ID")
-            errorHandler.log(startMsg, severity = ErrorHandler.Severity.INFO)
+            errorHandler.log(startMsg, severity = ErrorHandler.Severity.Info)
         }
     }
 
@@ -601,4 +537,4 @@ internal class RealSdkInstance(
     private fun existingPrefsFile(context: Context): File? = defaultPrefsFile(context).takeIf(File::exists)
 }
 
-private const val SPAN_TIMEOUT_SWEEP_INTERVAL_MS = 30_000L
+private const val SPAN_TIMEOUT_SWEEP_INTERVAL_MS = 2_000L

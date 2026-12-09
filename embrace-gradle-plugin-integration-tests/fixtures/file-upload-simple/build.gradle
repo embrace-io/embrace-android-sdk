@@ -8,7 +8,7 @@ plugins {
 }
 
 project.tasks.register("proguardEndpointTask", MultipartUploadTask) { task ->
-    integrationTest.configureGradleUploadTask(project, task, EmbraceEndpoint.PROGUARD, "my-filename.txt")
+    integrationTest.configureGradleUploadTask(project, task, EmbraceEndpoint.Proguard, "my-filename.txt")
 
     task.uploadFile.set(
             project.layout.projectDirectory.file("input.txt")
@@ -16,7 +16,7 @@ project.tasks.register("proguardEndpointTask", MultipartUploadTask) { task ->
 }
 
 project.tasks.register("ndkEndpointTask", MultipartUploadTask) { task ->
-    integrationTest.configureGradleUploadTask(project, task, EmbraceEndpoint.NDK, "my-filename.txt")
+    integrationTest.configureGradleUploadTask(project, task, EmbraceEndpoint.Ndk, "my-filename.txt")
 
     task.uploadFile.set(
             project.layout.projectDirectory.file("input.txt")

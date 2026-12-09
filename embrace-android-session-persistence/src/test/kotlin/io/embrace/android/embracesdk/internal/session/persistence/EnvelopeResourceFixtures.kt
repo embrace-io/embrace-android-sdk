@@ -8,7 +8,7 @@ import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
  */
 internal val fullyPopulatedResource = EnvelopeResource(
     appVersion = "appVersion",
-    appFramework = AppFramework.UNITY,
+    appFramework = AppFramework.Unity,
     buildId = "buildId",
     appEcosystemId = "appEcosystemId",
     buildType = "buildType",
@@ -19,10 +19,8 @@ internal val fullyPopulatedResource = EnvelopeResource(
     sdkSimpleVersion = 53,
     reactNativeBundleId = "reactNativeBundleId",
     reactNativeVersion = "reactNativeVersion",
-    javascriptPatchNumber = "javascriptPatchNumber",
     hostedPlatformVersion = "hostedPlatformVersion",
     hostedSdkVersion = "hostedSdkVersion",
-    unityBuildId = "unityBuildId",
     deviceManufacturer = "deviceManufacturer",
     deviceModel = "deviceModel",
     deviceArchitecture = "deviceArchitecture",
@@ -36,7 +34,11 @@ internal val fullyPopulatedResource = EnvelopeResource(
     numCores = 8,
     usesEmmcStorage = true,
     deviceSocModel = "deviceSocModel",
-    extras = mapOf("custom.key" to "custom.value", "other.key" to "other.value"),
+    extras = mapOf(
+        "custom.key" to "custom.value",
+        "other.key" to "other.value",
+        "unity_build_id" to "unityBuildId",
+    ),
 )
 
 internal val fullyPopulatedResourceProto = ResourceProto(
@@ -65,9 +67,11 @@ internal val fullyPopulatedResourceProto = ResourceProto(
     uses_emmc_storage = true,
     hosted_platform_version = "hostedPlatformVersion",
     hosted_sdk_version = "hostedSdkVersion",
-    javascript_patch_number = "javascriptPatchNumber",
-    unity_build_id = "unityBuildId",
     react_native_bundle_id = "reactNativeBundleId",
     react_native_version = "reactNativeVersion",
-    extras = mapOf("custom.key" to "custom.value", "other.key" to "other.value"),
+    extras = mapOf(
+        "custom.key" to "custom.value",
+        "other.key" to "other.value",
+        "unity_build_id" to "unityBuildId",
+    ),
 )

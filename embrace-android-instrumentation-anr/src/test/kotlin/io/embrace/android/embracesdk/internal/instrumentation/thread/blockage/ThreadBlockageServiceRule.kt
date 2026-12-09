@@ -50,7 +50,7 @@ internal class ThreadBlockageServiceRule<T : ScheduledExecutorService>(
         config = ThreadBlockageConfig(sampleIntervalMs = { 5 })
         watchdogMonitorThread = AtomicReference(Thread.currentThread())
         fakeConfigService = FakeConfigService(config = EmbraceConfig(threadBlockage = { config }))
-        fakeAppStateTracker = FakeProcessStateTracker(ProcessState.FOREGROUND)
+        fakeAppStateTracker = FakeProcessStateTracker(ProcessState.Foreground)
         watchdogExecutorService = scheduledExecutorSupplier.invoke()
         worker = BackgroundWorker(watchdogExecutorService)
         stacktraceSampler = ThreadBlockageSampler(

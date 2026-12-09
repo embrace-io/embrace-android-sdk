@@ -7,5 +7,5 @@ enum class FocalMomentType {
     /**
      * The user is interacting with the screen they are on.
      */
-    INTERACTION,
+    Interaction,
 }

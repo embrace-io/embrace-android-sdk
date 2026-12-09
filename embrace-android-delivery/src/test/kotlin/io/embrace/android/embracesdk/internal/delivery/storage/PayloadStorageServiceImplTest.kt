@@ -4,10 +4,7 @@ import io.embrace.android.embracesdk.concurrency.BlockableExecutorService
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.BLOB
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.CRASH
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.LOG
-import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.SESSION
+import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.delivery.storedTelemetryComparator
 import io.embrace.android.embracesdk.internal.worker.PriorityWorker
 import org.junit.Assert.assertEquals
@@ -28,7 +25,7 @@ class PayloadStorageServiceImplTest {
         private const val PROCESS_ID = "pid"
     }
 
-    private val metadata = StoredTelemetryMetadata(TIMESTAMP, UUID, PROCESS_ID, SESSION)
+    private val metadata = StoredTelemetryMetadata(TIMESTAMP, UUID, PROCESS_ID, SupportedEnvelopeType.Session)
     private lateinit var service: PayloadStorageService
     private lateinit var outputDir: File
     private lateinit var errorHandler: FakeErrorHandler
@@ -127,14 +124,14 @@ class PayloadStorageServiceImplTest {
 
         // exceed storage limit
         listOf(
-            Pair(0L, CRASH),
-            Pair(0L, SESSION),
-            Pair(0L, LOG),
-            Pair(0L, BLOB),
-            Pair(1000L, CRASH),
-            Pair(1000L, SESSION),
-            Pair(1000L, LOG),
-            Pair(1000L, BLOB),
+            Pair(0L, SupportedEnvelopeType.Crash),
+            Pair(0L, SupportedEnvelopeType.Session),
+            Pair(0L, SupportedEnvelopeType.Log),
+            Pair(0L, SupportedEnvelopeType.Blob),
+            Pair(1000L, SupportedEnvelopeType.Crash),
+            Pair(1000L, SupportedEnvelopeType.Session),
+            Pair(1000L, SupportedEnvelopeType.Log),
+            Pair(1000L, SupportedEnvelopeType.Blob),
         ).forEach {
             val metadata = StoredTelemetryMetadata(it.first, UUID, PROCESS_ID, it.second)
             service.store(metadata) { stream ->
@@ -148,10 +145,10 @@ class PayloadStorageServiceImplTest {
             .map { Pair(it.timestamp, it.envelopeType) }
 
         val expected = listOf(
-            Pair(0L, CRASH),
-            Pair(1000L, CRASH),
-            Pair(0L, SESSION),
-            Pair(1000L, SESSION),
+            Pair(0L, SupportedEnvelopeType.Crash),
+            Pair(1000L, SupportedEnvelopeType.Crash),
+            Pair(0L, SupportedEnvelopeType.Session),
+            Pair(1000L, SupportedEnvelopeType.Session),
         )
         assertEquals(expected, outputs)
     }
@@ -160,7 +157,12 @@ class PayloadStorageServiceImplTest {
     fun `getUndeliveredPayloads only returns incomplete ones with a different process identifier than the current`() {
         listOf("old_pid" to 100_000L, PROCESS_ID to 200_000L).forEach { appInstance ->
             listOf(true, false).forEach { complete ->
-                listOf(CRASH, SESSION, LOG, BLOB).forEach { type ->
+                listOf(
+                    SupportedEnvelopeType.Crash,
+                    SupportedEnvelopeType.Session,
+                    SupportedEnvelopeType.Log,
+                    SupportedEnvelopeType.Blob,
+                ).forEach { type ->
                     val metadata = StoredTelemetryMetadata(
                         timestamp = appInstance.second,
                         uuid = UUID,
@@ -179,10 +181,10 @@ class PayloadStorageServiceImplTest {
             assertEquals(4, size)
             assertEquals(0, filter { it.complete }.size)
             assertEquals(0, filter { it.processIdentifier == PROCESS_ID }.size)
-            assertNotNull(singleOrNull { it.envelopeType == CRASH })
-            assertNotNull(singleOrNull { it.envelopeType == SESSION })
-            assertNotNull(singleOrNull { it.envelopeType == LOG })
-            assertNotNull(singleOrNull { it.envelopeType == BLOB })
+            assertNotNull(singleOrNull { it.envelopeType == SupportedEnvelopeType.Crash })
+            assertNotNull(singleOrNull { it.envelopeType == SupportedEnvelopeType.Session })
+            assertNotNull(singleOrNull { it.envelopeType == SupportedEnvelopeType.Log })
+            assertNotNull(singleOrNull { it.envelopeType == SupportedEnvelopeType.Blob })
         }
     }
 

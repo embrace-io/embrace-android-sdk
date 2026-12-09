@@ -10,12 +10,12 @@ enum class ScreenSource(val value: String) {
     /**
      * An Activity, named by itself.
      */
-    ACTIVITY("activity"),
+    Activity("activity"),
 
     /**
      * A navigation library within an Activity, such as androidx-navigation.
      */
-    NAVIGATION("navigation"),
+    Navigation("navigation"),
 }
 
 /**
@@ -74,12 +74,12 @@ class ScreenStop(
         /**
          * Its source replaced it with another screen.
          */
-        NAVIGATED("navigated"),
+        Navigated("navigated"),
 
         /**
          * The Activity it was shown in stopped being shown.
          */
-        HIDDEN("hidden"),
+        Hidden("hidden"),
     }
 
     companion object {

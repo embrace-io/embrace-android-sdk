@@ -94,7 +94,7 @@ internal class FocalMomentTrackerTest {
         // a screen stop ends it, dated from start to last activity (16ms in)
         tracker.screenStop()
         val end = ends.single()
-        assertEquals(FocalOutcome.SETTLED, end.outcome)
+        assertEquals(FocalOutcome.Settled, end.outcome)
         assertEquals(16L, end.durationMs)
     }
 
@@ -113,7 +113,7 @@ internal class FocalMomentTrackerTest {
         assertFalse(scheduler.scheduled)
 
         tracker.screenStop()
-        assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
+        assertEquals(FocalOutcome.Settled, ends.single().outcome)
         assertEquals(16L, ends.single().durationMs)
     }
 
@@ -147,7 +147,7 @@ internal class FocalMomentTrackerTest {
 
         // the finger never lifted; resuming the drag ends the settled moment and opens a new one
         tracker.touchMove()
-        assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
+        assertEquals(FocalOutcome.Settled, ends.single().outcome)
         assertEquals(16L, ends.single().durationMs)
         assertEquals("a fresh interaction opened", 2, starts.size)
         assertTrue(scheduler.scheduled)
@@ -172,10 +172,10 @@ internal class FocalMomentTrackerTest {
         tracker.touchDown(nowMs())
         redraw(vsyncNanos = start + 16.ms)
         advance(40)
-        eventBus.emit(ScreenStart.KEY, ScreenStart("next", ScreenSource.ACTIVITY, activityId = 2, timestampMs = 0L))
+        eventBus.emit(ScreenStart.KEY, ScreenStart("next", ScreenSource.Activity, activityId = 2, timestampMs = 0L))
 
         val end = ends.single()
-        assertEquals(FocalOutcome.INTERRUPTED, end.outcome)
+        assertEquals(FocalOutcome.Interrupted, end.outcome)
         assertEquals("ends at the last frame, not the interrupt", 16L, end.durationMs)
         assertEquals("startup opens nothing", 1, starts.size)
         assertFalse(scheduler.scheduled)
@@ -185,15 +185,15 @@ internal class FocalMomentTrackerTest {
     fun `a navigation screen change interrupts an open moment, and ends a settled one as settled`() {
         tracker.touchDown(nowMs())
         redraw(vsyncNanos = start + 16.ms)
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.NAVIGATION, activityId = 1, timestampMs = 0L, ScreenStop.Reason.NAVIGATED))
-        assertEquals(FocalOutcome.INTERRUPTED, ends.single().outcome)
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, activityId = 1, timestampMs = 0L, ScreenStop.Reason.Navigated))
+        assertEquals(FocalOutcome.Interrupted, ends.single().outcome)
 
         tracker.touchDown(nowMs())
         tracker.touchEnd()
         redraw(vsyncNanos = start + 16.ms)
         settleAfter(150) // settled
-        eventBus.emit(ScreenStart.KEY, ScreenStart("detail", ScreenSource.NAVIGATION, activityId = 1, timestampMs = 0L))
-        assertEquals(FocalOutcome.SETTLED, ends.last().outcome)
+        eventBus.emit(ScreenStart.KEY, ScreenStart("detail", ScreenSource.Navigation, activityId = 1, timestampMs = 0L))
+        assertEquals(FocalOutcome.Settled, ends.last().outcome)
         assertEquals(2, ends.size)
     }
 
@@ -219,7 +219,7 @@ internal class FocalMomentTrackerTest {
         tracker.screenStop()
 
         val end = ends.single()
-        assertEquals(FocalOutcome.INTERRUPTED, end.outcome)
+        assertEquals(FocalOutcome.Interrupted, end.outcome)
         assertEquals("ends at the last frame, not the interrupt", 16L, end.durationMs)
         assertFalse(scheduler.scheduled)
     }
@@ -245,7 +245,7 @@ internal class FocalMomentTrackerTest {
         tracker.screenStop()
 
         val end = ends.single()
-        assertEquals(FocalOutcome.SETTLED, end.outcome)
+        assertEquals(FocalOutcome.Settled, end.outcome)
         assertEquals(20L, end.durationMs)
     }
 
@@ -266,14 +266,14 @@ internal class FocalMomentTrackerTest {
         assertTrue("a settled moment hasn't ended yet", ends.isEmpty())
 
         tracker.screenStop() // ends it, settled at the frame
-        assertEquals(FocalMomentEnd(FocalMomentType.INTERACTION, FocalOutcome.SETTLED, start, 0L, start + 16.ms), ends.single())
+        assertEquals(FocalMomentEnd(FocalMomentType.Interaction, FocalOutcome.Settled, start, 0L, start + 16.ms), ends.single())
 
         tracker.touchMove() // a move opens the next moment
         redraw(vsyncNanos = start + 170.ms)
         tracker.screenStop() // and a screen change interrupts it at its last activity
         assertFalse("a move carries no input timing", starts.last().hasInput)
         assertEquals(FocalMomentStart.NO_INPUT, starts.last().inputEventUptimeMs)
-        assertEquals(FocalOutcome.INTERRUPTED, ends.last().outcome)
+        assertEquals(FocalOutcome.Interrupted, ends.last().outcome)
         assertEquals(start + 170.ms, ends.last().endUptimeNanos)
         assertEquals(2, starts.size)
         assertEquals(2, ends.size)
@@ -298,7 +298,7 @@ internal class FocalMomentTrackerTest {
         tracker.screenStop()
         assertEquals("the start event keeps when the moment opened", start, starts.single().openedUptimeNanos)
         val end = ends.single()
-        assertEquals(FocalOutcome.SETTLED, end.outcome)
+        assertEquals(FocalOutcome.Settled, end.outcome)
         assertEquals("the window starts at the render dispatch", start - 30.ms, end.startUptimeNanos)
         assertEquals("and ends at the frame's visible vsync", start + 10.ms, end.endUptimeNanos)
         // the start epoch shifts back by the same 30ms (clock is fixed at 0), so the end (10ms) stays put
@@ -318,7 +318,7 @@ internal class FocalMomentTrackerTest {
         redraw(vsyncNanos = start + 5000.ms)
 
         val end = ends.single()
-        assertEquals(FocalOutcome.SETTLED, end.outcome)
+        assertEquals(FocalOutcome.Settled, end.outcome)
         assertEquals(16L, end.durationMs)
         assertEquals("the orphan frame opens no moment", 1, starts.size)
         assertFalse(scheduler.scheduled)
@@ -366,7 +366,7 @@ internal class FocalMomentTrackerTest {
         assertFalse("100ms after the block: settled", scheduler.scheduled)
 
         tracker.screenStop()
-        assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
+        assertEquals(FocalOutcome.Settled, ends.single().outcome)
         assertEquals("ends when the main thread caught up", 400L, ends.single().durationMs)
         assertTrue("no probe, no blocks", blocks.isEmpty())
     }
@@ -384,7 +384,7 @@ internal class FocalMomentTrackerTest {
         assertFalse("settled", scheduler.scheduled)
 
         tracker.screenStop()
-        assertEquals(FocalOutcome.SETTLED, ends.single().outcome)
+        assertEquals(FocalOutcome.Settled, ends.single().outcome)
         assertEquals("ends at the last frame", 16L, ends.single().durationMs)
     }
 
@@ -504,7 +504,7 @@ internal class FocalMomentTrackerTest {
 
     /** The current screen stops, as a screen source reports it. */
     private fun FocalMomentTracker.screenStop() =
-        bus().emit(ScreenStop.KEY, ScreenStop(ScreenSource.ACTIVITY, activityId = 1, timestampMs = 0L, ScreenStop.Reason.HIDDEN))
+        bus().emit(ScreenStop.KEY, ScreenStop(ScreenSource.Activity, activityId = 1, timestampMs = 0L, ScreenStop.Reason.Hidden))
 
     private fun nowMs() = SystemClock.uptimeMillis()
 

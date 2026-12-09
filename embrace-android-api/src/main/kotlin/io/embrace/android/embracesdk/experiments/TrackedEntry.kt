@@ -1,9 +1,13 @@
 package io.embrace.android.embracesdk.experiments
 
+import io.embrace.android.embracesdk.annotation.InternalApi
+
 /**
  * The state shared by every experiment or feature flag tracked on this app instance. Use [TrackedExperiment] or [TrackedFeatureFlag]
  * to say which of the two is being tracked.
  */
+@OptIn(ExperimentalSubclassOptIn::class)
+@SubclassOptInRequired(InternalApi::class)
 public interface TrackedEntry {
 
     /**
@@ -22,5 +26,12 @@ public interface TrackedEntry {
      * The time at which this started applying to the device, in milliseconds since the epoch. If null, the time at which the SDK is
      * told to track this entry will be used.
      */
+    public val startedAtMs: Long?
+
+    /**
+     * Use [startedAtMs].
+     */
+    @Deprecated("Use startedAtMs.", ReplaceWith("startedAtMs"))
     public val startedAt: Long?
+        get() = startedAtMs
 }

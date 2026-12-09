@@ -42,9 +42,9 @@ internal class ReactNativeInternalInterfaceTest(
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.REACT_NATIVE, res.appFramework)
+                assertEquals(AppFramework.ReactNative, res.appFramework)
                 assertNull(res.hostedPlatformVersion)
-                assertNull(res.javascriptPatchNumber)
+                assertNull(res.extras["javascript_patch_number"])
             }
         )
     }
@@ -55,18 +55,18 @@ internal class ReactNativeInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedSdkVersion("1.2.3")
-                    EmbraceInternalApi.reactNativeInternalInterface.setJavaScriptPatchNumber("666")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.addEnvelopeResource("javascript_patch_number", "666")
                 }
             },
             assertAction = {
                 val session = getSingleSessionEnvelope()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.REACT_NATIVE, res.appFramework)
+                assertEquals(AppFramework.ReactNative, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
-                assertEquals("666", res.javascriptPatchNumber)
+                assertEquals("666", res.extras["javascript_patch_number"])
             }
         )
     }
@@ -77,9 +77,9 @@ internal class ReactNativeInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedSdkVersion("1.2.3")
-                    EmbraceInternalApi.reactNativeInternalInterface.setJavaScriptPatchNumber("666")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.addEnvelopeResource("javascript_patch_number", "666")
                 }
 
                 recordSession()
@@ -87,10 +87,10 @@ internal class ReactNativeInternalInterfaceTest(
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.REACT_NATIVE, res.appFramework)
+                assertEquals(AppFramework.ReactNative, res.appFramework)
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
-                assertEquals("666", res.javascriptPatchNumber)
+                assertEquals("666", res.extras["javascript_patch_number"])
             }
         )
     }
@@ -101,25 +101,25 @@ internal class ReactNativeInternalInterfaceTest(
             instrumentedConfig = instrumentedConfig,
             testCaseAction = {
                 recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedPlatformVersion("28.9.1")
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedSdkVersion("1.2.3")
-                    EmbraceInternalApi.reactNativeInternalInterface.setJavaScriptPatchNumber("666")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.1")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.3")
+                    EmbraceInternalApi.internalInterface.addEnvelopeResource("javascript_patch_number", "666")
                 }
 
                 recordSession {
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedPlatformVersion("28.9.2")
-                    EmbraceInternalApi.reactNativeInternalInterface.setHostedSdkVersion("1.2.4")
-                    EmbraceInternalApi.reactNativeInternalInterface.setJavaScriptPatchNumber("999")
+                    EmbraceInternalApi.internalInterface.setHostedPlatformVersion("28.9.2")
+                    EmbraceInternalApi.internalInterface.setHostedSdkVersion("1.2.4")
+                    EmbraceInternalApi.internalInterface.addEnvelopeResource("javascript_patch_number", "999")
                 }
             },
             assertAction = {
                 val session = getSessionEnvelopes(2).last()
 
                 val res = checkNotNull(session.resource)
-                assertEquals(AppFramework.REACT_NATIVE, res.appFramework)
+                assertEquals(AppFramework.ReactNative, res.appFramework)
                 assertEquals("28.9.2", res.hostedPlatformVersion)
                 assertEquals("1.2.4", res.hostedSdkVersion)
-                assertEquals("999", res.javascriptPatchNumber)
+                assertEquals("999", res.extras["javascript_patch_number"])
             }
         )
     }

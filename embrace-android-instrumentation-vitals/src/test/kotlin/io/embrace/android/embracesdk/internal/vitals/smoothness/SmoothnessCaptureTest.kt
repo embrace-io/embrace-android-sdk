@@ -31,12 +31,12 @@ internal class SmoothnessCaptureTest {
         frame(jankNanos = 1_000_000_000L / 30)
         // a one-second frame on a 30Hz display -> ~60
         frame(jankNanos = 1_000_000_000L)
-        end(FocalOutcome.SETTLED, startEpochMs = 1_000, durationMs = 1_100)
+        end(FocalOutcome.Settled, startEpochMs = 1_000, durationMs = 1_100)
 
         val result = emitted.single()
         // 0.5 + 2.0 + 60.0
         assertEquals(62.5, result.normalizedDroppedFrames, 0.01)
-        assertEquals(FocalOutcome.SETTLED, result.outcome)
+        assertEquals(FocalOutcome.Settled, result.outcome)
         assertEquals(1_000L, result.startTimeMs)
         assertEquals(1_100L, result.durationMs)
         assertEquals(3, result.frameCount)
@@ -50,7 +50,7 @@ internal class SmoothnessCaptureTest {
         start()
         frame(0)
         frame(0)
-        end(FocalOutcome.SETTLED, startEpochMs = 0, durationMs = 10)
+        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 10)
 
         val result = emitted.single()
         assertEquals(0.0, result.normalizedDroppedFrames, 0.0)
@@ -60,7 +60,7 @@ internal class SmoothnessCaptureTest {
     fun `a focal moment with no frames is not a smoothness signal and emits nothing`() {
         start()
         // e.g. a tap with no visual change: the focal moment opened and closed without a redraw
-        end(FocalOutcome.SETTLED, startEpochMs = 0, durationMs = 100)
+        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 100)
 
         assertEquals(0, emitted.size)
     }
@@ -69,7 +69,7 @@ internal class SmoothnessCaptureTest {
     fun `a single frame is enough to emit`() {
         start()
         frame(jankNanos = 0)
-        end(FocalOutcome.SETTLED, startEpochMs = 0, durationMs = 100)
+        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 100)
 
         assertEquals(1, emitted.size)
     }
@@ -78,11 +78,11 @@ internal class SmoothnessCaptureTest {
     fun `resets accumulators between focal moments`() {
         start()
         frame(1_000_000_000L)
-        end(FocalOutcome.SETTLED, startEpochMs = 0, durationMs = 1)
+        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 1)
 
         start()
         frame(0)
-        end(FocalOutcome.SETTLED, startEpochMs = 0, durationMs = 1)
+        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 1)
 
         val second = emitted.last()
         assertEquals(0.0, second.normalizedDroppedFrames, 0.0)
@@ -93,13 +93,13 @@ internal class SmoothnessCaptureTest {
         frame(1_000_000_000L) // before any moment
         start()
         frame(0)
-        end(FocalOutcome.INTERRUPTED, startEpochMs = 0, durationMs = 1)
+        end(FocalOutcome.Interrupted, startEpochMs = 0, durationMs = 1)
         frame(1_000_000_000L) // after it ended
 
         val result = emitted.single()
         assertEquals(1, result.frameCount)
         assertEquals(0.0, result.normalizedDroppedFrames, 0.0)
-        assertEquals(FocalOutcome.INTERRUPTED, result.outcome)
+        assertEquals(FocalOutcome.Interrupted, result.outcome)
     }
 
     @Test
@@ -107,7 +107,7 @@ internal class SmoothnessCaptureTest {
         capture.close()
         start()
         frame(0)
-        end(FocalOutcome.SETTLED, startEpochMs = 0, durationMs = 1)
+        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 1)
 
         assertTrue(emitted.isEmpty())
     }
@@ -122,7 +122,7 @@ internal class SmoothnessCaptureTest {
     /** Ends the moment, which started at [startEpochMs] on the wall clock and ran for [durationMs]. */
     private fun end(outcome: FocalOutcome, startEpochMs: Long, durationMs: Long) {
         val end =
-            FocalMomentEnd(FocalMomentType.INTERACTION, outcome, 0L, startEpochMs, endUptimeNanos = durationMs * NANOS_PER_MS)
+            FocalMomentEnd(FocalMomentType.Interaction, outcome, 0L, startEpochMs, endUptimeNanos = durationMs * NANOS_PER_MS)
         eventBus.emit(FocalMomentEnd.KEY, end)
     }
 

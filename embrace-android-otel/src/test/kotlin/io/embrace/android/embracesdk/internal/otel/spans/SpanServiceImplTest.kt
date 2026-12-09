@@ -43,7 +43,6 @@ import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.spans.EmbraceSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertEquals
@@ -81,7 +80,7 @@ internal class SpanServiceImplTest(
         val embraceSpan = checkNotNull(spansService.createSpan("test-span"))
         assertNull(embraceSpan.parent)
         assertTrue(embraceSpan.start())
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         with(verifyAndReturnSoleCompletedSpan("emb-test-span")) {
             assertEquals(OtelIds.INVALID_SPAN_ID, parentSpanId)
             assertIsTypePerformance()
@@ -96,7 +95,7 @@ internal class SpanServiceImplTest(
         )
         assertNull(embraceSpan.parent)
         assertTrue(embraceSpan.start())
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         with(verifyAndReturnSoleCompletedSpan("emb-test-span")) {
             assertNotPrivateSpan()
         }
@@ -109,7 +108,7 @@ internal class SpanServiceImplTest(
         )
         assertNull(embraceSpan.parent)
         assertTrue(embraceSpan.start())
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         with(verifyAndReturnSoleCompletedSpan("test-span")) {
             assertIsPrivateSpan()
         }
@@ -120,7 +119,7 @@ internal class SpanServiceImplTest(
         val embraceSpan = checkNotNull(spansService.createSpan(name = "test-span"))
         assertNull(embraceSpan.parent)
         assertTrue(embraceSpan.start(clock.now() - 1))
-        assertTrue(embraceSpan.stop(endTimeMs = clock.now() + 10))
+        assertTrue(embraceSpan.end(endTimeMs = clock.now() + 10))
         verifyAndReturnSoleCompletedSpan("emb-test-span")
     }
 
@@ -133,7 +132,7 @@ internal class SpanServiceImplTest(
             ),
         )
         assertTrue(embraceSpan.start())
-        assertTrue(embraceSpan.stop())
+        assertTrue(embraceSpan.end())
         with(verifyAndReturnSoleCompletedSpan("emb-test-span")) {
             assertEquals(OtelIds.INVALID_SPAN_ID, parentSpanId)
             assertIsTypePerformance()
@@ -148,8 +147,8 @@ internal class SpanServiceImplTest(
         checkNotNull(childSpan).start()
         assertTrue(parentSpan.traceId == childSpan.traceId)
         assertTrue(parentSpan.spanId == checkNotNull(childSpan.parent).spanId)
-        assertTrue(childSpan.stop())
-        assertTrue(parentSpan.stop())
+        assertTrue(childSpan.end())
+        assertTrue(parentSpan.end())
 
         val currentSpans = spanRepository.completedOtelSpans()
         assertEquals(2, currentSpans.size)
@@ -173,26 +172,17 @@ internal class SpanServiceImplTest(
 
     @Test
     fun `start a span with a remote parent`() {
-        val span = spansService.startSpan(name = "remote-child", parentSpanContext = remoteParent())
+        val span = spansService.startSpan(name = "remote-child", parent = remoteParent())
         assertTrue(span.isRecording)
         assertNull(span.parent)
         assertEquals(REMOTE_TRACE_ID, span.traceId)
         assertEquals(REMOTE_SPAN_ID, checkNotNull(span.snapshot()).parentSpanId)
 
-        assertTrue(span.stop())
+        assertTrue(span.end())
         with(verifyAndReturnSoleCompletedSpan("emb-remote-child")) {
             assertEquals(REMOTE_TRACE_ID, traceId)
             assertEquals(REMOTE_SPAN_ID, parentSpanId)
         }
-    }
-
-    @Test
-    fun `embrace parent takes precedence over a remote parent`() {
-        val parent = spansService.startSpan(name = "parent")
-        val child = spansService.startSpan(name = "child", parent = parent, parentSpanContext = remoteParent())
-        assertEquals(parent.traceId, child.traceId)
-        assertEquals(parent.spanId, checkNotNull(child.parent).spanId)
-        assertEquals(parent.spanId, checkNotNull(child.snapshot()).parentSpanId)
     }
 
     @Test
@@ -223,7 +213,7 @@ internal class SpanServiceImplTest(
         )
         clock.tick(40L)
         val childSpanEndTimeMs = clock.now()
-        assertTrue(child.stop())
+        assertTrue(child.end())
         with(spanRepository.flushOtelSpans().single()) {
             assertEquals("emb-child-span", name)
             assertEquals(childStartTimeMs, startTimeNanos?.nanosToMillis())
@@ -233,7 +223,7 @@ internal class SpanServiceImplTest(
         }
         clock.tick(10)
         val parentEndTime = clock.now()
-        assertTrue(parent.stop())
+        assertTrue(parent.end())
         with(spanRepository.flushOtelSpans().single()) {
             assertEquals("emb-test-span", name)
             assertEquals(parentStartTime, startTimeNanos?.nanosToMillis())
@@ -252,9 +242,9 @@ internal class SpanServiceImplTest(
             Pair("attribute1", "value1"),
             Pair("attribute2", "value2"),
         )
-        val expectedEvents = listOfNotNull(
-            EmbraceSpanEvent.create(name = "event1", timestampMs = 1_000_000L.nanosToMillis(), expectedAttributes),
-            EmbraceSpanEvent.create(name = "event2", timestampMs = 5_000_000L.nanosToMillis(), expectedAttributes),
+        val expectedEvents = listOf(
+            SpanEventImpl(name = "event1", timestampNanos = 1_000_000L, attributes = expectedAttributes),
+            SpanEventImpl(name = "event2", timestampNanos = 5_000_000L, attributes = expectedAttributes),
         )
 
         spansService.recordCompletedSpan(
@@ -264,7 +254,7 @@ internal class SpanServiceImplTest(
             type = expectedType,
             private = false,
             attributes = expectedAttributes,
-            events = expectedEvents.map { it.toSpanEvent() },
+            events = expectedEvents,
         )
 
         with(verifyAndReturnSoleCompletedSpan("emb-$expectedName")) {
@@ -276,7 +266,7 @@ internal class SpanServiceImplTest(
             expectedAttributes.forEach {
                 assertEquals(it.value, attributes?.findAttributeValue(it.key))
             }
-            assertEquals(expectedEvents.map(EmbraceSpanEvent::toEmbracePayload), events)
+            assertEquals(expectedEvents.map { it.toEmbracePayload() }, events)
         }
     }
 
@@ -301,7 +291,7 @@ internal class SpanServiceImplTest(
             assertEquals(expectedEndTimeMs, endTimeNanos?.nanosToMillis())
             assertNotPrivateSpan()
         }
-        assertTrue(parentSpan.stop())
+        assertTrue(parentSpan.end())
 
         val currentSpans = spanRepository.completedOtelSpans()
         assertEquals(2, currentSpans.size)
@@ -411,7 +401,7 @@ internal class SpanServiceImplTest(
             parentSpan.hashCode()
         }
 
-        assertTrue(parentSpan.stop())
+        assertTrue(parentSpan.end())
 
         val currentSpans = spanRepository.completedOtelSpans()
         assertEquals(2, currentSpans.size)
@@ -433,7 +423,7 @@ internal class SpanServiceImplTest(
         }
 
         with(verifyAndReturnSoleCompletedSpan("emb-test-span")) {
-            assertError(ErrorCode.FAILURE)
+            assertError(ErrorCode.Failure)
         }
     }
 
@@ -764,7 +754,7 @@ internal class SpanServiceImplTest(
     private fun remoteParent() = createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) {
         isRemote = true
         isSampled = true
-    }
+    }.toEmbraceSpanContext()
 
     private fun verifyAndReturnSoleCompletedSpan(name: String): Span {
         val currentSpans = spanRepository.completedOtelSpans()

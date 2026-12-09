@@ -73,7 +73,7 @@ internal class UserSessionResurrectionTest(
             },
             testCaseAction = {
                 recordSession()
-                simulateConnectionTypeChange(ConnectionType.WIFI)
+                simulateConnectionTypeChange(ConnectionType.Wifi)
             },
             assertAction = {
                 val sessions = getSessionEnvelopes(2)
@@ -107,7 +107,7 @@ internal class UserSessionResurrectionTest(
             },
             testCaseAction = {
                 recordSession()
-                simulateConnectionTypeChange(ConnectionType.WIFI)
+                simulateConnectionTypeChange(ConnectionType.Wifi)
             },
             assertAction = {
                 val resurrected = getSessionEnvelopes(2).single { it.getUserSessionId() == FAKE_USER_SESSION_ID }
@@ -134,7 +134,7 @@ internal class UserSessionResurrectionTest(
             },
             testCaseAction = {
                 recordSession()
-                simulateConnectionTypeChange(ConnectionType.WIFI)
+                simulateConnectionTypeChange(ConnectionType.Wifi)
             },
             assertAction = {
                 val sessions = getSessionEnvelopes(2)
@@ -222,7 +222,7 @@ internal class UserSessionResurrectionTest(
             },
             testCaseAction = {
                 recordSession()
-                simulateConnectionTypeChange(ConnectionType.WIFI)
+                simulateConnectionTypeChange(ConnectionType.Wifi)
             },
             assertAction = {
                 val sessions = getSessionEnvelopes(2)

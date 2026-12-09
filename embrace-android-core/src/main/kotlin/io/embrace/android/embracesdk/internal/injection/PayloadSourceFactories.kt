@@ -102,7 +102,7 @@ fun createEnvelopeResourceSource(
             device.addChangeListener(::notifyIfChanged)
             hostedSdkVersionInfo.addChangeListener(::notifyIfChanged)
 
-            if (configService.appFramework == AppFramework.REACT_NATIVE) {
+            if (configService.appFramework == AppFramework.ReactNative) {
                 rnBundleIdTracker.value.addChangeListener(::notifyIfChanged)
             }
         }

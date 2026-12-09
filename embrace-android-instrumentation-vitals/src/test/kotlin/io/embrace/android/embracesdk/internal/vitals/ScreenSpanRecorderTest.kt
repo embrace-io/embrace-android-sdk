@@ -4,12 +4,12 @@ import io.embrace.android.embracesdk.fakes.FakeInstrumentationArgs
 import io.embrace.android.embracesdk.fakes.FakeSpanToken
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource
-import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource.ACTIVITY
-import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource.NAVIGATION
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource.Activity
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource.Navigation
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
-import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop.Reason.HIDDEN
-import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop.Reason.NAVIGATED
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop.Reason.Hidden
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop.Reason.Navigated
 import io.embrace.android.embracesdk.semconv.EmbScreenAttributes.EMB_SCREEN_ID
 import io.embrace.android.embracesdk.semconv.EmbScreenAttributes.EMB_SCREEN_NAME
 import io.embrace.android.embracesdk.semconv.EmbScreenAttributes.EMB_SCREEN_SOURCE
@@ -47,12 +47,12 @@ internal class ScreenSpanRecorderTest {
 
     @Test
     fun `starts and stops are recorded as events paired by id, including overlapping screens`() {
-        start("A", ACTIVITY, 10)
-        start("Home", NAVIGATION, 20)
-        stop(NAVIGATION, 30, NAVIGATED)
-        start("Settings", NAVIGATION, 30)
-        stop(NAVIGATION, 40, HIDDEN)
-        stop(ACTIVITY, 40, HIDDEN)
+        start("A", Activity, 10)
+        start("Home", Navigation, 20)
+        stop(Navigation, 30, Navigated)
+        start("Settings", Navigation, 30)
+        stop(Navigation, 40, Hidden)
+        stop(Activity, 40, Hidden)
 
         val events = spans.single().events
         assertEquals(
@@ -74,16 +74,16 @@ internal class ScreenSpanRecorderTest {
     @Test
     fun `what a handler writes on stop is recorded on the stop event`() {
         args.eventBus.addHandler(ScreenStop.KEY) { it.setAttribute("summary", "yes") }
-        start("A", ACTIVITY, 10)
-        stop(ACTIVITY, 20, HIDDEN)
+        start("A", Activity, 10)
+        stop(Activity, 20, Hidden)
         assertEquals("yes", spans.single().events.last().attributes["summary"])
     }
 
     @Test
     fun `the recorder runs after handlers registered with any lower order`() {
         args.eventBus.addHandler(ScreenStop.KEY, Int.MAX_VALUE - 1) { it.setAttribute("late", "yes") }
-        start("A", ACTIVITY, 10)
-        stop(ACTIVITY, 20, HIDDEN)
+        start("A", Activity, 10)
+        stop(Activity, 20, Hidden)
         assertEquals("yes", spans.single().events.last().attributes["late"])
     }
 
@@ -93,8 +93,8 @@ internal class ScreenSpanRecorderTest {
             it.setAttribute(EMB_SCREEN_ID, "x")
             it.setAttribute(EMB_SCREEN_STOP_REASON, "x")
         }
-        start("A", ACTIVITY, 10)
-        stop(ACTIVITY, 20, HIDDEN)
+        start("A", Activity, 10)
+        stop(Activity, 20, Hidden)
         val stopEvent = spans.single().events.last()
         assertEquals(ACTIVITY_SCREEN, stopEvent.attributes[EMB_SCREEN_ID])
         assertEquals("hidden", stopEvent.attributes[EMB_SCREEN_STOP_REASON])
@@ -102,12 +102,12 @@ internal class ScreenSpanRecorderTest {
 
     @Test
     fun `each part has its own span, and a screen open across parts pairs across them`() {
-        start("A", ACTIVITY, 10)
+        start("A", Activity, 10)
         endPart()
         assertNotNull(spans.single().endTimeMs)
 
         startPart()
-        stop(ACTIVITY, 20, HIDDEN)
+        stop(Activity, 20, Hidden)
         assertEquals(2, spans.size)
         assertEquals(listOf("screen_start"), spans[0].events.map { it.name })
         assertEquals(listOf("screen_stop"), spans[1].events.map { it.name })
@@ -119,7 +119,7 @@ internal class ScreenSpanRecorderTest {
         endPart()
         partId = null
         startPart()
-        start("A", ACTIVITY, 10)
+        start("A", Activity, 10)
         assertEquals(1, spans.size)
         assertTrue(spans.single().events.isEmpty())
     }
@@ -128,7 +128,7 @@ internal class ScreenSpanRecorderTest {
     fun `nothing is recorded after data capture is disabled`() {
         dataSource.onDataCaptureDisabled()
         assertNotNull(spans.single().endTimeMs)
-        start("A", ACTIVITY, 10)
+        start("A", Activity, 10)
         startPart()
         assertEquals(1, spans.size)
         assertTrue(spans.single().events.isEmpty())

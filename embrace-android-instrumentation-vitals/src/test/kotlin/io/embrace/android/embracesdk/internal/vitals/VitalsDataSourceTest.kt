@@ -131,7 +131,7 @@ internal class VitalsDataSourceTest {
 
         assertEquals(1, args.destination.completedSpans().size)
         assertEquals(
-            List(2) { "vitals_data_source" to AppliedLimitType.DROP },
+            List(2) { "vitals_data_source" to AppliedLimitType.Drop },
             telemetryService.appliedLimits,
         )
     }
@@ -147,13 +147,13 @@ internal class VitalsDataSourceTest {
 
         dataSource.onPreSessionEnd()
 
-        assertEquals("2", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
-        assertEquals("4", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+        assertEquals(2L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
+        assertEquals(4L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
     }
 
     @Test
     fun `a background session part records no frame counts, and does not carry them into the next part`() {
-        val processStateTracker = FakeProcessStateTracker(ProcessState.BACKGROUND)
+        val processStateTracker = FakeProcessStateTracker(ProcessState.Background)
         val args =
             FakeInstrumentationArgs(ApplicationProvider.getApplicationContext(), processStateTracker = processStateTracker)
         val dataSource = VitalsDataSource(args)
@@ -164,13 +164,13 @@ internal class VitalsDataSourceTest {
         assertTrue(args.destination.sessionPartAttributeWrites.isEmpty())
 
         // the app foregrounds: the next part counts only its own frames
-        processStateTracker.state = ProcessState.FOREGROUND
+        processStateTracker.state = ProcessState.Foreground
         dataSource.onPostSessionChange()
         dataSource.countFrames(dropped = false, expectedFrames = 1)
         dataSource.onPreSessionEnd()
 
-        assertEquals("0", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
-        assertEquals("1", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+        assertEquals(0L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
+        assertEquals(1L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
     }
 
     @Test
@@ -198,8 +198,8 @@ internal class VitalsDataSourceTest {
         dataSource.onPreSessionEnd()
 
         // the session part spans all three screens' frames, however often the screen counts were read
-        assertEquals("2", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
-        assertEquals("5", args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+        assertEquals(2L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
+        assertEquals(5L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
     }
 
     @Test
@@ -341,7 +341,7 @@ internal class VitalsDataSourceTest {
 
         activity.get().touch(MotionEvent.ACTION_DOWN)
         dataSource.idleVitalsThread()
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.NAVIGATION, 1, 0L, ScreenStop.Reason.NAVIGATED))
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, 1, 0L, ScreenStop.Reason.Navigated))
         dataSource.idleVitalsThread()
         assertEquals(1, args.responsivenessSpans().size)
 
@@ -411,7 +411,7 @@ internal class VitalsDataSourceTest {
      */
     private fun VitalsDataSource.stopScreen(activity: ActivityController<Activity>, eventBus: EventBus) {
         activity.pause()
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.ACTIVITY, activity.get().hashCode(), 0L, ScreenStop.Reason.HIDDEN))
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Activity, activity.get().hashCode(), 0L, ScreenStop.Reason.Hidden))
         idleVitalsThread()
     }
 
@@ -452,15 +452,15 @@ internal class VitalsDataSourceTest {
     private fun FakeInstrumentationArgs.responsivenessSpans(): List<FakeSpanToken> =
         destination.completedSpans().filter { it.name == "interaction-responsiveness" }
 
-    private fun FakeInstrumentationArgs.collectScreenAttributes(): Map<String, String> {
-        val attributes = mutableMapOf<String, String>()
+    private fun FakeInstrumentationArgs.collectScreenAttributes(): Map<String, Any> {
+        val attributes = mutableMapOf<String, Any>()
         navigationTrackingService.collectScreenAttributes(attributes::set)
         return attributes
     }
 
     private fun screenFrameAttributes(dropped: Int, expected: Int) = mapOf(
-        EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES to dropped.toString(),
-        EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES to expected.toString(),
+        EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES to dropped.toLong(),
+        EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES to expected.toLong(),
     )
 
     /**

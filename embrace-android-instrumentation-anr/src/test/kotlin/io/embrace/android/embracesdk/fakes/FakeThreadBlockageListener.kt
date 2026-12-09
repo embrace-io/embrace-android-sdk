@@ -10,7 +10,7 @@ internal class FakeThreadBlockageListener : ThreadBlockageListener {
         event: ThreadBlockageEvent,
         timestamp: Long,
     ) {
-        if (event == ThreadBlockageEvent.BLOCKED_INTERVAL) {
+        if (event == ThreadBlockageEvent.BlockedInterval) {
             intervalCount++
         }
     }

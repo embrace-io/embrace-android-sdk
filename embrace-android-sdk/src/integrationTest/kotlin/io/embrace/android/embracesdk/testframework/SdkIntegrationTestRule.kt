@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.fakes.testSdkStorage
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
@@ -141,9 +142,10 @@ internal class SdkIntegrationTestRule(
         serverResponseConfigJson: String? = null,
         serverResponseConfigEtag: String = "server_etag_value",
         expectSdkToStart: Boolean = startSdk,
-        expectedSdkState: SdkState = if (expectSdkToStart) SdkState.ENABLED else SdkState.DISABLED,
+        expectedSdkState: SdkState = if (expectSdkToStart) SdkState.Enabled else SdkState.Disabled,
         setupAction: EmbraceSetupInterface.() -> Unit = {},
         preSdkStartAction: EmbracePreSdkStartInterface.() -> Unit = {},
+        sdkConfig: SdkConfig.() -> Unit = {},
         testCaseAction: EmbraceActionInterface.() -> Unit,
         assertAction: EmbracePayloadAssertionInterface.() -> Unit = {},
         otelExportAssertion: EmbraceOtelExportAssertionInterface.() -> Unit = {},
@@ -171,35 +173,41 @@ internal class SdkIntegrationTestRule(
                 baseUrls = FakeBaseUrlConfig(configImpl = baseUrl, dataImpl = baseUrl)
             ),
         )
+        spanExporter = FilteredSpanExporter()
+        logExporter = FilteredLogExporter()
+        otelAssertion = EmbraceOtelExportAssertionInterface(spanExporter, logExporter)
+        val startConfig: SdkConfig.() -> Unit = {
+            sdkConfig()
+            //TODO: Filtered span and log exporters should be migrated to Kotlin.
+            otel {
+                addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
+                addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
+            }
+        }
         action = EmbraceActionInterface(
             setup,
             { services.instrumentationRegistry },
             { services.eventBus },
             { sdkStateHolder.api },
             { sdkStateHolder.state },
+            startConfig,
         )
         payloadAssertion = EmbracePayloadAssertionInterface(
             setup.initServices.jsonSerializer,
             deliveryTracer,
             deliveryDecoder,
         ) { sdkStateHolder.state }
-        spanExporter = FilteredSpanExporter()
-        logExporter = FilteredLogExporter()
-        otelAssertion = EmbraceOtelExportAssertionInterface(spanExporter, logExporter)
 
         setupAction(setup)
         with(setup) {
             sdkStateHolder = createStateHolder(deliveryTracer)
             preSdkStartAction(preSdkStart)
-            //TODO: Filtered span and log exporters should be migrated to Kotlin.
-            sdkStateHolder.api.addSpanExporter(spanExporter.toOtelKotlinSpanExporter())
-            sdkStateHolder.api.addLogRecordExporter(logExporter.toOtelKotlinLogRecordExporter())
 
             // persist config here before the SDK starts up: the SDK reads it during start()
             persistConfig(persistedConfig)
 
             if (startSdk) {
-                sdkStateHolder.api.start(ApplicationProvider.getApplicationContext())
+                sdkStateHolder.api.start(ApplicationProvider.getApplicationContext(), startConfig)
                 assertEquals(
                     "SDK did not start in integration test.",
                     expectSdkToStart,
@@ -242,7 +250,7 @@ internal class SdkIntegrationTestRule(
      */
     private fun persistConfig(persistedRemoteConfig: RemoteConfig) {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val storageDir = testSdkStorage(ctx).dir(SdkDir.REMOTE_CONFIG).toFile()
+        val storageDir = testSdkStorage(ctx).dir(SdkDir.RemoteConfig).toFile()
         File(storageDir, PersistedConfig.ETAG_FILE_NAME).writeText("persisted_etag")
         val responseFile = File(storageDir, PersistedConfig.CONFIG_RESPONSE_FILE_NAME)
 

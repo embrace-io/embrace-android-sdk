@@ -24,7 +24,7 @@ val sendImmediatelyLog: Log = Log(
     severityNumber = 9,
     severityText = "INFO",
     body = "sendImmediately",
-    attributes = listOf(Attribute(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE, SendMode.IMMEDIATE.name))
+    attributes = listOf(Attribute(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE, SendMode.Immediate.value))
 )
 
 val deferredLog: Log = Log(
@@ -34,13 +34,13 @@ val deferredLog: Log = Log(
     severityNumber = 9,
     severityText = "INFO",
     body = "deferred",
-    attributes = listOf(Attribute(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE, SendMode.DEFER.name))
+    attributes = listOf(Attribute(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE, SendMode.Defer.value))
 )
 
 val nativeCrashLog = Log(
     timeUnixNano = 1681972471806000000L,
     attributes = listOf(
-        Attribute(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE, SendMode.IMMEDIATE.name),
+        Attribute(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE, SendMode.Immediate.value),
         EmbType.System.NativeCrash.toPayload(),
         Attribute(EmbSessionAttributes.EMB_SESSION_PART_ID, "bb6b5b1ea2ff48928382fe81d7991ced"),
         Attribute(EmbSessionAttributes.EMB_USER_SESSION_ID, "f0e1d2c3b4a5968778695a4b3c2d1e0f"),
@@ -51,7 +51,7 @@ val nativeCrashLog = Log(
 val nativeCrashWithoutSessionLog = Log(
     timeUnixNano = 1681972481806000000L,
     attributes = listOf(
-        Attribute(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE, SendMode.IMMEDIATE.name),
+        Attribute(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE, SendMode.Immediate.value),
         EmbType.System.NativeCrash.toPayload(),
     )
 )

@@ -59,6 +59,11 @@ internal val KNOWN_VIOLATIONS: List<KnownViolation> = listOf(
         violation = DiskReadViolation::class,
         reason = "ServiceLoader reads META-INF/services out of the APK. R8 rewrites this away in release builds",
     ),
+    KnownViolation(
+        signature = "internal.otel.sdk.OtelSdkFactoryKt.loadOtelSdkFactories",
+        violation = DiskReadViolation::class,
+        reason = "ServiceLoader reads META-INF/services out of the APK. R8 rewrites this away in release builds",
+    ),
 )
 
 /**

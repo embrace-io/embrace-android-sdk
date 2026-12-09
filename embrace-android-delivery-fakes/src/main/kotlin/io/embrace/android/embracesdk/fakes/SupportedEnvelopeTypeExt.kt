@@ -6,7 +6,7 @@ import kotlinx.serialization.KSerializer
 
 /**
  * Returns this type's [SupportedEnvelopeType.envelopeSerializer], failing loudly if the type
- * stores raw bytes (e.g. [SupportedEnvelopeType.ATTACHMENT]) and therefore has no JSON envelope
+ * stores raw bytes (e.g. [SupportedEnvelopeType.Attachment]) and therefore has no JSON envelope
  * serializer. Intended for fakes and tests that only exercise JSON-envelope payloads.
  */
 internal fun SupportedEnvelopeType.requireEnvelopeSerializer(): KSerializer<Envelope<*>> =

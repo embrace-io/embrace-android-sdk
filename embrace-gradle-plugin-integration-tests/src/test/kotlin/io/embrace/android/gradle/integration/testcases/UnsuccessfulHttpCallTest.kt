@@ -19,12 +19,12 @@ class UnsuccessfulHttpCallTest {
             fixture = "file-upload-simple",
             tasks = listOf("proguardEndpointTask"),
             setup = {
-                enqueueResponse(EmbraceEndpoint.PROGUARD, MockResponse().setResponseCode(400))
+                enqueueResponse(EmbraceEndpoint.Proguard, MockResponse().setResponseCode(400))
             },
             assertions = {
-                assertEquals(1, fetchRequests(EmbraceEndpoint.PROGUARD).size)
+                assertEquals(1, fetchRequests(EmbraceEndpoint.Proguard).size)
             },
-            expectedExceptionMessage = "Embrace HTTP request failed: ${EmbraceEndpoint.PROGUARD.url}, status=400",
+            expectedExceptionMessage = "Embrace HTTP request failed: ${EmbraceEndpoint.Proguard.url}, status=400",
         )
     }
 }

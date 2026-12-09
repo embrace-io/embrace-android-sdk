@@ -8,6 +8,8 @@ import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbTelemetryAttributes
+import io.embrace.android.embracesdk.session.UserSessionEvent
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import org.junit.Assert.assertEquals
@@ -17,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 internal class UserSessionApiTest(
@@ -44,9 +47,7 @@ internal class UserSessionApiTest(
             ),
             testCaseAction = {
                 startTime = recordSession {
-                    embrace.setUserIdentifier("some id")
-                    embrace.setUserEmail("user@email.com")
-                    embrace.setUsername("John Doe")
+                    embrace.userIdentifier = "some id"
                 }.startTimeMs
             },
             assertAction = {
@@ -85,14 +86,47 @@ internal class UserSessionApiTest(
                     EmbSessionAttributes.EMB_SESSION_END_TYPE to "state",
                     "emb.type" to "ux.session",
                     EmbSessionAttributes.EMB_ERROR_LOG_COUNT to "0",
-                    "emb.usage.set_username" to "1",
-                    "emb.usage.set_user_email" to "1",
                     "emb.usage.set_user_identifier" to "1",
                     EmbSessionAttributes.EMB_STARTUP_DURATION to "0",
                     EmbAppAttributes.EMB_APP_VERSION_STARTUP_COUNTER to "1"
                 ).toSortedMap()
 
                 assertEquals(expected, attributesToCheck)
+            }
+        )
+    }
+
+    @Test
+    fun `user session listener added at start receives events once until removed`() {
+        val events = CopyOnWriteArrayList<UserSessionEvent>()
+        val listener = UserSessionEventListener { events.add(it) }
+        lateinit var userSessionId: String
+        lateinit var nextUserSessionId: String
+
+        testRule.runTest(
+            sdkConfig = {
+                userSession {
+                    addListener(listener)
+                    addListener(listener)
+                }
+            },
+            testCaseAction = {
+                recordSession {
+                    userSessionId = checkNotNull(embrace.currentUserSessionId)
+                    embrace.endUserSession()
+                    nextUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                    embrace.removeUserSessionEventListener(listener)
+                    embrace.endUserSession()
+                }
+            },
+            assertAction = {
+                val sessionEvents = events.filter { it.userSessionId == userSessionId }
+                assertTrue(sessionEvents.first() is UserSessionEvent.UserSessionActive)
+                assertEquals(1, sessionEvents.count { it is UserSessionEvent.UserSessionActive })
+                assertEquals(1, sessionEvents.count { it is UserSessionEvent.UserSessionEnded })
+
+                // removed before the next user session ended
+                assertTrue(events.none { it is UserSessionEvent.UserSessionEnded && it.userSessionId == nextUserSessionId })
             }
         )
     }

@@ -30,7 +30,7 @@ internal class StartupMetricsReaderTest {
         assertEquals(
             StartupWindow(
                 durationMs = 14.411743,
-                source = StartupWindow.Source.SDK_START,
+                source = StartupWindow.Source.SdkStart,
                 initThread = StartupWindow.ThreadScheduling(runningMs = 12.172403, waitMs = 1.339682, cpus = 2),
             ),
             metrics.window,
@@ -38,13 +38,13 @@ internal class StartupMetricsReaderTest {
         assertEquals(247.24703, metrics.ttidMs!!, 0.0)
         assertEquals(
             TraceHealth(
-                verdict = TraceHealth.Verdict.OK,
+                verdict = TraceHealth.Verdict.Ok,
                 losses = emptyList(),
                 importErrors = emptyList(),
                 lossCountersReported = true,
                 bufferWraps = 0,
                 statsAfterData = true,
-                scheduling = TraceHealth.SchedulingCoverage.FULL,
+                scheduling = TraceHealth.SchedulingCoverage.Full,
             ),
             metrics.health,
         )
@@ -53,7 +53,7 @@ internal class StartupMetricsReaderTest {
     @Test
     fun `a composed window is read as such`() {
         val metrics = read(window = window(src = "composed"))
-        assertEquals(StartupWindow.Source.COMPOSED, metrics.window?.source)
+        assertEquals(StartupWindow.Source.Composed, metrics.window?.source)
     }
 
     @Test
@@ -83,47 +83,47 @@ internal class StartupMetricsReaderTest {
         val error = counter("power_rail_empty_packet", idx = null, severity = "error", value = 1L)
 
         val lossy = read(counters = sequenceOf(loss, error)).health
-        assertEquals(TraceHealth.Verdict.LOSSY, lossy.verdict)
+        assertEquals(TraceHealth.Verdict.Lossy, lossy.verdict)
         assertEquals(listOf(TraceHealth.StatCounter("traced_buf_data_loss_overwrite", 1, 12)), lossy.losses)
         assertEquals(listOf(TraceHealth.StatCounter("power_rail_empty_packet", null, 1)), lossy.importErrors)
 
-        assertEquals(TraceHealth.Verdict.UNUSABLE, read(window = null, counters = sequenceOf(loss)).health.verdict)
-        assertEquals(TraceHealth.Verdict.OK, read(counters = sequenceOf(error)).health.verdict)
+        assertEquals(TraceHealth.Verdict.Unusable, read(window = null, counters = sequenceOf(loss)).health.verdict)
+        assertEquals(TraceHealth.Verdict.Ok, read(counters = sequenceOf(error)).health.verdict)
     }
 
     @Test
     fun `no window without a loss is a trace that never recorded one`() {
-        assertEquals(TraceHealth.Verdict.NO_WINDOW, read(window = null).health.verdict)
+        assertEquals(TraceHealth.Verdict.NoWindow, read(window = null).health.verdict)
     }
 
     @Test
     fun `a buffer wrap counts as loss only where the buffer stats can't say what a wrap lost`() {
         val reported = read(capture = capture(lossReported = 1L, bufferWraps = 3L)).health
-        assertEquals(TraceHealth.Verdict.OK, reported.verdict)
+        assertEquals(TraceHealth.Verdict.Ok, reported.verdict)
 
         val unreported = read(capture = capture(lossReported = 0L, bufferWraps = 3L)).health
-        assertEquals(TraceHealth.Verdict.LOSSY, unreported.verdict)
+        assertEquals(TraceHealth.Verdict.Lossy, unreported.verdict)
         assertFalse(unreported.lossCountersReported)
         assertEquals(3L, unreported.bufferWraps)
 
-        assertEquals(TraceHealth.Verdict.OK, read(capture = capture(lossReported = 0L, bufferWraps = 0L)).health.verdict)
+        assertEquals(TraceHealth.Verdict.Ok, read(capture = capture(lossReported = 0L, bufferWraps = 0L)).health.verdict)
     }
 
     @Test
     fun `buffer stats recorded before any data was written are read as such, and leave the verdict to the window`() {
         val health = read(capture = capture(statsAfterData = 0L)).health
         assertFalse(health.statsAfterData)
-        assertEquals(TraceHealth.Verdict.OK, health.verdict)
+        assertEquals(TraceHealth.Verdict.Ok, health.verdict)
     }
 
     @Test
     fun `scheduling covers the window when its data starts at or before it, partially when after, not at all without rows`() {
-        assertEquals(TraceHealth.SchedulingCoverage.FULL, coverage(capture(schedStart = 0L, windowStart = 100L)))
-        assertEquals(TraceHealth.SchedulingCoverage.FULL, coverage(capture(schedStart = 100L, windowStart = 100L)))
-        assertEquals(TraceHealth.SchedulingCoverage.PARTIAL, coverage(capture(schedStart = 101L, windowStart = 100L)))
-        assertEquals(TraceHealth.SchedulingCoverage.NONE, coverage(capture(schedRows = 0L, schedStart = 0L)))
-        assertEquals(TraceHealth.SchedulingCoverage.UNKNOWN, coverage(capture(schedStart = null)))
-        assertEquals(TraceHealth.SchedulingCoverage.UNKNOWN, coverage(capture(windowStart = null)))
+        assertEquals(TraceHealth.SchedulingCoverage.Full, coverage(capture(schedStart = 0L, windowStart = 100L)))
+        assertEquals(TraceHealth.SchedulingCoverage.Full, coverage(capture(schedStart = 100L, windowStart = 100L)))
+        assertEquals(TraceHealth.SchedulingCoverage.Partial, coverage(capture(schedStart = 101L, windowStart = 100L)))
+        assertEquals(TraceHealth.SchedulingCoverage.None, coverage(capture(schedRows = 0L, schedStart = 0L)))
+        assertEquals(TraceHealth.SchedulingCoverage.Unknown, coverage(capture(schedStart = null)))
+        assertEquals(TraceHealth.SchedulingCoverage.Unknown, coverage(capture(windowStart = null)))
     }
 
     @Test

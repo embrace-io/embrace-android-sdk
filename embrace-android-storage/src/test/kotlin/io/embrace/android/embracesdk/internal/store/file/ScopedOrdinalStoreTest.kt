@@ -121,16 +121,16 @@ internal class ScopedOrdinalStoreTest {
 
     @Test
     fun `unscoped ordinals ignore scope`() {
-        assertEquals(1, store.incrementAndGet(Ordinal.CRASH, "1.0"))
-        assertEquals(2, store.incrementAndGet(Ordinal.CRASH, "2.0"))
-        assertEquals(3, store.incrementAndGet(Ordinal.CRASH))
-        assertEquals(1, store.incrementAndGet(Ordinal.SESSION, "1.0"))
+        assertEquals(1, store.incrementAndGet(Ordinal.Crash, "1.0"))
+        assertEquals(2, store.incrementAndGet(Ordinal.Crash, "2.0"))
+        assertEquals(3, store.incrementAndGet(Ordinal.Crash))
+        assertEquals(1, store.incrementAndGet(Ordinal.Session, "1.0"))
         assertNull(state.state.appVersionStartupScope)
         assertEquals(0, state.updateCount)
     }
 
     private fun increment(scope: String?, seed: () -> Int = { 1 }): Int =
-        store.incrementAndGet(Ordinal.APP_VERSION_STARTUP, scope, seed)
+        store.incrementAndGet(Ordinal.AppVersionStartup, scope, seed)
 
     private fun reopen(): ScopedOrdinalStore =
         ScopedOrdinalStore(checkNotNull(MmapOrdinalStore.open(file, errorHandler)), state, errorHandler)

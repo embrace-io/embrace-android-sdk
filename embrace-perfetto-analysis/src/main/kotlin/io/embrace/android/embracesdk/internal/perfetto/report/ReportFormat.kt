@@ -1,9 +1,9 @@
 package io.embrace.android.embracesdk.internal.perfetto.report
 
 internal enum class ReportFormat(val flag: String, val extension: String) {
-    MARKDOWN("markdown", "md"),
-    JSON("json", "json"),
-    HTML("html", "html"),
+    Markdown("markdown", "md"),
+    Json("json", "json"),
+    Html("html", "html"),
     ;
 
     companion object {

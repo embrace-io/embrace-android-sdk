@@ -1,9 +1,9 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
+import io.embrace.android.embracesdk.api.ExperimentApi
 import io.embrace.android.embracesdk.experiments.TrackedEntry
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
 import io.embrace.android.embracesdk.experiments.TrackedFeatureFlag
-import io.embrace.android.embracesdk.internal.api.ExperimentApi
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentApiCall
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentTrackingService
@@ -15,26 +15,26 @@ internal class ExperimentApiDelegate(
     private val experimentTrackingService: Lazy<ExperimentTrackingService>,
 ) : ExperimentApi {
 
-    override fun createExperiment(id: String, variant: String?, startedAt: Long?): TrackedExperiment =
-        TrackedExperimentImpl(id, variant, startedAt)
+    override fun createExperiment(id: String, variant: String?, startedAtMs: Long?): TrackedExperiment =
+        TrackedExperimentImpl(id, variant, startedAtMs)
 
     override fun trackExperiments(experiments: List<TrackedExperiment>) {
-        experimentTrackingService.value.track(experiments.toData(ExperimentKind.EXPERIMENT))
+        experimentTrackingService.value.track(experiments.toData(ExperimentKind.Experiment))
     }
 
-    override fun untrackExperiments(ids: List<String>, endedAt: Long?) {
-        experimentTrackingService.value.untrack(ExperimentKind.EXPERIMENT, ids, endedAt ?: now())
+    override fun untrackExperiments(ids: List<String>, endedAtMs: Long?) {
+        experimentTrackingService.value.untrack(ExperimentKind.Experiment, ids, endedAtMs ?: now())
     }
 
-    override fun createFeatureFlag(id: String, variant: String?, startedAt: Long?): TrackedFeatureFlag =
-        TrackedFeatureFlagImpl(id, variant, startedAt)
+    override fun createFeatureFlag(id: String, variant: String?, startedAtMs: Long?): TrackedFeatureFlag =
+        TrackedFeatureFlagImpl(id, variant, startedAtMs)
 
     override fun trackFeatureFlags(flags: List<TrackedFeatureFlag>) {
-        experimentTrackingService.value.track(flags.toData(ExperimentKind.FEATURE_FLAG))
+        experimentTrackingService.value.track(flags.toData(ExperimentKind.FeatureFlag))
     }
 
-    override fun untrackFeatureFlags(ids: List<String>, endedAt: Long?) {
-        experimentTrackingService.value.untrack(ExperimentKind.FEATURE_FLAG, ids, endedAt ?: now())
+    override fun untrackFeatureFlags(ids: List<String>, endedAtMs: Long?) {
+        experimentTrackingService.value.untrack(ExperimentKind.FeatureFlag, ids, endedAtMs ?: now())
     }
 
     /**
@@ -53,7 +53,7 @@ internal class ExperimentApiDelegate(
             TrackedData(
                 kind = kind,
                 id = entry.id,
-                startTimeMs = entry.startedAt ?: now(),
+                startTimeMs = entry.startedAtMs ?: now(),
                 variant = entry.variant,
             )
         }

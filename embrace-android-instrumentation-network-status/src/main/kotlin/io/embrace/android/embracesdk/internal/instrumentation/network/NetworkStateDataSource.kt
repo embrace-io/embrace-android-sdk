@@ -12,7 +12,7 @@ class NetworkStateDataSource(
 ) : NetworkConnectivityListener, StateDataSource<Status>(
     args = args,
     stateTypeFactory = ::NetworkState,
-    defaultValue = Status.UNKNOWN,
+    defaultValue = Status.Unknown,
     maxTransitions = MAX_CAPTURED_NETWORK_STATE_TRANSITIONS,
 ) {
     override fun onNetworkConnectivityStatusChanged(status: ConnectivityStatus) {
@@ -21,29 +21,14 @@ class NetworkStateDataSource(
 
     private fun ConnectivityStatus.toState(): Status =
         when (this) {
-            ConnectivityStatus.None -> Status.NOT_REACHABLE
-            ConnectivityStatus.Unverified -> Status.UNVERIFIED
-            is ConnectivityStatus.Unknown -> {
-                if (isConnected) {
-                    Status.UNKNOWN
-                } else {
-                    Status.UNKNOWN_CONNECTING
-                }
-            }
-            is ConnectivityStatus.Wan -> {
-                if (isConnected) {
-                    Status.WAN
-                } else {
-                    Status.WAN_CONNECTING
-                }
-            }
-            is ConnectivityStatus.Wifi -> {
-                if (isConnected) {
-                    Status.WIFI
-                } else {
-                    Status.WIFI_CONNECTING
-                }
-            }
+            ConnectivityStatus.None -> Status.NotReachable
+            ConnectivityStatus.Unverified -> Status.Unverified
+            is ConnectivityStatus.Unknown if isConnected -> Status.Unknown
+            is ConnectivityStatus.Unknown -> Status.UnknownConnecting
+            is ConnectivityStatus.Wan if isConnected -> Status.Wan
+            is ConnectivityStatus.Wan -> Status.WanConnecting
+            is ConnectivityStatus.Wifi if isConnected -> Status.Wifi
+            is ConnectivityStatus.Wifi -> Status.WifiConnecting
         }
 }
 

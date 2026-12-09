@@ -7,10 +7,9 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.arch.lifecycle.ActivityLifecycle
 import io.embrace.android.embracesdk.internal.arch.navigation.getId
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource
-import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource.ACTIVITY
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
-import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop.Reason.HIDDEN
+import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop.Reason.Hidden
 import io.embrace.android.embracesdk.internal.utils.VersionChecker
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import org.junit.Assert.assertEquals
@@ -27,13 +26,13 @@ internal class ActivityScreenSourceTest {
             val name: String,
             val activityId: Int,
             val timestampMs: Long,
-            val source: ScreenSource = ACTIVITY,
+            val source: ScreenSource = ScreenSource.Activity,
         ) : Emitted
         data class Stop(
             val activityId: Int,
             val timestampMs: Long,
-            val source: ScreenSource = ACTIVITY,
-            val reason: ScreenStop.Reason = HIDDEN,
+            val source: ScreenSource = ScreenSource.Activity,
+            val reason: ScreenStop.Reason = Hidden,
         ) : Emitted
     }
 

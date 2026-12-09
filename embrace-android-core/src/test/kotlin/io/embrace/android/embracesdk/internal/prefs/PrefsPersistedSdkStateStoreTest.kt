@@ -52,7 +52,6 @@ internal class PrefsPersistedSdkStateStoreTest {
         "embrace.user_session" to legacyUserSessionAttrs,
         "io.embrace.unity.sdk.version" to "1.2.0",
         "io.embrace.unity.version" to "2022.3",
-        "io.embrace.unity.build.id" to "5092abc",
         "io.embrace.jsbundle.url" to "assets://index.android.bundle",
         "io.embrace.jsbundle.id" to "bundle-id",
     )
@@ -63,7 +62,6 @@ internal class PrefsPersistedSdkStateStoreTest {
         "io.embrace.javascript.patch",
         "io.embrace.unity.sdk.version",
         "io.embrace.unity.version",
-        "io.embrace.unity.build.id",
         "io.embrace.flutter.sdk.version",
         "io.embrace.dart.sdk.version",
     )
@@ -79,7 +77,6 @@ internal class PrefsPersistedSdkStateStoreTest {
         userSession = userSession,
         hostedSdkVersion = "1.2.0",
         hostedPlatformVersion = "2022.3",
-        unityBuildIdNumber = "5092abc",
         rnBundleUrl = "assets://index.android.bundle",
         rnBundleId = "bundle-id",
     )
@@ -88,7 +85,7 @@ internal class PrefsPersistedSdkStateStoreTest {
     fun setUp() {
         kvStore = FakeKeyValueStore()
         clock = FakeClock()
-        store = PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.UNITY)
+        store = PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.Unity)
     }
 
     @Test
@@ -105,7 +102,7 @@ internal class PrefsPersistedSdkStateStoreTest {
         val expected = store.snapshot()
         clock.tick(1000L)
         assertEquals(expected, store.snapshot())
-        assertEquals(expected, PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(seed = 1), AppFramework.UNITY).snapshot())
+        assertEquals(expected, PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(seed = 1), AppFramework.Unity).snapshot())
         assertEquals(1, kvStore.commitCount)
     }
 
@@ -127,7 +124,6 @@ internal class PrefsPersistedSdkStateStoreTest {
             userSession = this@PrefsPersistedSdkStateStoreTest.userSession
             hostedSdkVersion = "1.2.0"
             hostedPlatformVersion = "2022.3"
-            unityBuildIdNumber = "5092abc"
             rnBundleUrl = "assets://index.android.bundle"
             rnBundleId = "bundle-id"
         }
@@ -138,7 +134,7 @@ internal class PrefsPersistedSdkStateStoreTest {
             storedValues(),
         )
         assertEquals(2, kvStore.commitCount)
-        assertEquals(expected, PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.UNITY).snapshot())
+        assertEquals(expected, PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.Unity).snapshot())
     }
 
     @Test
@@ -153,7 +149,6 @@ internal class PrefsPersistedSdkStateStoreTest {
             userSession = null
             hostedSdkVersion = null
             hostedPlatformVersion = null
-            unityBuildIdNumber = null
             rnBundleUrl = null
             rnBundleId = null
         }
@@ -163,7 +158,7 @@ internal class PrefsPersistedSdkStateStoreTest {
         )
         assertEquals(
             PersistedSdkState(deviceId = "legacy-id", installTimestampMs = 99L),
-            PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.UNITY).snapshot(),
+            PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.Unity).snapshot(),
         )
     }
 
@@ -193,20 +188,16 @@ internal class PrefsPersistedSdkStateStoreTest {
     @Test
     fun `each framework reads and writes only its own hosted SDK keys`() {
         mapOf(
-            AppFramework.REACT_NATIVE to listOf(
+            AppFramework.ReactNative to listOf(
                 "io.embrace.reactnative.sdk.version",
                 "io.embrace.reactnative.version",
-                null,
-                "io.embrace.javascript.patch",
             ),
-            AppFramework.UNITY to listOf(
+            AppFramework.Unity to listOf(
                 "io.embrace.unity.sdk.version",
                 "io.embrace.unity.version",
-                "io.embrace.unity.build.id",
-                null,
             ),
-            AppFramework.FLUTTER to listOf("io.embrace.flutter.sdk.version", "io.embrace.dart.sdk.version", null, null),
-            AppFramework.NATIVE to listOf(null, null, null, null),
+            AppFramework.Flutter to listOf("io.embrace.flutter.sdk.version", "io.embrace.dart.sdk.version"),
+            AppFramework.Native to listOf(null, null),
         ).forEach { (framework, keys) ->
             kvStore = FakeKeyValueStore()
             kvStore.editAndCommit { allHostedSdkKeys.forEach { putString(it, "old") } }
@@ -215,16 +206,14 @@ internal class PrefsPersistedSdkStateStoreTest {
             assertEquals(
                 framework.name,
                 keys.map { key -> key?.let { "old" } },
-                listOf(state.hostedSdkVersion, state.hostedPlatformVersion, state.unityBuildIdNumber, state.javaScriptPatchNumber),
+                listOf(state.hostedSdkVersion, state.hostedPlatformVersion),
             )
 
             store.update {
                 hostedSdkVersion = "1"
                 hostedPlatformVersion = "2"
-                unityBuildIdNumber = "3"
-                javaScriptPatchNumber = null
             }
-            val written = keys.zip(listOf("1", "2", "3", null)).mapNotNull { (key, value) -> key?.let { it to value } }
+            val written = keys.zip(listOf("1", "2")).mapNotNull { (key, value) -> key?.let { it to value } }
             assertEquals(
                 framework.name,
                 allHostedSdkKeys.associateWith { "old" } + written,
@@ -247,7 +236,7 @@ internal class PrefsPersistedSdkStateStoreTest {
         assertEquals(expectedAttrs, kvStore.getStringMap("embrace.user_session"))
         assertEquals(
             userSession.copy(isBackgroundOnly = true),
-            PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.UNITY).snapshot().userSession,
+            PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.Unity).snapshot().userSession,
         )
     }
 
@@ -262,7 +251,7 @@ internal class PrefsPersistedSdkStateStoreTest {
         legacyUserSessionAttrs.keys.forEach { key ->
             kvStore = FakeKeyValueStore()
             seedUserSession(legacyUserSessionAttrs - key)
-            assertNull(key, PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.UNITY).snapshot().userSession)
+            assertNull(key, PrefsPersistedSdkStateStore(kvStore, clock, TestUuidSource(), AppFramework.Unity).snapshot().userSession)
         }
     }
 

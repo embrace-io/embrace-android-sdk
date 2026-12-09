@@ -45,7 +45,7 @@ internal class ScreenLoadTrackerTest {
 
         val result = emitted.single()
         assertEquals("home", result.screenName)
-        assertEquals(ScreenLoadOutcome.SETTLED, result.outcome)
+        assertEquals(ScreenLoadOutcome.Settled, result.outcome)
         assertEquals(40L, result.durationMs)
         assertEquals("tap was 10ms before t=0, navigation started at t=10, so the delay is 20ms", 20L, result.navStartDelayMs)
         assertEquals("navigation start at t=10, navigation end at t=20", 10L, result.navDurationMs)
@@ -92,7 +92,7 @@ internal class ScreenLoadTrackerTest {
 
         val result = emitted.single()
         assertEquals("detail", result.screenName)
-        assertEquals(ScreenLoadOutcome.SETTLED, result.outcome)
+        assertEquals(ScreenLoadOutcome.Settled, result.outcome)
         assertEquals(15L, result.durationMs)
         assertEquals("no preceding tap, so no delay before the navigation start", 0L, result.navStartDelayMs)
         assertEquals(15L, result.navDurationMs)
@@ -109,7 +109,7 @@ internal class ScreenLoadTrackerTest {
         tracker.onTap() // user taps the still-settling destination at t=50
 
         val result = emitted.single()
-        assertEquals(ScreenLoadOutcome.USER_INTERRUPTED, result.outcome)
+        assertEquals(ScreenLoadOutcome.UserInterrupted, result.outcome)
         assertEquals("ends at the last activity (navigation end), not the tap", 0L, result.durationMs)
         assertEquals(0L, result.navStartDelayMs)
         assertEquals("navigation ended at t=0, before the interrupting tap", 0L, result.navDurationMs)
@@ -135,7 +135,7 @@ internal class ScreenLoadTrackerTest {
         assertEquals(0L, first.navStartDelayMs)
         assertEquals("a's navigation started at t=0 and ended at t=20", 20L, first.navDurationMs)
         assertEquals("a's last frame (t=30) was 10ms after its navigation end (t=20)", 10L, first.firstFrameDurationMs)
-        assertEquals(ScreenLoadOutcome.NAVIGATION_INTERRUPTED, first.outcome)
+        assertEquals(ScreenLoadOutcome.NavigationInterrupted, first.outcome)
 
         // b settles normally as its own load, anchored at its navigation start.
         tracker.onNavigationEnd("b")
@@ -148,7 +148,7 @@ internal class ScreenLoadTrackerTest {
         assertEquals(0L, second.navStartDelayMs)
         assertEquals(0L, second.navDurationMs)
         assertEquals("b settled with no frame ever rendered", 0L, second.firstFrameDurationMs)
-        assertEquals(ScreenLoadOutcome.SETTLED, second.outcome)
+        assertEquals(ScreenLoadOutcome.Settled, second.outcome)
         assertEquals(2, emitted.size)
     }
 
@@ -169,7 +169,7 @@ internal class ScreenLoadTrackerTest {
         }
 
         val result = emitted.single()
-        assertEquals(ScreenLoadOutcome.TIMED_OUT, result.outcome)
+        assertEquals(ScreenLoadOutcome.TimedOut, result.outcome)
         assertEquals("anim", result.screenName)
         assertEquals("ends at the first frame after navigation end (t=50)", 50L, result.durationMs)
         assertEquals(0L, result.navStartDelayMs)
@@ -198,7 +198,7 @@ internal class ScreenLoadTrackerTest {
         scheduler.runDue()
 
         val result = emitted.single()
-        assertEquals(ScreenLoadOutcome.SETTLED, result.outcome)
+        assertEquals(ScreenLoadOutcome.Settled, result.outcome)
         assertEquals("ends at the focus gain (t=60), not the last content frame (t=10)", 60L, result.durationMs)
         assertEquals(0L, result.navStartDelayMs)
         assertEquals("navigation ended at t=0, well before the settle", 0L, result.navDurationMs)
@@ -261,7 +261,7 @@ internal class ScreenLoadTrackerTest {
         frameNow()
         scheduler.runDue() // t=500
 
-        assertEquals(ScreenLoadOutcome.TIMED_OUT, emitted.single().outcome)
+        assertEquals(ScreenLoadOutcome.TimedOut, emitted.single().outcome)
         assertEquals(
             "timed out a full TIMEOUT after the tap; arming at the navigation would have been ${tap + 400 + TIMEOUT}",
             tap + TIMEOUT,
@@ -289,7 +289,7 @@ internal class ScreenLoadTrackerTest {
 
         val result = emitted.single()
         assertEquals("only the second load reports", "second", result.screenName)
-        assertEquals(ScreenLoadOutcome.SETTLED, result.outcome)
+        assertEquals(ScreenLoadOutcome.Settled, result.outcome)
         assertEquals(secondTap, result.startTimeMs)
     }
 

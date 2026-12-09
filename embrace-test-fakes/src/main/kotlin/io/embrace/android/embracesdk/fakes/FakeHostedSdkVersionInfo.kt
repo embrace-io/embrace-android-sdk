@@ -6,15 +6,11 @@ import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersion
 class FakeHostedSdkVersionInfo : HostedSdkVersionInfo {
     override var hostedSdkVersion: String? = null
     override var hostedPlatformVersion: String? = null
-    override var unityBuildIdNumber: String? = null
-    override var javaScriptPatchNumber: String? = null
 
     override fun update(action: HostedSdkVersionEditor.() -> Unit) {
-        val editor = HostedSdkVersionEditor(hostedSdkVersion, hostedPlatformVersion, unityBuildIdNumber, javaScriptPatchNumber)
+        val editor = HostedSdkVersionEditor(hostedSdkVersion, hostedPlatformVersion)
             .apply(action)
         hostedSdkVersion = editor.hostedSdkVersion
         hostedPlatformVersion = editor.hostedPlatformVersion
-        unityBuildIdNumber = editor.unityBuildIdNumber
-        javaScriptPatchNumber = editor.javaScriptPatchNumber
     }
 }

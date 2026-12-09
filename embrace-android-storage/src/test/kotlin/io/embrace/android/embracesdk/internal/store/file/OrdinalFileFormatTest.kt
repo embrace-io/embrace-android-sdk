@@ -30,15 +30,15 @@ class OrdinalFileFormatTest {
 
     @Test
     fun `every ordinal has its own slot except user session`() {
-        val offsets = Ordinal.entries.filter { it != Ordinal.USER_SESSION }.map(OrdinalFileFormat::slotOffset)
+        val offsets = Ordinal.entries.filter { it != Ordinal.UserSession }.map(OrdinalFileFormat::slotOffset)
         assertEquals(offsets.size, offsets.toSet().size)
         assertTrue(offsets.all { it >= 8 && it + Int.SIZE_BYTES <= OrdinalFileFormat.MAPPED_BYTES })
-        assertEquals(OrdinalFileFormat.slotOffset(Ordinal.SESSION), OrdinalFileFormat.slotOffset(Ordinal.USER_SESSION))
+        assertEquals(OrdinalFileFormat.slotOffset(Ordinal.Session), OrdinalFileFormat.slotOffset(Ordinal.UserSession))
     }
 
     @Test
     fun `prepare leaves a complete file unchanged`() {
-        fs.write(path) { OrdinalFileFormat.write(this, mapOf(Ordinal.SESSION to 5, Ordinal.CRASH to 2)) }
+        fs.write(path) { OrdinalFileFormat.write(this, mapOf(Ordinal.Session to 5, Ordinal.Crash to 2)) }
         val before = fs.read(path) { readByteArray() }
         prepare()
         assertArrayEquals(before, fs.read(path) { readByteArray() })
@@ -48,7 +48,7 @@ class OrdinalFileFormatTest {
     @Test
     fun `write rejects user session`() {
         assertThrows(IllegalArgumentException::class.java) {
-            fs.write(path) { OrdinalFileFormat.write(this, mapOf(Ordinal.USER_SESSION to 1)) }
+            fs.write(path) { OrdinalFileFormat.write(this, mapOf(Ordinal.UserSession to 1)) }
         }
     }
 

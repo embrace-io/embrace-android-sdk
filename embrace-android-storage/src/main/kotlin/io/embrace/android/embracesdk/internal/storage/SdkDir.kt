@@ -21,45 +21,45 @@ enum class SdkDir(
     /**
      * The most recent remote config response, its etag and its binary cache
      */
-    REMOTE_CONFIG(null, "remote_config", ::isRemoteConfigEntry),
+    RemoteConfig(null, "remote_config", ::isRemoteConfigEntry),
 
     /**
      * State that persists across launches, such as ordinals and the crash marker
      */
-    INSTALL_STATE(null, "install_state", ::isInstallStateEntry),
+    InstallState(null, "install_state", ::isInstallStateEntry),
 
     /**
      * Holds every directory that contains telemetry
      */
-    TELEMETRY(null, "telemetry", sweepRequiresStale = false),
+    Telemetry(null, "telemetry", sweepRequiresStale = false),
 
     /**
      * Complete payloads that are ready to send
      */
-    TELEMETRY_READY(TELEMETRY, "ready", ::isPayloadEntry),
+    TelemetryReady(Telemetry, "ready", ::isPayloadEntry),
 
     /**
      * Holds telemetry that is not yet ready to send
      */
-    TELEMETRY_PENDING(TELEMETRY, "pending", sweepRequiresStale = false),
+    TelemetryPending(Telemetry, "pending", sweepRequiresStale = false),
 
     /**
      * Incomplete payloads that are periodically snapshotted
      */
-    TELEMETRY_PENDING_SNAPSHOTS(TELEMETRY_PENDING, "snapshots", ::isPayloadEntry),
+    TelemetryPendingSnapshots(TelemetryPending, "snapshots", ::isPayloadEntry),
 
     /**
      * Session telemetry grouped under one directory per session part
      */
-    TELEMETRY_PENDING_SESSION_PARTS(TELEMETRY_PENDING, "session_parts", ::isSessionPartEntry),
+    TelemetryPendingSessionParts(TelemetryPending, "session_parts", ::isSessionPartEntry),
 
     /**
      * Native crash reports
      */
-    TELEMETRY_PENDING_NATIVE_CRASHES(TELEMETRY_PENDING, "native_crashes", ::isPayloadEntry),
+    TelemetryPendingNativeCrashes(TelemetryPending, "native_crashes", ::isPayloadEntry),
 
     /**
      * Cached log envelopes
      */
-    TELEMETRY_LOG_ENVELOPES(TELEMETRY, "log_envelopes", ::isPayloadEntry),
+    TelemetryLogEnvelopes(Telemetry, "log_envelopes", ::isPayloadEntry),
 }

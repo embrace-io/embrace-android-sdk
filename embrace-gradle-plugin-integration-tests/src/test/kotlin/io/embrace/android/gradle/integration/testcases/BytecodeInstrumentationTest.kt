@@ -40,7 +40,7 @@ class BytecodeInstrumentationTest {
             fixture = "android-instrumentation",
             tasks = listOf("assembleRelease", "assembleUninstrumented"),
             additionalArgs = listOf("-Pembrace.disableMappingFileUpload=true"),
-            projectType = ProjectType.ANDROID,
+            projectType = ProjectType.Android,
             setup = { setupEmptyHandshakeResponse() },
             assertions = { projectDir ->
                 verifyBytecodeInstrumented(projectDir, "release", "bytecode-instrumentation-enabled.json")

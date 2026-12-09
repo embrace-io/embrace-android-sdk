@@ -16,7 +16,7 @@ internal class ConfigEndpoint(
     private val operatingSystemCode = "$apiLevel.0.0"
 
     val url: String = run {
-        val endpoint = Endpoint.CONFIG
+        val endpoint = Endpoint.Config
         val queryParams =
             "?appId=$appId&osVersion=$operatingSystemCode" +
                 "&appVersion=$appVersionName&deviceId=$deviceId"

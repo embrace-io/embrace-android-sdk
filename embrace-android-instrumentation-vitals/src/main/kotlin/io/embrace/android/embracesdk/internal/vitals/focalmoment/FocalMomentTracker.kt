@@ -83,7 +83,7 @@ internal class FocalMomentTracker(
         MainThreadProbe.BlockCallback { _, durationMs -> scheduler.post { handleBlock(durationMs) } },
     )
 
-    private var state = State.NONE
+    private var state = State.None
 
     // The start of the moment's window, back-dated to cover any frame in flight when it opened.
     private var windowStartNanos = 0L
@@ -110,8 +110,8 @@ internal class FocalMomentTracker(
     @WorkerThread
     override fun onFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, expectedFrames: Int) {
         when (state) {
-            State.OPEN, State.SETTLING -> continueWithFrame(vsyncNanos, frameDispatchNanos)
-            State.SETTLED -> if (vsyncNanos - settledEndNanos < idleThresholdMs.millisToNanos()) {
+            State.Open, State.Settling -> continueWithFrame(vsyncNanos, frameDispatchNanos)
+            State.Settled -> if (vsyncNanos - settledEndNanos < idleThresholdMs.millisToNanos()) {
                 // Frame is contiguous with the settle, so it continues the moment.
                 startProbe()
                 continueWithFrame(vsyncNanos, frameDispatchNanos)
@@ -120,13 +120,13 @@ internal class FocalMomentTracker(
                 endSettled()
             }
 
-            State.NONE -> {}
+            State.None -> {}
         }
     }
 
     @WorkerThread
     private fun continueWithFrame(vsyncNanos: Long, frameDispatchNanos: Long) {
-        state = State.OPEN
+        state = State.Open
         backdateStart(frameDispatchNanos)
         settle.notifyActivity(vsyncNanos.nanosToMillis())
     }
@@ -134,19 +134,19 @@ internal class FocalMomentTracker(
     @WorkerThread
     private fun startOrContinue(openedByDown: Boolean) {
         when (state) {
-            State.SETTLED -> {
+            State.Settled -> {
                 // A touch after the settle is a fresh interaction.
                 endSettled()
                 startFocalMoment(openedByDown)
             }
 
-            State.OPEN, State.SETTLING -> {
-                state = State.OPEN
+            State.Open, State.Settling -> {
+                state = State.Open
                 touchHeld = true
                 settle.notifyActivity(nowMs())
             }
 
-            State.NONE -> startFocalMoment(openedByDown)
+            State.None -> startFocalMoment(openedByDown)
         }
     }
 
@@ -155,7 +155,7 @@ internal class FocalMomentTracker(
         touchHeld = false
         // The threshold just dropped from held to idle, moving the deadline earlier; re-post so the settle
         // runs on the shorter idle window rather than waiting out the original held one.
-        if (state == State.OPEN) {
+        if (state == State.Open) {
             settle.reschedule()
         }
     }
@@ -164,10 +164,10 @@ internal class FocalMomentTracker(
     private fun handleScreenChange() {
         // End a settled moment, or interrupt an open one. Startup opens nothing.
         when (state) {
-            State.SETTLED -> endSettled()
+            State.Settled -> endSettled()
             // end at the last activity, not now, so the idle gap before the interruption isn't counted
-            State.OPEN, State.SETTLING -> end(FocalOutcome.INTERRUPTED, endNanos = settle.lastActivityMs.millisToNanos())
-            State.NONE -> {}
+            State.Open, State.Settling -> end(FocalOutcome.Interrupted, endNanos = settle.lastActivityMs.millisToNanos())
+            State.None -> {}
         }
     }
 
@@ -176,7 +176,7 @@ internal class FocalMomentTracker(
         val nowMs = nowMs()
         windowStartNanos = nowMs.millisToNanos()
         windowStartEpochMs = clock.now()
-        state = State.OPEN
+        state = State.Open
         touchHeld = true
         eventBus.emit(
             FocalMomentStart.KEY,
@@ -203,7 +203,7 @@ internal class FocalMomentTracker(
     // way to the Vitals thread can still arrive after.
     @WorkerThread
     private fun handleBlock(durationMs: Long) {
-        if (state == State.OPEN || state == State.SETTLING) {
+        if (state == State.Open || state == State.Settling) {
             eventBus.emit(MainThreadBlock.KEY, MainThreadBlock(durationMs))
         }
     }
@@ -225,10 +225,10 @@ internal class FocalMomentTracker(
      */
     @WorkerThread
     private fun onSettled() {
-        if (state != State.OPEN) {
+        if (state != State.Open) {
             return
         }
-        state = State.SETTLING
+        state = State.Settling
         // A check still on its way to or from the main thread answers for this settle too.
         if (!mainThreadCheckPending) {
             mainThreadCheckPending = true
@@ -247,13 +247,13 @@ internal class FocalMomentTracker(
     private fun handleMainThreadChecked() {
         mainThreadCheckPending = false
         // Activity since the settle continued the moment, or it already ended.
-        if (state != State.SETTLING) {
+        if (state != State.Settling) {
             return
         }
         val ranMs = mainThreadCheckRanMs
         if (ranMs - mainThreadCheckPostedMs >= idleThresholdMs) {
             // The main thread was busy for at least the idle threshold: that's activity, so the moment continues.
-            state = State.OPEN
+            state = State.Open
             settle.notifyActivity(ranMs)
         } else {
             settleAt(endNanos = settle.lastActivityMs.millisToNanos())
@@ -269,7 +269,7 @@ internal class FocalMomentTracker(
     @WorkerThread
     private fun settleAt(endNanos: Long) {
         settledEndNanos = endNanos
-        state = State.SETTLED
+        state = State.Settled
         settle.cancel()
         probe?.stop()
     }
@@ -278,16 +278,16 @@ internal class FocalMomentTracker(
      * Ends a settled moment at its settle.
      */
     @WorkerThread
-    private fun endSettled() = end(FocalOutcome.SETTLED, settledEndNanos)
+    private fun endSettled() = end(FocalOutcome.Settled, settledEndNanos)
 
     @WorkerThread
     private fun end(outcome: FocalOutcome, endNanos: Long) {
-        state = State.NONE
+        state = State.None
         settle.cancel()
         probe?.stop()
         eventBus.emit(
             FocalMomentEnd.KEY,
-            FocalMomentEnd(FocalMomentType.INTERACTION, outcome, windowStartNanos, windowStartEpochMs, endNanos),
+            FocalMomentEnd(FocalMomentType.Interaction, outcome, windowStartNanos, windowStartEpochMs, endNanos),
         )
     }
 
@@ -337,23 +337,23 @@ internal class FocalMomentTracker(
         /**
          * No focal moment is open.
          */
-        NONE,
+        None,
 
         /**
          * A focal moment is open, and will settle once it's quiet for the current threshold.
          */
-        OPEN,
+        Open,
 
         /**
          * The open moment has been quiet for the current threshold, and a round trip through the main thread is checking that the
          * main thread isn't busy before it settles.
          */
-        SETTLING,
+        Settling,
 
         /**
          * The moment has settled at [settledEndNanos], but its end is held back until the next signal, because a late frame
          * contiguous with the settle continues it.
          */
-        SETTLED,
+        Settled,
     }
 }

@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases.features
 
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
+import io.embrace.android.embracesdk.internal.store.file.Personas
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import org.junit.Assert.assertEquals
@@ -67,6 +68,29 @@ internal class UserFeaturesTest(
                 sessions[0].assertUserId("newId")
                 sessions[1].assertUserId("newId")
                 assertFalse(testRule.setup.defaultPrefs().contains("io.embrace.userid"))
+            }
+        )
+    }
+
+    @Test
+    fun `stored email, username and personas are wiped`() {
+        testRule.runTest(
+            setupAction = {
+                seedPersistedSdkStateProto {
+                    copy(user_email = "x", user_name = "y", user_personas = Personas(values = listOf("p")))
+                }
+            },
+            testCaseAction = {
+                recordSession()
+            },
+            assertAction = {
+                getSingleSessionEnvelope()
+                testRule.services.persistedSdkStateStore.value.flush()
+                val proto = testRule.setup.readPersistedSdkStateProto()
+                assertEquals("seeded-device-id", proto.device_id)
+                assertNull(proto.user_email)
+                assertNull(proto.user_name)
+                assertNull(proto.user_personas)
             }
         )
     }

@@ -9,6 +9,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,9 +22,6 @@ internal class PersistedSdkStateCodecTest {
         deviceId = "device",
         installTimestampMs = 1000L,
         userId = "",
-        userEmail = "user@example.com",
-        userName = "user-name",
-        userPersonas = setOf("payer", "first_day"),
         sessionProperties = mapOf("key" to "value"),
         userSession = UserSessionMetadata.Classified(2000L, "session-id", 3L, 4L, 5L, 6, 7000L, true),
         hostedSdkVersion = "1.2.3",
@@ -37,7 +35,6 @@ internal class PersistedSdkStateCodecTest {
     fun `state round trips`() {
         listOf(
             emptyState,
-            emptyState.copy(userPersonas = emptySet()),
             emptyState.copy(appVersionStartupScope = ""),
             emptyState.copy(sessionProperties = mapOf("big" to "x".repeat(70_000))),
             fullState,
@@ -59,16 +56,28 @@ internal class PersistedSdkStateCodecTest {
     @Test
     fun `unknown fields in nested messages survive a rewrite`() {
         val newer = fullState.toProto(PersistedSdkStateProto()).let {
-            it.copy(
-                user_personas = it.user_personas?.copy(unknownFields = unknownField("persona extra")),
-                user_session = it.user_session?.copy(unknownFields = unknownField("session extra")),
-            )
+            it.copy(user_session = it.user_session?.copy(unknownFields = unknownField("session extra")))
         }
         val decoded = PersistedSdkStateCodec.decode(Buffer().also { PersistedSdkStateCodec.encode(newer, it) })
 
         val rewritten = PersistedSdkStateCodec.decode(encode(fullState.copy(userId = "changed"), base = decoded))
-        assertEquals(unknownField("persona extra"), rewritten.user_personas?.unknownFields)
         assertEquals(unknownField("session extra"), rewritten.user_session?.unknownFields)
+    }
+
+    @Test
+    fun `deprecated user fields are not read and are cleared on rewrite`() {
+        val legacy = fullState.toProto(PersistedSdkStateProto()).copy(
+            user_email = "x",
+            user_name = "y",
+            user_personas = Personas(values = listOf("p")),
+        )
+        val decoded = PersistedSdkStateCodec.decode(Buffer().also { PersistedSdkStateCodec.encode(legacy, it) })
+        assertEquals(fullState, decoded.toPersistedSdkState("device", 1000L))
+
+        val rewritten = PersistedSdkStateCodec.decode(encode(fullState, base = decoded))
+        assertNull(rewritten.user_email)
+        assertNull(rewritten.user_name)
+        assertNull(rewritten.user_personas)
     }
 
     @Test

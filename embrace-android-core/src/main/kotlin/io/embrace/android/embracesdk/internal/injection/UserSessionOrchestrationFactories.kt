@@ -166,7 +166,7 @@ fun createSessionOrchestrator(
                 sessionReadWorker.submit { reader.readPersistedSessionParts() }
             },
         ).also { writer ->
-            userService.addUserInfoListener(writer::onMetadataChanged)
+            userService.addUserIdentifierListener(writer::onMetadataChanged)
             spanRepository.addCompletedOtelSpansListener(writer::onSpanCompleted)
             spanRepository.addSpanChangeListener { span ->
                 writer.onSpanSnapshotChanged(span)

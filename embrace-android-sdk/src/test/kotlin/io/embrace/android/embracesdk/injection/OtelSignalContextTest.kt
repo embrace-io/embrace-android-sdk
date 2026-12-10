@@ -3,7 +3,6 @@ package io.embrace.android.embracesdk.injection
 import io.embrace.android.embracesdk.fakes.FakeSessionIdsProvider
 import io.embrace.android.embracesdk.fakes.FakeUserService
 import io.embrace.android.embracesdk.internal.injection.OtelSignalContext
-import io.embrace.android.embracesdk.internal.payload.UserInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -30,7 +29,7 @@ internal class OtelSignalContextTest {
     @Test
     fun `context is supplied once ready`() {
         val sessionIdsProvider = FakeSessionIdsProvider()
-        val userService = FakeUserService().apply { obj = UserInfo(userId = "user-id") }
+        val userService = FakeUserService().apply { userIdentifier = "user-id" }
         val context = OtelSignalContext(
             sessionIdsProvider = { sessionIdsProvider },
             userServiceProvider = { userService },

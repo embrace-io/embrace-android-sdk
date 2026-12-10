@@ -92,9 +92,6 @@ internal class SessionMetadataWriterTest {
         val proto = readMetadata()
         assertEquals(persisted(fullyPopulatedMetadataProto()), proto)
         assertEquals("userId", proto.user_id)
-        assertEquals("email@example.com", proto.email)
-        assertEquals("username", proto.username)
-        assertEquals(listOf("persona1", "persona2"), proto.personas)
         assertEquals("Europe/London", proto.timezone_description)
         assertEquals("en_GB", proto.locale)
     }
@@ -126,21 +123,17 @@ internal class SessionMetadataWriterTest {
 
         val proto = readMetadata()
         assertNull(proto.user_id)
-        assertNull(proto.email)
-        assertNull(proto.username)
-        assertEquals(emptyList<String>(), proto.personas)
     }
 
     @Test
     fun `metadata is overwritten when the user info changes`() {
         write()
         clock.tick(1000)
-        metadataProvider = { fullyPopulatedMetadata.copy(userId = "newUserId", personas = linkedSetOf("payer")) }
+        metadataProvider = { fullyPopulatedMetadata.copy(userId = "newUserId") }
         assertTrue(writer.write())
 
         with(readMetadata()) {
             assertEquals("newUserId", user_id)
-            assertEquals(listOf("payer"), personas)
             assertEquals(clock.now(), written_at_ms)
         }
         assertEquals(listOf(METADATA_FILE_NAME), partDir().list()?.toList())

@@ -375,7 +375,7 @@ internal fun createRealSdkInstance(
 
     userService = lazy {
         EmbTrace.trace("user-service-init") {
-            createUserService(persistedSdkStateStore, clock, errorHandler)
+            createUserService(persistedSdkStateStore, errorHandler)
         }
     }
 
@@ -674,7 +674,7 @@ internal fun createRealSdkInstance(
     }
 
     val envelopeMetadataSource = init("envelope-metadata-source") {
-        EnvelopeMetadataSourceImpl { userService.value.getUserInfo() }
+        EnvelopeMetadataSourceImpl { userService.value.userIdentifier }
     }
 
     val sessionPartEnvelopeSource = init("session-part-envelope-source") {

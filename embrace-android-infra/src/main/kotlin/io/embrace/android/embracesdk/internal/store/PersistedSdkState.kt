@@ -23,22 +23,6 @@ data class PersistedSdkState(
     val userId: String? = null,
 
     /**
-     * The user email set via the public API.
-     */
-    val userEmail: String? = null,
-
-    /**
-     * The username set via the public API.
-     */
-    val userName: String? = null,
-
-    /**
-     * The personas last stored by the user service. This may include the first-day persona, which is re-derived
-     * when read.
-     */
-    val userPersonas: Set<String>? = null,
-
-    /**
      * Session properties that persist across user sessions.
      */
     val sessionProperties: Map<String, String> = emptyMap(),

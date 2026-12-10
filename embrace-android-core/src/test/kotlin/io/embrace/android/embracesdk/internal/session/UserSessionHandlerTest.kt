@@ -12,7 +12,6 @@ import io.embrace.android.embracesdk.fakes.FakeOtelPayloadMapper
 import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
 import io.embrace.android.embracesdk.fakes.FakeSessionIdsProvider
 import io.embrace.android.embracesdk.fakes.FakeSessionPartTracker
-import io.embrace.android.embracesdk.fakes.FakeUserService
 import io.embrace.android.embracesdk.fakes.FakeUserSessionPropertiesService
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.fakes.createSessionBehavior
@@ -61,7 +60,6 @@ internal class UserSessionHandlerTest(
     }
 
     private val initial = fakeSessionPartToken().copy(startTime = NOW)
-    private val userService: FakeUserService = FakeUserService()
 
     private lateinit var spanService: SpanService
     private lateinit var sessionTracker: FakeSessionPartTracker
@@ -122,14 +120,6 @@ internal class UserSessionHandlerTest(
         clock.tick(30000)
         val msg = payloadFactory.endPayloadWithState(ProcessState.Foreground, 10L, initial)
         assertSpanInSessionEnvelope(msg)
-    }
-
-    @Test
-    fun `clearing user info disallowed for state sessions`() {
-        startFakeSession()
-        clock.tick(30000)
-        payloadFactory.endPayloadWithState(ProcessState.Foreground, 10L, initial)
-        assertEquals(0, userService.clearedCount)
     }
 
     @Test

@@ -8,8 +8,8 @@ internal class UserApiDelegate(
 ) : UserApi {
 
     override var userIdentifier: String?
-        get() = userService.value.getUserInfo().userId
+        get() = userService.value.userIdentifier
         set(value) {
-            userService.value.setUserIdentifier(value)
+            userService.value.userIdentifier = value
         }
 }

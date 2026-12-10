@@ -1,6 +1,5 @@
 package io.embrace.android.embracesdk.internal.envelope.metadata
 
-import io.embrace.android.embracesdk.internal.payload.UserInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -9,18 +8,8 @@ internal class EnvelopeMetadataSourceImplTest {
 
     @Test
     fun getEnvelopeMetadata() {
-        val userInfo = UserInfo(
-            userId = "userId",
-            email = "email",
-            username = "username",
-            personas = setOf("persona1", "persona2"),
-        )
-        val source = EnvelopeMetadataSourceImpl { userInfo }
-        val metadata = source.getEnvelopeMetadata()
+        val metadata = EnvelopeMetadataSourceImpl { "userId" }.getEnvelopeMetadata()
         assertEquals("userId", metadata.userId)
-        assertEquals("email", metadata.email)
-        assertEquals("username", metadata.username)
-        assertEquals(setOf("persona1", "persona2"), metadata.personas)
         assertNotNull(metadata.timezoneDescription)
         assertNotNull(metadata.locale)
     }

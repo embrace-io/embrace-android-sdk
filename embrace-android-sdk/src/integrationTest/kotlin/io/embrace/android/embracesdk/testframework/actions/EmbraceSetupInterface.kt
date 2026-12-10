@@ -65,6 +65,8 @@ import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateEditor
 import io.embrace.android.embracesdk.internal.store.file.FilePersistedSdkStateStore
+import io.embrace.android.embracesdk.internal.store.file.PersistedSdkStateCodec
+import io.embrace.android.embracesdk.internal.store.file.PersistedSdkStateProto
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.internal.utils.VersionChecker
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
@@ -250,6 +252,23 @@ internal class EmbraceSetupInterface(
             uuidSource = uuidSource,
         ).update(action)
     }
+
+    /**
+     * Writes the persisted SDK state file directly, for fields the editor can't set.
+     */
+    fun seedPersistedSdkStateProto(action: PersistedSdkStateProto.() -> PersistedSdkStateProto) {
+        val base = PersistedSdkStateProto(device_id = "seeded-device-id", install_timestamp_ms = fakeClock.now())
+        sdkStorage().fileSystem.write(persistedSdkStatePath()) { PersistedSdkStateCodec.encode(base.action(), this) }
+    }
+
+    /**
+     * Reads the persisted SDK state file as it is on disk.
+     */
+    fun readPersistedSdkStateProto(): PersistedSdkStateProto =
+        sdkStorage().fileSystem.read(persistedSdkStatePath()) { PersistedSdkStateCodec.decode(this) }
+
+    private fun persistedSdkStatePath() =
+        sdkStorage().dir(SdkDir.InstallState) / SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME
 
     fun createSdkOverrides(deliveryTracer: DeliveryTracer): SdkOverrides = SdkOverrides(
         logOrchestratorWorker = { BackgroundWorker(logOrchestratorExecutor) },

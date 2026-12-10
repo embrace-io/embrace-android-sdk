@@ -64,9 +64,6 @@ class LegacyPrefsReader(
             deviceId = deviceId,
             installTimestampMs = installTimestampMs,
             userId = string(KEY_USER_ID),
-            userEmail = string(KEY_USER_EMAIL),
-            userName = string(KEY_USER_NAME),
-            userPersonas = stringSet(KEY_USER_PERSONAS),
             sessionProperties = stringMap(KEY_SESSION_PROPERTIES) ?: emptyMap(),
             userSession = stringMap(KEY_USER_SESSION)?.let(::decodeUserSession),
             hostedSdkVersion = hostedSdkVersionKey?.let(::string),
@@ -145,9 +142,6 @@ class LegacyPrefsReader(
         const val KEY_DELIVERED_AEI_IDS = "io.embrace.aeiHashCode"
         const val KEY_NETWORK_CAPTURE_RULE_PREFIX = "io.embrace.networkcapturerule"
         const val KEY_USER_ID = "io.embrace.userid"
-        const val KEY_USER_EMAIL = "io.embrace.useremail"
-        const val KEY_USER_NAME = "io.embrace.username"
-        const val KEY_USER_PERSONAS = "io.embrace.userpersonas"
         const val KEY_SESSION_PROPERTIES = "io.embrace.session.properties"
         const val KEY_USER_SESSION = "embrace.user_session"
         const val KEY_LAST_ACTIVITY_TS = "emb.user_session_last_activity_ts"

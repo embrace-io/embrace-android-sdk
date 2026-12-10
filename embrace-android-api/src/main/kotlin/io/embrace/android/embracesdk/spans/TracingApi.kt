@@ -42,18 +42,30 @@ public interface TracingApi {
     ): EmbraceSpan
 
     /**
-     * Execute the given block of code and record a new span around it with the given parent with optional attributes and list
-     * of [EmbraceSpanEvent]. Passing in a parent that is null will result in a new trace with the new span as its root. If the span
-     * cannot be created, the block of code will still run and return correctly. If an exception or error is thrown inside the block,
-     * the span will end at the point of the throw and the
-     * [Throwable] will be rethrown.
+     * Execute [code] and record a new span around it with the given name and parent. Passing in a parent that is null will result in
+     * a new trace with the new span as its root. [configure] optionally configures the span before it starts so that samplers can see
+     * its attributes and links. [code] receives the span, which is a no-op instance if the span cannot be created, and still runs
+     * and returns correctly. If [code] throws, the span ends at the point of the throw and the [Throwable] is rethrown.
      */
-    @Suppress("DEPRECATION")
-    @Deprecated("Use recordSpan() with configure instead.", level = DeprecationLevel.HIDDEN)
     public fun <T> recordSpan(
         name: String,
         parent: SpanContext? = null,
-        attributes: Map<String, Any> = emptyMap(),
+        autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
+        configure: (SpanStartDsl.() -> Unit)? = null,
+        code: (EmbraceSpan) -> T,
+    ): T
+
+    /**
+     * Execute [code] and record a new span around it with the given name, parent, [attributes] and [events]. Forwards to the
+     * [recordSpan] overload that takes `configure`.
+     */
+    // attributes has no default so that calls without it resolve to the overload above rather than being ambiguous
+    @Suppress("DEPRECATION")
+    @Deprecated("Use recordSpan() with configure instead.")
+    public fun <T> recordSpan(
+        name: String,
+        parent: SpanContext? = null,
+        attributes: Map<String, Any>,
         events: List<EmbraceSpanEvent> = emptyList(),
         autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
         code: () -> T,
@@ -70,20 +82,6 @@ public interface TracingApi {
         events.forEach { span.addEvent(it.name, TimeUnit.NANOSECONDS.toMillis(it.timestampNanos), it.attributes) }
         code()
     }
-
-    /**
-     * Execute [code] and record a new span around it with the given name and parent. Passing in a parent that is null will result in
-     * a new trace with the new span as its root. [configure] optionally configures the span before it starts so that samplers can see
-     * its attributes and links. [code] receives the span, which is a no-op instance if the span cannot be created, and still runs
-     * and returns correctly. If [code] throws, the span ends at the point of the throw and the [Throwable] is rethrown.
-     */
-    public fun <T> recordSpan(
-        name: String,
-        parent: SpanContext? = null,
-        autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None,
-        configure: (SpanStartDsl.() -> Unit)? = null,
-        code: (EmbraceSpan) -> T,
-    ): T
 
     /**
      * Record a span with the given name, error code, parent, start time, and end time (epoch time in milliseconds). Passing in a parent

@@ -235,6 +235,31 @@ internal class TracingApiDelegateTest(
     }
 
     @Test
+    fun `deprecated recordSpan with attributes and events forwards to configure`() {
+        val expectedAttributes = mapOf("attribute1" to "value1")
+        val expectedEvents = listOfNotNull(
+            EmbraceSpanEvent.create(name = "event1", timestampMs = 1_000_000L.nanosToMillis(), expectedAttributes),
+        )
+        val parentSpan = tracer.startSpan(name = "parent-span")
+
+        val lambdaReturn = tracer.recordSpan(
+            name = "deprecated-lambda-span",
+            parent = parentSpan,
+            attributes = expectedAttributes,
+            events = expectedEvents,
+        ) {
+            clock.tick(10)
+            1881L
+        }
+
+        with(verifyPublicSpan(name = "deprecated-lambda-span", traceRoot = false)) {
+            assertEquals("value1", attributes?.findAttributeValue("attribute1"))
+            assertEquals(expectedEvents.map(EmbraceSpanEvent::toEmbracePayload), events)
+        }
+        assertEquals(1881L, lambdaReturn)
+    }
+
+    @Test
     fun `record basic completed span`() {
         val expectedName = "test-span"
         val expectedStartTimeMs = clock.now()

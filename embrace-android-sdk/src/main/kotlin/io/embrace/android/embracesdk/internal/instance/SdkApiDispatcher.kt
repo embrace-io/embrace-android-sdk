@@ -123,9 +123,6 @@ internal class SdkApiDispatcher(
     override fun removeHttpRequestInfoModifier(modifier: HttpRequestInfoModifier) =
         record("remove_http_request_info_modifier") { target.removeHttpRequestInfoModifier(modifier) }
 
-    override fun setNetworkSpanParent(span: EmbraceSpan): NetworkSpanParentToken =
-        record("set_network_span_parent", NoopNetworkSpanParentToken) { target.setNetworkSpanParent(span) }
-
     override fun setNetworkSpanParent(spanContext: SpanContext): NetworkSpanParentToken =
         record("set_network_span_parent", NoopNetworkSpanParentToken) { target.setNetworkSpanParent(spanContext) }
 

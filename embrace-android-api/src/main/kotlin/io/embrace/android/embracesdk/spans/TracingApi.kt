@@ -9,6 +9,9 @@ import java.util.concurrent.TimeUnit
  * The actual trace won't be recorded until the SDK is started, but it's safe to use this prior to SDK initialization.
  *
  * A `parent` can be an [EmbraceSpan], which must have started, or the [SpanContext] of a span created elsewhere.
+ *
+ * Convert an OTel span context with `toEmbraceSpanContext()`. For a remote parent, extract it
+ * from a `traceparent` header with OTel's W3C trace context propagator, or build it with `createSpanContext()`.
  */
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)

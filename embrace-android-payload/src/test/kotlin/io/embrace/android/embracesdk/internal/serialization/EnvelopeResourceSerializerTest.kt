@@ -36,6 +36,9 @@ internal class EnvelopeResourceSerializerTest {
         numCores = 8,
         usesEmmcStorage = true,
         deviceSocModel = "SM8450",
+        installerPackageName = "com.android.vending",
+        initiatingPackageName = "com.android.chrome",
+        packageSource = 2,
         extras = mapOf("javascript_patch_number" to "1", "unity_build_id" to "unity-123", "foo" to "bar"),
     )
 
@@ -50,7 +53,9 @@ internal class EnvelopeResourceSerializerTest {
                 """"device_model":"Pixel 6","device_architecture":"arm64-v8a","jailbroken":false,""" +
                 """"disk_total_capacity":64000000000,"os_type":"android","os_name":"android","os_version":"13",""" +
                 """"os_code":"33","screen_resolution":"1080x2400","num_cores":8,"uses_emmc_storage":true,""" +
-                """"device_soc_model":"SM8450","javascript_patch_number":"1","unity_build_id":"unity-123","foo":"bar"}"""
+                """"device_soc_model":"SM8450","installer_package_name":"com.android.vending",""" +
+                """"initiating_package_name":"com.android.chrome","package_source":2,""" +
+                """"javascript_patch_number":"1","unity_build_id":"unity-123","foo":"bar"}"""
         assertEquals(expected, embraceJson.encodeToString(EnvelopeResourceSerializer, fullResource))
     }
 

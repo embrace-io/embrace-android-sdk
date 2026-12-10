@@ -64,6 +64,11 @@ import kotlinx.serialization.Serializable
  * @param numCores (Android) The number of CPU cores the device has. Previous name: d.nc
  * @param usesEmmcStorage (Android) Whether the device appears to use an eMMC module for its primary storage.
  * @param deviceSocModel (Android) The model name of the SoC the device is built around.
+ * @param installerPackageName (Android) The package that installed the app, e.g. com.android.vending for Google Play.
+ * @param initiatingPackageName (Android, API 30+) The package that started the install, only set when it differs
+ * from installerPackageName.
+ * @param packageSource (Android, API 33+) The raw PackageInstaller.PACKAGE_SOURCE_* value, only set when it isn't
+ * PACKAGE_SOURCE_UNSPECIFIED (0).
  */
 
 @Serializable(with = EnvelopeResourceSerializer::class)
@@ -153,6 +158,15 @@ data class EnvelopeResource(
 
     /* The model name of the SoC (System on a Chip) the device is built around. */
     val deviceSocModel: String? = null,
+
+    /* (Android) The package that installed the app, e.g. com.android.vending for Google Play. */
+    val installerPackageName: String? = null,
+
+    /* (Android, API 30+) The package that started the install, only set when it differs from installerPackageName. */
+    val initiatingPackageName: String? = null,
+
+    /* (Android, API 33+) The raw PackageInstaller.PACKAGE_SOURCE_* value, only set when it isn't 0 (unspecified). */
+    val packageSource: Int? = null,
 
     val extras: Map<String, String> = emptyMap(),
 )

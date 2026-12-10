@@ -35,6 +35,9 @@ internal fun EnvelopeResource.toProto(): ResourceProto = ResourceProto(
     react_native_bundle_id = reactNativeBundleId,
     react_native_version = reactNativeVersion,
     extras = extras,
+    installer_package_name = installerPackageName,
+    initiating_package_name = initiatingPackageName,
+    package_source = packageSource,
 )
 
 internal fun ResourceProto.toPayload(): EnvelopeResource = EnvelopeResource(
@@ -65,6 +68,9 @@ internal fun ResourceProto.toPayload(): EnvelopeResource = EnvelopeResource(
     numCores = num_cores,
     usesEmmcStorage = uses_emmc_storage,
     deviceSocModel = device_soc_model,
+    installerPackageName = installer_package_name,
+    initiatingPackageName = initiating_package_name,
+    packageSource = package_source,
     extras = buildMap {
         unity_build_id?.let { put(LEGACY_UNITY_BUILD_ID_KEY, it) }
         javascript_patch_number?.let { put(LEGACY_JAVASCRIPT_PATCH_NUMBER_KEY, it) }

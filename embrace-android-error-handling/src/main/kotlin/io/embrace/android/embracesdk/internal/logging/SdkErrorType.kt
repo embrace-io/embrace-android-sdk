@@ -17,6 +17,7 @@ sealed class SdkErrorType(private val severity: Severity) {
     object ProcessAeiRecords : SdkErrorType(Severity.Error)
     object NetworkStatusCaptureFail : SdkErrorType(Severity.Error)
     object ScreenResCaptureFail : SdkErrorType(Severity.Error)
+    object InstallSourceCaptureFail : SdkErrorType(Severity.Error)
     object PeriodicSessionCacheFail : SdkErrorType(Severity.Error)
     object SpanTimeoutSweepFail : SdkErrorType(Severity.Error)
     object SpanStopFail : SdkErrorType(Severity.Error)

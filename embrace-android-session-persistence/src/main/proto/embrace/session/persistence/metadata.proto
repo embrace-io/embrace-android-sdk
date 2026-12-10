@@ -78,6 +78,9 @@ message ResourceProto {
   optional string react_native_version = 29;
 
   map<string, string> extras = 30;
+  optional string installer_package_name = 31;
+  optional string initiating_package_name = 32;
+  optional int32 package_source = 33;
 
   enum AppFramework {
     UNSPECIFIED = 0;

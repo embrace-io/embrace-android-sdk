@@ -32,6 +32,8 @@ internal class EnvelopeResourceMapperTest {
         assertNull(proto.jailbroken)
         assertNull(proto.uses_emmc_storage)
         assertNull(proto.screen_resolution)
+        assertNull(proto.installer_package_name)
+        assertNull(proto.package_source)
         assertEquals(emptyMap<String, String>(), proto.extras)
     }
 
@@ -45,6 +47,7 @@ internal class EnvelopeResourceMapperTest {
             numCores = 0,
             sdkSimpleVersion = 0,
             diskTotalCapacity = 0L,
+            packageSource = 0,
         )
 
         with(resource.toProto()) {
@@ -52,6 +55,7 @@ internal class EnvelopeResourceMapperTest {
             assertEquals(0, num_cores)
             assertEquals(0, sdk_simple_version)
             assertEquals(0L, disk_total_capacity)
+            assertEquals(0, package_source)
             assertEquals(false, jailbroken)
             assertEquals(false, uses_emmc_storage)
             assertEquals("", screen_resolution)
@@ -102,6 +106,8 @@ internal class EnvelopeResourceMapperTest {
         assertNull(resource.diskTotalCapacity)
         assertNull(resource.numCores)
         assertNull(resource.usesEmmcStorage)
+        assertNull(resource.installerPackageName)
+        assertNull(resource.packageSource)
         assertEquals(emptyMap<String, String>(), resource.extras)
     }
 
@@ -115,6 +121,7 @@ internal class EnvelopeResourceMapperTest {
             jailbroken = false,
             uses_emmc_storage = false,
             screen_resolution = "",
+            package_source = 0,
         ).toPayload()
 
         assertEquals("", resource.appVersion)
@@ -124,6 +131,7 @@ internal class EnvelopeResourceMapperTest {
         assertEquals(0, resource.numCores)
         assertEquals(0, resource.sdkSimpleVersion)
         assertEquals(0L, resource.diskTotalCapacity)
+        assertEquals(0, resource.packageSource)
     }
 
     @Test

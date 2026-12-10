@@ -39,6 +39,9 @@ internal class EnvelopeResourceAdapterTest {
         numCores = 8,
         usesEmmcStorage = true,
         deviceSocModel = "SM8450",
+        installerPackageName = "com.android.vending",
+        initiatingPackageName = "com.android.chrome",
+        packageSource = 2,
         extras = mapOf(
             "javascript_patch_number" to "1",
             "unity_build_id" to "unity-123",
@@ -124,6 +127,9 @@ internal class EnvelopeResourceAdapterTest {
         assertEquals(expected.numCores, observed.numCores)
         assertEquals(expected.usesEmmcStorage, observed.usesEmmcStorage)
         assertEquals(expected.deviceSocModel, observed.deviceSocModel)
+        assertEquals(expected.installerPackageName, observed.installerPackageName)
+        assertEquals(expected.initiatingPackageName, observed.initiatingPackageName)
+        assertEquals(expected.packageSource, observed.packageSource)
         assertEquals(expected.extras, observed.extras)
     }
 }

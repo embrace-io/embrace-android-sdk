@@ -20,6 +20,7 @@ class EnvelopeResourceSourceImpl(
     private val versionName: String,
     private val versionCode: Int?,
     private val rnBundleIdProvider: () -> String?,
+    private val installSourceProvider: () -> InstallSource?,
     private val useKotlinSdkProvider: () -> Boolean,
     private val errorHandler: ErrorHandler,
 ) : EnvelopeResourceSource {
@@ -39,6 +40,7 @@ class EnvelopeResourceSourceImpl(
 
     override fun getEnvelopeResource(): EnvelopeResource {
         val buildInfo = configService.buildInfo
+        val installSource = installSourceProvider()
 
         return EnvelopeResource(
             appVersion = buildInfo.versionName,
@@ -67,6 +69,9 @@ class EnvelopeResourceSourceImpl(
             numCores = device.numberOfCores,
             usesEmmcStorage = device.usesEmmcStorage,
             deviceSocModel = device.socModel,
+            installerPackageName = installSource?.installerPackageName,
+            initiatingPackageName = installSource?.initiatingPackageName,
+            packageSource = installSource?.packageSource,
             extras = buildMap {
                 putAll(extras)
                 pctRollouts?.let { put(KEY_PCT_ROLLOUTS, it) }

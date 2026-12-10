@@ -9,6 +9,7 @@
 #include "utilities.h"
 #include "file_writer.h"
 #include "emb_log.h"
+#include "parson/parson.h"
 
 static char temp_file_path[512];
 static char expected_json[4096];
@@ -191,6 +192,52 @@ TEST serialize_emb_crash(void) {
     PASS();
 }
 
+static long fail_alloc_after = -1;
+static long live_allocs = 0;
+
+static void *failing_malloc(size_t size) {
+    if (fail_alloc_after == 0) {
+        return NULL;
+    }
+    if (fail_alloc_after > 0) {
+        fail_alloc_after--;
+    }
+    void *ptr = malloc(size);
+    if (ptr != NULL) {
+        live_allocs++;
+    }
+    return ptr;
+}
+
+static void counting_free(void *ptr) {
+    if (ptr != NULL) {
+        live_allocs--;
+    }
+    free(ptr);
+}
+
+TEST serialize_frees_on_every_allocation_failure(void) {
+    json_set_allocation_functions(failing_malloc, counting_free);
+    bool succeeded = false;
+    long n;
+    for (n = 0; n < 10000 && !succeeded; n++) {
+        fail_alloc_after = n;
+        live_allocs = 0;
+        char *json = emb_crash_to_json(&crash);
+        succeeded = json != NULL;
+        json_free_serialized_string(json);
+        if (live_allocs != 0) {
+            break;
+        }
+    }
+    json_set_allocation_functions(malloc, free);
+    fail_alloc_after = -1;
+    ASSERT_EQ_FMT(0L, live_allocs, "%ld");
+    ASSERT(succeeded);
+    ASSERT(n > 1);
+    PASS();
+}
+
 SUITE (suite_file_writer) {
     RUN_TEST(read_invalid_emb_crash);
     RUN_TEST(serialize_null_emb_crash);
@@ -199,4 +246,5 @@ SUITE (suite_file_writer) {
     RUN_TEST(read_unterminated_emb_crash);
     RUN_TEST(write_truncates_existing_file);
     RUN_TEST(read_rejects_symlink);
+    RUN_TEST(serialize_frees_on_every_allocation_failure);
 }

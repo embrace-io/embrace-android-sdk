@@ -12,7 +12,16 @@ buildscript {
     if (published) {
         repositories {
             maven { url = uri(repo) }
-            google()
+            google {
+                content {
+                    includeGroupByRegex("androidx\\..*")
+                    includeGroupByRegex("com\\.android(\\..*)?")
+                    includeGroupByRegex("com\\.google\\.android\\..*")
+                    includeGroupByRegex("com\\.google\\.firebase(\\..*)?")
+                    includeGroupByRegex("com\\.google\\.gms(\\..*)?")
+                    includeGroup("com.google.testing.platform")
+                }
+            }
             mavenCentral()
         }
         dependencies {

@@ -40,6 +40,7 @@ import io.embrace.android.embracesdk.internal.worker.Worker
 import okhttp3.OkHttpClient
 import okio.FileSystem
 import java.io.Closeable
+import java.util.concurrent.FutureTask
 
 /**
  * Constructs the objects needed to load config and decide whether the SDK is disabled. This is constructed before
@@ -187,7 +188,13 @@ internal class ConfigLoadServices(
 
     val ordinalStore: Lazy<OrdinalStore> = lazy {
         EmbTrace.trace("ordinal-store-init") {
-            createFileOrdinalStore(preStartServices.errorHandler)
+            val errorHandler = preStartServices.errorHandler
+            prefetchedOrdinalStore?.let { task ->
+                errorHandler.guardSdkCode(SdkErrorType.OrdinalStoreOpenFail, null) {
+                    task.run()
+                    task.get()
+                }
+            } ?: createFileOrdinalStore(errorHandler)
         }
     }
 
@@ -246,9 +253,10 @@ internal class ConfigLoadServices(
             errorHandler = preStartServices.errorHandler,
         ).also { config ->
             prefsMigrationGate?.let { submitPrefsMigration(config, it, preStartServices.errorHandler) }
-            submitStatePrefetch(preStartServices.errorHandler)
         }
     }
+
+    private val prefetchedOrdinalStore: FutureTask<OrdinalStore>? = submitStatePrefetch(preStartServices.errorHandler)
 
     val configService: ConfigService = EmbTrace.trace(sectionName = "config-service-init", recordDuration = true) {
         configServiceSupplier?.invoke(
@@ -316,23 +324,26 @@ internal class ConfigLoadServices(
 
     /**
      * Prefetches the persisted SDK state off the init thread which then either finds it already
-     * loaded or waits for the in-progress load.
+     * loaded or waits for the in-progress load. Once migrated, also opens the ordinal store there.
      */
-    private fun submitStatePrefetch(errorHandler: ErrorHandler) {
+    private fun submitStatePrefetch(errorHandler: ErrorHandler): FutureTask<OrdinalStore>? {
         if (migrated) {
-            errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateLoadFail) {
-                workerThreadPool.backgroundWorker(Worker.Background.PersistenceWorker).submit {
-                    errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateLoadFail) {
-                        persistedSdkStateStore.value.snapshot()
-                    }
+            val task = FutureTask {
+                errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateLoadFail) {
+                    persistedSdkStateStore.value.snapshot()
                 }
+                createFileOrdinalStore(errorHandler)
             }
-            return
+            errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateLoadFail) {
+                workerThreadPool.backgroundWorker(Worker.Background.PersistenceWorker).submit(task)
+            }
+            return task
         }
         val handle = MigrationHandle(STATE_PREFETCH_NAME, Unit, errorHandler, recordDuration = false)
         prefsMigrationWorker.submit(handle, SdkErrorType.PersistedSdkStateLoadFail) {
             persistedSdkStateStore.value.snapshot()
         }
+        return null
     }
 
     private fun createFileOrdinalStore(errorHandler: ErrorHandler): OrdinalStore {

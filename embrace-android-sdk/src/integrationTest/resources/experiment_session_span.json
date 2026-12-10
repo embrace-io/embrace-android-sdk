@@ -96,7 +96,6 @@
           { "key": "load-instrumentation-duration-ms", "value": "0" },
           { "key": "mem-available-pct", "value": "25" },
           { "key": "migration-await-prefs-duration-ms", "value": "__EMBRACE_TEST_IGNORE__" },
-          { "key": "migration-prefs-duration-ms", "value": "__EMBRACE_TEST_IGNORE__" },
           { "key": "modules-init-duration-ms", "value": "0" },
           { "key": "otel-tracer-init-duration-ms", "value": "0" },
           { "key": "payload-storage-service-init-duration-ms", "value": "0" },

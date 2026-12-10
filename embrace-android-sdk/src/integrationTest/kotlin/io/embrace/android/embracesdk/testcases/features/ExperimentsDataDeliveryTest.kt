@@ -62,6 +62,14 @@ internal class ExperimentsDataDeliveryTest(
                 validatePayloadAgainstGoldenFile(
                     getSingleSessionEnvelope(),
                     "experiment_session_span.json",
+                    // recorded on migration threads, so they may or may not land before init completes
+                    ignoredAttributes = setOf(
+                        "migration-prefs-duration-ms",
+                        "migration-telemetry-move-duration-ms",
+                        "migration-delete-legacy-install-state-duration-ms",
+                        "migration-delete-legacy-telemetry-duration-ms",
+                        "migration-orphan-sweep-duration-ms",
+                    ),
                 )
             },
         )

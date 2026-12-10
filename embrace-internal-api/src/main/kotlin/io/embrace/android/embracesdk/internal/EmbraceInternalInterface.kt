@@ -31,4 +31,11 @@ interface EmbraceInternalInterface {
      * are ignored.
      */
     fun setHostedPlatformVersion(version: String?)
+
+    /**
+     * Reports the value that the app state called [name] took at [timestampMs], a time on the SDK's clock in
+     * milliseconds. Only a state that takes values from a hosted SDK accepts one: any other report is discarded.
+     * Passing null for [name] or for [value] is like passing an empty string, which is discarded as well.
+     */
+    fun reportState(name: String?, value: String?, timestampMs: Long)
 }

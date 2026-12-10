@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.fakes.FakePayloadMessageCollator
 import io.embrace.android.embracesdk.fakes.FakePayloadStore
 import io.embrace.android.embracesdk.fakes.FakePersistedSdkStateStore
 import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
+import io.embrace.android.embracesdk.fakes.FakeSessionPartWriter
 import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
 import io.embrace.android.embracesdk.fakes.FakeUserService
 import io.embrace.android.embracesdk.fakes.FakeUserSessionPropertiesService
@@ -75,6 +76,7 @@ internal class SessionOrchestratorListenerTest {
     private lateinit var destination: FakeTelemetryDestination
     private var orchestratorStartTimeMs: Long = 0
     private var failNextPartPreparation = false
+    private var partWriter: FakeSessionPartWriter? = null
 
     private val maxDurationMs = TimeUnit.MINUTES.toMillis(10)
     private val inactivityMs = TimeUnit.MINUTES.toMillis(5)
@@ -139,6 +141,22 @@ internal class SessionOrchestratorListenerTest {
             ),
             events.map { it::class },
         )
+    }
+
+    @Test
+    fun `the part writer learns that a transition is over when it throws after the old part ended`() {
+        val writer = FakeSessionPartWriter().also { partWriter = it }
+        configService = sessionBehaviorConfig()
+        createOrchestrator(ProcessState.FOREGROUND)
+        val before = writer.changeEndedCount
+        clock.tick(10000)
+
+        // the old part has ended by the time preparing the new one fails, so no new part reaches the writer
+        failNextPartPreparation = true
+        runCatching { orchestrator.endSessionWithManual() }
+
+        assertTrue(writer.inProgressSessions.isEmpty())
+        assertEquals(before + 1, writer.changeEndedCount)
     }
 
     @Test
@@ -480,7 +498,7 @@ internal class SessionOrchestratorListenerTest {
             fakeBackgroundWorker(),
             TestUuidSource(),
             startupClassifier,
-            null,
+            partWriter,
         ).apply {
             attach()
             start()

@@ -379,4 +379,13 @@ class StateRecorder(
             failure?.let { throw it }
         }
     }
+
+    companion object {
+
+        /**
+         * Cap on the changes one journal lists, summed across states. A backstop beside each
+         * state's own limit, that ordinary use stays far below.
+         */
+        const val GLOBAL_CHANGE_LIMIT: Int = 10_000
+    }
 }

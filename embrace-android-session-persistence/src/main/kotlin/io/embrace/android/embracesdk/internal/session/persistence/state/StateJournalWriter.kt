@@ -5,6 +5,8 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.session.persistence.MAX_PART_FILE_BYTES
 import io.embrace.android.embracesdk.internal.session.persistence.MAX_RECORD_BYTES
+import io.embrace.android.embracesdk.internal.session.persistence.STATE_JOURNAL_FILE_NAME
+import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTarget
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalProto
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalRecordProto
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalStopProto
@@ -13,7 +15,6 @@ import io.embrace.android.embracesdk.internal.state.journal.RecordSettlement
 import io.embrace.android.embracesdk.internal.state.journal.StateJournal
 import io.embrace.android.embracesdk.internal.state.journal.StateJournalRecord
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
-import io.embrace.android.embracesdk.internal.utils.FileWriteCounters
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import java.io.File
 import java.io.IOException
@@ -191,19 +192,25 @@ class StateJournalWriter internal constructor(
 
         internal val STOP_FRAME: ByteArray = StateJournalRecordProto(stop = StateJournalStopProto()).toFrame()
 
+        /**
+         * A writer for the journal of the session part that [target] writes to.
+         */
         fun create(
+            target: SessionPartWriteTarget,
             worker: BackgroundWorker,
             telemetry: InternalTelemetryService,
             errorHandler: ErrorHandler,
-            journalFile: () -> File?,
-            counters: FileWriteCounters,
         ): StateJournalWriter = StateJournalWriter(
             worker = worker,
             telemetry = telemetry,
             errorHandler = errorHandler,
             maxBytes = MAX_PART_FILE_BYTES,
             maxRecordBytes = MAX_RECORD_BYTES,
-            fileSource = { journalFile()?.let { AppendOnlyStateJournalFile(it, counters) } },
+            fileSource = {
+                target.existingPartDir()?.let { partDir ->
+                    AppendOnlyStateJournalFile(File(partDir, STATE_JOURNAL_FILE_NAME), target.counters)
+                }
+            },
         )
     }
 }

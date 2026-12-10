@@ -441,7 +441,12 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
-                userSessionEvents.deliverPending()
+                try {
+                    // also after a throw partway: the writer keeps hold of an ended part until it hears this or a new part starts
+                    sessionPartWriter?.onSessionPartChangeEnded()
+                } finally {
+                    userSessionEvents.deliverPending()
+                }
             }
         }
     }

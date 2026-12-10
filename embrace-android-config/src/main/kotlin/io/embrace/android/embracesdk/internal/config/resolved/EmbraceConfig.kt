@@ -16,6 +16,7 @@ class EmbraceConfig(
     autoDataCapture: () -> AutoDataCaptureConfig = { AutoDataCaptureConfig() },
     dataCaptureEvent: () -> DataCaptureEventConfig = { DataCaptureEventConfig() },
     sensitiveKeys: () -> SensitiveKeysConfig = { SensitiveKeysConfig() },
+    appState: () -> AppStateConfig = { AppStateConfig() },
 ) {
     val breadcrumb: BreadcrumbConfig = breadcrumb()
     val persistence: PersistenceConfig = persistence()
@@ -29,4 +30,5 @@ class EmbraceConfig(
     val autoDataCapture: AutoDataCaptureConfig = autoDataCapture()
     val dataCaptureEvent: DataCaptureEventConfig = dataCaptureEvent()
     val sensitiveKeys: SensitiveKeysConfig = sensitiveKeys()
+    val appState: AppStateConfig = appState()
 }

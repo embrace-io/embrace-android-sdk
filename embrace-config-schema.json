@@ -60,6 +60,20 @@
           },
           "minProperties": 1
         },
+        "app_state": {
+          "type": "object",
+          "properties": {
+            "rendering": {
+              "description": "Controls how app state, such as the network or the current screen, is rendered for your own OpenTelemetry exporters and processors. One of association or verbose. 'association' puts the sequence numbers of the surrounding state changes on each span and sends each change as a log record. 'verbose' additionally writes the value of each state on every span. If unset, association is used when a log exporter or processor is registered, and verbose when only span exporters or processors are.",
+              "enum": [
+                "association",
+                "verbose",
+                null
+              ]
+            }
+          },
+          "minProperties": 1
+        },
         "multi_file_persistence_enabled": {
           "description": "Persists session telemetry using the multi-file layout, written in parallel with the existing single-file payload writer. Can be overridden by remote config.",
           "default": false,

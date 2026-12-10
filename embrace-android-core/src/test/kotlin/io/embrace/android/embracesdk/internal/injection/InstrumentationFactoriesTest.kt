@@ -54,6 +54,7 @@ internal class InstrumentationFactoriesTest {
             uuidSource = initServices.uuidSource,
             ordinalStore = FakeOrdinalStore(),
             processIdentifier = "pid",
+            processStartTimeMs = 42,
             processStateTracker = FakeProcessStateTracker(),
             navigationTrackingService = FakeNavigationTrackingService(),
             telemetryService = initServices.telemetryService,

@@ -24,6 +24,7 @@ import io.embrace.android.embracesdk.internal.capture.crumbs.BreadcrumbDataSourc
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentTrackingService
 import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropertiesService
 import io.embrace.android.embracesdk.internal.capture.user.UserService
+import io.embrace.android.embracesdk.internal.clock.ProcessStartTime
 import io.embrace.android.embracesdk.internal.config.behavior.SensitiveKeysBehavior
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
@@ -407,6 +408,7 @@ internal fun createRealSdkInstance(
             uuidSource = uuidSource,
             ordinalStore = ordinalStore,
             processIdentifier = otelSdkConfig.value.processIdentifier,
+            processStartTimeMs = ProcessStartTime(clock, versionChecker).millis(sdkStartTimeMs),
             processStateTracker = processStateTracker,
             navigationTrackingService = navigationTrackingService,
             telemetryService = telemetryService,

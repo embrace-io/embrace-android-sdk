@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.resolveConfig
 import io.embrace.android.embracesdk.internal.config.rollout.PCT_ROLLOUT_FLAGS
+import io.embrace.android.embracesdk.internal.config.rollout.STATE_JOURNAL_ROLLOUT_CODE
 import io.embrace.android.embracesdk.internal.config.source.CombinedRemoteConfigSource
 import io.embrace.android.embracesdk.internal.config.source.RemoteConfigSource
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
@@ -77,10 +78,18 @@ class ConfigServiceImpl(
 
     override val enabledPctRollouts: List<String> by lazy {
         val cfg = remoteConfig ?: return@lazy emptyList()
-        PCT_ROLLOUT_FLAGS.mapNotNull { (code, selector) ->
-            code.takeIf { selector(cfg)?.let { it > 0 && it < 100 && thresholdCheck.isBehaviorEnabled(it) } == true }
+        val selected = PCT_ROLLOUT_FLAGS.mapNotNull { (code, selector) ->
+            code.takeIf { selector(cfg)?.isPartialRollout() == true }
+        }
+        // reported only where the journal really runs, so that the code says how a session part was recorded
+        if (cfg.pctStateJournalEnabled?.isPartialRollout() == true && isStateJournalEnabled()) {
+            selected + STATE_JOURNAL_ROLLOUT_CODE
+        } else {
+            selected
         }
     }
+
+    private fun Float.isPartialRollout(): Boolean = this > 0 && this < 100 && thresholdCheck.isBehaviorEnabled(this)
 
     override val appId: String? = run {
         val id = instrumentedConfig.project.getAppId()

@@ -9,3 +9,8 @@ internal val PCT_ROLLOUT_FLAGS: List<Pair<String, (RemoteConfig) -> Float?>> = l
     "mfp" to { it.pctMultiFilePersistenceEnabled }, // pct_multi_file_persistence_enabled
     "okt" to { it.otelKotlinSdkConfig?.pctEnabled }, // otel_kotlin_sdk.pct_enabled
 )
+
+/**
+ * The code sent in payloads while the state journal's rollout is part way.
+ */
+internal const val STATE_JOURNAL_ROLLOUT_CODE: String = "ast"

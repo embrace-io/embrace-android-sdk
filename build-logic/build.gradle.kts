@@ -33,6 +33,19 @@ dependencies {
     testImplementation(libs.json.schema.validator)
 }
 
+gradlePlugin {
+    plugins {
+        register("embraceCommonConventions") {
+            id = "embrace-common-conventions"
+            implementationClass = "io.embrace.gradle.EmbraceCommonConventionsPlugin"
+        }
+        register("embraceJvmConventions") {
+            id = "embrace-jvm-conventions"
+            implementationClass = "io.embrace.gradle.EmbraceJvmConventionsPlugin"
+        }
+    }
+}
+
 // ensure the Kotlin + Java compilers both use the same language level.
 project.tasks.withType(JavaCompile::class.java).configureEach {
     sourceCompatibility = JavaVersion.VERSION_17.toString()

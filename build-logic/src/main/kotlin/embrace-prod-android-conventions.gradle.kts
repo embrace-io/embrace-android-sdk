@@ -1,10 +1,12 @@
+import io.embrace.gradle.EmbraceCommonConventionsPlugin
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 
 plugins {
-    id("embrace-common-conventions")
     id("embrace-android-conventions")
     id("embrace-publishing-conventions")
 }
+
+apply<EmbraceCommonConventionsPlugin>()
 
 android {
     useLibrary("android.test.runner")

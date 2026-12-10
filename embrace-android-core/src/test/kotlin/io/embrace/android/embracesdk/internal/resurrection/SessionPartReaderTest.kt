@@ -37,6 +37,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
+import io.embrace.android.embracesdk.internal.session.state.PartStateJournals
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import org.junit.Assert.assertEquals
@@ -653,6 +654,7 @@ internal class SessionPartReaderTest {
     private fun createReader(
         intakeService: IntakeService = this.intakeService,
         enabled: Boolean = true,
+        stateJournals: PartStateJournals? = null,
     ) = SessionPartReader(
         sessionsDir = lazy { sessionsDir },
         directoryStore = directoryStore,
@@ -669,6 +671,7 @@ internal class SessionPartReaderTest {
             config = EmbraceConfig(persistence = { PersistenceConfig(multiFileEnabled = { enabled }) }),
         ),
         errorHandler = errorHandler,
+        stateJournals = stateJournals,
     )
 
     /**

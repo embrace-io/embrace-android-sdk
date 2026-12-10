@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.session.persistence.state
 
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.session.persistence.FileSessionPartSource
 import io.embrace.android.embracesdk.internal.session.persistence.MAX_PART_FILE_BYTES
 import io.embrace.android.embracesdk.internal.session.persistence.MAX_RECORD_BYTES
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartFile
@@ -13,6 +14,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.StateJournalOp
 import io.embrace.android.embracesdk.internal.session.persistence.StateJournalRecordProto
 import okio.BufferedSource
 import okio.ByteString
+import java.io.File
 import java.io.IOException
 
 /**
@@ -28,6 +30,11 @@ class StateJournalReader internal constructor(
 ) {
 
     constructor(errorHandler: ErrorHandler) : this(errorHandler, MAX_PART_FILE_BYTES, MAX_RECORD_BYTES)
+
+    /**
+     * Reads the journal in [partDirectory], the folder of one stored session part.
+     */
+    fun read(partDirectory: File): StateJournalReadResult = read(FileSessionPartSource(partDirectory))
 
     fun read(source: SessionPartSource): StateJournalReadResult {
         // whatever keeps the file from being opened, there is nothing to read: an existence check ahead of it can be

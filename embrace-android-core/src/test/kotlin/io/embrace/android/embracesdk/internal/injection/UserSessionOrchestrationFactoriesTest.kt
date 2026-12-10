@@ -77,6 +77,8 @@ internal class UserSessionOrchestrationFactoriesTest {
         nativeCrashServiceProvider = { null },
         restoreDecisionProvider = { null },
         processIdProvider = { "pid" },
+        telemetryService = initServices.telemetryService,
+        stateJournaled = false,
     )
 
     private fun createSessionOrchestrator(sessionPartReader: SessionPartReader?) {

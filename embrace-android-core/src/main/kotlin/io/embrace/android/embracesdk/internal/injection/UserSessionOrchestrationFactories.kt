@@ -37,6 +37,9 @@ import io.embrace.android.embracesdk.internal.session.orchestrator.SessionPartWr
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectoryStore
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SessionReconstructionService
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateChangeLogBuilderImpl
+import io.embrace.android.embracesdk.internal.session.persistence.state.StateJournalReader
+import io.embrace.android.embracesdk.internal.session.state.PartStateJournals
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.state.recorder.StateRecorder
 import io.embrace.android.embracesdk.internal.storage.SdkDir
@@ -61,6 +64,8 @@ fun createSessionPartReader(
     nativeCrashServiceProvider: () -> NativeCrashService?,
     restoreDecisionProvider: () -> UserSessionRestoreDecision?,
     processIdProvider: () -> String,
+    telemetryService: InternalTelemetryService,
+    stateJournaled: Boolean,
 ): SessionPartReader {
     val sessionsDir = EmbTrace.trace("sessions-dir-init") {
         storage.lazyFile(SdkDir.TELEMETRY_PENDING_SESSION_PARTS)
@@ -85,6 +90,17 @@ fun createSessionPartReader(
         processIdProvider = processIdProvider,
         configService = configService,
         errorHandler = errorHandler,
+        stateJournals = if (stateJournaled) {
+            PartStateJournals(
+                sessionsDir = sessionsDir,
+                reader = StateJournalReader(errorHandler),
+                changeLogBuilder = StateChangeLogBuilderImpl(),
+                telemetry = telemetryService,
+                errorHandler = errorHandler,
+            )
+        } else {
+            null
+        },
     )
 }
 

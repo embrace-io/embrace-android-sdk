@@ -16,13 +16,13 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-internal class StateChangeLogBuilderTest {
+internal class StateChangeLogBuilderImplTest {
 
     @get:Rule
     val folder = TemporaryFolder()
 
     private lateinit var partDir: File
-    private val builder = StateChangeLogBuilder()
+    private val builder = StateChangeLogBuilderImpl()
 
     @Before
     fun setUp() {

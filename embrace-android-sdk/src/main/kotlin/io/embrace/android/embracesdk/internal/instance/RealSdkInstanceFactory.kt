@@ -790,6 +790,9 @@ internal fun createRealSdkInstance(
                 },
                 restoreDecisionProvider = { sessionOrchestrator.userSessionRestoreDecision },
                 processIdProvider = processIdProvider,
+                telemetryService = telemetryService,
+                // this launch's switch decides whether a journal is read, whichever launch wrote it
+                stateJournaled = stateRecorder != null,
             )
         } else {
             null

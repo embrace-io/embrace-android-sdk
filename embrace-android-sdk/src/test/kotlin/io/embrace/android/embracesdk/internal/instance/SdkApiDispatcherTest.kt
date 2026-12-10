@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.instance
 
 import android.app.Activity
 import io.embrace.android.embracesdk.PropertyScope
+import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeEmbraceInternalInterface
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -12,11 +13,16 @@ import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
+import io.embrace.android.embracesdk.internal.api.delegate.EmbraceLogDsl
+import io.embrace.android.embracesdk.internal.network.EmbraceNetworkRequestDsl
 import io.embrace.android.embracesdk.internal.network.parent.NoopNetworkSpanParentToken
 import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
+import io.embrace.android.embracesdk.logs.LogDsl
+import io.embrace.android.embracesdk.network.NetworkRequestDsl
 import io.embrace.android.embracesdk.network.NetworkSpanParent
+import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanStartDsl
@@ -262,6 +268,48 @@ internal class SdkApiDispatcherTest {
         val exc = IllegalArgumentException("user failure")
         assertSame(exc, assertThrows(IllegalArgumentException::class.java) { sdk.recordSpan("span") { throw exc } })
         assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+    }
+
+    @Test
+    fun `log DSL exceptions are user code errors`() {
+        sdk.target = DslSdkApi()
+        sdk.logMessage("x") { throw IllegalStateException("user failure") }
+        assertUserCodeFailure()
+    }
+
+    @Test
+    fun `network DSL exceptions are user code errors`() {
+        sdk.target = DslSdkApi()
+        sdk.recordNetworkRequest("https://example.com", HttpMethod.Get, 1, 2) {
+            completed(200) { throw IllegalStateException("user failure") }
+        }
+        assertUserCodeFailure()
+    }
+
+    private fun assertUserCodeFailure() {
+        assertEquals(emptyList<FakeErrorHandler.LogMessage>(), errorHandler.sdkErrorMessages)
+        assertEquals("user failure", errorHandler.warningMessages.single().throwable?.message)
+    }
+
+    private class DslSdkApi : SdkInstance by throwingSdkApi() {
+        override fun logMessage(
+            message: String,
+            severity: Severity,
+            attributes: Map<String, Any>,
+            action: (LogDsl.() -> Unit)?,
+        ) {
+            action?.let { EmbraceLogDsl().apply(it) }
+        }
+
+        override fun recordNetworkRequest(
+            url: String,
+            httpMethod: HttpMethod,
+            startTimeMs: Long,
+            endTimeMs: Long,
+            action: NetworkRequestDsl.() -> Unit,
+        ) {
+            EmbraceNetworkRequestDsl(url, httpMethod, startTimeMs, endTimeMs).apply(action)
+        }
     }
 
     private class RecordSpanSdkApi(

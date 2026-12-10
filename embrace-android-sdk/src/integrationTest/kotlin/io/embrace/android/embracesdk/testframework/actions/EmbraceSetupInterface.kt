@@ -83,6 +83,7 @@ import okio.FileSystem
 import org.robolectric.Shadows
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
@@ -520,6 +521,23 @@ internal class EmbraceSetupInterface(
         val worker = workerThreadPool.backgroundWorker(NonIoRegWorker)
         repeat(2) {
             worker.submit {}.get(ASYNC_INSTRUMENTATION_TIMEOUT_MS, MILLISECONDS)
+        }
+    }
+
+    /**
+     * Waits for user session events submitted to [NonIoRegWorker], including those a listener raises while being invoked.
+     * No-op if that worker is faked or shut down.
+     */
+    fun awaitUserSessionEvents() {
+        if (NonIoRegWorker in workersToFake) {
+            return
+        }
+        val worker = workerThreadPool.backgroundWorker(NonIoRegWorker)
+        try {
+            repeat(2) {
+                worker.submit {}.get(ASYNC_INSTRUMENTATION_TIMEOUT_MS, MILLISECONDS)
+            }
+        } catch (_: CancellationException) {
         }
     }
 

@@ -34,7 +34,7 @@ interface SessionOrchestrator : ProcessStateListener, CrashTeardownHandler, Auto
     fun currentUserSession(): UserSessionMetadata?
 
     /**
-     * Registers a listener that is invoked for user session lifecycle events.
+     * Registers a listener for the user session events delivered from now on.
      */
     fun addUserSessionListener(listener: UserSessionListener)
 
@@ -42,6 +42,11 @@ interface SessionOrchestrator : ProcessStateListener, CrashTeardownHandler, Auto
      * Unregisters a listener previously registered with [addUserSessionListener].
      */
     fun removeUserSessionListener(listener: UserSessionListener)
+
+    /**
+     * Releases the user session events held so far to the delivery worker. None is delivered before this.
+     */
+    fun startDeliveringUserSessionEvents()
 
     /**
      * The decision made at the startup of this SDK instance about whether or not a persisted user session will be continued or

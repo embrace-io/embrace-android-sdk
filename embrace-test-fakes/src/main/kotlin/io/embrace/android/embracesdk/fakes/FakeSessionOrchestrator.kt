@@ -49,4 +49,6 @@ class FakeSessionOrchestrator : SessionOrchestrator {
     override fun removeUserSessionListener(listener: UserSessionListener) {
         userSessionListeners.remove(listener)
     }
+
+    override fun startDeliveringUserSessionEvents() {}
 }

@@ -121,6 +121,7 @@ fun createSessionOrchestrator(
     sessionPersistenceWorker: BackgroundWorker,
     sessionReadWorker: BackgroundWorker,
     sessionPartReader: SessionPartReader?,
+    onUserSessionEnded: (userSessionId: String) -> Unit = {},
 ): SessionOrchestrator {
     val payloadMessageCollator = PayloadMessageCollatorImpl(
         sessionPartEnvelopeSource,
@@ -135,7 +136,7 @@ fun createSessionOrchestrator(
         errorHandler,
     )
 
-    val boundaryDelegate = OrchestratorBoundaryDelegate(userSessionPropertiesService)
+    val boundaryDelegate = OrchestratorBoundaryDelegate(userSessionPropertiesService, onUserSessionEnded)
 
     val sessionPartSpanAttrPopulator = SessionPartSpanAttrPopulatorImpl(
         telemetryDestination,
@@ -189,6 +190,7 @@ fun createSessionOrchestrator(
         ordinalStore,
         stateStore,
         errorHandler,
+        backgroundWorker,
         backgroundWorker,
         uuidSource,
         startupClassifier,

@@ -229,10 +229,14 @@ internal class SdkIntegrationTestRule(
                     )
                     // a start that fails releases the worker threads, so there is nothing to await
                     awaitAsyncInstrumentation()
+                    awaitUserSessionEvents()
                 }
             }
         }
         testCaseAction(action)
+        if (sdkStateHolder.api.isStarted) {
+            setup.awaitUserSessionEvents()
+        }
         setup.runDueLogBatchChecks()
         drainExternalExports()
         assertAction(payloadAssertion)

@@ -49,8 +49,8 @@ public interface UserSessionApi {
     public fun endUserSession()
 
     /**
-     * Registers a listener that is invoked for user session lifecycle events, starting with the active user session.
-     * Registering the same listener again has no effect.
+     * Registers a listener that is invoked for the user session lifecycle events that occur from now on. Use
+     * [SdkStateApi.currentUserSessionId] for the active user session. Registering the same listener again has no effect.
      */
     @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
     public fun addUserSessionListener(listener: UserSessionListener)

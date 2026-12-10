@@ -1,10 +1,14 @@
 package io.embrace.android.embracesdk.testcases
 
+import io.embrace.android.embracesdk.api.SdkApi
+import io.embrace.android.embracesdk.assertions.findSessionPartSpan
+import io.embrace.android.embracesdk.assertions.getUserSessionId
 import io.embrace.android.embracesdk.assertions.toMap
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
+import io.embrace.android.embracesdk.internal.session.getSessionProperty
 import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbTelemetryAttributes
@@ -12,6 +16,7 @@ import io.embrace.android.embracesdk.session.UserSessionEvent
 import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
+import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule.Companion.DEFAULT_SDK_START_TIME_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -115,6 +120,7 @@ internal class UserSessionApiTest(
                     userSessionId = checkNotNull(embrace.currentUserSessionId)
                     embrace.endUserSession()
                     nextUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                    awaitUserSessionEvents()
                     embrace.removeUserSessionEventListener(listener)
                     embrace.endUserSession()
                 }
@@ -131,10 +137,88 @@ internal class UserSessionApiTest(
         )
     }
 
+    @Test
+    fun `listener added at start can use the SDK in its first callback`() {
+        verifyFirstCallbackUsesSdk(persistedUserSessionId = null)
+    }
+
+    @Test
+    fun `listener added at start can use the SDK in its first callback for a restored user session`() {
+        verifyFirstCallbackUsesSdk(persistedUserSessionId = PERSISTED_ID)
+    }
+
+    @Test
+    fun `listener that removes itself in its first callback gets no further events`() {
+        lateinit var api: SdkApi
+        val events = CopyOnWriteArrayList<UserSessionEvent>()
+        val listener = object : UserSessionEventListener {
+            override fun onUserSessionEvent(event: UserSessionEvent) {
+                events.add(event)
+                api.removeUserSessionEventListener(this)
+            }
+        }
+
+        testRule.runTest(
+            preSdkStartAction = { api = embrace },
+            sdkConfig = { userSession { addListener(listener) } },
+            testCaseAction = {
+                recordSession {
+                    embrace.endUserSession()
+                }
+            },
+            assertAction = {
+                assertEquals(1, events.size)
+                assertTrue(events.single() is UserSessionEvent.UserSessionActive)
+            },
+        )
+    }
+
+    private fun verifyFirstCallbackUsesSdk(persistedUserSessionId: String?) {
+        lateinit var api: SdkApi
+        val idsInCallback = CopyOnWriteArrayList<String?>()
+        val startedInCallback = CopyOnWriteArrayList<Boolean>()
+        val listener = UserSessionEventListener { event ->
+            if (event is UserSessionEvent.UserSessionActive && idsInCallback.isEmpty()) {
+                startedInCallback.add(api.isStarted)
+                idsInCallback.add(api.currentUserSessionId)
+                api.addUserSessionProperty(KEY, VALUE)
+            }
+        }
+
+        testRule.runTest(
+            setupAction = {
+                if (persistedUserSessionId != null) {
+                    persistUserSession(
+                        userSessionId = persistedUserSessionId,
+                        startMs = DEFAULT_SDK_START_TIME_MS - 1_000L,
+                        lastActivityMs = DEFAULT_SDK_START_TIME_MS - 100L,
+                    )
+                }
+            },
+            preSdkStartAction = { api = embrace },
+            sdkConfig = { userSession { addListener(listener) } },
+            testCaseAction = {
+                recordSession()
+            },
+            assertAction = {
+                val session = getSingleSessionEnvelope()
+                val userSessionId = session.getUserSessionId()
+                persistedUserSessionId?.let { assertEquals(it, userSessionId) }
+                assertEquals(listOf(true), startedInCallback)
+                assertEquals(listOf(userSessionId), idsInCallback)
+                assertEquals(VALUE, session.findSessionPartSpan().getSessionProperty(KEY))
+            },
+        )
+    }
+
     internal companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun modes(): List<Array<Any>> = OtelSdkMode.parameters()
+
+        private const val KEY = "tier"
+        private const val VALUE = "gold"
+        private const val PERSISTED_ID = "aabbccdd11223344aabbccdd11223344"
 
         // Attributes we want to know exist, but whose value we don't need to validate
         val validateExistenceOnly = setOf(

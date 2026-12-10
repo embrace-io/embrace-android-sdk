@@ -68,6 +68,7 @@ internal class SessionOrchestratorListenerTest {
     private lateinit var sessionTracker: SessionPartTracker
     private lateinit var payloadCachingService: PayloadCachingService
     private lateinit var sessionCacheExecutor: BlockingScheduledExecutorService
+    private lateinit var userSessionEventExecutor: BlockingScheduledExecutorService
     private lateinit var instrumentationRegistry: InstrumentationRegistry
     private lateinit var fakeDataSource: FakeDataSource
     private lateinit var errorHandler: FakeErrorHandler
@@ -96,27 +97,32 @@ internal class SessionOrchestratorListenerTest {
     fun `USER_SESSION_ACTIVE fired on fresh session transitions`() {
         configService = sessionBehaviorConfig()
         createOrchestrator(ProcessState.Foreground)
-        // registration fires immediately since a session is already active
+        // the first user session is still queued, so a listener added now gets it
         val events = collectEvents(UserSessionEvent.UserSessionActive::class)
+        deliverEvents()
         assertEquals(1, events.size)
 
         // manual end always starts a new user session
         clock.tick(10000)
         orchestrator.endSessionWithManual()
+        deliverEvents()
         assertEquals(2, events.size)
 
         // foreground/background within max duration keeps same user session
         orchestrator.onBackground()
         orchestrator.onForeground()
+        deliverEvents()
         assertEquals(2, events.size)
 
         // exceeds duration - new background-only user session active
         clock.tick(maxDurationMs + 1)
         orchestrator.onBackground()
+        deliverEvents()
         assertEquals(3, events.size)
 
         // foregrounding ends background-only session
         orchestrator.onForeground()
+        deliverEvents()
         assertEquals(4, events.size)
     }
 
@@ -131,6 +137,7 @@ internal class SessionOrchestratorListenerTest {
         // the manual end queues the ending and the new user session, then fails preparing the new part
         failNextPartPreparation = true
         runCatching { orchestrator.endSessionWithManual() }
+        deliverEvents()
 
         assertEquals(
             listOf(
@@ -146,13 +153,15 @@ internal class SessionOrchestratorListenerTest {
     fun `USER_SESSION_ACTIVE not fired by session part transitions when restored session continues`() {
         configService = sessionBehaviorConfig()
         createOrchestrator(ProcessState.Foreground, stateStoreOverride = restoredStateStore())
-        // registration fires immediately since the restored session is still active
+        // the restored user session is announced once delivery starts
         val events = collectEvents(UserSessionEvent.UserSessionActive::class)
+        deliverEvents()
         assertEquals(1, events.size)
 
         // session part transitions within max duration do not fire USER_SESSION_ACTIVE again
         orchestrator.onBackground()
         orchestrator.onForeground()
+        deliverEvents()
         assertEquals(1, events.size)
     }
 
@@ -165,20 +174,24 @@ internal class SessionOrchestratorListenerTest {
         // manual end terminates then creates a new session
         clock.tick(10000)
         orchestrator.endSessionWithManual()
+        deliverEvents()
         assertEquals(1, events.size)
 
         // foreground/background within max duration
         orchestrator.onBackground()
         orchestrator.onForeground()
+        deliverEvents()
         assertEquals(1, events.size)
 
         // exceeds max duration - background will end existing user session
         clock.tick(maxDurationMs + 1)
         orchestrator.onBackground()
+        deliverEvents()
         assertEquals(2, events.size)
 
         // foregrounding after a period when a user session has ended will result in the ending of the background-only one that was started
         orchestrator.onForeground()
+        deliverEvents()
         assertEquals(3, events.size)
     }
 
@@ -187,11 +200,12 @@ internal class SessionOrchestratorListenerTest {
         configService = sessionBehaviorConfig()
         createOrchestrator(ProcessState.Foreground)
         val events = mutableListOf<UserSessionEvent>()
-        // registration fires USER_SESSION_ACTIVE immediately
+        // the first user session is still queued, so a listener added now gets it
         orchestrator.addUserSessionListener { event -> events.add(event) }
 
         clock.tick(10000)
         orchestrator.endSessionWithManual()
+        deliverEvents()
 
         assertEquals(
             listOf(
@@ -215,17 +229,20 @@ internal class SessionOrchestratorListenerTest {
 
         clock.tick(10000)
         orchestrator.endSessionWithManual()
+        deliverEvents()
         assertEquals(events1.map { it::class to it.userSessionId }, events2.map { it::class to it.userSessionId })
         assertTrue(events1.any { it is UserSessionEvent.UserSessionActive })
     }
 
     @Test
-    fun `adding a listener fires USER_SESSION_ACTIVE immediately when a session is active`() {
+    fun `adding a listener after the active user session was delivered delivers nothing`() {
         configService = sessionBehaviorConfig()
         createOrchestrator(ProcessState.Foreground)
+        deliverEvents()
         val events = mutableListOf<UserSessionEvent>()
         orchestrator.addUserSessionListener { event -> events.add(event) }
-        assertEquals(listOf(UserSessionEvent.UserSessionActive::class), events.map { it::class })
+        deliverEvents()
+        assertEquals(emptyList<UserSessionEvent>(), events)
     }
 
     @Test
@@ -239,6 +256,7 @@ internal class SessionOrchestratorListenerTest {
 
         clock.tick(10000)
         orchestrator.endSessionWithManual()
+        deliverEvents()
         assertTrue(secondListenerInvoked)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
         assertEquals("simulated listener failure", errorHandler.warningMessages.first().throwable?.message)
@@ -259,9 +277,17 @@ internal class SessionOrchestratorListenerTest {
                 }
             }
         }
-
+        deliverEvents()
         assertTrue(innerRegistered)
-        assertEquals(listOf(UserSessionEvent.UserSessionActive::class), innerEvents.map { it::class })
+
+        // the inner listener gets the events raised after it was registered
+        clock.tick(10000)
+        orchestrator.endSessionWithManual()
+        deliverEvents()
+        assertEquals(
+            listOf(UserSessionEvent.UserSessionEnded::class, UserSessionEvent.UserSessionActive::class),
+            innerEvents.map { it::class },
+        )
     }
 
     @Test
@@ -280,10 +306,12 @@ internal class SessionOrchestratorListenerTest {
                 orchestrator.endSessionWithManual()
             }
         }
+        deliverEvents()
         events.clear()
 
         // foregrounding after inactivity starts a new user session, whose listener ends it straight away
         orchestrator.onForeground()
+        deliverEvents()
 
         // the listener sees the part the transition created, not the one it ended
         val seen = checkNotNull(partSeenByListener)
@@ -313,6 +341,7 @@ internal class SessionOrchestratorListenerTest {
         val events = mutableListOf<UserSessionEvent>()
         val listener = UserSessionListener { events.add(it) }
         orchestrator.addUserSessionListener(listener)
+        deliverEvents()
         assertEquals(1, events.size)
 
         orchestrator.removeUserSessionListener(listener)
@@ -320,22 +349,25 @@ internal class SessionOrchestratorListenerTest {
         orchestrator.endSessionWithManual()
 
         // no events delivered after removal
+        deliverEvents()
         assertEquals(1, events.size)
     }
 
     @Test
-    fun `registering the same listener twice dedups and fires the immediate event only once`() {
+    fun `registering the same listener twice dedups and delivers USER_SESSION_ACTIVE only once`() {
         configService = sessionBehaviorConfig()
         createOrchestrator(ProcessState.Foreground)
         val events = mutableListOf<UserSessionEvent>()
         val listener = UserSessionListener { events.add(it) }
         orchestrator.addUserSessionListener(listener)
         orchestrator.addUserSessionListener(listener)
+        deliverEvents()
 
         assertEquals(listOf(UserSessionEvent.UserSessionActive::class), events.map { it::class })
 
         clock.tick(10000)
         orchestrator.endSessionWithManual()
+        deliverEvents()
 
         assertEquals(
             listOf(
@@ -353,6 +385,7 @@ internal class SessionOrchestratorListenerTest {
         createOrchestrator(ProcessState.Foreground)
         val events = mutableListOf<UserSessionEvent>()
         orchestrator.addUserSessionListener { events.add(it) }
+        deliverEvents()
         val sizeAfterRegistration = events.size
 
         orchestrator.removeUserSessionListener { }
@@ -361,6 +394,7 @@ internal class SessionOrchestratorListenerTest {
         orchestrator.endSessionWithManual()
 
         // the still-registered listener keeps receiving events
+        deliverEvents()
         assertTrue(events.size > sizeAfterRegistration)
     }
 
@@ -386,6 +420,14 @@ internal class SessionOrchestratorListenerTest {
             sessionInactivityTimeoutMs = inactivityMs,
         ),
     )
+
+    // runs deliveries submitted while delivering too, such as a listener's own transition
+    private fun deliverEvents() {
+        do {
+            val submitted = userSessionEventExecutor.submitCount
+            userSessionEventExecutor.runCurrentlyBlocked()
+        } while (userSessionEventExecutor.submitCount != submitted)
+    }
 
     private fun collectEvents(vararg targetTypes: kotlin.reflect.KClass<out UserSessionEvent>): MutableList<UserSessionEvent> {
         val events = mutableListOf<UserSessionEvent>()
@@ -431,6 +473,7 @@ internal class SessionOrchestratorListenerTest {
             versionChecker = FakeVersionChecker(true),
         )
         sessionCacheExecutor = BlockingScheduledExecutorService(clock, true)
+        userSessionEventExecutor = BlockingScheduledExecutorService(clock, true)
         payloadCachingService = PayloadCachingServiceImpl(
             PeriodicSessionPartCacher(
                 BackgroundWorker(sessionCacheExecutor),
@@ -478,12 +521,14 @@ internal class SessionOrchestratorListenerTest {
             stateStoreOverride ?: FakePersistedSdkStateStore(),
             errorHandler,
             fakeBackgroundWorker(),
+            BackgroundWorker(userSessionEventExecutor),
             TestUuidSource(),
             startupClassifier,
             null,
         ).apply {
             attach()
             start()
+            startDeliveringUserSessionEvents()
         }
         orchestratorStartTimeMs = clock.now()
         userSessionPropertiesService.addProperty("key", "value", PropertyScope.UserSession)

@@ -42,6 +42,7 @@ internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
     stateSnapshots: StateSnapshots? = null,
+    eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
 ) {
 
     private val initServices = TestInitServices(clock)
@@ -64,6 +65,7 @@ internal class TelemetryDestinationHarness(
             systemInfo = initServices.systemInfo,
             uuidSource = initServices.uuidSource,
             errorHandler = initServices.errorHandler,
+            eventMetadataProvider = eventMetadataProvider,
             clock = initServices.clock,
             stateSnapshotsProvider = { stateSnapshots },
             configuredStateRendering = configService.config.appState.rendering,

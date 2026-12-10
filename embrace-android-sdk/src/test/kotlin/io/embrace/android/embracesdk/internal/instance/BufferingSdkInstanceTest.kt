@@ -201,12 +201,15 @@ internal class BufferingSdkInstanceTest {
     fun `calls are ignored after close whether or not their group was drained`() {
         instance.drainCompletedSpans(target)
         instance.trackExperiment("buffered", startedAtMs = 1L)
+        instance.userIdentifier = "buffered"
         instance.close()
 
         assertFalse(instance.recordCompletedSpan("span", 1, 2))
         instance.trackExperiment("exp1", startedAtMs = 1L)
         instance.applicationInitStart()
+        instance.userIdentifier = "dropped"
         drainExperiments()
+        instance.drainUserIdentifier(target)
 
         assertTrue(target.calls.isEmpty())
         assertTrue(replayed.isEmpty())
@@ -218,6 +221,7 @@ internal class BufferingSdkInstanceTest {
         instance.recordCompletedSpan("span", 1, 2)
         instance.trackExperiment("exp1", startedAtMs = 1L)
         instance.drainCompletedSpans(target)
+        instance.drainUserIdentifier(target)
 
         assertEquals(listOf("span:1-2"), target.calls)
         assertTrue(replayed.isEmpty())
@@ -501,6 +505,21 @@ internal class BufferingSdkInstanceTest {
         assertTrue(target.calls.isEmpty())
     }
 
+    @Test
+    fun `only the last user identifier set, including null, is applied when drained and later sets are forwarded`() {
+        instance.userIdentifier = "first"
+        instance.userIdentifier = null
+        assertNull(instance.userIdentifier)
+        assertTrue(target.calls.isEmpty())
+
+        instance.drainUserIdentifier(target)
+        assertEquals(listOf<Any>("set_user_identifier:null"), target.calls)
+
+        instance.userIdentifier = "later"
+        assertEquals("later", instance.userIdentifier)
+        assertEquals(listOf<Any>("set_user_identifier:null", "set_user_identifier:later"), target.calls)
+    }
+
     private fun assertSdkErrorReported() {
         assertEquals(
             listOf(SdkErrorType.PublicApiFail.toString()),
@@ -583,6 +602,12 @@ internal class BufferingSdkInstanceTest {
         override fun removeUserSessionEventListener(listener: UserSessionEventListener) {
             calls.add("remove_event_listener" to listener)
         }
+
+        override var userIdentifier: String? = null
+            set(value) {
+                field = value
+                calls.add("set_user_identifier:$value")
+            }
     }
 
     private companion object {

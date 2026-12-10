@@ -6,6 +6,7 @@ import android.content.Context
 import io.embrace.android.embracesdk.UserSessionListener
 import io.embrace.android.embracesdk.api.ExperimentApi
 import io.embrace.android.embracesdk.api.SdkApi
+import io.embrace.android.embracesdk.api.UserApi
 import io.embrace.android.embracesdk.api.UserSessionApi
 import io.embrace.android.embracesdk.experiments.TrackedEntry
 import io.embrace.android.embracesdk.experiments.TrackedExperiment
@@ -53,6 +54,7 @@ internal class BufferingSdkInstance(
     private val completedSpanCalls = CallBuffer<TracingApi, CompletedSpanCall>()
     private val experimentCalls = CallBuffer<ExperimentApi, ExperimentApiCall>()
     private val userSessionListeners = CallBuffer<UserSessionApi, UserSessionListener>()
+    private val userIdentifierCalls = CallBuffer<UserApi, UserIdentifierCall>()
 
     private var bufferedSpanCount = 0
     private var bufferedExperimentEntryCount = 0
@@ -86,6 +88,12 @@ internal class BufferingSdkInstance(
     fun drainUserSessionListeners(target: UserSessionApi) {
         userSessionListeners.drain(target) { listeners ->
             errorHandler.guardSdkCodeEach(SdkErrorType.PublicApiFail, listeners) { target.addUserSessionListener(it) }
+        }
+    }
+
+    fun drainUserIdentifier(target: UserApi) {
+        userIdentifierCalls.drain(target) { calls ->
+            errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { target.userIdentifier = calls.last().value }
         }
     }
 
@@ -125,7 +133,20 @@ internal class BufferingSdkInstance(
         completedSpanCalls.close()
         experimentCalls.close()
         userSessionListeners.close()
+        userIdentifierCalls.close()
     }
+
+    override var userIdentifier: String?
+        get() = userIdentifierCalls.submit(buffer = { null }, forward = { it.userIdentifier })
+        set(value) {
+            userIdentifierCalls.submit(
+                buffer = { calls ->
+                    calls.clear()
+                    calls.add(UserIdentifierCall(value))
+                },
+                forward = { it.userIdentifier = value },
+            )
+        }
 
     @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
     override fun addUserSessionListener(listener: UserSessionListener) {
@@ -286,6 +307,8 @@ internal class BufferingSdkInstance(
         }
         return entries.take(remaining)
     }
+
+    private class UserIdentifierCall(val value: String?)
 
     private class CompletedSpanCall(
         val name: String,

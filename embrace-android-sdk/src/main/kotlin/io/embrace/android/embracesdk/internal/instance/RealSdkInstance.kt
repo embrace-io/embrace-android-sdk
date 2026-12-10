@@ -168,6 +168,7 @@ internal class RealSdkInstance(
     override fun getOpenTelemetry(): OpenTelemetry = otelApiDelegate.getOpenTelemetry()
 
     override fun onTransition(buffer: BufferingSdkInstance) {
+        buffer.drainUserIdentifier(this)
         buffer.drainCompletedSpans(tracingApi)
         buffer.drainExperimentCalls(experimentApiDelegate, experimentApiDelegate::replay)
         buffer.drainUserSessionListeners(this)

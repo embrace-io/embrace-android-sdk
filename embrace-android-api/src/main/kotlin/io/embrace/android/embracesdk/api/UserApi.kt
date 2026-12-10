@@ -14,7 +14,8 @@ public interface UserApi {
      * Once set, it persists across app launches until it is otherwise cleared. Set it to null to clear it, for example
      * when the user logs out. Do not put personal identifying information such as email addresses in this field.
      *
-     * Reads return null if no ID is set, the SDK hasn't started, or it has been disabled.
+     * It can be set before the SDK starts, and the last value set is applied once it does. Reads return null if no ID is
+     * set, the SDK hasn't started, or it has been disabled.
      */
     public var userIdentifier: String?
 }

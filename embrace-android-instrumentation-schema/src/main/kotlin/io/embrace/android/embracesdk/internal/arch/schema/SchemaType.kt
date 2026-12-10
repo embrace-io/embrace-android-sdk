@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.semconv.EmbAeiAttributes
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbBreadcrumbAttributes
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
+import io.embrace.android.embracesdk.semconv.EmbFocalMomentAttributes
 import io.embrace.android.embracesdk.semconv.EmbInteractionResponsivenessAttributes
 import io.embrace.android.embracesdk.semconv.EmbNetworkCapturedRequestAttributes
 import io.embrace.android.embracesdk.semconv.EmbNetworkStateAttributes
@@ -347,6 +348,24 @@ sealed class SchemaType(
             EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS to blockThresholdMs,
             EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_PROBE_INTERVAL_MS to probeIntervalMs,
         ).toNonNullMap()
+    }
+
+    /**
+     * Experimental focal moment span: a focal moment that a vital marked for report. Recorded as a private span whose start/end bound
+     * the moment; the attributes are how it ended and the [vitals] over its window, written on its end.
+     */
+    class FocalMoment(
+        type: String,
+        outcome: String,
+        vitals: Map<String, Any>,
+    ) : SchemaType(
+        telemetryType = EmbType.Performance.FocalMoment,
+        fixedObjectName = "focal-moment",
+    ) {
+        override val schemaAttributes: Map<String, Any> = mapOf<String, Any>(
+            EmbFocalMomentAttributes.FOCAL_MOMENT_TYPE to type,
+            EmbFocalMomentAttributes.FOCAL_MOMENT_OUTCOME to outcome,
+        ) + vitals
     }
 
     class SdkError(snapshot: SdkErrorSnapshot) : SchemaType(

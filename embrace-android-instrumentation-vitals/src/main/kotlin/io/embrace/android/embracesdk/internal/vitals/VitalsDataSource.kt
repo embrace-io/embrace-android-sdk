@@ -16,9 +16,13 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.arch.state.ProcessStateListener
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
+import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTrackerImpl
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentVitalsWriter
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessCapture
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadRelay
@@ -100,6 +104,12 @@ internal class VitalsDataSource(
     private var screenVitalsWriter: ScreenVitalsWriter? = null
 
     @Volatile
+    private var focalMomentVitalsWriter: FocalMomentVitalsWriter? = null
+
+    // Records each reported focal moment as a span, from what every other handler wrote on its end.
+    private val focalMomentSpanRecorder = EventHandler(::recordFocalMomentSpan)
+
+    @Volatile
     private var smoothnessCapture: SmoothnessCapture? = null
 
     @Volatile
@@ -161,6 +171,12 @@ internal class VitalsDataSource(
         val screenVitals = ScreenVitalsWriter(args.eventBus, collector)
         screenVitalsWriter = screenVitals
         screenVitals.subscribe()
+
+        val focalMomentVitals = FocalMomentVitalsWriter(args.eventBus, collector)
+        focalMomentVitalsWriter = focalMomentVitals
+        focalMomentVitals.subscribe()
+        // last, so it reads every attribute written on the end
+        args.eventBus.addHandler(FocalMomentEnd.KEY, Int.MAX_VALUE, focalMomentSpanRecorder)
 
         if (responsivenessEnabled) {
             val responsiveness = InteractionResponsivenessCapture(
@@ -227,6 +243,8 @@ internal class VitalsDataSource(
         screenLoadRelay?.close()
         smoothnessCapture?.close()
         responsivenessCapture?.close()
+        args.eventBus.removeHandler(FocalMomentEnd.KEY, focalMomentSpanRecorder)
+        focalMomentVitalsWriter?.close()
         screenVitalsWriter?.close()
         vitalsCollector?.close()
         // posted ahead of the scheduler stopping, so it runs after any touch already queued for the Vitals thread
@@ -236,6 +254,7 @@ internal class VitalsDataSource(
         focalTracker = null
         vitalsCollector = null
         screenVitalsWriter = null
+        focalMomentVitalsWriter = null
         smoothnessCapture = null
         responsivenessCapture = null
         screenLoadRelay = null
@@ -265,6 +284,27 @@ internal class VitalsDataSource(
     private fun startSessionPart() {
         sessionPartStart = frameCounts
         foregroundSessionPart = args.processStateTracker.getAppState() == ProcessState.Foreground
+    }
+
+    @WorkerThread
+    private fun recordFocalMomentSpan(end: FocalMomentEnd) {
+        if (!end.reported) {
+            return
+        }
+        captureTelemetry {
+            recordCompletedSpan(
+                name = "focal-moment",
+                startTimeMs = end.startEpochMs,
+                endTimeMs = end.startEpochMs + (end.endUptimeNanos - end.startUptimeNanos).nanosToMillis(),
+                type = EmbType.Performance.FocalMoment,
+                private = true,
+                attributes = SchemaType.FocalMoment(
+                    type = end.type.name.lowercase(),
+                    outcome = end.outcome.name.lowercase(),
+                    vitals = end.writtenAttributes(),
+                ).attributes(),
+            )
+        }
     }
 
     private fun emitSmoothnessResult(result: SmoothnessResult) {

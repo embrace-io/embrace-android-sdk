@@ -36,9 +36,9 @@ interface VitalsConfig {
     val screenLoadNavTimeoutMs: Long
 
     /**
-     * The maximum number of vitals spans (smoothness, screen-load and interaction responsiveness combined) that may be emitted per session
-     * part. Vitals emits a span per user gesture and per navigation, so this caps the share of the session's
-     * span budget that the feature can consume.
+     * The maximum number of vitals spans (focal moment, smoothness, screen-load and interaction responsiveness combined) that may be
+     * emitted per session part. Vitals emits spans per reported focal moment and per navigation, so this caps the share of the
+     * session's span budget that the feature can consume.
      */
     val spanLimit: Int
 

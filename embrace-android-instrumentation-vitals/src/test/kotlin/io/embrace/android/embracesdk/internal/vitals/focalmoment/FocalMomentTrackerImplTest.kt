@@ -255,11 +255,13 @@ internal class FocalMomentTrackerImplTest {
         assertTrue("a settled moment hasn't ended yet", ends.isEmpty())
 
         tracker.screenStop() // ends it, settled at the frame
-        assertEquals(
-            "the window starts at the touch-down's event, its epoch 20ms back from the clock's 0",
-            FocalMomentEnd(FocalMomentType.Interaction, FocalOutcome.Settled, start - 20.ms, -20L, start + 16.ms, reported = false),
-            ends.single(),
-        )
+        val end = ends.single()
+        assertEquals(FocalMomentType.Interaction, end.type)
+        assertEquals(FocalOutcome.Settled, end.outcome)
+        assertEquals("the window starts at the touch-down's event", start - 20.ms, end.startUptimeNanos)
+        assertEquals("its epoch 20ms back from the clock's 0", -20L, end.startEpochMs)
+        assertEquals("settled at the frame", start + 16.ms, end.endUptimeNanos)
+        assertFalse(end.reported)
 
         tracker.touchMove() // a move opens the next moment
         redraw(vsyncNanos = start + 170.ms)

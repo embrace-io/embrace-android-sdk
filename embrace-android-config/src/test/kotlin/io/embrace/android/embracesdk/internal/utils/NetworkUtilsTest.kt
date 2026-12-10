@@ -174,6 +174,41 @@ internal class NetworkUtilsTest {
             stripUrlsInText("failed on https://a.com/x?k=1 and http://u@b.com/y?k=2 then retried"),
         )
         assertEquals("url 'https://a.com/x' failed", stripUrlsInText("url 'https://a.com/x?k=1' failed"))
+        assertEquals("https://a.com/x failed", stripUrlsInText("https://a.com/x?k=1 failed"))
+        assertEquals("https://a.com/x　failed", stripUrlsInText("https://a.com/x?k=1　failed"))
+    }
+
+    @Test
+    fun stripUrlsInTextMatchesRegex() {
+        val regex = Regex("[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>]+")
+        val inputs = listOf(
+            "://",
+            "a://",
+            "a:// b://c?d",
+            "1http://x?a=1",
+            "+-.1a+b.c-d://h/p?q",
+            "://a://b?c",
+            "x://://y?z",
+            "1://http://x?y",
+            "http://a?b'http://c?d\"e<f>g",
+            "http://a?b\thttp://c#d\nhttp://u@e/f",
+            "a.b://c?d e",
+            "error: http://x?y",
+            "http://x?y",
+            "HTTP://x?y",
+            "Z://x?y",
+            "z://x?y",
+            "0a://x?y",
+            "9a://x?y",
+            "é://x?y",
+            "_://x?y",
+            "http://a?b\rc",
+            "http://a?b\u000Bc",
+            "http://a?b\u000Cc",
+        )
+        for (input in inputs) {
+            assertEquals(input, regex.replace(input) { stripUrl(it.value) }, stripUrlsInText(input))
+        }
     }
 
     @Test

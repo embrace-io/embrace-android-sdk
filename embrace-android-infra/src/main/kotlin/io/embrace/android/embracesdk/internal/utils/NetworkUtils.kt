@@ -18,7 +18,7 @@ object NetworkUtils {
 
     private val IpAddrPattern = Pattern.compile("$IPV4_PATTERN|$IPV6_PATTERN")
     private val DomainPattern = Pattern.compile("localhost|$DNS_PATTERN|$IPV4_PATTERN|$IPV6_PATTERN")
-    private val UrlInTextPattern = Regex("[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>]+")
+    private const val SCHEME_SEPARATOR = "://"
 
     fun getValidTraceId(traceId: String?): String? {
         if (traceId == null) {
@@ -86,7 +86,44 @@ object NetworkUtils {
      * @param text the text to sanitize
      * @return the text with the userinfo, query string and hash fragment removed from each URL
      */
-    fun stripUrlsInText(text: String): String = UrlInTextPattern.replace(text) { stripUrl(it.value) }
+    fun stripUrlsInText(text: String): String {
+        var separator = text.indexOf(SCHEME_SEPARATOR)
+        if (separator < 0) {
+            return text
+        }
+        val result = StringBuilder(text.length)
+        var copied = 0
+        while (separator >= 0) {
+            var start = separator
+            while (start > copied && isSchemeChar(text[start - 1])) {
+                start--
+            }
+            while (start < separator && !isAsciiLetter(text[start])) {
+                start++
+            }
+            val bodyStart = separator + SCHEME_SEPARATOR.length
+            var end = bodyStart
+            if (start < separator) {
+                while (end < text.length && isUrlChar(text[end])) {
+                    end++
+                }
+            }
+            if (end > bodyStart) {
+                result.append(text, copied, start).append(stripUrl(text.substring(start, end)))
+                copied = end
+                separator = text.indexOf(SCHEME_SEPARATOR, end)
+            } else {
+                separator = text.indexOf(SCHEME_SEPARATOR, separator + 1)
+            }
+        }
+        return result.append(text, copied, text.length).toString()
+    }
+
+    private fun isAsciiLetter(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z'
+
+    private fun isSchemeChar(c: Char): Boolean = isAsciiLetter(c) || c in '0'..'9' || c == '+' || c == '.' || c == '-'
+
+    private fun isUrlChar(c: Char): Boolean = c !in " \t\n\u000B\u000C\r\"'<>" && !Character.isSpaceChar(c)
 
     private fun stripUserInfo(url: String): String {
         val schemeSeparator = url.indexOf("://")

@@ -176,6 +176,24 @@ internal class ThreadBlockageServiceImplTest {
     }
 
     @Test
+    fun `completed intervals keep one copy of each stacktrace`() {
+        with(rule) {
+            createThreadBlockageInterval()
+            val samples = checkNotNull(stacktraceSampler.getThreadBlockageIntervals().single().samples)
+            val events = checkNotNull(service.snapshotSpans().single().events)
+            assertTrue(samples.isNotEmpty())
+            assertEquals(samples.size, events.size)
+            samples.zip(events).forEach { (sample, event) ->
+                assertNull(sample.threadSample?.lines)
+                assertSame(
+                    checkNotNull(sample.stacktrace),
+                    event.attributes?.single { it.key == ExceptionAttributes.EXCEPTION_STACKTRACE }?.data,
+                )
+            }
+        }
+    }
+
+    @Test
     fun `record only maps the in-progress interval once completed intervals are warmed`() {
         with(rule) {
             repeat(2) {

@@ -180,7 +180,8 @@ internal class ThreadBlockageSamplerTest {
         val interval = intervals.single()
         interval.samples?.forEach { sample ->
             sample.threadSample?.let { thread ->
-                val lines = checkNotNull(thread.lines)
+                assertNull(thread.lines)
+                val lines = checkNotNull(sample.stacktrace).split("\n")
                 assertEquals(5, lines.size)
                 assertTrue(thread.frameCount > lines.size)
             }

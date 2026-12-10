@@ -66,14 +66,8 @@ internal fun mapSampleToSpanEvent(sample: ThreadBlockageSample): SpanEvent {
         attrs.add(Attribute(JvmAttributes.JVM_THREAD_STATE, threadTrace.state.toString()))
         attrs.add(Attribute(EmbAnrAttributes.THREAD_PRIORITY, threadTrace.priority.toString()))
         attrs.add(Attribute(EmbAnrAttributes.FRAME_COUNT, threadTrace.frameCount.toString()))
-
-        threadTrace.lines?.let { lines ->
-            attrs.add(
-                Attribute(
-                    ExceptionAttributes.EXCEPTION_STACKTRACE,
-                    lines.joinToString("\n"),
-                ),
-            )
+        sample.stacktrace?.let {
+            attrs.add(Attribute(ExceptionAttributes.EXCEPTION_STACKTRACE, it))
         }
     }
     return SpanEvent(

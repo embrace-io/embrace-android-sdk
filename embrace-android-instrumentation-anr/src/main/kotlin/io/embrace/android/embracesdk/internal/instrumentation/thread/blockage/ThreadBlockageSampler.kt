@@ -111,7 +111,8 @@ class ThreadBlockageSampler(
 
             ThreadBlockageSample(
                 timestamp = it.sampleTimeMs,
-                threadSample = dedupe,
+                threadSample = dedupe?.copy(lines = null),
+                stacktrace = dedupe?.lines?.joinToString("\n"),
                 sampleOverheadMs = it.sampleOverheadMs,
                 code = when (current) {
                     null -> CODE_SAMPLE_LIMIT_REACHED

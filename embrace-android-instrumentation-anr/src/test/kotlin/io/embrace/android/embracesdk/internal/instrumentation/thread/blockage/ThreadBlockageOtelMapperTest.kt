@@ -13,6 +13,7 @@ import io.opentelemetry.kotlin.semconv.JvmAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -55,18 +56,21 @@ internal class ThreadBlockageOtelMapperTest {
         timestamp = FIRST_SAMPLE_MS,
         sampleOverheadMs = FIRST_SAMPLE_OVERHEAD_MS,
         threadSample = threadSample,
+        stacktrace = threadSample.lines?.joinToString("\n"),
     )
 
     private val secondSample = ThreadBlockageSample(
         timestamp = SECOND_SAMPLE_MS,
         sampleOverheadMs = SECOND_SAMPLE_OVERHEAD_MS,
         threadSample = threadSample,
+        stacktrace = threadSample.lines?.joinToString("\n"),
     )
 
     private val truncatedSecondSample = ThreadBlockageSample(
         timestamp = SECOND_SAMPLE_MS,
         sampleOverheadMs = SECOND_SAMPLE_OVERHEAD_MS,
         threadSample = truncatedThreadSample,
+        stacktrace = truncatedThreadSample.lines?.joinToString("\n"),
     )
 
     private val completedInterval = ThreadBlockageInterval(
@@ -213,8 +217,8 @@ internal class ThreadBlockageOtelMapperTest {
         assertEquals(thread.state.toString(), attrs.findAttribute(JvmAttributes.JVM_THREAD_STATE).data)
         assertEquals(thread.priority, attrs.findAttribute(EmbAnrAttributes.THREAD_PRIORITY).data?.toInt())
         assertEquals(thread.frameCount, attrs.findAttribute(EmbAnrAttributes.FRAME_COUNT).data?.toInt())
-        assertEquals(
-            thread.lines?.joinToString("\n"),
+        assertSame(
+            checkNotNull(sample.stacktrace),
             attrs.findAttribute(ExceptionAttributes.EXCEPTION_STACKTRACE).data,
         )
     }

@@ -13,9 +13,14 @@ data class ThreadBlockageSample(
     val timestamp: Long,
 
     /**
-     * All the information for threads that were captured during a sample
+     * Thread metadata captured during a sample. Frames live in [stacktrace], not [ThreadSample.lines].
      */
     val threadSample: ThreadSample?,
+
+    /**
+     * The newline-joined stack frames, shared with the mapped span event.
+     */
+    val stacktrace: String? = null,
 
     /**
      * The overhead in milliseconds associated with capturing thread traces for this sample

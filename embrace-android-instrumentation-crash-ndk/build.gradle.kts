@@ -21,6 +21,14 @@ android {
         //noinspection ChromeOsAbiSupport only set on CI to match the emulator ABI
         defaultConfig.ndk.abiFilters += it.split(",")
     }
+    // The native test library is only built for Debug (see CMakeLists.txt), so device tests run on debug.
+    testBuildType = "debug"
+    // Other modules only build release.
+    buildTypes.getByName("debug").matchingFallbacks += "release"
+}
+
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    variant.enable = true
 }
 
 dependencies {

@@ -85,6 +85,7 @@ class TestOtelStack(
         redactionFunction = createRedactionFunction(SensitiveKeysBehavior(configService.config.sensitiveKeys)),
         telemetryService = initServices.telemetryService,
         errorHandler = initServices.errorHandler,
+        stateLinkerProvider = { otelSdkConfig.spanStateLinker },
     )
 
     val spanService: SpanService by lazy {

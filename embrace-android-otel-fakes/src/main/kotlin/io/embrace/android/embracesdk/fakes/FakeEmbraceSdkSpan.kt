@@ -118,7 +118,7 @@ class FakeEmbraceSdkSpan(
             val timestamp = endTimeMs ?: fakeClock.now()
 
             // Create and end a real span using the original tracer to ensure it gets exported
-            otelSpanStartArgs?.startSpan(spanStartTimeMs ?: fakeClock.now())?.end(timestamp.millisToNanos())
+            otelSpanStartArgs?.startSpan(spanStartTimeMs ?: fakeClock.now(), stateNumber = 0)?.end(timestamp.millisToNanos())
 
             checkNotNull(sdkSpan).end(timestamp.millisToNanos())
 

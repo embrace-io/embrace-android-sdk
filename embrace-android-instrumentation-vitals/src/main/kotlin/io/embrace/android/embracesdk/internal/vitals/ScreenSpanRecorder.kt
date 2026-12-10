@@ -50,7 +50,7 @@ internal class ScreenSpanRecorder(
      */
     fun onStop(stop: ScreenStop) {
         val written = stop.writtenAttributes()
-        val attributes = LinkedHashMap<String, String>(written.size + 2)
+        val attributes = LinkedHashMap<String, Any>(written.size + 2)
         attributes[EmbScreenAttributes.EMB_SCREEN_ID] = screenId(stop.source, stop.screenId)
         attributes[EmbScreenAttributes.EMB_SCREEN_STOP_REASON] = stop.reason.value
         written.forEach { (key, value) ->

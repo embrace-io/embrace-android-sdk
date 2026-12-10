@@ -166,6 +166,7 @@ internal class VitalsDataSource(
             val responsiveness = InteractionResponsivenessCapture(
                 eventBus = args.eventBus,
                 emit = ::emitInteractionResponsivenessResult,
+                collector = collector,
                 blockThresholdMs = blockThresholdMs,
                 probeIntervalMs = MainThreadProbe.DEFAULT_PACE_MS,
                 reportMs = cfg.interactionResponsivenessReportMs,

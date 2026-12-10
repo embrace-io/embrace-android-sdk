@@ -132,20 +132,44 @@ internal class VitalsCollectorTest {
     }
 
     @Test
-    fun `a snapshot stamps every maximum with its totals, and a totals-only snapshot holds none`() {
+    fun `a snapshot stamps every maximum with its totals, totalsSince reads them, and a totals-only snapshot holds none`() {
         block(durationMs = 300L)
+        collector.onDispatchDelay(250L)
         val start = collector.snapshot()
         stuck(50) // 25ms of jank: 2 reference frames, rounded
         block(durationMs = 120L)
+        collector.onDispatchDelay(30L)
+        collector.onDispatchDelay(80L)
         val unstamped = collector.snapshotTotalsOnly()
 
-        assertEquals(2, collector.groupDroppedFramesMax.takeMax(start.worstGroupStamp))
-        assertEquals(50, collector.stuckRunMs.takeMax(start.longestStuckStamp))
-        assertEquals("the block before the start isn't counted", 120, collector.blockMs.takeMax(start.longestBlockStamp))
+        // the block and dispatch delay before the start aren't counted
+        val totals = collector.totalsSince(start)
+        assertEquals(2, totals.worstWindowDroppedFrames)
+        assertEquals(50, totals.longestStuckMs)
+        assertEquals(120, totals.longestBlockMs)
+        assertEquals(80, totals.longestDispatchDelayMs)
 
         assertEquals(VitalsSnapshot.NO_STAMP, unstamped.worstGroupStamp)
         assertEquals(VitalsSnapshot.NO_STAMP, unstamped.longestStuckStamp)
-        assertEquals("frees nothing", -1, collector.blockMs.takeMax(unstamped.longestBlockStamp))
+        assertEquals(VitalsSnapshot.NO_STAMP, unstamped.longestBlockStamp)
+        assertEquals(VitalsSnapshot.NO_STAMP, unstamped.longestDispatchDelayStamp)
+        val unstampedTotals = collector.totalsSince(unstamped)
+        assertEquals("reads as nothing", 0, unstampedTotals.longestBlockMs)
+        assertEquals(0, unstampedTotals.longestDispatchDelayMs)
+    }
+
+    @Test
+    fun `release frees a snapshot's stamps, so a later period's stamps still read`() {
+        val held = collector.snapshot()
+        repeat(MANY_PERIODS) {
+            collector.release(collector.snapshot())
+        }
+        block(durationMs = 120L)
+        collector.onDispatchDelay(40L)
+
+        val totals = collector.totalsSince(held)
+        assertEquals("the held snapshot's stamps weren't evicted", 120, totals.longestBlockMs)
+        assertEquals(40, totals.longestDispatchDelayMs)
     }
 
     @Test
@@ -301,6 +325,7 @@ internal class VitalsCollectorTest {
         worstGroupStamp = VitalsSnapshot.NO_STAMP,
         longestStuckStamp = VitalsSnapshot.NO_STAMP,
         longestBlockStamp = VitalsSnapshot.NO_STAMP,
+        longestDispatchDelayStamp = VitalsSnapshot.NO_STAMP,
     )
 
     /** The totals for a period with every total not given at 0. */
@@ -330,6 +355,10 @@ internal class VitalsCollectorTest {
         focalDurationMs = focalDurationMs,
         focalJankNanos = 0L,
         focalMomentDurations = focalMomentDurations,
+        worstWindowDroppedFrames = 0,
+        longestStuckMs = 0,
+        longestBlockMs = 0,
+        longestDispatchDelayMs = 0,
     )
 
     private fun durations(vararg durationsMs: Long) = noDurations.copy().apply { durationsMs.forEach(::record) }
@@ -350,6 +379,9 @@ internal class VitalsCollectorTest {
 
     private companion object {
         const val TEN_MINUTES_OF_FRAMES = 10 * 60 * 60
+
+        // well past a MaxBuffer's slots, so an unfreed stamp would evict the held one
+        const val MANY_PERIODS = 20
         const val SIXTY_HZ = 16_666_667L
     }
 }

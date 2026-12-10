@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.otel.logs
 
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
+import io.embrace.android.embracesdk.internal.otel.state.StemGuardedLogRecord
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecord
@@ -11,12 +12,13 @@ import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecord
  */
 internal class PrivateTelemetryFilteringLogRecordProcessor(
     private val delegate: LogRecordProcessor,
+    private val guardStateStem: Boolean,
     private val exportCheck: () -> Boolean,
 ) : LogRecordProcessor by delegate {
 
     override fun onEmit(log: ReadWriteLogRecord, context: Context) {
         if (exportCheck() && !log.attributes.containsKey(PrivateSpan.key)) {
-            delegate.onEmit(log, context)
+            delegate.onEmit(if (guardStateStem) StemGuardedLogRecord(log) else log, context)
         }
     }
 }

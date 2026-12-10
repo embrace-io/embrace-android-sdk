@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.payload.Log
+import io.embrace.android.embracesdk.internal.state.StateAttributes
 import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.otel.java.addJavaLogRecordExporter
 import io.embrace.android.embracesdk.otel.java.getJavaOpenTelemetry
@@ -122,7 +123,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
+                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog, loggedAtNanos = logTime)
             }
         )
     }
@@ -189,7 +190,7 @@ internal class ExternalOtelJavaLoggerTest(
                         expectedAttributes = mapOf("foo" to "bar"),
                     )
                 }
-                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog)
+                getSingleLogEnvelope().getLastLog().assertExpected(exportedOTelLog, loggedAtNanos = logTime)
             },
         )
     }
@@ -273,14 +274,16 @@ internal class ExternalOtelJavaLoggerTest(
         }
     }
 
-    private fun Log.assertExpected(expectedOtelJavaLogRecordData: OtelJavaLogRecordData) {
+    private fun Log.assertExpected(expectedOtelJavaLogRecordData: OtelJavaLogRecordData, loggedAtNanos: Long) {
         assertEquals(expectedOtelJavaLogRecordData.bodyValue?.value, body)
         assertEquals(expectedOtelJavaLogRecordData.timestampEpochNanos, timeUnixNano)
         assertEquals(expectedOtelJavaLogRecordData.spanContext.spanId, spanId ?: OtelJavaSpanContext.getInvalid().spanId)
         assertEquals(expectedOtelJavaLogRecordData.spanContext.traceId, traceId ?: OtelJavaSpanContext.getInvalid().traceId)
         assertEquals(expectedOtelJavaLogRecordData.severity?.severityNumber, severityNumber)
         assertEquals(expectedOtelJavaLogRecordData.severityText, severityText)
-        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap()
+        // Embrace's copy of a log that was given a time also says when the SDK handled it
+        val expectedAttributes = expectedOtelJavaLogRecordData.attributes.toStringMap() +
+            (StateAttributes.OBSERVED_TIME to loggedAtNanos.toString())
         checkNotNull(attributes).forEach { attr ->
             assertEquals(expectedAttributes[attr.key], attr.data)
         }

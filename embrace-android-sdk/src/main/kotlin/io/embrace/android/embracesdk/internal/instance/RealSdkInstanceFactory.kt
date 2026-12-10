@@ -97,6 +97,7 @@ import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleT
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
 import io.embrace.android.embracesdk.internal.spans.TracingApiDelegate
 import io.embrace.android.embracesdk.internal.state.recorder.StateRecorder
+import io.embrace.android.embracesdk.internal.state.snapshot.StateSnapshots
 import io.embrace.android.embracesdk.internal.storage.EmbraceStorageService
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.StatFsAvailabilityChecker
@@ -158,6 +159,9 @@ internal fun createRealSdkInstance(
     lateinit var embraceSpanFactory: EmbraceSpanFactory
     lateinit var sessionOrchestrator: SessionOrchestrator
 
+    // null until the recorder of state is created, and for good where state is not journaled
+    var stateSnapshots: StateSnapshots? = null
+
     val startupClassifier = init(name = "startup-classifier", recordDuration = true) {
         StartupClassifierImpl()
     }
@@ -203,10 +207,30 @@ internal fun createRealSdkInstance(
                     sessionIdsProvider = otelSignalContext::getSessionIdsProvider,
                     userIdProvider = otelSignalContext::getUserId,
                     eventMetadataProvider = otelSignalContext::getEventMetadata,
+                    clock = clock,
+                    stateSnapshotsProvider = { stateSnapshots },
+                    configuredStateRendering = configService.config.appState.rendering,
                 )
             }
         }
     }
+
+    // whether state is journaled is settled here, a single time, so that one process never records state both ways.
+    // The recorder is made before anything is built that stamps a log or a span from it
+    val stateRecorder: StateRecorder? = init("state-recorder") {
+        if (configService.isStateJournalEnabled()) {
+            StateRecorder(
+                clock = clock,
+                processIdentifier = { otelSdkConfig.value.processIdentifier },
+                telemetry = telemetryService,
+                replay = null,
+                globalChangeLimit = StateRecorder.GLOBAL_CHANGE_LIMIT,
+            )
+        } else {
+            null
+        }
+    }
+    stateSnapshots = stateRecorder
 
     val otelSdkWrapper = lazy {
         EmbTrace.trace("otel-sdk-wrapper-init") {
@@ -304,21 +328,8 @@ internal fun createRealSdkInstance(
 
     val activityLifecycleRelay = ActivityLifecycleRelay(appContext as Application, eventBus, errorHandler)
 
-    // the switch is read once, here: a process records state one way from its start to its end. The recorder
-    // listens from now on, ahead of every data source's first capture
-    val stateRecorder: StateRecorder? = init("state-recorder") {
-        if (configService.isStateJournalEnabled()) {
-            StateRecorder(
-                clock = clock,
-                processIdentifier = { otelSdkConfig.value.processIdentifier },
-                telemetry = telemetryService,
-                replay = null,
-                globalChangeLimit = StateRecorder.GLOBAL_CHANGE_LIMIT,
-            ).also { it.listenOn(eventBus) }
-        } else {
-            null
-        }
-    }
+    // the recorder listens from now on, ahead of every data source's first capture
+    stateRecorder?.listenOn(eventBus)
 
     val appVersionStartupCounter: Int by lazy {
         EmbTrace.trace("app-version-startup-counter-init") {

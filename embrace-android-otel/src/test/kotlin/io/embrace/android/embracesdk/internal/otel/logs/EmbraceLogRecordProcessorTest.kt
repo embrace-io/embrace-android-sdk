@@ -2,21 +2,30 @@
 
 package io.embrace.android.embracesdk.internal.otel.logs
 
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
+import io.embrace.android.embracesdk.fakes.FakeStateSnapshots
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
+import io.embrace.android.embracesdk.internal.otel.state.AppReceiversOnly
+import io.embrace.android.embracesdk.internal.otel.state.LogStamper
+import io.embrace.android.embracesdk.internal.state.StateAttributes
+import io.embrace.android.embracesdk.internal.state.model.StateValue
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.export.OperationResultCode
+import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.semconv.LogAttributes
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -32,6 +41,7 @@ internal class EmbraceLogRecordProcessorTest {
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA },
             logRecordExporter = logRecordExporter,
+            stamper = LogStamper(clock = FakeClock(), stateSnapshots = null, stampRecords = false),
         )
     }
 
@@ -70,11 +80,84 @@ internal class EmbraceLogRecordProcessorTest {
     }
 
     @Test
+    fun `a log with nothing to stamp is exported as it always was`() {
+        val log = FakeReadWriteLogRecord()
+        processor.onEmit(log)
+
+        assertEquals(listOf<LogRecordData>(log), logRecordExporter.exportedLogs)
+        assertTrue(logRecordExporter.embraceCopies.isEmpty())
+    }
+
+    @Test
+    fun `the stored copy gets the packed form and the record gets the plain form only afterwards`() {
+        val log = FakeReadWriteLogRecord().apply { setStringAttribute("custom", "attr") }
+        journaledProcessor(stampRecords = true).onEmit(log)
+
+        val embraceCopy = logRecordExporter.embraceCopies.single().attributes.orEmpty().associate { it.key to it.data }
+        assertEquals("network=wifi", embraceCopy[StateAttributes.PACKED])
+        assertEquals("3", embraceCopy[StateAttributes.SEQUENCE])
+        assertEquals("attr", embraceCopy["custom"])
+        assertEquals("foo", embraceCopy[SESSION_ATTRIBUTE_NAME])
+        assertFalse(embraceCopy.containsKey(StateAttributes.VALUE_PREFIX + "network"))
+
+        assertSame(log, logRecordExporter.exportedLogs.single())
+        assertEquals("wifi", log.attributes[StateAttributes.VALUE_PREFIX + "network"])
+        assertEquals(3L, log.attributes[StateAttributes.SEQUENCE])
+        assertFalse(log.attributes.containsKey(StateAttributes.PACKED))
+    }
+
+    @Test
+    fun `the record gets no plain form where nothing of the app's receives logs`() {
+        val log = FakeReadWriteLogRecord()
+        journaledProcessor(stampRecords = false).onEmit(log)
+
+        assertEquals(1, logRecordExporter.embraceCopies.size)
+        assertFalse(log.attributes.containsKey(StateAttributes.SEQUENCE))
+    }
+
+    @Test
+    fun `what an app sets under the stem reaches neither the stored copy nor the record`() {
+        val forgedKey = StateAttributes.STEM + "forged"
+        val log = FakeReadWriteLogRecord().apply {
+            setStringAttribute(forgedKey, "app")
+            setStringAttribute(StateAttributes.PACKED, "app")
+        }
+        journaledProcessor(stampRecords = true).onEmit(log)
+
+        val embraceCopy = logRecordExporter.embraceCopies.single().attributes.orEmpty().associate { it.key to it.data }
+        assertFalse(embraceCopy.containsKey(forgedKey))
+        assertEquals("network=wifi", embraceCopy[StateAttributes.PACKED])
+        assertFalse(log.attributes.containsKey(forgedKey))
+        assertFalse(log.attributes.containsKey(StateAttributes.PACKED))
+    }
+
+    @Test
+    fun `a record made for the app's receivers alone gets a record id and nothing of the session or of state`() {
+        val log = FakeReadWriteLogRecord(eventName = "for-the-app")
+        journaledProcessor(stampRecords = true).onEmit(log, AppReceiversOnly.CONTEXT)
+
+        assertSame(log, logRecordExporter.appOnlyLogs.single())
+        assertTrue(logRecordExporter.exportedLogs.isEmpty())
+        assertTrue(logRecordExporter.embraceCopies.isEmpty())
+        assertEquals(setOf(LogAttributes.LOG_RECORD_UID), log.attributes.keys)
+    }
+
+    @Test
+    fun `an app's record with the same event name as one made for the app's receivers is stored as any other`() {
+        val log = FakeReadWriteLogRecord(eventName = StateAttributes.CHANGE_EVENT_NAME)
+        journaledProcessor(stampRecords = true).onEmit(log)
+
+        assertTrue(logRecordExporter.appOnlyLogs.isEmpty())
+        assertEquals(1, logRecordExporter.embraceCopies.size)
+    }
+
+    @Test
     fun `an experiment records attribute value on logs that are not native crashes is erased if set`() {
         val noExperimentsProcessor = EmbraceLogRecordProcessor(
             uuidSource = TestUuidSource(),
             metadataProvider = { METADATA - EmbCommonAttributes.EMB_EXPERIMENTS },
             logRecordExporter = logRecordExporter,
+            stamper = LogStamper(clock = FakeClock(), stateSnapshots = null, stampRecords = false),
         )
         val log = FakeReadWriteLogRecord().apply {
             setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoofed")
@@ -190,6 +273,19 @@ internal class EmbraceLogRecordProcessorTest {
         assertEquals(OperationResultCode.Success, result)
         assertEquals(1, logRecordExporter.forceFlushCount)
     }
+
+    private fun journaledProcessor(stampRecords: Boolean) = EmbraceLogRecordProcessor(
+        uuidSource = TestUuidSource(),
+        metadataProvider = { METADATA },
+        logRecordExporter = logRecordExporter,
+        stamper = LogStamper(
+            clock = FakeClock(),
+            stateSnapshots = FakeStateSnapshots(
+                FakeStateSnapshots.snapshotOf(3, "network" to StateValue.of("wifi", generated = false)),
+            ),
+            stampRecords = stampRecords,
+        ),
+    )
 
     private fun EmbraceLogRecordProcessor.onEmit(log: FakeReadWriteLogRecord) =
         onEmit(log, currentContext())

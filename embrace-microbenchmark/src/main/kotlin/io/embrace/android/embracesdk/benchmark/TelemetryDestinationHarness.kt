@@ -27,6 +27,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.SpanServiceImpl
+import io.embrace.android.embracesdk.internal.state.snapshot.StateSnapshots
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.UuidSource
@@ -39,6 +40,7 @@ import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
 internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
+    stateSnapshots: StateSnapshots? = null,
 ) {
 
     private val initServices = TestInitServices(clock)
@@ -63,6 +65,9 @@ internal class TelemetryDestinationHarness(
                 systemInfo = initServices.systemInfo,
                 uuidSource = initServices.uuidSource,
                 errorHandler = initServices.errorHandler,
+                clock = initServices.clock,
+                stateSnapshotsProvider = { stateSnapshots },
+                configuredStateRendering = configService.config.appState.rendering,
             ),
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,

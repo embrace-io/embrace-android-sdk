@@ -13,5 +13,5 @@ and `127.0.0.1`. The build generates them (the `generateFakeBackendTls` task), a
 in this module's resources, read by `bundledFakeBackendTls()`, and offers them as the `fakeBackendTlsElements`
 configuration, for a benchmarked app to trust the root for `localhost` alone.
 
-It depends on no module of the SDK, and its build file uses none of `buildSrc`'s convention plugins, so that a build
+It depends on no module of the SDK, and its build file uses none of `build-logic`'s convention plugins, so that a build
 outside this one can include it as well.

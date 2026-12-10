@@ -1,12 +1,12 @@
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 
 plugins {
-    kotlin("jvm") apply false
+    // puts build-logic, and the Gradle plugins it depends on, on the root classpath that every project inherits
+    id("embrace-common-conventions") apply false
     alias(libs.plugins.google.ksp) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
-    id("com.android.library") apply false
-    id("org.jetbrains.dokka")
+    alias(libs.plugins.dokka)
 }
 
 group = "io.embrace"
@@ -50,6 +50,7 @@ tasks.register("verify") {
     description = "Runs static analysis and unit tests, with one Gradle plugin integration test as a sanity check."
     val pluginIntegrationTests = ":embrace-gradle-plugin-integration-tests"
     dependsOn(subprojects.filter { it.path != pluginIntegrationTests }.map { "${it.path}:check" })
+    dependsOn(gradle.includedBuild("build-logic").task(":check"))
     dependsOn("$pluginIntegrationTests:detekt", "$pluginIntegrationTests:validatePlugins", "$pluginIntegrationTests:sanityTest")
 }
 

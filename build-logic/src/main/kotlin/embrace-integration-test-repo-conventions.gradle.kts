@@ -3,7 +3,7 @@ plugins {
 }
 
 check(path in integrationTestPublishedProjects) {
-    "$path publishes artifacts, so it must be added to integrationTestPublishedProjects in buildSrc."
+    "$path publishes artifacts, so it must be added to integrationTestPublishedProjects in build-logic."
 }
 
 val integrationRepoDir = isolated.rootProject.projectDirectory.dir(INTEGRATION_TEST_REPO_PATH)

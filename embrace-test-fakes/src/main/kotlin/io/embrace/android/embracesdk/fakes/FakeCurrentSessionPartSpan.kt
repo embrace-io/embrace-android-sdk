@@ -5,7 +5,6 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.ErrorCode
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -65,7 +64,7 @@ class FakeCurrentSessionPartSpan(
         return payload
     }
 
-    override fun canStartNewSpan(parent: EmbraceSpan?, internal: Boolean, type: EmbType): Boolean {
+    override fun canStartNewSpan(internal: Boolean, type: EmbType): Boolean {
         return true
     }
 

@@ -62,7 +62,7 @@ internal class SpanStartDslTest(
         spanService = SpanServiceImpl(
             spanRepository = spanRepository,
             dataValidator = DataValidator(telemetryService = FakeInternalTelemetryService()),
-            canStartNewSpan = { _, _, _ -> true },
+            canStartNewSpan = { _, _ -> true },
             embraceSpanFactory = EmbraceSpanFactoryImpl(
                 openTelemetryClock = otelClock,
                 spanRepository = spanRepository,

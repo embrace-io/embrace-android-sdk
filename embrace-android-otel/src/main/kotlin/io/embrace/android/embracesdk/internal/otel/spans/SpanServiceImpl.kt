@@ -22,7 +22,7 @@ import io.opentelemetry.kotlin.tracing.Tracer
 class SpanServiceImpl(
     private val spanRepository: SpanRepository,
     private val dataValidator: DataValidator,
-    private val canStartNewSpan: (parentSpan: EmbraceSpan?, internal: Boolean, type: EmbType) -> Boolean,
+    private val canStartNewSpan: (internal: Boolean, type: EmbType) -> Boolean,
     private val embraceSpanFactory: EmbraceSpanFactory,
     private val tracer: Tracer,
     private val openTelemetry: OpenTelemetry,
@@ -37,7 +37,8 @@ class SpanServiceImpl(
         autoTerminationMode: AutoTerminationMode,
         startAction: (SpanStartDsl.() -> Unit)?,
     ): EmbraceSdkSpan {
-        return if (name.isNotBlank() && canStartNewSpan(parent as? EmbraceSpan, internal, type)) {
+        val resolvedParent = parent.resolveParent()
+        return if (name.isNotBlank() && canStartSpan(resolvedParent as? EmbraceSpan, internal, type)) {
             embraceSpanFactory.create(
                 OtelSpanStartArgs(
                     name = dataValidator.truncateName(name, internal),
@@ -46,7 +47,7 @@ class SpanServiceImpl(
                     private = private,
                     tracer = tracer,
                     autoTerminationMode = autoTerminationMode,
-                    parentCtx = parent.toParentContext(),
+                    parentCtx = resolvedParent.toParentContext(),
                     openTelemetry = openTelemetry,
                     startAction = startAction,
                 ),
@@ -59,7 +60,7 @@ class SpanServiceImpl(
     override fun createSpan(otelSpanStartArgs: OtelSpanStartArgs): EmbraceSdkSpan {
         return if (
             otelSpanStartArgs.initialSpanName.isNotBlank() &&
-            canStartNewSpan(
+            canStartSpan(
                 otelSpanStartArgs.parentContext.getEmbraceSpan(),
                 otelSpanStartArgs.internal,
                 otelSpanStartArgs.type,
@@ -148,7 +149,8 @@ class SpanServiceImpl(
         val validEvents = dataValidator.truncateEvents(events, internal)
         val validAttributes = dataValidator.truncateAttributes(attributes, internal)
 
-        if (canStartNewSpan(parent as? EmbraceSpan, internal, type)) {
+        val resolvedParent = parent.resolveParent()
+        if (canStartSpan(resolvedParent as? EmbraceSpan, internal, type)) {
             val newSpan = embraceSpanFactory.create(
                 OtelSpanStartArgs(
                     name = validName,
@@ -156,7 +158,7 @@ class SpanServiceImpl(
                     internal = internal,
                     private = private,
                     tracer = tracer,
-                    parentCtx = parent.toParentContext(),
+                    parentCtx = resolvedParent.toParentContext(),
                     openTelemetry = openTelemetry,
                 ),
             )
@@ -176,6 +178,25 @@ class SpanServiceImpl(
     }
 
     override fun getSpan(spanId: String): EmbraceSpan? = spanRepository.getEmbraceSpan(spanId = spanId)
+
+    /**
+     * Resolves the parent a caller supplied:
+     * - an [EmbraceSpan], or the [SpanContext] of a span this SDK tracks, resolves to that span, so the new span gets it as its
+     *   [EmbraceSpan.parent] and [canStartSpan] applies the rule that the parent must have started.
+     * - a valid [SpanContext] of a span this SDK doesn't track, such as a remote one, is used as is.
+     * - an invalid [SpanContext] resolves to null, so the new span is a root.
+     */
+    private fun SpanContext?.resolveParent(): SpanContext? = when {
+        this == null || this is EmbraceSpan -> this
+        else -> spanRepository.getEmbraceSpan(spanId) ?: takeIf { it.isValid }
+    }
+
+    /**
+     * An Embrace parent must have started. That is checked first because [canStartNewSpan] counts the span towards the session part
+     * limits once it returns true.
+     */
+    private fun canStartSpan(parent: EmbraceSpan?, internal: Boolean, type: EmbType): Boolean =
+        (parent == null || parent.spanContext.isValid) && canStartNewSpan(internal, type)
 
     private fun SpanContext?.toParentContext(): Context? = when (this) {
         null -> null

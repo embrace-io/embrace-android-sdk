@@ -137,19 +137,9 @@ internal class CurrentSessionPartSpanImplTests(
     }
 
     @Test
-    fun `cannot create child if parent not started`() {
-        assertFalse(currentSessionPartSpan.canStartNewSpan(FakeEmbraceSdkSpan(), false, EmbType.Performance.Default))
-    }
-
-    @Test
-    fun `can create child if parent has stopped`() {
-        assertTrue(currentSessionPartSpan.canStartNewSpan(FakeEmbraceSdkSpan.stopped(), false, EmbType.Performance.Default))
-    }
-
-    @Test
     fun `after ending session with app termination, spans cannot be recorded`() {
         currentSessionPartSpan.endSession(true, AppTerminationCause.UserTermination)
-        assertFalse(currentSessionPartSpan.canStartNewSpan(null, true, EmbType.Performance.Default))
+        assertFalse(currentSessionPartSpan.canStartNewSpan(true, EmbType.Performance.Default))
     }
 
     @Test
@@ -1063,13 +1053,13 @@ internal class CurrentSessionPartSpanImplTests(
 
     private fun CurrentSessionPartSpan.assertNoSessionPartSpan() {
         assertEquals("", getId())
-        assertFalse(canStartNewSpan(parent = null, internal = true, type = EmbType.Performance.Default))
+        assertFalse(canStartNewSpan(internal = true, type = EmbType.Performance.Default))
         assertTrue(endSession(true).isEmpty())
     }
 
     private fun CurrentSessionPartSpan.assertSessionPartSpan() {
         assertTrue(getId().isNotBlank())
-        assertTrue(canStartNewSpan(parent = null, internal = true, type = EmbType.Performance.Default))
+        assertTrue(canStartNewSpan(internal = true, type = EmbType.Performance.Default))
     }
 
     /**

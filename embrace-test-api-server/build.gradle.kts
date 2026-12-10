@@ -15,7 +15,7 @@ plugins {
 }
 
 // both builds would otherwise share this directory's build/, and one build's outputs would be the other's stale ones
-layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("test-api-server"))
+layout.buildDirectory.set(isolated.rootProject.projectDirectory.dir("build/test-api-server"))
 
 java {
     sourceCompatibility = JavaVersion.VERSION_11

@@ -14,7 +14,7 @@ plugins {
 }
 
 // both builds would otherwise share this directory's build/, and one build's outputs would be the other's stale ones
-layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("benchmark-endpoint"))
+layout.buildDirectory.set(isolated.rootProject.projectDirectory.dir("build/benchmark-endpoint"))
 
 android {
     namespace = "io.embrace.android.embracesdk.benchmark.endpoint"

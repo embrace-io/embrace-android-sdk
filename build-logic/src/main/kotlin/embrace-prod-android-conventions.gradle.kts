@@ -43,7 +43,7 @@ dependencies {
     add("lintChecks", project(":embrace-lint"))
 }
 
-// Kover is only applied on CI by the root project
+// Kover is only applied on CI, by EmbraceCommonConventionsPlugin
 pluginManager.withPlugin("org.jetbrains.kotlinx.kover") {
     configure<KoverProjectExtension> {
         currentProject {

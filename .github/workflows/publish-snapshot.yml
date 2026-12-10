@@ -61,4 +61,4 @@ jobs:
 
       - name: Publish to Maven Central
         run: |
-          ./gradlew publishToMavenCentral --no-configuration-cache --stacktrace --warn
+          ./gradlew publishToMavenCentral --no-configuration-cache -Dorg.gradle.isolated-projects=false --stacktrace --warn

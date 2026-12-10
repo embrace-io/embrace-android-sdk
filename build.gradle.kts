@@ -12,28 +12,12 @@ plugins {
 group = "io.embrace"
 version = project.version
 
-// Kover instruments every class in every test JVM, so it is only applied on CI where coverage is reported.
-val koverEnabled = providers.environmentVariable("CI").isPresent
-val koverIgnoreList = listOf(
-    "embrace-lint",
-    "embrace-perfetto-analysis",
-    "embrace-analysis-cli",
-    "embrace-microbenchmark",
-    "embrace-macrobenchmark",
-    "embrace-macrobenchmark-app",
-    "embrace-benchmark-common",
-    "embrace-benchmark-endpoint",
-    "embrace-apk-size",
-)
-
-fun Project.hasCoverage() = !name.contains("-test") && !name.contains("-fakes") && !koverIgnoreList.contains(name)
+val koverEnabled = koverEnabled()
+val coveredProjects = subprojects.filter { it.hasCoverage() }.map { it.path }
 
 if (koverEnabled) {
     apply(plugin = "org.jetbrains.kotlinx.kover")
     configure<KoverProjectExtension> {
-        merge {
-            subprojects { project -> project.hasCoverage() }
-        }
         reports {
             filters {
                 excludes {
@@ -42,6 +26,9 @@ if (koverEnabled) {
                 }
             }
         }
+    }
+    dependencies {
+        coveredProjects.forEach { "kover"(project(it)) }
     }
 }
 
@@ -60,7 +47,7 @@ tasks.register("ciBuild") {
     dependsOn(":build", subprojects.map { "${it.path}:build" })
     if (koverEnabled) {
         dependsOn(":koverXmlReport")
-        dependsOn(subprojects.filter { it.hasCoverage() }.map { "${it.path}:koverXmlReport" })
+        dependsOn(coveredProjects.map { "$it:koverXmlReport" })
     }
     dependsOn(
         ":embrace-microbenchmark:compileReleaseAndroidTestKotlin",

@@ -145,7 +145,7 @@ abstract class GenerateExpectedNamesTask : DefaultTask() {
     }
 }
 
-val root = rootProject.layout.projectDirectory
+val root = isolated.rootProject.projectDirectory
 val generateExpectedNames = tasks.register<GenerateExpectedNamesTask>("generateExpectedNames") {
     serviceFiles.from(
         root.asFileTree.matching {

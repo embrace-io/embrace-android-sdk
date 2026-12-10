@@ -15,9 +15,11 @@ fun MavenPublishBaseExtension.configureIntegrationPublish(project: Project) {
     }
     configureBasedOnAppliedPlugins(javadocJar = JavadocJar.None(), sourcesJar = SourcesJar.None())
 
-    // fail loudly if a Maven Central publish is reached indirectly
+    // fail loudly if a Maven Central publish is reached indirectly. Asks only about this project's own tasks, as
+    // Isolated Projects forbids reading tasks other projects created.
     project.gradle.taskGraph.whenReady {
-        if (allTasks.any { it.project == project && it.name.contains("MavenCentral") }) {
+        val mavenCentralTasks = project.tasks.names.filter { it.contains("MavenCentral") }
+        if (mavenCentralTasks.any { hasTask("${project.path}:$it") }) {
             throw GradleException("Pass -PfullPublish when publishing to Maven Central")
         }
     }

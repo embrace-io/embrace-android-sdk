@@ -1085,6 +1085,33 @@ internal class SessionPartWriterImplTest {
     }
 
     @Test
+    fun `a span whose snapshot throws when a session part starts does not stop the other spans being written`() {
+        val writer = createWriter()
+        val broken = inFlightSpan("broken").apply { snapshotFailure = IllegalStateException("bad attribute") }
+        inFlightSpans = listOf(broken, inFlightSpan("network-request"))
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+
+        assertEquals(listOf("network-request"), inFlightSpanNamesIn(SESSION_PART_ID))
+        assertSdkErrors("SpanSnapshotsWriteFail")
+    }
+
+    @Test
+    fun `a span whose snapshot throws does not stop the other changed spans being written`() {
+        val writer = createWriter()
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        val broken = inFlightSpan("broken").apply { snapshotFailure = IllegalStateException("bad attribute") }
+        val viewLoad = inFlightSpan("view-load")
+        inFlightSpans = listOf(broken, viewLoad)
+        writer.onSpanSnapshotChanged(broken)
+        writer.onSpanSnapshotChanged(viewLoad)
+
+        assertEquals(listOf("view-load"), inFlightSpanNamesIn(SESSION_PART_ID))
+        assertSdkErrors("SpanSnapshotsWriteFail")
+    }
+
+    @Test
     fun `a span snapshot change is appended to the spans already logged`() {
         val writer = createWriter()
         inFlightSpans = listOf(inFlightSpan("network-request"))

@@ -423,7 +423,9 @@ class SessionPartWriterImpl(
 
         fun snapshotsOf(spans: List<EmbraceSdkSpan>): List<Span> =
             spans.filter { it.spanId == sessionSpanId || !it.isSessionSpan() }
-                .mapNotNull(EmbraceSdkSpan::snapshot)
+                .mapNotNull { span ->
+                    errorHandler.guardSdkCode(SdkErrorType.SpanSnapshotsWriteFail, null) { span.snapshot() }
+                }
 
         private fun EmbraceSdkSpan.isSessionSpan(): Boolean = hasEmbraceAttribute(EmbType.Ux.Session)
 

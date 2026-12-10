@@ -11,6 +11,7 @@ plugins {
 android {
     compileSdk = project.findVersion("compileSdk").toInt()
     defaultConfig.minSdk = project.findVersion("minSdk").toInt()
+    testBuildType = "release"
     val javaVersion = JavaVersion.VERSION_11
 
     compileOptions {
@@ -80,6 +81,10 @@ android {
             }
         }
     }
+}
+
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    variant.enable = false
 }
 
 // skip empty androidTest APKs for modules that don't have device tests.

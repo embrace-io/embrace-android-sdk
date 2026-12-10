@@ -25,6 +25,8 @@ import io.embrace.android.embracesdk.internal.arch.InstrumentationProvider
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.BuildInfo
 import io.embrace.android.embracesdk.internal.config.ConfigService
+import io.embrace.android.embracesdk.internal.config.resolved.AppStateConfig
+import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageServiceImpl
 import io.embrace.android.embracesdk.internal.storage.SdkDir
@@ -137,6 +139,17 @@ internal class EmbraceSetupInterface(
     var superiorStorageSystemEnabled: Boolean = false
 
     /**
+     * How the app asks to be shown state, as its config file would say, or null to leave it unset.
+     */
+    var stateRendering: String? = null
+
+    /**
+     * Whether the app under test has a span exporter and a log exporter of its own, which the test rule adds for it.
+     */
+    var appExportsSpans: Boolean = true
+    var appExportsLogs: Boolean = true
+
+    /**
      * When set, the SDK's start throws this partway through, as the session orchestrator starts.
      */
     var startFailure: Throwable? = null
@@ -206,7 +219,8 @@ internal class EmbraceSetupInterface(
                 workerThreadPoolSupplier = { workerThreadPool },
                 configServiceSupplier = { preStartServices, instrumentedConfig, serializer, okHttpClient, workerThreadPool, persistedConfig ->
                     DecoratedConfigService(
-                        createConfigService(preStartServices, instrumentedConfig, serializer, okHttpClient, workerThreadPool, persistedConfig)
+                        createConfigService(preStartServices, instrumentedConfig, serializer, okHttpClient, workerThreadPool, persistedConfig),
+                        stateRendering,
                     ).also { services.configService = it }
                 },
                 superiorStorageSystemEnabled = superiorStorageSystemEnabled,
@@ -560,7 +574,42 @@ internal class EmbraceSetupInterface(
         override fun start() = throw failure
     }
 
-    private class DecoratedConfigService(private val impl: ConfigService) : ConfigService by impl {
+    private class DecoratedConfigService(
+        private val impl: ConfigService,
+        private val stateRendering: String?,
+    ) : ConfigService by impl {
+
+        /**
+         * The real config, with the app's choice of how it is shown state in place of the one built into the SDK.
+         */
+        override val config: EmbraceConfig by lazy {
+            val real = impl.config
+            if (stateRendering == null) {
+                real
+            } else {
+                EmbraceConfig(
+                    breadcrumb = { real.breadcrumb },
+                    persistence = { real.persistence },
+                    threadBlockage = { real.threadBlockage },
+                    aei = { real.aei },
+                    log = { real.log },
+                    experiment = { real.experiment },
+                    vitals = { real.vitals },
+                    sdkMode = { real.sdkMode },
+                    backgroundActivity = { real.backgroundActivity },
+                    autoDataCapture = { real.autoDataCapture },
+                    dataCaptureEvent = { real.dataCaptureEvent },
+                    sensitiveKeys = { real.sensitiveKeys },
+                    appState = {
+                        AppStateConfig(
+                            journalRolloutEnabled = { real.appState.journalRolloutEnabled },
+                            rendering = { stateRendering },
+                        )
+                    },
+                )
+            }
+        }
+
         override val buildInfo: BuildInfo = BuildInfo(
             "fakeBuildId",
             "fakeBuildType",

@@ -23,7 +23,7 @@ object EmbInteractionResponsivenessAttributes {
     const val INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS: String = "interaction_responsiveness.block_threshold_ms"
 
     /**
-     * Delay between the opening touch-down's event time and the app processing it, in milliseconds. Absent when a move opened the focal moment.
+     * The longest delay between a touch-down that opened a focal moment in the interval, such as a focal moment or a screen, and the app processing it, in milliseconds. Absent when no touch-down opened one, such as when a move opened the focal moment.
      */
     @ExperimentalSemconv
     const val INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS: String = "interaction_responsiveness.dispatch_delay_ms"

@@ -26,27 +26,44 @@ internal class ScreenVitalsWriterTest {
     private val navigationScreen = Any()
 
     @Test
-    fun `a stop writes only what happened since its own start`() {
-        frame(jankNanos = 100.ms, expectedFrames = 7) // before the screen
+    fun `a stop writes every vital since its own start, each with its type`() {
+        // before the screen: none of it counts
+        frame(jankNanos = 100.ms, expectedFrames = 7, stuckNanos = 100.ms)
+        block(durationMs = 300L)
+        collector.onDispatchDelay(250L)
         moment(FocalOutcome.Settled, durationMs = 100L, reported = false)
         start(activityScreen)
 
-        frame(jankNanos = 0L, expectedFrames = 1)
+        frame(jankNanos = 0L, expectedFrames = 1) // ends the stuck run from before the screen
         eventBus.emit(FocalMomentStart.KEY, FocalMomentStart(0L, 0L, FocalMomentStart.NO_INPUT, FocalMomentStart.NO_INPUT))
-        frame(jankNanos = 50.ms, expectedFrames = 4)
+        collector.onDispatchDelay(30L)
+        // two seconds after the janky frame before the screen, so it's in a group of its own
+        frame(jankNanos = 50.ms, expectedFrames = 4, stuckNanos = 50.ms, vsyncNanos = 2_000.ms)
+        block(durationMs = 120L)
         endMoment(FocalOutcome.Interrupted, durationMs = 300L, reported = true)
         moment(FocalOutcome.Timeout, durationMs = 6_000L, reported = false)
+        moment(FocalOutcome.Settled, durationMs = 200L, reported = false)
 
         assertEquals(
             mapOf(
-                EmbScreenVitalsAttributes.SMOOTHNESS_DROPPED_FRAMES to "3",
-                EmbScreenVitalsAttributes.SMOOTHNESS_EXPECTED_FRAMES to "5",
-                EmbScreenVitalsAttributes.SMOOTHNESS_INTERRUPTED_FOCAL_MOMENTS to "1",
-                EmbScreenVitalsAttributes.SMOOTHNESS_TIMEOUT_FOCAL_MOMENTS to "1",
-                EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS to "1",
-                EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_NORMALIZED_DROPPED_FRAMES to focalFrames(50.ms),
-                EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_DURATION_MS to "6300",
-                EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS to "0,1,0,0,0,1",
+                // the vitals any period has
+                EmbScreenVitalsAttributes.SMOOTHNESS_DROPPED_FRAMES to 3L,
+                EmbScreenVitalsAttributes.SMOOTHNESS_EXPECTED_FRAMES to 5L,
+                EmbScreenVitalsAttributes.SMOOTHNESS_NORMALIZED_DROPPED_FRAMES to referenceFrames(50.ms),
+                EmbScreenVitalsAttributes.SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES to 3L,
+                EmbScreenVitalsAttributes.SMOOTHNESS_LONGEST_STUCK_MS to 50L,
+                EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS to 120L,
+                EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT to 1L,
+                EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS to 120L,
+                EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS to 30L,
+                // the screen's focal moments
+                EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS to 1L,
+                EmbScreenVitalsAttributes.SMOOTHNESS_INTERRUPTED_FOCAL_MOMENTS to 1L,
+                EmbScreenVitalsAttributes.SMOOTHNESS_TIMEOUT_FOCAL_MOMENTS to 1L,
+                EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS to 2L,
+                EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_NORMALIZED_DROPPED_FRAMES to referenceFrames(50.ms),
+                EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_DURATION_MS to 6_500L,
+                EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS to "1,1,0,0,0,1",
             ),
             stop(activityScreen),
         )
@@ -59,8 +76,8 @@ internal class ScreenVitalsWriterTest {
         start(navigationScreen, ScreenSource.Navigation)
         frame(jankNanos = 0L, expectedFrames = 1)
 
-        assertEquals("1", stop(navigationScreen, ScreenSource.Navigation)[EmbScreenVitalsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
-        assertEquals("2", stop(activityScreen)[EmbScreenVitalsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+        assertEquals(1L, stop(navigationScreen, ScreenSource.Navigation)[EmbScreenVitalsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+        assertEquals(2L, stop(activityScreen)[EmbScreenVitalsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
     }
 
     @Test
@@ -88,10 +105,10 @@ internal class ScreenVitalsWriterTest {
         block(durationMs = 80L)
 
         val written = stop(activityScreen)
-        assertEquals("50", written[EmbScreenVitalsAttributes.SMOOTHNESS_LONGEST_STUCK_MS])
-        assertEquals("120", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
-        assertEquals("200", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
-        assertEquals("2", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
+        assertEquals(50L, written[EmbScreenVitalsAttributes.SMOOTHNESS_LONGEST_STUCK_MS])
+        assertEquals(120L, written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
+        assertEquals(200L, written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
+        assertEquals(2L, written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
     }
 
     @Test
@@ -99,6 +116,7 @@ internal class ScreenVitalsWriterTest {
         start(activityScreen)
         frame(jankNanos = 100.ms, expectedFrames = 7, stuckNanos = 100.ms)
         block(durationMs = 150L)
+        collector.onDispatchDelay(90L)
 
         repeat(20) {
             val screen = Any()
@@ -108,8 +126,9 @@ internal class ScreenVitalsWriterTest {
         }
 
         val written = stop(activityScreen)
-        assertEquals("100", written[EmbScreenVitalsAttributes.SMOOTHNESS_LONGEST_STUCK_MS])
-        assertEquals("150", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
+        assertEquals(100L, written[EmbScreenVitalsAttributes.SMOOTHNESS_LONGEST_STUCK_MS])
+        assertEquals(150L, written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
+        assertEquals(90L, written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS])
     }
 
     @Test
@@ -125,14 +144,14 @@ internal class ScreenVitalsWriterTest {
         eventBus.emit(ScreenStart.KEY, ScreenStart("screen", source, SCREEN_ID, timestampMs = 0L, screenTag = screenTag))
 
     /** Stops the screen, returning what was written on its stop event. */
-    private fun stop(screenTag: Any?, source: ScreenSource = ScreenSource.Activity): Map<String, String> {
+    private fun stop(screenTag: Any?, source: ScreenSource = ScreenSource.Activity): Map<String, Any> {
         val stop = ScreenStop(source, SCREEN_ID, timestampMs = 0L, ScreenStop.Reason.Navigated, screenTag = screenTag)
         eventBus.emit(ScreenStop.KEY, stop)
         return stop.writtenAttributes()
     }
 
-    private fun frame(jankNanos: Long, expectedFrames: Int, stuckNanos: Long = 0L) =
-        collector.onFrame(vsyncNanos = 0L, frameDispatchNanos = 0L, jankNanos, stuckNanos, expectedFrames)
+    private fun frame(jankNanos: Long, expectedFrames: Int, stuckNanos: Long = 0L, vsyncNanos: Long = 0L) =
+        collector.onFrame(vsyncNanos = vsyncNanos, frameDispatchNanos = vsyncNanos, jankNanos, stuckNanos, expectedFrames)
 
     private fun block(durationMs: Long) = eventBus.emit(MainThreadBlock.KEY, MainThreadBlock(durationMs))
 
@@ -146,8 +165,8 @@ internal class ScreenVitalsWriterTest {
         FocalMomentEnd(FocalMomentType.Interaction, outcome, 0L, 0L, durationMs.ms, reported),
     )
 
-    /** [jankNanos] in reference frames, formatted as the writer formats it. */
-    private fun focalFrames(jankNanos: Long) = (jankNanos / VitalsTotals.REFERENCE_FRAME_NANOS).toString()
+    /** [jankNanos] in 60fps reference frames, as the collector computes it. */
+    private fun referenceFrames(jankNanos: Long): Double = jankNanos / VitalsTotals.REFERENCE_FRAME_NANOS
 
     private val Int.ms: Long get() = this * 1_000_000L
     private val Long.ms: Long get() = this * 1_000_000L

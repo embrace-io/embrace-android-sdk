@@ -34,7 +34,7 @@ internal class NetworkRequestApiDelegate(
         endTimeMs: Long,
         action: NetworkRequestDsl.() -> Unit,
     ) {
-        logNetworkRequest(EmbraceNetworkRequestDsl(url, httpMethod, startTimeMs, endTimeMs).apply(action).build())
+        EmbraceNetworkRequestDsl(url, httpMethod, startTimeMs, endTimeMs).apply(action).build()?.let(::logNetworkRequest)
     }
 
     /**
@@ -61,7 +61,7 @@ internal class NetworkRequestApiDelegate(
                 incomplete(networkRequest.errorType.orEmpty(), networkRequest.errorMessage.orEmpty())
             }
         }
-        logNetworkRequest(dsl.build())
+        dsl.build()?.let(::logNetworkRequest)
     }
 
     override fun addHttpRequestInfoModifier(modifier: HttpRequestInfoModifier) {

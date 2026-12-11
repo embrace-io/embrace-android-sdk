@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLim
 import io.embrace.android.embracesdk.internal.instrumentation.startup.AppStartupDataCollector
 import io.embrace.android.embracesdk.internal.instrumentation.startup.activity.UiLoadDataListener
 import io.embrace.android.embracesdk.internal.instrumentation.startup.activity.traceInstanceId
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanDsl
 
@@ -36,7 +37,7 @@ internal class InstrumentationApiDelegate(
     override fun getSdkCurrentTimeMs(): Long = clock.now()
 
     override fun addLoadTraceAttribute(activity: Activity, key: String, value: Any) {
-        uiLoadTraceEmitter?.addAttribute(traceInstanceId(activity), key, value)
+        uiLoadTraceEmitter?.addAttribute(traceInstanceId(activity), key, value.toAttributeValue())
     }
 
     override fun addLoadTraceChildSpan(
@@ -60,7 +61,7 @@ internal class InstrumentationApiDelegate(
     }
 
     override fun addStartupTraceAttribute(key: String, value: Any) {
-        appStartupDataCollector.addAttribute(key, value)
+        appStartupDataCollector.addAttribute(key, value.toAttributeValue())
     }
 
     override fun addStartupTraceChildSpan(

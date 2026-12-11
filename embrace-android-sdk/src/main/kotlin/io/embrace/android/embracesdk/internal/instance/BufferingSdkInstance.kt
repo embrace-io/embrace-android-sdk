@@ -27,6 +27,8 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValues
 import io.embrace.android.embracesdk.internal.otel.spans.toExceptionEventAttributes
 import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
@@ -330,7 +332,8 @@ internal class BufferingSdkInstance(
         private val ops = mutableListOf<SpanDsl.() -> Unit>()
 
         override fun setAttribute(key: String, value: Any): Boolean {
-            ops.add { setAttribute(key, value) }
+            val retained = value.toAttributeValue()
+            ops.add { setAttribute(key, retained) }
             return true
         }
 
@@ -338,14 +341,14 @@ internal class BufferingSdkInstance(
             linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
             attributes: Map<String, Any>,
         ): Boolean {
-            val copy = attributes.toMap()
+            val copy = attributes.toAttributeValues()
             ops.add { addLink(linkedSpanContext, copy) }
             return true
         }
 
         override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean {
             val time = timestampMs ?: clock.now()
-            val copy = attributes.toMap()
+            val copy = attributes.toAttributeValues()
             ops.add { addEvent(name, time, copy) }
             return true
         }

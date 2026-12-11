@@ -587,6 +587,39 @@ internal class SdkStateHolderTest {
         assertEquals(listOf("track", "untrack"), experimentCalls)
     }
 
+    @Test
+    fun `start completes outside the lock once the SDK is enabled`() {
+        lateinit var holder: SdkStateHolder
+        var lifecycleCallReturned = false
+        val instance = FakeInstance(
+            calls = calls,
+            onStartCompleteHook = {
+                calls += "onStartComplete"
+                val other = thread { holder.start(context) }
+                other.join(5_000)
+                lifecycleCallReturned = !other.isAlive
+            },
+        )
+        holder = createHolder(instance)
+        holder.start(context)
+        assertEquals(listOf("instantiate", "enable", "onTransition", "onStartComplete"), calls)
+        assertTrue(lifecycleCallReturned)
+    }
+
+    @Test
+    fun `start is not completed when the SDK is disabled during it`() {
+        lateinit var holder: SdkStateHolder
+        val instance = FakeInstance(
+            calls = calls,
+            onEnabledHook = { holder.close() },
+            onStartCompleteHook = { calls += "onStartComplete" },
+        )
+        holder = createHolder(instance)
+        holder.start(context)
+        assertEquals(SdkState.Disabled, holder.state)
+        assertFalse(calls.contains("onStartComplete"))
+    }
+
     private fun assertErrorHandlerClosedOnStart(holder: SdkStateHolder, expected: SdkState) {
         val errors = mutableListOf<SdkErrorSnapshot>()
         bufferedErrorHandler.drain { errors += it }
@@ -641,6 +674,7 @@ internal class SdkStateHolderTest {
         private val onEnabledHook: () -> Unit = {},
         private val onEnableAttempted: () -> Unit = {},
         private val onTransitionHook: (BufferingSdkInstance) -> Unit = {},
+        private val onStartCompleteHook: () -> Unit = {},
     ) : SdkInstance, InternalSdkApi by recordingSdkApi(calls, prefix) {
 
         override val internalInterface = FakeEmbraceInternalInterface()
@@ -674,6 +708,10 @@ internal class SdkStateHolderTest {
 
         override fun onEnabled() {
             onEnabledHook()
+        }
+
+        override fun onStartComplete() {
+            onStartCompleteHook()
         }
 
         override fun close() {

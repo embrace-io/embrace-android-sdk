@@ -103,15 +103,22 @@ internal class DeprecatedUserSessionListenerTest(
                     userSessionId = checkNotNull(embrace.currentUserSessionId)
                     embrace.endUserSession()
                     nextUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                    awaitUserSessionEvents()
                     embrace.removeUserSessionListener(preStartListener)
                     embrace.removeUserSessionListener(postStartListener)
                     embrace.endUserSession()
                 }
             },
             assertAction = {
-                listOf(preStartEvents, postStartEvents).forEach { events ->
-                    assertSingleUserSession(events, userSessionId, nextUserSessionId)
-                }
+                assertSingleUserSession(preStartEvents, userSessionId, nextUserSessionId)
+                // registered once the user session was active, so it's only told of the changes after that
+                assertEquals(
+                    listOf("ended:$userSessionId", "active:$nextUserSessionId"),
+                    postStartEvents.map {
+                        val type = if (it is SessionStateEvent.UserSessionActive) "active" else "ended"
+                        "$type:${it.userSessionId}"
+                    },
+                )
                 assertTrue(removedEvents.isEmpty())
             }
         )

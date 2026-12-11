@@ -12,14 +12,17 @@ import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropert
  */
 internal class OrchestratorBoundaryDelegate(
     private val userSessionPropertiesService: UserSessionPropertiesService,
+    private val onUserSessionEnded: (userSessionId: String) -> Unit = {},
 ) {
 
     /**
      * Clears state that is scoped to a user session. This will be invoked when the active user session ends,
      * which is AFTER the final session part payload has been created and BEFORE the next session part span is created.
+     * Runs under the orchestrator's lock.
      */
-    fun cleanupAfterUserSessionEnd() {
+    fun cleanupAfterUserSessionEnd(userSessionId: String) {
         userSessionPropertiesService.cleanupAfterUserSessionEnd()
+        onUserSessionEnded(userSessionId)
     }
 
     /**

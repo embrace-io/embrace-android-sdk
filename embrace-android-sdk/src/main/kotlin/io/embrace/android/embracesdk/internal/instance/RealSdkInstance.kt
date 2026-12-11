@@ -219,6 +219,12 @@ internal class RealSdkInstance(
         }
     }
 
+    override fun onStartComplete() {
+        if (enabled) {
+            sessionOrchestrator.startDeliveringUserSessionEvents()
+        }
+    }
+
     private fun startLegacyTelemetryMigration(sweepOrphans: Boolean) {
         val started = errorHandler.guardSdkCode(SdkErrorType.StorageMigrationFail, false) {
             if (enabled) {

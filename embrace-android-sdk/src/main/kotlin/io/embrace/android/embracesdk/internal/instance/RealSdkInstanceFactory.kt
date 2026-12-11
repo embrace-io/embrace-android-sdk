@@ -74,6 +74,8 @@ import io.embrace.android.embracesdk.internal.instrumentation.startup.createStar
 import io.embrace.android.embracesdk.internal.instrumentation.startup.createStartupTracker
 import io.embrace.android.embracesdk.internal.instrumentation.startup.createUiLoadDataListener
 import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.createThreadBlockageService
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logs.LogLimitingServiceImpl
 import io.embrace.android.embracesdk.internal.logs.LogServiceImpl
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentService
@@ -110,7 +112,6 @@ import io.embrace.android.embracesdk.internal.worker.PriorityWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.network.http.HttpRequestInfo
-import io.embrace.android.embracesdk.session.UserSessionEvent
 import io.embrace.android.embracesdk.spans.TracingApi
 import java.util.concurrent.TimeUnit
 
@@ -813,17 +814,17 @@ internal fun createRealSdkInstance(
                 sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.PersistenceWorker),
                 sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 sessionPartReader = sessionPartReader,
+                onUserSessionEnded = { userSessionId ->
+                    if (networkSpanParentService.isInitialized()) {
+                        errorHandler.guardSdkCode(SdkErrorType.UserSessionCallbackFail) {
+                            networkSpanParentService.value.onUserSessionEnded(userSessionId)
+                        }
+                    }
+                },
             )
         }
     }
 
-    // registered here, not when the service is created, so creating it never waits on the orchestrator's lock
-    sessionOrchestrator.addUserSessionListener { event ->
-        if (event is UserSessionEvent.UserSessionEnded && networkSpanParentService.isInitialized()) {
-            networkSpanParentService.value.onUserSessionEnded(event.userSessionId)
-        }
-    }
-    // the app's listeners, registered after the SDK's own so that its state is up to date when they are invoked
     userSessionListeners.forEach { listener ->
         sessionOrchestrator.addUserSessionListener(listener)
     }

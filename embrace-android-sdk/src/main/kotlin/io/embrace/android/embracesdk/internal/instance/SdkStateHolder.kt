@@ -28,7 +28,8 @@ import io.embrace.android.embracesdk.internal.utils.Provider
  * [realSdkInstanceFactory], which applies the start's [SdkConfig], and then enabled: the start fails if
  * [SdkInstance.enable] does. Once it has succeeded, the SDK transitions to [SdkState.Enabled] and serves calls, including
  * through the public `isStarted`, while
- * [SdkInstance.onEnabled] finishes the instance's init before the start returns. A null instance means the SDK is
+ * [SdkInstance.onEnabled] finishes the instance's init before the start returns, followed by [SdkInstance.onStartComplete]
+ * once the lock is released. A null instance means the SDK is
  * disabled by config. Each change of [SdkState] is a transition, which points the public API at the instance that serves
  * calls in the new state. The calls buffered before the SDK is enabled are handed to the instance before it is published,
  * so none is overtaken by a call made directly, and a call that still reaches the buffer afterwards is forwarded to it.
@@ -77,7 +78,7 @@ internal class SdkStateHolder(
      * Starts the SDK, configured by [config] if supplied. Has no effect unless the SDK is in [SdkState.NotStarted].
      */
     fun start(context: Context, config: (SdkConfig.() -> Unit)? = null) {
-        EmbTrace.trace("sdk-start") {
+        val started = EmbTrace.trace("sdk-start") {
             synchronized(lock) {
                 // the factory is invoked at most once, as only an SDK that no call has reached yet holds it. The lock is
                 // reentrant, so a start made by code running during this start also reaches here, and is ignored.
@@ -85,9 +86,13 @@ internal class SdkStateHolder(
                 if (pending is PendingCall.None) {
                     pendingCall = PendingCall.Start
                     runStart(pending.factory, context, config)
+                    api.target.takeIf { state == SdkState.Enabled }
+                } else {
+                    null
                 }
             }
         }
+        started?.let { errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { it.onStartComplete() } }
     }
 
     /**

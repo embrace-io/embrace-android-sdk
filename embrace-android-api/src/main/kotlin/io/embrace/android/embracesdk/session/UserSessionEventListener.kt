@@ -8,7 +8,8 @@ package io.embrace.android.embracesdk.session
 public fun interface UserSessionEventListener {
 
     /**
-     * Invoked when a [UserSessionEvent] occurs in the user session lifecycle.
+     * Invoked on a background thread when a [UserSessionEvent] occurs in the user session lifecycle.
+     * Events are invoked in the order in which they happened.
      */
     public fun onUserSessionEvent(event: UserSessionEvent)
 }

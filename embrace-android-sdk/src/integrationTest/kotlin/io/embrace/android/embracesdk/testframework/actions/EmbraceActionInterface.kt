@@ -64,6 +64,11 @@ internal class EmbraceActionInterface(
         }
     }
 
+    /**
+     * Waits for the user session events raised so far to be delivered to listeners.
+     */
+    fun awaitUserSessionEvents() = setup.awaitUserSessionEvents()
+
     private var appHasStarted: Boolean = false
 
     /**

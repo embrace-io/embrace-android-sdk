@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.session.orchestrator
 
 import android.app.ActivityManager
 import android.app.Application
+import io.embrace.android.embracesdk.assertions.assertCountedDown
 import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
@@ -60,6 +61,7 @@ import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -71,7 +73,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 internal class SessionOrchestratorTest {
 
@@ -87,6 +92,7 @@ internal class SessionOrchestratorTest {
     private lateinit var payloadCachingService: PayloadCachingService
     private lateinit var sessionCacheExecutor: BlockingScheduledExecutorService
     private lateinit var inactivityWorkerExecutor: BlockingScheduledExecutorService
+    private lateinit var userSessionEventExecutor: BlockingScheduledExecutorService
     private lateinit var instrumentationRegistry: InstrumentationRegistry
     private lateinit var fakeDataSource: FakeDataSource
     private lateinit var errorHandler: FakeErrorHandler
@@ -1127,6 +1133,7 @@ internal class SessionOrchestratorTest {
         )
         sessionCacheExecutor = BlockingScheduledExecutorService(clock, true)
         inactivityWorkerExecutor = BlockingScheduledExecutorService(clock, true)
+        userSessionEventExecutor = BlockingScheduledExecutorService(clock, true)
         sessionPersistenceExecutor = BlockingScheduledExecutorService(clock, true)
         payloadCachingService = PayloadCachingServiceImpl(
             PeriodicSessionPartCacher(
@@ -1190,12 +1197,14 @@ internal class SessionOrchestratorTest {
             stateStoreOverride ?: FakePersistedSdkStateStore(),
             errorHandler,
             BackgroundWorker(inactivityWorkerExecutor),
+            BackgroundWorker(userSessionEventExecutor),
             TestUuidSource(),
             startupClassifier,
             sessionPartWriter,
         ).apply {
             attach()
             start()
+            startDeliveringUserSessionEvents()
         }
         orchestratorStartTimeMs = clock.now()
         userSessionPropertiesService.addProperty("key", "value", PropertyScope.UserSession)
@@ -1902,6 +1911,52 @@ internal class SessionOrchestratorTest {
             assertEquals(initialUserSession.userSessionId, userSessionId)
             assertEquals(false, isBackgroundOnly)
         }
+    }
+
+    @Test
+    fun `slow listener on a user session end does not block onForeground`() {
+        createOrchestrator(
+            startingProcessState = ProcessState.Foreground,
+            configService = backgroundEnabledConfigService(),
+        )
+        orchestrator.onBackground()
+
+        val inListener = CountDownLatch(1)
+        val releaseListener = CountDownLatch(1)
+        val events = CopyOnWriteArrayList<UserSessionEvent>()
+        orchestrator.addUserSessionListener { event ->
+            events.add(event)
+            if (event is UserSessionEvent.UserSessionEnded && inListener.count > 0) {
+                inListener.countDown()
+                releaseListener.await(10, TimeUnit.SECONDS)
+            }
+        }
+        userSessionEventExecutor.runCurrentlyBlocked()
+        events.clear()
+
+        runTimerThread(inactivityMs)
+        val deliveryThread = thread { userSessionEventExecutor.runCurrentlyBlocked() }
+        inListener.assertCountedDown(5_000)
+
+        orchestrator.onForeground()
+        val listenerStillBlocked = releaseListener.count == 1L
+        releaseListener.countDown()
+        deliveryThread.join(10_000)
+        assertFalse(deliveryThread.isAlive)
+        userSessionEventExecutor.runCurrentlyBlocked()
+
+        assertTrue("onForeground waited for the listener", listenerStillBlocked)
+        assertEquals(
+            listOf(
+                UserSessionEvent.UserSessionEnded::class,
+                UserSessionEvent.UserSessionActive::class,
+                UserSessionEvent.UserSessionEnded::class,
+                UserSessionEvent.UserSessionActive::class,
+            ),
+            events.map { it::class },
+        )
+        assertEquals(events[1].userSessionId, events[2].userSessionId)
+        assertEquals(activeUserSession().userSessionId, events[3].userSessionId)
     }
 
     private fun backgroundEnabledConfigService() = FakeConfigService(

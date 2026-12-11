@@ -9,19 +9,22 @@ internal class OrchestratorBoundaryDelegateTest {
 
     private lateinit var delegate: OrchestratorBoundaryDelegate
     private lateinit var userSessionPropertiesService: FakeUserSessionPropertiesService
+    private val endedUserSessionIds = mutableListOf<String>()
 
     @Before
     fun setUp() {
         userSessionPropertiesService = FakeUserSessionPropertiesService()
         delegate = OrchestratorBoundaryDelegate(
             userSessionPropertiesService,
+            endedUserSessionIds::add,
         )
     }
 
     @Test
     fun cleanupAfterUserSessionEnd() {
-        delegate.cleanupAfterUserSessionEnd()
+        delegate.cleanupAfterUserSessionEnd("id")
         assertEquals(1, userSessionPropertiesService.cleanupAfterUserSessionEndCallCount)
+        assertEquals(listOf("id"), endedUserSessionIds)
         assertEquals(0, userSessionPropertiesService.prepareNewSessionPartCallCount)
     }
 

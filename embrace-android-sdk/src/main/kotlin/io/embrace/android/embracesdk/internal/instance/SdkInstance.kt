@@ -28,6 +28,11 @@ internal interface SdkInstance : InternalSdkApi, AutoCloseable {
     fun onTransition(buffer: BufferingSdkInstance)
 
     /**
+     * Invoked on the start thread once a start that enabled this instance releases [SdkStateHolder]'s lock.
+     */
+    fun onStartComplete() {}
+
+    /**
      * Disables the instance: does everything [close] does, and also deletes any telemetry that it persists.
      *
      * A more generalized cleanup step is coordinated by [SdkStateHolder], deleting persisted telemetry globally that might

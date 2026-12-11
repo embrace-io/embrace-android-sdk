@@ -233,29 +233,41 @@ bool emb_add_exc_info_to_json(const emb_crash *crash, JSON_Object *crash_object,
 bool emb_add_exc_to_json(const emb_exception *exception, JSON_Array *frames_object) {
     EMB_LOGDEV("About to serialize %d stack frames.", (int) exception->num_sframes);
 
+    bool success = false;
+    JSON_Value *frame_value = NULL;
+
     for (int i = 0; i < exception->num_sframes && i < kEMBMaxSFrames; ++i) {
-        JSON_Value *frame_value = json_value_init_object();
+        frame_value = json_value_init_object();
         if (frame_value == NULL) {
-            return false;
+            goto Exit;
         }
         JSON_Object *frame_object = json_value_get_object(frame_value);
         if (frame_object == NULL) {
-            return false;
+            goto Exit;
         }
 
         emb_sframe frame = exception->stacktrace[i];
         if (!emb_add_frame_info_to_json(frame_object, &frame)) {
-            return false;
+            goto Exit;
         }
 
         // extra debug info
         if (!emb_add_frame_dbg_to_json(frame_object, &frame)) {
-            return false;
-        };
-        RETURN_ON_JSON_FAILURE(json_array_append_value(frames_object, frame_value));
+            goto Exit;
+        }
+        if (json_array_append_value(frames_object, frame_value) != JSONSuccess) {
+            goto Exit;
+        }
+        frame_value = NULL; // owned by frames_object
     }
     EMB_LOGDEV("Finished serializing stackframes.");
-    return true;
+    success = true;
+
+    Exit:
+    if (frame_value != NULL) {
+        json_value_free(frame_value);
+    }
+    return success;
 }
 
 bool emb_add_frame_info_to_json(JSON_Object *frame_object, emb_sframe *frame) {// module name
@@ -308,42 +320,57 @@ bool emb_build_crash_json_tree(emb_crash *crash, JSON_Object *root_object,
         return false;
     }
 
+    bool success = false;
     JSON_Value *frames_value = json_value_init_array();
     if (frames_value == NULL) {
-        return false;
+        goto Exit;
     }
     JSON_Array *frames_object = json_value_get_array(frames_value);
     if (frames_object == NULL) {
-        return false;
+        goto Exit;
     }
     if (!emb_add_exc_to_json(exception, frames_object)) {
-        return false;
+        goto Exit;
     }
     if (json_object_set_value(crash_object, kFramesKey, frames_value) != JSONSuccess) {
-        return false;
+        goto Exit;
     }
-    return true;
+    frames_value = NULL; // owned by crash_object
+    success = true;
+
+    Exit:
+    if (frames_value != NULL) {
+        json_value_free(frames_value);
+    }
+    return success;
 }
 
 bool emb_add_b64_value_to_json(JSON_Object *root_object, const JSON_Value *crash_value) {
+    bool success = false;
+    char *base64_crash = NULL;
+
     EMB_LOGDEV("Converting tree to JSON string.");
     char *serialized_crash = json_serialize_to_string_pretty(crash_value);
     if (serialized_crash == NULL) {
-        return false;
+        goto Exit;
     }
 
     EMB_LOGDEV("Starting Base64 encoding.");
-    char *base64_crash = b64_encode(serialized_crash, strlen(serialized_crash));
-
+    base64_crash = b64_encode(serialized_crash, strlen(serialized_crash));
     if (base64_crash == NULL) {
-        return false;
+        goto Exit;
     }
-    json_free_serialized_string(serialized_crash);
 
     EMB_LOGDEV("Altering JSON tree root.");
     if (json_object_set_string(root_object, kCrashKey, base64_crash) != JSONSuccess) {
-        return false;
+        goto Exit;
+    }
+    success = true;
+
+    Exit:
+    if (serialized_crash != NULL) {
+        json_free_serialized_string(serialized_crash);
     }
     free(base64_crash);
-    return true;
+    return success;
 }

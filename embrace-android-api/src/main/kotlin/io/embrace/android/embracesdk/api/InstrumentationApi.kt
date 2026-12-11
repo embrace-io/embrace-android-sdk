@@ -150,9 +150,13 @@ public interface InstrumentationApi {
      * Starts a span for a view. Call this when your app starts displaying an activity, a fragment, a screen, or any
      * custom UI element. Starting a view with the same name as one already in progress ends the previous one.
      *
-     * A matching call to [endView] ends the span. By default, a maximum of 100 views are recorded per session part.
+     * A matching call to [endView] ends the span. Until then the view stays open, even when the activity that showed it
+     * stops or the app goes to the background. By default, a maximum of 100 views are recorded per session part,
+     * shared with the views the SDK captures automatically for activities, and at most 100 views started with this
+     * method can be open at once.
      *
      * @param name the name of the view
+     * @return true if the view was started, or false if it was not, for example because the limit was reached
      */
     public fun startView(name: String): Boolean
 
@@ -160,6 +164,8 @@ public interface InstrumentationApi {
      * Ends the span for a view started by [startView]. Call this when your app stops displaying the view.
      *
      * @param name the name of the view
+     * @return false if the name is empty or the SDK could not handle the call, otherwise true, whether or not a view of
+     * that name was open
      */
     public fun endView(name: String): Boolean
 

@@ -19,11 +19,12 @@ on:
         description: 'Version to publish from release/<major.minor>.0. Specify <major.minor.patch>, e.g. 7.1.2, or <major.minor>.0-(alpha|beta|rc)NN, e.g. 10.0.0-beta02. Also records the SDK version and, for stable versions, publishes the API docs.'
         required: true
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   release:
+    permissions:
+      contents: write
     timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:

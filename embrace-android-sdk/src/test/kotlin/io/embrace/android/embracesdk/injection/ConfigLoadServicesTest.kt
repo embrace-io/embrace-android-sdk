@@ -286,10 +286,12 @@ internal class ConfigLoadServicesTest {
             }
         }
         val errorHandler = FakeErrorHandler()
+        // a faked persistence worker holds the state write the migration releases, so it can't outlive the test
+        val workers = listOf(Worker.Background.IoRegWorker, Worker.Background.PersistenceWorker)
         val configLoadServices = ConfigLoadServices(
             context = FilesDirApplication(tempDir.newFolder()),
             preStartServices = PreStartServices(errorHandler = errorHandler),
-            workerThreadPoolSupplier = { FakeWorkerThreadPool(testWorkers = listOf(Worker.Background.IoRegWorker)) },
+            workerThreadPoolSupplier = { FakeWorkerThreadPool(testWorkers = workers) },
             configServiceSupplier = { _, _, _, _, _, _ -> FakeConfigService() },
             fileSystem = fs,
         )

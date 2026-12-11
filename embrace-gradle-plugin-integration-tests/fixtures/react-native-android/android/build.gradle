@@ -3,7 +3,7 @@ buildscript {
         minSdk = 26
         compileSdk = 36
         targetSdk = 36
-        ndkVersion = "26.1.10909125"
+        ndkVersion = "27.0.12077973"
         kotlinVersion = "2.0.0"
     }
     repositories {

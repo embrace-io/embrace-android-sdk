@@ -293,8 +293,8 @@ sealed class SchemaType(
     }
 
     /**
-     * Experimental focal moment span: a focal moment that a vital marked for report. Recorded as a private span whose start/end bound
-     * the moment; the attributes are how it ended and the [vitals] over its window, written on its end.
+     * Experimental focal moment span, for a focal moment that one of the vitals marked for report. Recorded as a private span whose
+     * start/end bound the moment, with how it ended and the [vitals] over it as attributes.
      */
     class FocalMoment(
         type: String,

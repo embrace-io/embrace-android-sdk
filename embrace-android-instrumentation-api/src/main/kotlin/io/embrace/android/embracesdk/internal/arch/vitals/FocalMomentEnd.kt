@@ -39,13 +39,11 @@ class FocalMomentEnd(
     val reported: Boolean,
 ) {
 
-    // Not a data class: a copy would drop the written attributes, and equality would ignore them. Written and read only on the
-    // Vitals thread, and allocated on the first write, so a moment nothing writes on allocates nothing.
-    private var momentAttributes: LinkedHashMap<String, Any>? = null
+    private var momentAttributes: MutableMap<String, Any>? = null
 
     /**
-     * Sets an attribute summarizing the focal moment, replacing any value already written for [key]. Only call this while handling
-     * the event. The value keeps its type when it is recorded.
+     * Sets an attribute on the focal moment, replacing any earlier value for [key]. This should only be called while handling the
+     * event, and [value] is recorded as its own type rather than as a string.
      */
     fun setAttribute(key: String, value: Any) {
         val attributes = momentAttributes ?: LinkedHashMap<String, Any>().also { momentAttributes = it }
@@ -53,7 +51,7 @@ class FocalMomentEnd(
     }
 
     /**
-     * The attributes written with [setAttribute], complete once every handler has run.
+     * The attributes set with [setAttribute] by the handlers that have run so far.
      */
     fun writtenAttributes(): Map<String, Any> = momentAttributes ?: emptyMap()
 

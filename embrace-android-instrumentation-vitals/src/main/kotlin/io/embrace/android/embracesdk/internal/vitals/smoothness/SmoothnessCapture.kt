@@ -10,10 +10,9 @@ import io.embrace.android.embracesdk.internal.vitals.VitalsCollector
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
 
 /**
- * The smoothness gate: marks a focal moment for report on the [tracker] once one group of its janky frames drops at least
- * [reportDroppedFramesPerSecond] 60fps reference frames, as the [collector] counts them. A janky frame in a group already in progress
- * when the moment opened back-dates the moment to the group's start, so the moment covers all the jank its worst group counts. It
- * reports nothing itself: a reported moment's vitals come from the collector.
+ * Marks a focal moment for report once a group of its janky frames drops at least [reportDroppedFramesPerSecond] 60fps reference
+ * frames, as counted by the [collector]. A moment is back-dated to the start of any janky frame group that was already in progress
+ * when it opened.
  *
  * Frames must reach it after the [tracker], so that a frame which ends a focal moment does so before it could be counted, and after
  * the [collector], so that the collector has already counted each frame. Everything runs on the Vitals thread.

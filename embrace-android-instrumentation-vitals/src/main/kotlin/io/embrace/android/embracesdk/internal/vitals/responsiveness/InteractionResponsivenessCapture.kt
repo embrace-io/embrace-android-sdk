@@ -9,10 +9,9 @@ import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTrac
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.MainThreadBlock
 
 /**
- * The interaction responsiveness gate: marks a focal moment for report on the [tracker] when the dispatch delay of the touch-down
- * that opened it, taken from its [FocalMomentStart], or a [MainThreadBlock] during it, lasts at least [reportMs]. The dispatch delay
- * is also reported to the [collector], so every period's vitals carry it. It reports nothing itself: a reported moment's vitals come
- * from the collector. Everything runs on the Vitals thread.
+ * Marks a focal moment for report when the touch-down that opened it was dispatched at least [reportMs] late, or when the main
+ * thread is blocked for at least [reportMs] during it. The dispatch delay is also passed to the [collector], so that every
+ * period's vitals include it. Everything runs on the Vitals thread.
  */
 internal class InteractionResponsivenessCapture(
     // Focal moment start and block events are handled from it once subscribed.
@@ -54,7 +53,7 @@ internal class InteractionResponsivenessCapture(
         }
     }
 
-    // Blocks are only emitted while a focal moment is open, so each marks the open moment.
+    // Blocks are only emitted while a focal moment is open, so one long enough always marks the open moment.
     @WorkerThread
     private fun onBlock(durationMs: Long) {
         if (durationMs >= reportMs) {

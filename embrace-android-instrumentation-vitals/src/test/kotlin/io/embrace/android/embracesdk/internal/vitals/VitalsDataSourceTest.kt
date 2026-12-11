@@ -231,7 +231,7 @@ internal class VitalsDataSourceTest {
         activity.get().renderFrame(durationMs = 30)
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 0, expected = 1), args.collectScreenAttributes())
-        val afterOnTimeFrame = checkNotNull(dataSource.vitalsCollector).snapshotTotalsOnly()
+        val afterOnTimeFrame = dataSource.vitalsCollector.snapshotTotalsOnly()
         assertEquals(1L, afterOnTimeFrame.frameCount)
         assertEquals(1L, afterOnTimeFrame.expectedFrames)
         assertEquals(0L, afterOnTimeFrame.droppedFrames)
@@ -241,7 +241,7 @@ internal class VitalsDataSourceTest {
         activity.get().renderFrame(durationMs = 30)
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 3, expected = 4), args.collectScreenAttributes())
-        val droppedFrame = checkNotNull(dataSource.vitalsCollector).totalsSince(afterOnTimeFrame)
+        val droppedFrame = dataSource.vitalsCollector.totalsSince(afterOnTimeFrame)
         assertEquals(1L, droppedFrame.frameCount)
         assertEquals(4L, droppedFrame.expectedFrames)
         assertEquals(3L, droppedFrame.droppedFrames)
@@ -514,6 +514,10 @@ internal class VitalsDataSourceTest {
         )
         idleVitalsThread()
     }
+
+    /** Counts one frame spanning [expectedFrames] vsyncs, dropped or not, as the collector counts it on the Vitals thread. */
+    private fun VitalsDataSource.countFrames(dropped: Boolean, expectedFrames: Int) =
+        vitalsCollector.onFrame(0L, 0L, jankNanos = if (dropped) 1L else 0L, stuckNanos = 0L, expectedFrames = expectedFrames)
 
     private fun VitalsDataSource.idleVitalsThread() = shadowOf(checkNotNull(vitalsScheduler).handler.looper).idle()
 

@@ -105,6 +105,12 @@ internal class VitalsCollector(
     }
 
     /**
+     * The dropped and expected frames counted so far. Unlike [snapshot] this doesn't allocate, so it suits a period that starts
+     * often, such as a screen.
+     */
+    fun frameCounts(): FrameCounts = synchronized(lock) { FrameCounts(droppedFrames, expectedFrames) }
+
+    /**
      * The totals counted so far, holding no stamps, for the start of a period that only needs totals.
      */
     fun snapshotTotalsOnly(): VitalsSnapshot = synchronized(lock) {

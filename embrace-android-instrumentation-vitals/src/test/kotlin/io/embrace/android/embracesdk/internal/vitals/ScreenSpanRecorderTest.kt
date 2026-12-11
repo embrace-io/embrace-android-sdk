@@ -101,6 +101,20 @@ internal class ScreenSpanRecorderTest {
     }
 
     @Test
+    fun `the id and reason come before what handlers write, so truncation keeps them`() {
+        args.eventBus.addHandler(ScreenStop.KEY) {
+            it.setAttribute("summary", "yes")
+            it.setAttribute("late", "yes")
+        }
+        start("A", Activity, 10)
+        stop(Activity, 20, Hidden)
+        assertEquals(
+            listOf(EMB_SCREEN_ID, EMB_SCREEN_STOP_REASON, "summary", "late"),
+            spans.single().events.last().attributes.keys.toList(),
+        )
+    }
+
+    @Test
     fun `each part has its own span, and a screen open across parts pairs across them`() {
         start("A", Activity, 10)
         endPart()
@@ -135,10 +149,10 @@ internal class ScreenSpanRecorderTest {
     }
 
     private fun start(name: String, source: ScreenSource, timeMs: Long) =
-        args.eventBus.emit(ScreenStart.KEY, ScreenStart(name, source, ACTIVITY_ID, timeMs))
+        args.eventBus.emit(ScreenStart.KEY, ScreenStart(name, source, ACTIVITY_ID, timeMs, screenTag = null))
 
     private fun stop(source: ScreenSource, timeMs: Long, reason: ScreenStop.Reason) =
-        args.eventBus.emit(ScreenStop.KEY, ScreenStop(source, ACTIVITY_ID, timeMs, reason))
+        args.eventBus.emit(ScreenStop.KEY, ScreenStop(source, ACTIVITY_ID, timeMs, reason, screenTag = null))
 
     private fun endPart() = args.sessionEndListeners.forEach { it.onPreSessionEnd() }
 

@@ -76,6 +76,9 @@ fun resolveVitals(remote: RemoteConfig?): VitalsConfig {
         screenLoadNavTimeoutMs = { cfg?.screenLoadNavTimeoutMs },
         spanLimit = { cfg?.spanLimit },
         interactionResponsivenessBlockThresholdMs = { cfg?.interactionResponsivenessBlockThresholdMs },
+        smoothnessReportDroppedFramesPerSecond = { cfg?.smoothnessReportDroppedFramesPerSecond },
+        interactionResponsivenessReportMs = { cfg?.interactionResponsivenessReportMs },
+        smoothnessTimeoutMs = { cfg?.smoothnessTimeoutMs },
     )
 }
 
@@ -122,6 +125,7 @@ fun resolveAutoDataCapture(
             rolloutEnabled(remote?.pctNetworkCallbackConnectivityServiceEnabled, bucket)
         },
         navigationStateCaptureEnabled = { rolloutEnabled(remote?.pctNavigationStateCaptureEnabled, bucket) },
+        screenCaptureEnabled = { killSwitch?.screens },
         smoothnessCaptureEnabled = { rolloutEnabled(remote?.pctSmoothnessEnabled, bucket) },
         screenLoadCaptureEnabled = { rolloutEnabled(remote?.pctScreenLoadEnabled, bucket) },
         interactionResponsivenessCaptureEnabled = { rolloutEnabled(remote?.pctInteractionResponsivenessEnabled, bucket) },

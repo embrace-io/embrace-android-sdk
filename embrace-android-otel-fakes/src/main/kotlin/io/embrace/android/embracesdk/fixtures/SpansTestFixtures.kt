@@ -96,6 +96,7 @@ val maxSizeCustomAttributes: Map<String, String> = createMapOfSize(limits.getMax
 val tooBigCustomAttributes: Map<String, String> = createMapOfSize(limits.getMaxCustomAttributeCount() + 1)
 val maxSizeEventAttributes: Map<String, String> = createMapOfSize(limits.getMaxEventAttributeCount())
 val tooBigEventAttributes: Map<String, String> = createMapOfSize(limits.getMaxEventAttributeCount() + 1)
+val tooBigSystemEventAttributes: Map<String, String> = createMapOfSize(limits.getMaxSystemEventAttributeCount() + 1)
 val maxSizeSystemAttributes: Map<String, String> = createMapOfSize(limits.getMaxSystemAttributeCount())
 val tooBigSystemAttributes: Map<String, String> = createMapOfSize(limits.getMaxSystemAttributeCount() + 1)
 val maxSizeCustomEvents: List<SpanEvent> = createEventsListOfSize(limits.getMaxCustomEventCount())

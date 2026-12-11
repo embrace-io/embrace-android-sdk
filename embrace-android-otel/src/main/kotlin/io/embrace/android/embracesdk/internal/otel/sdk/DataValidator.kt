@@ -63,6 +63,7 @@ class DataValidator(
         timestampMs: Long,
         internal: Boolean,
         attributes: Map<String, Any>,
+        maxAttributeCount: Int = otelLimitsConfig.getMaxEventAttributeCount(),
     ): SpanEventImpl {
         return SpanEventImpl(
             name = truncateName(name, internal),
@@ -70,7 +71,7 @@ class DataValidator(
             attributes = truncateAttributes(
                 attributes = attributes,
                 internal = internal,
-                countOverride = otelLimitsConfig.getMaxEventAttributeCount(),
+                countOverride = maxAttributeCount,
             ),
         )
     }

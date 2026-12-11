@@ -275,6 +275,9 @@ sealed class SchemaType(
         idleThresholdMs: Long,
         heldIdleThresholdMs: Long,
         jankHeuristicMultiplier: Double,
+        // 0 when there was none, which leaves the attribute off
+        worstGroupDroppedFrames: Int,
+        longestStuckMs: Int,
     ) : SchemaType(
         telemetryType = EmbType.Performance.Smoothness,
         fixedObjectName = "smoothness",
@@ -286,6 +289,8 @@ sealed class SchemaType(
             EmbSmoothnessAttributes.SMOOTHNESS_IDLE_THRESHOLD_MS to idleThresholdMs,
             EmbSmoothnessAttributes.SMOOTHNESS_HELD_IDLE_THRESHOLD_MS to heldIdleThresholdMs,
             EmbSmoothnessAttributes.SMOOTHNESS_JANK_HEURISTIC_MULTIPLIER to jankHeuristicMultiplier,
+            EmbSmoothnessAttributes.SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES to worstGroupDroppedFrames.takeIf { it > 0 },
+            EmbSmoothnessAttributes.SMOOTHNESS_LONGEST_STUCK_MS to longestStuckMs.takeIf { it > 0 },
         ).toNonNullMap()
     }
 

@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
 import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentType
 import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import io.embrace.android.embracesdk.internal.vitals.fake.FakeFocalMomentTracker
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.MainThreadBlock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -16,11 +17,14 @@ internal class InteractionResponsivenessCaptureTest {
 
     private val eventBus = EventBus(FakeErrorHandler())
     private val emitted = mutableListOf<InteractionResponsivenessResult>()
+    private val tracker = FakeFocalMomentTracker()
     private val capture = InteractionResponsivenessCapture(
         eventBus = eventBus,
         emit = emitted::add,
         blockThresholdMs = 50L,
         probeIntervalMs = 16L,
+        reportMs = 200L,
+        tracker = tracker,
     ).apply { subscribe() }
 
     @Test
@@ -84,6 +88,28 @@ internal class InteractionResponsivenessCaptureTest {
     }
 
     @Test
+    fun `a block or dispatch delay of at least the report threshold marks the moment`() {
+        start(openedMs = 0, openedEpochMs = 0, inputEventMs = 0, inputProcessedMs = 199)
+        block(199L)
+        assertEquals("under the threshold", 0, tracker.marks)
+
+        block(200L)
+        assertEquals("a block at the threshold", 1, tracker.marks)
+
+        start(openedMs = 1_000, openedEpochMs = 0, inputEventMs = 800, inputProcessedMs = 1_000)
+        assertEquals("a dispatch delay at the threshold", 2, tracker.marks)
+    }
+
+    @Test
+    fun `an unreported moment emits nothing`() {
+        start(openedMs = 0, openedEpochMs = 0)
+        block(60L)
+        end(FocalOutcome.Settled, windowStartMs = 0, windowStartEpochMs = 0, endMs = 10, reported = false)
+
+        assertTrue(emitted.isEmpty())
+    }
+
+    @Test
     fun `a closed capture ignores focal moments`() {
         capture.close()
         start(openedMs = 0, openedEpochMs = 0)
@@ -105,13 +131,14 @@ internal class InteractionResponsivenessCaptureTest {
 
     private fun block(durationMs: Long) = eventBus.emit(MainThreadBlock.KEY, MainThreadBlock(durationMs))
 
-    private fun end(outcome: FocalOutcome, windowStartMs: Long, windowStartEpochMs: Long, endMs: Long) {
+    private fun end(outcome: FocalOutcome, windowStartMs: Long, windowStartEpochMs: Long, endMs: Long, reported: Boolean = true) {
         val end = FocalMomentEnd(
             type = FocalMomentType.Interaction,
             outcome = outcome,
             startUptimeNanos = windowStartMs * NANOS_PER_MS,
             startEpochMs = windowStartEpochMs,
             endUptimeNanos = endMs * NANOS_PER_MS,
+            reported = reported,
         )
         eventBus.emit(FocalMomentEnd.KEY, end)
     }

@@ -34,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric.buildActivity
 import java.lang.ref.WeakReference
+import java.util.IdentityHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(AndroidJUnit4::class)
@@ -179,7 +180,10 @@ internal class NavControllerTrackerTest {
         controller.navigate("bar")
 
         val id = activity.getId()
-        assertEquals(listOf("start foo Navigation $id", "stop Navigated Navigation $id", "start bar Navigation $id"), screens)
+        assertEquals(
+            listOf("start foo Navigation $id tag0", "stop Navigated Navigation $id tag0", "start bar Navigation $id tag0"),
+            screens,
+        )
         assertEquals(listOf("foo", "bar"), screenChanges.map { it.name })
     }
 
@@ -195,7 +199,7 @@ internal class NavControllerTrackerTest {
         eventBus.emit(ActivityLifecycle.DESTROYED, activity)
 
         val id = activity.getId()
-        assertEquals(listOf("start foo Navigation $id", "stop Hidden Navigation $id"), screens)
+        assertEquals(listOf("start foo Navigation $id tag0", "stop Hidden Navigation $id tag0"), screens)
     }
 
     @Test
@@ -213,7 +217,7 @@ internal class NavControllerTrackerTest {
         tracker.trackNavigation(activity, createTestNavController("foo"))
         tracker.onDataCaptureDisabled()
         eventBus.emit(ActivityLifecycle.DESTROYED, activity)
-        assertEquals(listOf("start foo Navigation ${activity.getId()}"), screens)
+        assertEquals(listOf("start foo Navigation ${activity.getId()} tag0"), screens)
     }
 
     @Test
@@ -275,9 +279,18 @@ internal class NavControllerTrackerTest {
         }
     }
 
+    /** Records each screen start and stop, naming its tag by the order the tag was first seen, so a stop shows its start's tag. */
     private fun recordScreens(): MutableList<String> = CopyOnWriteArrayList<String>().also { screens ->
-        eventBus.addHandler(ScreenStart.KEY) { screens.add("start ${it.name} ${it.source} ${it.activityId}") }
-        eventBus.addHandler(ScreenStop.KEY) { screens.add("stop ${it.reason} ${it.source} ${it.activityId}") }
+        val tags = IdentityHashMap<Any, Int>()
+        fun tagName(tag: Any?): String = synchronized(tags) {
+            tag?.let { "tag${tags.getOrPut(it) { tags.size }}" } ?: "no tag"
+        }
+        eventBus.addHandler(ScreenStart.KEY) {
+            screens.add("start ${it.name} ${it.source} ${it.screenId} ${tagName(it.screenTag)}")
+        }
+        eventBus.addHandler(ScreenStop.KEY) {
+            screens.add("stop ${it.reason} ${it.source} ${it.screenId} ${tagName(it.screenTag)}")
+        }
     }
 
     private fun createActivity(

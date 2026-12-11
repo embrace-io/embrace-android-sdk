@@ -17,7 +17,7 @@ import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.utils.event.EventKey
 
 /**
- * Starts a screen for each Activity when it resumes, and stops it when it pauses.
+ * Starts a screen for each Activity when it resumes, and stops it when it pauses, tagged with the Activity itself.
  */
 internal class ActivityScreenSource(
     private val clock: Clock,
@@ -39,7 +39,7 @@ internal class ActivityScreenSource(
         errorHandler.guardSdkCode(SdkErrorType.UiCallbackFail) {
             val id = activity.getId()
             val startMs = clock.now()
-            eventBus.emit(ScreenStart.KEY, ScreenStart(activity.localClassName, ScreenSource.Activity, id, startMs))
+            eventBus.emit(ScreenStart.KEY, ScreenStart(activity.localClassName, ScreenSource.Activity, id, startMs, screenTag = activity))
         }
     }
 
@@ -47,7 +47,7 @@ internal class ActivityScreenSource(
         errorHandler.guardSdkCode(SdkErrorType.UiCallbackFail) {
             eventBus.emit(
                 ScreenStop.KEY,
-                ScreenStop(ScreenSource.Activity, activity.getId(), clock.now(), ScreenStop.Reason.Hidden),
+                ScreenStop(ScreenSource.Activity, activity.getId(), clock.now(), ScreenStop.Reason.Hidden, screenTag = activity),
             )
         }
     }

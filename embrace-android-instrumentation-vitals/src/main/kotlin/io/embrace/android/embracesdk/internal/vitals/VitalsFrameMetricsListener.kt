@@ -23,6 +23,9 @@ internal class VitalsFrameMetricsListener(
     // presented on time during a stall don't move it.
     private var stalledThroughNanos = NO_STALL_NANOS
 
+    // The end of this window's latest stuck frame, unrounded, so overlapping stuck frames report each moment of wall time once.
+    private var stuckThroughNanos = NO_STALL_NANOS
+
     override fun onFrameMetricsAvailable(
         window: Window,
         frameMetrics: FrameMetrics,
@@ -34,6 +37,7 @@ internal class VitalsFrameMetricsListener(
             val totalNanos = frameMetrics.getMetric(FrameMetrics.TOTAL_DURATION)
             val budgetNanos = frameMetricsStrategy.jankBudgetNanos(frameMetrics)
             var jankNanos = 0L
+            var stuckNanos = 0L
             var expectedFrames = 1
             // the start is only read for an over-budget frame; jank and vsyncs before stalledThroughNanos are already counted
             if (totalNanos > budgetNanos) {
@@ -47,10 +51,12 @@ internal class VitalsFrameMetricsListener(
                         expectedFrames = ((endNanos - countedFromNanos + intervalNanos - 1) / intervalNanos).toInt().coerceAtLeast(1)
                     }
                     stalledThroughNanos = countedFromNanos + expectedFrames * intervalNanos
+                    stuckNanos = (endNanos - max(startNanos, stuckThroughNanos)).coerceAtLeast(0L)
+                    stuckThroughNanos = max(stuckThroughNanos, endNanos)
                 }
             }
             for (listener in frameListeners) {
-                listener.onFrame(vsyncNanos, frameDispatchNanos, jankNanos, expectedFrames)
+                listener.onFrame(vsyncNanos, frameDispatchNanos, jankNanos, stuckNanos, expectedFrames)
             }
         } catch (exc: Throwable) {
             errors.track(exc)

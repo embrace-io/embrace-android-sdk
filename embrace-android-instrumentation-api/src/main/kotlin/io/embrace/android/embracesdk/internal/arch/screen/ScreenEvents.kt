@@ -19,16 +19,21 @@ enum class ScreenSource(val value: String) {
 }
 
 /**
- * A screen named [name] has started being shown by [source] within the Activity identified by [activityId].
+ * A screen named [name] has started being shown by [source] as the screen identified by [screenId] (the Activity it is shown in).
  *
  * Screens from different sources can be open at once, such as an Activity and the navigation destination shown within it.
- * The source emits a matching [ScreenStop] for the same [source] and [activityId] when the screen stops.
+ * The source emits a matching [ScreenStop] for the same [source] and [screenId], with the same [screenTag], when the screen stops.
+ *
+ * [screenTag] is an object the source chose to stand for the screen, such as its Activity, so a consumer can line a start up with its
+ * stop without knowing anything else about the screen. It may be an Activity or other object with a lifecycle, so a consumer must
+ * only ever hold it weakly. It is null when the source has no such object, in which case its start and stop can't be lined up.
  */
 data class ScreenStart(
     val name: String,
     val source: ScreenSource,
-    val activityId: Int,
+    val screenId: Int,
     val timestampMs: Long,
+    val screenTag: Any?,
 ) {
     companion object {
         /**
@@ -39,33 +44,35 @@ data class ScreenStart(
 }
 
 /**
- * The screen open for [source] within the Activity identified by [activityId] has stopped being shown.
+ * The screen open for [source] as the screen identified by [screenId] has stopped being shown. [screenTag] is the object its
+ * [ScreenStart] carried; see [ScreenStart.screenTag].
  *
- * While it is delivered, handlers can write attributes summarizing the screen with [setAttribute]. They are read once every
- * handler has run, so a handler should write only while it handles the event.
+ * While it is delivered, handlers can write attributes summarizing the screen with [setAttribute]. Handlers run one after another on
+ * the emitting thread, and the attributes are read once every handler has run, so a handler should write only while it handles the
+ * event. Nothing else touches them, so they need no synchronization.
  */
 class ScreenStop(
     val source: ScreenSource,
-    val activityId: Int,
+    val screenId: Int,
     val timestampMs: Long,
     val reason: Reason,
+    val screenTag: Any?,
 ) {
 
+    // Written and read only on the emitting thread, while and after the event is delivered.
     private val screenAttributes = LinkedHashMap<String, String>()
 
     /**
      * Sets an attribute summarizing the screen, replacing any value already written for [key].
      */
     fun setAttribute(key: String, value: String) {
-        synchronized(screenAttributes) {
-            screenAttributes[key] = value
-        }
+        screenAttributes[key] = value
     }
 
     /**
-     * Returns what has been written with [setAttribute] so far.
+     * Returns what has been written with [setAttribute], to read once every handler has run.
      */
-    fun writtenAttributes(): Map<String, String> = synchronized(screenAttributes) { screenAttributes.toMap() }
+    fun writtenAttributes(): Map<String, String> = screenAttributes
 
     /**
      * Why the screen stopped.

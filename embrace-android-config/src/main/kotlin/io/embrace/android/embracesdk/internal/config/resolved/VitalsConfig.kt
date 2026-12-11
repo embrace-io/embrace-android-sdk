@@ -47,6 +47,23 @@ interface VitalsConfig {
      */
     val interactionResponsivenessBlockThresholdMs: Long
 
+    /**
+     * A focal moment is reported once one group of its janky frames drops at least this many 60fps reference frames in the second
+     * from the group's first.
+     */
+    val smoothnessReportDroppedFramesPerSecond: Int
+
+    /**
+     * A focal moment is reported once a main-thread block, or the dispatch delay of the touch-down that opened it, lasts at least
+     * this long.
+     */
+    val interactionResponsivenessReportMs: Long
+
+    /**
+     * How long a focal moment may run past its latest input before it ends as timed out.
+     */
+    val smoothnessTimeoutMs: Long
+
     companion object {
         const val DEFAULT_SMOOTHNESS_IDLE_THRESHOLD_MS: Long = 100L
         const val DEFAULT_SMOOTHNESS_HELD_IDLE_THRESHOLD_MS: Long = 500L
@@ -56,6 +73,9 @@ interface VitalsConfig {
         const val DEFAULT_SCREEN_LOAD_NAV_TIMEOUT_MS: Long = 500L
         const val DEFAULT_SPAN_LIMIT: Int = 250
         const val DEFAULT_INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS: Long = 50L
+        const val DEFAULT_SMOOTHNESS_REPORT_DROPPED_FRAMES_PER_SECOND: Int = 10
+        const val DEFAULT_INTERACTION_RESPONSIVENESS_REPORT_MS: Long = 200L
+        const val DEFAULT_SMOOTHNESS_TIMEOUT_MS: Long = 5_000L
     }
 }
 
@@ -71,6 +91,9 @@ inline fun VitalsConfig(
     crossinline screenLoadNavTimeoutMs: () -> Long? = { null },
     crossinline spanLimit: () -> Int? = { null },
     crossinline interactionResponsivenessBlockThresholdMs: () -> Long? = { null },
+    crossinline smoothnessReportDroppedFramesPerSecond: () -> Int? = { null },
+    crossinline interactionResponsivenessReportMs: () -> Long? = { null },
+    crossinline smoothnessTimeoutMs: () -> Long? = { null },
 ): VitalsConfig = object : VitalsConfig {
     override val smoothnessIdleThresholdMs: Long =
         smoothnessIdleThresholdMs() ?: VitalsConfig.DEFAULT_SMOOTHNESS_IDLE_THRESHOLD_MS
@@ -86,4 +109,9 @@ inline fun VitalsConfig(
     override val spanLimit: Int = spanLimit() ?: VitalsConfig.DEFAULT_SPAN_LIMIT
     override val interactionResponsivenessBlockThresholdMs: Long =
         interactionResponsivenessBlockThresholdMs() ?: VitalsConfig.DEFAULT_INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS
+    override val smoothnessReportDroppedFramesPerSecond: Int =
+        smoothnessReportDroppedFramesPerSecond() ?: VitalsConfig.DEFAULT_SMOOTHNESS_REPORT_DROPPED_FRAMES_PER_SECOND
+    override val interactionResponsivenessReportMs: Long =
+        interactionResponsivenessReportMs() ?: VitalsConfig.DEFAULT_INTERACTION_RESPONSIVENESS_REPORT_MS
+    override val smoothnessTimeoutMs: Long = smoothnessTimeoutMs() ?: VitalsConfig.DEFAULT_SMOOTHNESS_TIMEOUT_MS
 }

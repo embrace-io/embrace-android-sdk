@@ -36,4 +36,12 @@ internal data class SmoothnessResult(
      * The grace multiplier that was applied to a frame's budget/deadline before it was considered janky.
      */
     val jankHeuristicMultiplier: Double,
+    /**
+     * The most 60fps reference frames dropped by one janky frame group over the focal moment, or 0 if there was none.
+     */
+    val worstGroupDroppedFrames: Int,
+    /**
+     * The longest run of consecutive janky frames over the focal moment in ms of wall time, or 0 if there was none.
+     */
+    val longestStuckMs: Int,
 )

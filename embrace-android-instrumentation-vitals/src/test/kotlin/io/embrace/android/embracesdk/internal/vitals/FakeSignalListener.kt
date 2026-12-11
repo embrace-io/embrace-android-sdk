@@ -17,6 +17,9 @@ internal class FakeSignalListener : NavigationListener, FrameListener {
     /** Each frame's `(jankNanos, expectedFrames)`, in delivery order. */
     val frames = mutableListOf<Pair<Long, Int>>()
 
+    /** Each frame's `stuckNanos`, in delivery order. */
+    val stuckNanos = mutableListOf<Long>()
+
     // copied while the event is dispatched, as it's recycled after
     private val touchHandler = EventHandler<MotionEvent> { touches += it.actionMasked to it.eventTime }
 
@@ -24,8 +27,9 @@ internal class FakeSignalListener : NavigationListener, FrameListener {
         eventBus.addHandler(TOUCH_EVENTS, touchHandler)
     }
 
-    override fun onFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, expectedFrames: Int) {
+    override fun onFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, stuckNanos: Long, expectedFrames: Int) {
         frames += jankNanos to expectedFrames
+        this.stuckNanos += stuckNanos
     }
     override fun onNavigationStart(screenName: String?, eventTime: Long) { navigationStarts += screenName to eventTime }
     override fun onNavigationEnd(screenName: String?, eventTime: Long) { navigationEnds += screenName to eventTime }

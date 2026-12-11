@@ -36,7 +36,9 @@ internal class NavControllerTracker(
 ) : NavigationTrackingInitListener {
 
     /**
-     * The NavController tracked for one Activity, and whether a screen has been started for its current destination.
+     * The NavController tracked for one Activity, and whether a screen has been started for its current destination. It is also the
+     * tag of that Activity's navigation screens: it lives as long as the Activity is tracked, unlike the weakly held controller, so a
+     * destination's start and stop always carry the same tag.
      */
     private class TrackedController(
         val controller: WeakReference<NavController>,
@@ -72,7 +74,7 @@ internal class NavControllerTracker(
             synchronized(tracked) {
                 if (tracked.screenOpen) {
                     tracked.screenOpen = false
-                    stopScreen(tracked.activityId, clock.now(), ScreenStop.Reason.Hidden)
+                    stopScreen(tracked, clock.now(), ScreenStop.Reason.Hidden)
                 }
             }
         }
@@ -129,16 +131,19 @@ internal class NavControllerTracker(
             eventBus.emit(NavigationSignal.KEY, ScreenChanged(activityId, name, timestampMs))
             synchronized(tracked) {
                 if (tracked.screenOpen) {
-                    stopScreen(activityId, timestampMs, ScreenStop.Reason.Navigated)
+                    stopScreen(tracked, timestampMs, ScreenStop.Reason.Navigated)
                 }
                 tracked.screenOpen = true
-                eventBus.emit(ScreenStart.KEY, ScreenStart(name, ScreenSource.Navigation, activityId, timestampMs))
+                eventBus.emit(ScreenStart.KEY, ScreenStart(name, ScreenSource.Navigation, activityId, timestampMs, screenTag = tracked))
             }
         }
     }
 
-    private fun stopScreen(activityId: Int, timestampMs: Long, reason: ScreenStop.Reason) {
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, activityId, timestampMs, reason))
+    private fun stopScreen(tracked: TrackedController, timestampMs: Long, reason: ScreenStop.Reason) {
+        eventBus.emit(
+            ScreenStop.KEY,
+            ScreenStop(ScreenSource.Navigation, tracked.activityId, timestampMs, reason, screenTag = tracked),
+        )
     }
 
     private fun findNavController(activity: Activity): NavController? {

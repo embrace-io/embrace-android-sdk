@@ -33,6 +33,7 @@ internal class AutoDataCaptureConfigTest {
             assertTrue(stateCaptureEnabled)
             assertFalse(networkCallbackConnectivityServiceEnabled)
             assertTrue(navigationStateCaptureEnabled)
+            assertTrue(screenCaptureEnabled)
             assertFalse(smoothnessCaptureEnabled)
             assertFalse(screenLoadCaptureEnabled)
             assertFalse(interactionResponsivenessCaptureEnabled)
@@ -70,10 +71,11 @@ internal class AutoDataCaptureConfigTest {
     fun `kill switches override local flags`() {
         val local = FakeEnabledFeatureConfig(composeClickCapture = false, sigHandlerDetection = false)
         assertFalse(resolve(local).composeClickCaptureEnabled)
-        val killSwitch = KillSwitchRemoteConfig(sigHandlerDetection = true, jetpackCompose = true)
+        val killSwitch = KillSwitchRemoteConfig(sigHandlerDetection = true, jetpackCompose = true, screens = false)
         with(resolve(local, RemoteConfig(killSwitchConfig = killSwitch))) {
             assertTrue(composeClickCaptureEnabled)
             assertTrue(thirdPartySigHandlerDetectionEnabled)
+            assertFalse(screenCaptureEnabled)
         }
     }
 
@@ -171,6 +173,7 @@ internal class AutoDataCaptureConfigTest {
         stateCaptureEnabled,
         networkCallbackConnectivityServiceEnabled,
         navigationStateCaptureEnabled,
+        screenCaptureEnabled,
         smoothnessCaptureEnabled,
         screenLoadCaptureEnabled,
         interactionResponsivenessCaptureEnabled,

@@ -34,7 +34,7 @@ internal class ScreenSpanRecorder(
                 SCREEN_START_EVENT,
                 start.timestampMs,
                 mapOf(
-                    EmbScreenAttributes.EMB_SCREEN_ID to screenId(start.source, start.activityId),
+                    EmbScreenAttributes.EMB_SCREEN_ID to screenId(start.source, start.screenId),
                     EmbScreenAttributes.EMB_SCREEN_NAME to start.name,
                     EmbScreenAttributes.EMB_SCREEN_SOURCE to start.source.value,
                 ),
@@ -44,18 +44,22 @@ internal class ScreenSpanRecorder(
 
     /**
      * Registered to run after every other handler, so that everything written for the screen is recorded.
+     *
+     * The id and reason come first, so that if the event has more attributes than it may keep, the ones that go are
+     * written ones rather than what pairs the stop with its start.
      */
     fun onStop(stop: ScreenStop) {
         val written = stop.writtenAttributes()
+        val attributes = LinkedHashMap<String, String>(written.size + 2)
+        attributes[EmbScreenAttributes.EMB_SCREEN_ID] = screenId(stop.source, stop.screenId)
+        attributes[EmbScreenAttributes.EMB_SCREEN_STOP_REASON] = stop.reason.value
+        written.forEach { (key, value) ->
+            if (key !in attributes) {
+                attributes[key] = value
+            }
+        }
         synchronized(lock) {
-            span?.addSystemEvent(
-                SCREEN_STOP_EVENT,
-                stop.timestampMs,
-                written + mapOf(
-                    EmbScreenAttributes.EMB_SCREEN_ID to screenId(stop.source, stop.activityId),
-                    EmbScreenAttributes.EMB_SCREEN_STOP_REASON to stop.reason.value,
-                ),
-            )
+            span?.addSystemEvent(SCREEN_STOP_EVENT, stop.timestampMs, attributes)
         }
     }
 
@@ -114,7 +118,7 @@ internal class ScreenSpanRecorder(
         }
     }
 
-    private fun screenId(source: ScreenSource, activityId: Int): String = "${source.value}-$activityId"
+    private fun screenId(source: ScreenSource, screenId: Int): String = "${source.value}-$screenId"
 
     private companion object {
         const val SPAN_NAME = "screen"

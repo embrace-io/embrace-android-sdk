@@ -33,6 +33,7 @@ import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
 import io.embrace.android.embracesdk.semconv.EmbInteractionResponsivenessAttributes
+import io.embrace.android.embracesdk.semconv.EmbScreenVitalsAttributes
 import io.embrace.android.embracesdk.semconv.EmbSmoothnessAttributes
 import io.mockk.Runs
 import io.mockk.every
@@ -213,7 +214,7 @@ internal class VitalsDataSourceTest {
     }
 
     @Test
-    fun `at API 31+ frames are budgeted and counted against the display's live refresh rate`() {
+    fun `at API 31+ frames are budgeted and counted against the display's live refresh rate, in the screen counts and the collector`() {
         val display = mockk<Display> { every { refreshRate } returns 60f }
         val listener = slot<DisplayManager.DisplayListener>()
         val displayManager = mockk<DisplayManager>(relaxed = true) {
@@ -228,12 +229,21 @@ internal class VitalsDataSourceTest {
         activity.get().renderFrame(durationMs = 30)
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 0, expected = 1), args.collectScreenAttributes())
+        val afterOnTimeFrame = checkNotNull(dataSource.vitalsCollector).snapshotTotalsOnly()
+        assertEquals(1L, afterOnTimeFrame.frameCount)
+        assertEquals(1L, afterOnTimeFrame.expectedFrames)
+        assertEquals(0L, afterOnTimeFrame.droppedFrames)
 
         every { display.refreshRate } returns 120f
         listener.captured.onDisplayChanged(Display.DEFAULT_DISPLAY)
         activity.get().renderFrame(durationMs = 30)
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 3, expected = 4), args.collectScreenAttributes())
+        val droppedFrame = checkNotNull(dataSource.vitalsCollector).totalsSince(afterOnTimeFrame)
+        assertEquals(1L, droppedFrame.frameCount)
+        assertEquals(4L, droppedFrame.expectedFrames)
+        assertEquals(3L, droppedFrame.droppedFrames)
+        assertTrue(droppedFrame.jankNanos > 0L)
 
         dataSource.onDataCaptureDisabled()
         verify { displayManager.unregisterDisplayListener(listener.captured) }
@@ -266,7 +276,8 @@ internal class VitalsDataSourceTest {
         activity.get().touch(MotionEvent.ACTION_DOWN)
         activity.get().touch(MotionEvent.ACTION_UP)
         dataSource.idleVitalsThread() // the focal moment opens
-        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos() + 16.ms)
+        // janky enough to mark the moment for report
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos() + 16.ms, totalNanos = JANKY_FRAME_NANOS)
 
         // quiet past the idle threshold: once a responsive main thread answers the check, the moment settles, its end held back in
         // case a late frame continues it
@@ -295,6 +306,7 @@ internal class VitalsDataSourceTest {
         activity.get().touch(MotionEvent.ACTION_DOWN, downTime)
         activity.get().touch(MotionEvent.ACTION_UP)
         dataSource.idleVitalsThread() // the focal moment opens and starts the probe
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos()) // on time, so only the block marks it
 
         // a 250ms block, 100ms into which the quiet moment's settle comes due on the Vitals thread
         Handler(Looper.getMainLooper()).post {
@@ -317,6 +329,63 @@ internal class VitalsDataSourceTest {
         assertEquals("234", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
         assertEquals("50", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS])
         assertEquals("16", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_PROBE_INTERVAL_MS])
+        val smoothness = args.smoothnessSpans().single() // the block marked the whole moment, so smoothness reports it too
+        // its frame was on time, so it has no worst group or stuck run
+        assertFalse(smoothness.attributes.containsKey(EmbSmoothnessAttributes.SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES))
+        assertFalse(smoothness.attributes.containsKey(EmbSmoothnessAttributes.SMOOTHNESS_LONGEST_STUCK_MS))
+    }
+
+    @Test
+    fun `a screen's stop carries the totals of its clean and bad moments`() {
+        val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
+        val activity = dataSource.startScreen()
+        val screenId = activity.get().hashCode()
+        args.eventBus.emit(ScreenStart.KEY, ScreenStart("main", ScreenSource.Activity, screenId, 0L, screenTag = activity.get()))
+
+        // a clean tap, with an on-time frame, settles with a responsive main thread
+        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_UP)
+        dataSource.idleVitalsThread()
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos())
+        mainLooper.idleFor(Duration.ofMillis(200))
+        dataSource.answerSettleCheck()
+
+        // a tap dispatched slowly enough to report ends the settled moment and opens the next, which a block runs through
+        activity.get().touch(MotionEvent.ACTION_DOWN, eventTime = SystemClock.uptimeMillis() - REPORT_MS)
+        activity.get().touch(MotionEvent.ACTION_UP)
+        dataSource.idleVitalsThread()
+        Handler(Looper.getMainLooper()).post { ShadowSystemClock.advanceBy(Duration.ofMillis(250)) }
+        mainLooper.idle()
+        dataSource.answerSettleCheck() // the block is reported, and the moment settles once the main thread answers
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos()) // after the idle gap, ends it
+
+        val stop = ScreenStop(ScreenSource.Activity, screenId, 0L, ScreenStop.Reason.Hidden, screenTag = activity.get())
+        args.eventBus.emit(ScreenStop.KEY, stop)
+        val written = stop.writtenAttributes()
+        assertEquals("2", written[EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS])
+        assertEquals("the clean one", "1", written[EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS])
+        val durations = checkNotNull(written[EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS])
+        assertEquals("both moments in the histogram", 2L, durations.split(',').sumOf { it.toLong() })
+        assertEquals("1", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
+        // late by the block less the probe's pace
+        assertEquals("234", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
+        assertEquals("234", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
+        dataSource.onDataCaptureDisabled()
+    }
+
+    @Test
+    fun `a clean moment emits neither span`() {
+        val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
+        val activity = dataSource.startScreen()
+
+        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_UP)
+        dataSource.idleVitalsThread()
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos())
+        dataSource.stopScreen(activity, args.eventBus)
+
+        assertTrue(args.smoothnessSpans().isEmpty())
+        assertTrue(args.responsivenessSpans().isEmpty())
     }
 
     @Test
@@ -326,6 +395,8 @@ internal class VitalsDataSourceTest {
 
         activity.get().touch(MotionEvent.ACTION_MOVE)
         dataSource.idleVitalsThread()
+        // a move carries no dispatch delay, so a janky frame marks the moment
+        dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos(), totalNanos = JANKY_FRAME_NANOS)
         dataSource.stopScreen(activity, args.eventBus)
 
         val attributes = args.responsivenessSpans().single().attributes
@@ -339,15 +410,16 @@ internal class VitalsDataSourceTest {
         val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true, eventBus = eventBus)
         val activity = dataSource.startScreen()
 
-        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_DOWN, eventTime = SystemClock.uptimeMillis() - REPORT_MS) // slow enough to report
         dataSource.idleVitalsThread()
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, 1, 0L, ScreenStop.Reason.Navigated))
+        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, 1, 0L, ScreenStop.Reason.Navigated, screenTag = null))
         dataSource.idleVitalsThread()
         assertEquals(1, args.responsivenessSpans().size)
 
         dataSource.onDataCaptureDisabled()
-        verify(exactly = 1) { eventBus.removeHandler(ScreenStart.KEY, any()) }
-        verify(exactly = 1) { eventBus.removeHandler(ScreenStop.KEY, any()) }
+        // the focal moment tracker's and the screen vitals writer's
+        verify(exactly = 2) { eventBus.removeHandler(ScreenStart.KEY, any()) }
+        verify(exactly = 2) { eventBus.removeHandler(ScreenStop.KEY, any()) }
     }
 
     @Test
@@ -371,7 +443,7 @@ internal class VitalsDataSourceTest {
         dataSource.emit(1)
         val activity = dataSource.startScreen()
 
-        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_DOWN, eventTime = SystemClock.uptimeMillis() - REPORT_MS) // slow enough to report
         dataSource.idleVitalsThread()
         dataSource.stopScreen(activity, args.eventBus)
 
@@ -411,11 +483,24 @@ internal class VitalsDataSourceTest {
      */
     private fun VitalsDataSource.stopScreen(activity: ActivityController<Activity>, eventBus: EventBus) {
         activity.pause()
-        eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Activity, activity.get().hashCode(), 0L, ScreenStop.Reason.Hidden))
+        eventBus.emit(
+            ScreenStop.KEY,
+            ScreenStop(ScreenSource.Activity, activity.get().hashCode(), 0L, ScreenStop.Reason.Hidden, screenTag = activity.get()),
+        )
         idleVitalsThread()
     }
 
     private fun VitalsDataSource.idleVitalsThread() = shadowOf(checkNotNull(vitalsScheduler).handler.looper).idle()
+
+    /**
+     * Runs a settle that has come due on the Vitals thread, lets the main thread answer its check straight away, and handles the
+     * answer, so a quiet moment settles.
+     */
+    private fun VitalsDataSource.answerSettleCheck() {
+        idleVitalsThread()
+        mainLooper.idle()
+        idleVitalsThread()
+    }
 
     private fun Activity.touch(action: Int, eventTime: Long = SystemClock.uptimeMillis()) {
         val event = MotionEvent.obtain(eventTime, eventTime, action, 0f, 0f, 0)
@@ -430,13 +515,18 @@ internal class VitalsDataSourceTest {
     }
 
     /**
-     * Delivers one on-time frame, which became visible at [vsyncNanos], to [activity]'s frame-metrics listeners on the Vitals
-     * thread, where the platform delivers them, and waits for it to be handled.
+     * Delivers one frame, which became visible at [vsyncNanos] after rendering for [totalNanos] (on time by default), to
+     * [activity]'s frame-metrics listeners on the Vitals thread, where the platform delivers them, and waits for it to be handled.
      */
-    private fun VitalsDataSource.renderFrameOnVitalsThread(activity: Activity, vsyncNanos: Long) {
+    private fun VitalsDataSource.renderFrameOnVitalsThread(
+        activity: Activity,
+        vsyncNanos: Long,
+        totalNanos: Long = 0L,
+    ) {
         val frame = FrameMetricsBuilder()
-            .setMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP, vsyncNanos)
+            .setMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP, vsyncNanos - totalNanos)
             .setMetric(FrameMetrics.VSYNC_TIMESTAMP, vsyncNanos)
+            .setMetric(FrameMetrics.DRAW_DURATION, totalNanos) // the frame's total duration is the sum of its stages
             .build()
         checkNotNull(vitalsScheduler).handler.post { shadowOf(activity.window).reportOnFrameMetricsAvailable(frame) }
         idleVitalsThread()
@@ -485,5 +575,11 @@ internal class VitalsDataSourceTest {
 
     private companion object {
         const val TIMEOUT_MS = 5_000L
+
+        // the default interaction-responsiveness report threshold
+        const val REPORT_MS = 200L
+
+        // 250ms at 60Hz overruns its 33ms budget by 217ms: 13 reference frames, past the default smoothness report threshold of 10
+        const val JANKY_FRAME_NANOS = 250_000_000L
     }
 }

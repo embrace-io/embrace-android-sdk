@@ -19,7 +19,7 @@ attributes:
     type: string
     brief: "How the focal moment ended."
     stability: development
-    examples: ["settled", "interrupted"]
+    examples: ["settled", "interrupted", "timeout"]
   - key: interaction_responsiveness.dispatch_delay_ms
     type: int
     brief: "Delay between the opening touch-down's event time and the app processing it, in milliseconds. Absent when a move opened the focal moment."
@@ -27,17 +27,17 @@ attributes:
     examples: [2, 30]
   - key: interaction_responsiveness.longest_block_ms
     type: int
-    brief: "Duration of the longest main-thread block observed during the focal moment, in milliseconds."
+    brief: "Duration of the longest main-thread block observed during the interval, such as a focal moment or a screen's focal moments, in milliseconds."
     stability: development
     examples: [0, 300]
   - key: interaction_responsiveness.total_blocked_ms
     type: int
-    brief: "Sum of the durations of all main-thread blocks observed during the focal moment, in milliseconds."
+    brief: "Sum of the durations of all main-thread blocks observed during the interval, such as a focal moment or a screen's focal moments, in milliseconds."
     stability: development
     examples: [0, 450]
   - key: interaction_responsiveness.block_count
     type: int
-    brief: "Number of main-thread blocks observed during the focal moment."
+    brief: "Number of main-thread blocks observed during the interval, such as a focal moment or a screen's focal moments."
     stability: development
     examples: [0, 3]
   - key: interaction_responsiveness.block_threshold_ms

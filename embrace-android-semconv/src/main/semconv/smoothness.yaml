@@ -13,6 +13,26 @@ attribute_groups:
       - ref: smoothness.held_idle_threshold_ms
       - ref: smoothness.jank_heuristic_multiplier
       - ref: smoothness.frame_trace
+      - ref: smoothness.worst_window_dropped_frames
+      - ref: smoothness.longest_stuck_ms
+  - id: emb.screen_vitals
+    visibility: public
+    stability: development
+    brief: "Embrace vitals over a screen, written on its screen_stop event (experimental)"
+    attributes:
+      - ref: smoothness.dropped_frames
+      - ref: smoothness.expected_frames
+      - ref: smoothness.settled_focal_moments
+      - ref: smoothness.interrupted_focal_moments
+      - ref: smoothness.timeout_focal_moments
+      - ref: smoothness.successful_focal_moments
+      - ref: smoothness.focal_normalized_dropped_frames
+      - ref: smoothness.focal_duration_ms
+      - ref: smoothness.focal_moment_durations
+      - ref: smoothness.longest_stuck_ms
+      - ref: interaction_responsiveness.total_blocked_ms
+      - ref: interaction_responsiveness.block_count
+      - ref: interaction_responsiveness.longest_block_ms
   - id: emb.frame_counts
     visibility: public
     stability: development
@@ -36,7 +56,7 @@ attributes:
     type: string
     brief: "How the focal moment ended."
     stability: development
-    examples: ["settled", "interrupted"]
+    examples: ["settled", "interrupted", "timeout"]
   - key: smoothness.frame_count
     type: int
     brief: "Number of frames rendered during the focal moment."
@@ -67,3 +87,48 @@ attributes:
     brief: "Base64-encoded, varint-packed per-frame duration trace over the focal moment, for a sampled fraction of devices. Diagnostic aid while smoothness thresholds are being tuned."
     stability: development
     examples: ["AQIDBA=="]
+  - key: smoothness.worst_window_dropped_frames
+    type: int
+    brief: "The most 60fps-reference frames dropped by one group of janky frames over the focal moment: the jank of the janky frames that became visible in the second from the group's first, capped at 60."
+    stability: development
+    examples: [10, 60]
+  - key: smoothness.longest_stuck_ms
+    type: int
+    brief: "The longest run of consecutive janky frames over the interval, such as a focal moment or a screen, in milliseconds of wall time."
+    stability: development
+    examples: [120, 2000]
+  - key: smoothness.settled_focal_moments
+    type: int
+    brief: "Number of the screen's focal moments that ended settled."
+    stability: development
+    examples: [0, 4]
+  - key: smoothness.interrupted_focal_moments
+    type: int
+    brief: "Number of the screen's focal moments that were interrupted before settling."
+    stability: development
+    examples: [0, 1]
+  - key: smoothness.timeout_focal_moments
+    type: int
+    brief: "Number of the screen's focal moments that timed out without settling."
+    stability: development
+    examples: [0, 1]
+  - key: smoothness.successful_focal_moments
+    type: int
+    brief: "Number of the screen's focal moments, of every outcome, that no vital marked for report."
+    stability: development
+    examples: [0, 3]
+  - key: smoothness.focal_normalized_dropped_frames
+    type: double
+    brief: "Total jank over the screen's focal moments, expressed in 60fps-reference frames."
+    stability: development
+    examples: [0.5, 24.0]
+  - key: smoothness.focal_duration_ms
+    type: int
+    brief: "Total duration of the screen's focal moments, in milliseconds."
+    stability: development
+    examples: [350, 4200]
+  - key: smoothness.focal_moment_durations
+    type: string
+    brief: "The screen's focal moments counted by duration, comma-delimited: up to 250, 500, 1000, 2500 and 5000 ms, and over 5000 ms."
+    stability: development
+    examples: ["2,1,0,0,0,0"]

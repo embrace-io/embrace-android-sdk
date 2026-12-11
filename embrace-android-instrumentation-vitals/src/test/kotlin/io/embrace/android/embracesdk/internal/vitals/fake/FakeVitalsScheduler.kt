@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.vitals.fake
 
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.os.SystemClock
 import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
 import java.util.IdentityHashMap
@@ -28,6 +29,18 @@ internal class FakeVitalsScheduler : VitalsScheduler {
 
     override fun postToMain(action: Runnable) {
         mainHandler.post(action)
+    }
+
+    /**
+     * A handler that dispatches each message to [callback] straight away, as [post] runs its action.
+     */
+    override fun newVitalsHandler(
+        callback: Handler.Callback,
+    ): Handler = object : Handler(Looper.getMainLooper(), callback) {
+        override fun sendMessageAtTime(msg: Message, uptimeMillis: Long): Boolean {
+            dispatchMessage(msg)
+            return true
+        }
     }
 
     fun runPending() {

@@ -18,7 +18,7 @@ import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.arch.state.ProcessStateListener
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
-import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
+import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTrackerImpl
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessCapture
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadRelay
@@ -89,7 +89,15 @@ internal class VitalsDataSource(
     }
 
     @Volatile
-    private var focalTracker: FocalMomentTracker? = null
+    private var focalTracker: FocalMomentTrackerImpl? = null
+
+    @Volatile
+    @VisibleForTesting
+    internal var vitalsCollector: VitalsCollector? = null
+        private set
+
+    @Volatile
+    private var screenVitalsWriter: ScreenVitalsWriter? = null
 
     @Volatile
     private var smoothnessCapture: SmoothnessCapture? = null
@@ -103,7 +111,7 @@ internal class VitalsDataSource(
 
     // Counts every frame for the session part and screen frame counts.
     private val frameCountListener =
-        FrameListener { _, _, jankNanos, expectedFrames -> countFrames(jankNanos > 0L, expectedFrames) }
+        FrameListener { _, _, jankNanos, _, expectedFrames -> countFrames(jankNanos > 0L, expectedFrames) }
 
     @Volatile
     @VisibleForTesting
@@ -134,16 +142,25 @@ internal class VitalsDataSource(
         val cfg = args.configService.config.vitals
         val responsivenessEnabled = args.configService.config.autoDataCapture.interactionResponsivenessCaptureEnabled
         val blockThresholdMs = cfg.interactionResponsivenessBlockThresholdMs
-        val tracker = FocalMomentTracker(
+        val tracker = FocalMomentTrackerImpl(
             scheduler = vitalsScheduler,
             clock = clock,
             eventBus = args.eventBus,
             idleThresholdMs = cfg.smoothnessIdleThresholdMs,
             heldIdleThresholdMs = cfg.smoothnessHeldIdleThresholdMs,
+            timeoutMs = cfg.smoothnessTimeoutMs,
             probeFactory = if (responsivenessEnabled) createProbeFactory(blockThresholdMs) else null,
         )
         focalTracker = tracker
         tracker.subscribe()
+
+        val collector = VitalsCollector(args.eventBus)
+        vitalsCollector = collector
+        collector.subscribe()
+
+        val screenVitals = ScreenVitalsWriter(args.eventBus, collector)
+        screenVitalsWriter = screenVitals
+        screenVitals.subscribe()
 
         if (responsivenessEnabled) {
             val responsiveness = InteractionResponsivenessCapture(
@@ -151,6 +168,8 @@ internal class VitalsDataSource(
                 emit = ::emitInteractionResponsivenessResult,
                 blockThresholdMs = blockThresholdMs,
                 probeIntervalMs = MainThreadProbe.DEFAULT_PACE_MS,
+                reportMs = cfg.interactionResponsivenessReportMs,
+                tracker = tracker,
             )
             responsivenessCapture = responsiveness
             responsiveness.subscribe()
@@ -159,8 +178,9 @@ internal class VitalsDataSource(
         val smoothness = SmoothnessCapture(
             eventBus = args.eventBus,
             emit = ::emitSmoothnessResult,
-            idleThresholdMs = cfg.smoothnessIdleThresholdMs,
-            heldIdleThresholdMs = cfg.smoothnessHeldIdleThresholdMs,
+            collector = collector,
+            reportDroppedFramesPerSecond = cfg.smoothnessReportDroppedFramesPerSecond,
+            tracker = tracker,
             jankHeuristicMultiplier = cfg.jankHeuristicMultiplier,
         )
         smoothnessCapture = smoothness
@@ -183,8 +203,9 @@ internal class VitalsDataSource(
 
         val listener = VitalsActivityListener(
             navigationListener = screenLoad,
-            // the focal moment tracker must be first in the list
-            frameListeners = arrayOf(tracker, smoothness, screenLoad, frameCountListener),
+            // The focal moment tracker must be first, so a frame that ends a moment does so before anything counts it. The collector
+            // comes next, so every capture sees the frame already counted.
+            frameListeners = arrayOf(tracker, collector, smoothness, screenLoad, frameCountListener),
             navSource = ActivityNavigationSource(screenLoad),
             frameMetricsHandler = handler,
             frameMetricsStrategy = frameMetricsStrategy,
@@ -205,11 +226,15 @@ internal class VitalsDataSource(
         screenLoadRelay?.close()
         smoothnessCapture?.close()
         responsivenessCapture?.close()
+        screenVitalsWriter?.close()
+        vitalsCollector?.close()
         // posted ahead of the scheduler stopping, so it runs after any touch already queued for the Vitals thread
         focalTracker?.close()
         vitalsScheduler?.stop()
         vitalsScheduler = null
         focalTracker = null
+        vitalsCollector = null
+        screenVitalsWriter = null
         smoothnessCapture = null
         responsivenessCapture = null
         screenLoadRelay = null
@@ -256,6 +281,8 @@ internal class VitalsDataSource(
                     idleThresholdMs = result.idleThresholdMs,
                     heldIdleThresholdMs = result.heldIdleThresholdMs,
                     jankHeuristicMultiplier = result.jankHeuristicMultiplier,
+                    worstGroupDroppedFrames = result.worstGroupDroppedFrames,
+                    longestStuckMs = result.longestStuckMs,
                 ).attributes(),
             )
         }

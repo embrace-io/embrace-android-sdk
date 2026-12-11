@@ -24,7 +24,7 @@ public interface NetworkRequestApi {
      * @param startTimeMs the time the request started, in milliseconds since the epoch.
      * @param endTimeMs the time the request ended, in milliseconds since the epoch. Must be greater than [startTimeMs].
      * @param action sets the request's outcome by calling [NetworkRequestDsl.completed] or
-     * [NetworkRequestDsl.incomplete], plus any optional properties.
+§§     * [NetworkRequestDsl.incomplete], plus any optional properties. If neither is called the request is not recorded.
      */
     public fun recordNetworkRequest(
         url: String,

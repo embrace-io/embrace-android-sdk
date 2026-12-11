@@ -7,7 +7,8 @@ import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
 
 /**
  * Implements every network request scope so recording a request allocates one object. Calling completed or
- * incomplete clears the other's properties, so only the last one called is kept.
+ * incomplete clears the other's properties, so only the last one called is kept. A request where neither was called has
+ * no outcome, so [build] returns null and nothing is recorded.
  */
 internal class EmbraceNetworkRequestDsl(
     private val url: String,
@@ -40,18 +41,22 @@ internal class EmbraceNetworkRequestDsl(
         this.errorMessage = errorMessage
     }
 
-    fun build(): EmbraceNetworkRequest = EmbraceNetworkRequest(
-        url = url,
-        httpMethod = httpMethod.name.uppercase(),
-        startTime = startTimeMs,
-        endTime = endTimeMs,
-        bytesSent = bytesSent,
-        bytesReceived = bytesReceived,
-        responseCode = statusCode,
-        errorType = errorType,
-        errorMessage = errorMessage,
-        traceId = traceId,
-        w3cTraceparent = w3cTraceparent,
-        networkCaptureData = networkCaptureInfo,
-    )
+    fun build(): EmbraceNetworkRequest? = if (statusCode == null && errorType == null) {
+        null
+    } else {
+        EmbraceNetworkRequest(
+            url = url,
+            httpMethod = httpMethod.name.uppercase(),
+            startTime = startTimeMs,
+            endTime = endTimeMs,
+            bytesSent = bytesSent,
+            bytesReceived = bytesReceived,
+            responseCode = statusCode,
+            errorType = errorType,
+            errorMessage = errorMessage,
+            traceId = traceId,
+            w3cTraceparent = w3cTraceparent,
+            networkCaptureData = networkCaptureInfo,
+        )
+    }
 }

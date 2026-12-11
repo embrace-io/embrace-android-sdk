@@ -8,7 +8,8 @@ import io.embrace.android.embracesdk.network.http.NetworkCaptureInfo
  * [io.embrace.android.embracesdk.api.NetworkRequestApi.recordNetworkRequest].
  *
  * Call [completed] when a HTTP response was returned, or [incomplete] when the request failed without one,
- * e.g. due to a connection error. Only the last of these calls is kept.
+ * e.g. due to a connection error. Only the last of these calls is kept. A request where neither is called is not
+ * recorded.
  */
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)

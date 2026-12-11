@@ -195,6 +195,25 @@ internal class NetworkRequestApiTest(
         )
     }
 
+    @Test
+    fun `a request with neither completed nor incomplete is not recorded`() {
+        testRule.runTest(
+            testCaseAction = {
+                recordSession {
+                    clock.tick(5)
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
+                        w3cTraceparent = TRACEPARENT
+                    }
+                }
+            },
+            assertAction = {
+                val session = getSingleSessionEnvelope()
+                val spans = session.data.spans?.filter { it.attributes?.findAttributeValue("http.request.method") != null }
+                assertEquals(0, spans?.size ?: 0)
+            }
+        )
+    }
+
     /**
      * This reproduces the bug that will be fixed. Uncomment when ready.
      */
@@ -441,10 +460,12 @@ internal class NetworkRequestApiTest(
         traceId: String? = null,
         action: NetworkRequestDsl.() -> Unit,
     ) {
-        val expectedRequest = EmbraceNetworkRequestDsl(url, httpMethod, START_TIME, END_TIME).apply {
-            this.traceId = traceId
-            action()
-        }.build()
+        val expectedRequest = checkNotNull(
+            EmbraceNetworkRequestDsl(url, httpMethod, START_TIME, END_TIME).apply {
+                this.traceId = traceId
+                action()
+            }.build()
+        )
 
         testRule.runTest(
             testCaseAction = {

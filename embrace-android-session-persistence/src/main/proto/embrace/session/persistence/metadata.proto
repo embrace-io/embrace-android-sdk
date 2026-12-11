@@ -6,7 +6,7 @@ option java_package = "io.embrace.android.embracesdk.internal.session.persistenc
 
 // Everything needed to rebuild the envelope a session part is delivered in, apart from its spans.
 //
-// Rewritten in place whenever the user info or the envelope resource changes, so it always holds
+// Rewritten in place whenever the user identifier or the envelope resource changes, so it always holds
 // the latest values observed for the session part.
 message SessionMetadata {
   // version of the on-disk layout
@@ -24,11 +24,8 @@ message SessionMetadata {
   ResourceProto resource = 7;
 
   optional string user_id = 8;
-  optional string email = 9;
-  optional string username = 10;
-
-  // a Set in the payload, so the mapper dedupes on read.
-  repeated string personas = 11;
+  reserved 9, 10, 11;
+  reserved "email", "username", "personas";
 
   string timezone_description = 12;
   string locale = 13;

@@ -13,9 +13,8 @@ import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentTrack
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentTrackingServiceImpl
 import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropertiesService
 import io.embrace.android.embracesdk.internal.capture.session.UserSessionPropertiesServiceImpl
-import io.embrace.android.embracesdk.internal.capture.user.EmbraceUserService
 import io.embrace.android.embracesdk.internal.capture.user.UserService
-import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.capture.user.UserServiceImpl
 import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.navigation.NavigationTrackingServiceImpl
@@ -95,9 +94,8 @@ fun createUserSessionPropertiesService(
 
 fun createUserService(
     stateStore: PersistedSdkStateStore,
-    clock: Clock,
     errorHandler: ErrorHandler,
-): UserService = EmbraceUserService(stateStore, clock, errorHandler)
+): UserService = UserServiceImpl(stateStore, errorHandler)
 
 fun createExperimentTrackingService(
     configService: ConfigService,

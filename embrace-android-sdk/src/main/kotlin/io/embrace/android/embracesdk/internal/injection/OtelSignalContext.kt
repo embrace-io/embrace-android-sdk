@@ -47,7 +47,7 @@ internal class OtelSignalContext(
     }
 
     fun getUserId(): String? = if (ready) {
-        userServiceProvider().getUserInfo().userId
+        userServiceProvider().userIdentifier
     } else {
         null
     }
@@ -68,7 +68,7 @@ internal class OtelSignalContext(
             put(EmbSessionAttributes.EMB_SESSION_PART_ID, sessionIds.sessionPartId)
             put(EmbSessionAttributes.EMB_USER_SESSION_ID, sessionIds.userSessionId)
             put(EmbSessionAttributes.EMB_STATE, sessionState.description)
-            userServiceProvider().getUserInfo().userId?.let {
+            userServiceProvider().userIdentifier?.let {
                 put(UserAttributes.USER_ID, it)
             }
             experimentTrackingServiceProvider().getRecords()?.let {

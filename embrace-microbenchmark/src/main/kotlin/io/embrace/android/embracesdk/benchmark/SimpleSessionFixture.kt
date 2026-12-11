@@ -58,9 +58,6 @@ internal class SimpleSessionFixture(
 
     val metadata: EnvelopeMetadata = EnvelopeMetadata(
         userId = "8f14e45fceea167a5a36dedd4bea2543",
-        email = "user@example.com",
-        username = "example-user",
-        personas = setOf("member", "beta"),
         timezoneDescription = "Europe/London",
         locale = "en_GB",
     )

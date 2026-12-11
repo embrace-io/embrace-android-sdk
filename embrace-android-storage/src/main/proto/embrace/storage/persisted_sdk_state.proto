@@ -12,10 +12,11 @@ message PersistedSdkStateProto {
   optional string device_id = 1;
   optional int64 install_timestamp_ms = 2;
   optional string user_id = 3;
+  // Deprecated: never read, and cleared on every write.
   optional string user_email = 4;
   optional string user_name = 5;
-
   Personas user_personas = 6;
+
   map<string, string> session_properties = 7;
   UserSessionProto user_session = 8;
   optional string hosted_sdk_version = 9;

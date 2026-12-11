@@ -12,15 +12,6 @@ data class EnvelopeMetadata(
     @SerialName("user_id")
     val userId: String? = null,
 
-    @SerialName("email")
-    val email: String? = null,
-
-    @SerialName("username")
-    val username: String? = null,
-
-    @SerialName("personas")
-    val personas: Set<String>? = null,
-
     @SerialName("timezone_description")
     val timezoneDescription: String? = null,
 

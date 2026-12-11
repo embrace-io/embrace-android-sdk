@@ -20,8 +20,8 @@ internal class UserApiDelegateTest {
     @Test
     fun `user identifier`() {
         delegate.userIdentifier = "test"
-        assertEquals("test", fakeUserService.id)
+        assertEquals("test", fakeUserService.userIdentifier)
         delegate.userIdentifier = null
-        assertNull(fakeUserService.id)
+        assertNull(fakeUserService.userIdentifier)
     }
 }

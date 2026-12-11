@@ -21,18 +21,12 @@ internal fun EnvelopeMetadata.toProto(
     shared_lib_symbol_mapping = sharedLibSymbolMapping,
     resource = resource,
     user_id = userId,
-    email = email,
-    username = username,
-    personas = personas?.toList().orEmpty(),
     timezone_description = timezoneDescription.orEmpty(),
     locale = locale.orEmpty(),
 )
 
 internal fun SessionMetadata.toPayload(): EnvelopeMetadata = EnvelopeMetadata(
     userId = user_id,
-    email = email,
-    username = username,
-    personas = personas.takeIf(List<String>::isNotEmpty)?.toSet(),
     timezoneDescription = timezone_description.takeIf(String::isNotEmpty),
     locale = locale.takeIf(String::isNotEmpty),
 )

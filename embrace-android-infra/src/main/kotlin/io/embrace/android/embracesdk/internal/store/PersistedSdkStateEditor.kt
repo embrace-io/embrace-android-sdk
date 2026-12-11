@@ -8,9 +8,6 @@ import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
  */
 class PersistedSdkStateEditor internal constructor(private val state: PersistedSdkState) {
     var userId: String? = state.userId
-    var userEmail: String? = state.userEmail
-    var userName: String? = state.userName
-    var userPersonas: Set<String>? = state.userPersonas
     var sessionProperties: Map<String, String> = state.sessionProperties
     var userSession: UserSessionMetadata.Classified? = state.userSession
     var hostedSdkVersion: String? = state.hostedSdkVersion
@@ -21,9 +18,6 @@ class PersistedSdkStateEditor internal constructor(private val state: PersistedS
 
     internal fun build(): PersistedSdkState = state.copy(
         userId = userId,
-        userEmail = userEmail,
-        userName = userName,
-        userPersonas = userPersonas,
         sessionProperties = sessionProperties,
         userSession = userSession,
         hostedSdkVersion = hostedSdkVersion,

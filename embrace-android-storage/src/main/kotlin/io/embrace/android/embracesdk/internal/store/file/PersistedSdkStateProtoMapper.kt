@@ -12,9 +12,6 @@ fun PersistedSdkStateProto.toPersistedSdkState(deviceId: String, installTimestam
         deviceId = deviceId,
         installTimestampMs = installTimestampMs,
         userId = user_id,
-        userEmail = user_email,
-        userName = user_name,
-        userPersonas = user_personas?.values?.toSet(),
         sessionProperties = session_properties,
         userSession = user_session?.toUserSession(),
         hostedSdkVersion = hosted_sdk_version,
@@ -25,17 +22,16 @@ fun PersistedSdkStateProto.toPersistedSdkState(deviceId: String, installTimestam
     )
 
 /**
- * Converts this state to a message. Fields that [base] holds but this SDK doesn't know about are kept.
+ * Converts this state to a message. Unknown fields in [base] are kept; deprecated user fields are
+ * cleared.
  */
 fun PersistedSdkState.toProto(base: PersistedSdkStateProto): PersistedSdkStateProto = base.copy(
     device_id = deviceId,
     install_timestamp_ms = installTimestampMs,
     user_id = userId,
-    user_email = userEmail,
-    user_name = userName,
-    user_personas = userPersonas?.let {
-        Personas(values = it.toList(), unknownFields = base.user_personas?.unknownFields ?: ByteString.EMPTY)
-    },
+    user_email = null,
+    user_name = null,
+    user_personas = null,
     session_properties = sessionProperties,
     user_session = userSession?.toProto(base.user_session),
     hosted_sdk_version = hostedSdkVersion,

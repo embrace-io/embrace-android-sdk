@@ -24,9 +24,6 @@ internal class SessionMetadataTest {
                 screen_resolution = "1080x2400",
             ),
             user_id = "user-id",
-            email = "user@example.com",
-            username = "username",
-            personas = listOf("persona1", "persona2"),
             timezone_description = "Europe/London",
             locale = "en_GB",
         )
@@ -39,15 +36,8 @@ internal class SessionMetadataTest {
             SessionMetadata(timezone_description = "Europe/London", locale = "en_GB"),
         )
         assertNull(decoded.user_id)
-        assertNull(decoded.email)
-        assertNull(decoded.username)
         assertEquals("Europe/London", decoded.timezone_description)
         assertEquals("en_GB", decoded.locale)
-    }
-
-    @Test
-    fun `empty personas round-trips as empty`() {
-        assertEquals(emptyList<String>(), roundTrip(SessionMetadata()).personas)
     }
 
     @Test

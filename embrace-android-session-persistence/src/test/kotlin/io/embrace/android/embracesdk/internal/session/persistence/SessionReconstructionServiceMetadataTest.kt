@@ -114,12 +114,11 @@ internal class SessionReconstructionServiceMetadataTest {
     @Test
     fun `the latest metadata is reconstructed after the user info changes`() {
         write()
-        metadataProvider = { fullyPopulatedMetadata.copy(userId = "newUserId", personas = linkedSetOf("payer")) }
+        metadataProvider = { fullyPopulatedMetadata.copy(userId = "newUserId") }
         assertTrue(writer.write())
 
         with(checkNotNull(service.reconstruct(partDirectory)?.envelope?.metadata)) {
             assertEquals("newUserId", userId)
-            assertEquals(setOf("payer"), personas)
         }
         assertNoSdkErrors()
     }

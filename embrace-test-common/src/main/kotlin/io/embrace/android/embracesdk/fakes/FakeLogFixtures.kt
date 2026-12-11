@@ -28,9 +28,6 @@ val fakeLaterEnvelopeResource = fakeEnvelopeResource.copy(appVersion = "1.6")
 
 val fakeEnvelopeMetadata = EnvelopeMetadata(
     userId = "abcde",
-    email = "me@mycompany.com",
-    username = "admin",
-    personas = setOf("stuff-doer"),
 )
 
-val fakeLaterEnvelopeMetadata = fakeEnvelopeMetadata.copy(username = "new-admin")
+val fakeLaterEnvelopeMetadata = fakeEnvelopeMetadata.copy(userId = "new-user")

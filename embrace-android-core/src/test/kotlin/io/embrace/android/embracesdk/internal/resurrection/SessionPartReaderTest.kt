@@ -692,7 +692,7 @@ internal class SessionPartReaderTest {
         val target = SessionPartWriteTarget(lazy { sessionsDir }, writeClock) { directory }
         SessionMetadataWriter(
             target = target,
-            metadataSource = { EnvelopeMetadata(username = "fake-user") },
+            metadataSource = { EnvelopeMetadata(userId = "fake-user") },
             resourceSource = { EnvelopeResource(appVersion = "1.0.0") },
             envelopeVersion = SESSION_ENVELOPE_VERSION,
             envelopeType = SESSION_ENVELOPE_TYPE,

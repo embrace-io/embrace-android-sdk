@@ -687,7 +687,7 @@ class PayloadResurrectionServiceImplTest {
         )
 
         val oldResource = fakeEnvelopeResource.copy(appVersion = "1.4", sdkVersion = "6.13", osVersion = "10")
-        val oldMetadata = fakeEnvelopeMetadata.copy(username = "old-admin")
+        val oldMetadata = fakeEnvelopeMetadata.copy(userId = "old-user")
         val earlierDeadSession = fakeIncompleteSessionEnvelope(
             userSessionId = "anotherFakeSessionId",
             sessionPartId = "anotherFakeSessionPartId",

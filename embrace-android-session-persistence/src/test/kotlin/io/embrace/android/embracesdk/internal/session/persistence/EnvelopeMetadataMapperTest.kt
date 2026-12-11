@@ -1,6 +1,9 @@
 package io.embrace.android.embracesdk.internal.session.persistence
 
+import com.squareup.wire.ProtoAdapter
+import com.squareup.wire.ProtoWriter
 import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -26,6 +29,18 @@ internal class EnvelopeMetadataMapperTest {
     @Test
     fun `every field maps to its proto counterpart`() {
         assertEquals(fullyPopulatedMetadataProto(), fullyPopulatedMetadata.mapToProto(fullyPopulatedResourceProto))
+    }
+
+    @Test
+    fun `user fields written by older SDKs are ignored`() {
+        val bytes = Buffer().apply {
+            write(SessionMetadata.ADAPTER.encode(fullyPopulatedMetadataProto()))
+            val writer = ProtoWriter(this)
+            ProtoAdapter.STRING.encodeWithTag(writer, 9, "email@example.com")
+            ProtoAdapter.STRING.encodeWithTag(writer, 10, "username")
+            ProtoAdapter.STRING.encodeWithTag(writer, 11, "persona")
+        }
+        assertEquals(fullyPopulatedMetadata, SessionMetadata.ADAPTER.decode(bytes).toPayload())
     }
 
     @Test
@@ -68,16 +83,12 @@ internal class EnvelopeMetadataMapperTest {
     fun `null user fields map to absent proto fields`() {
         val proto = EnvelopeMetadata(timezoneDescription = "Europe/London", locale = "en_GB").mapToProto()
         assertNull(proto.user_id)
-        assertNull(proto.email)
-        assertNull(proto.username)
     }
 
     @Test
     fun `empty string fields are preserved`() {
-        val proto = EnvelopeMetadata(userId = "", email = "", username = "").mapToProto()
+        val proto = EnvelopeMetadata(userId = "").mapToProto()
         assertEquals("", proto.user_id)
-        assertEquals("", proto.email)
-        assertEquals("", proto.username)
     }
 
     @Test
@@ -85,22 +96,6 @@ internal class EnvelopeMetadataMapperTest {
         val proto = EnvelopeMetadata().mapToProto()
         assertEquals("", proto.timezone_description)
         assertEquals("", proto.locale)
-    }
-
-    @Test
-    fun `null personas map to an empty list`() {
-        assertEquals(emptyList<String>(), EnvelopeMetadata(personas = null).mapToProto().personas)
-    }
-
-    @Test
-    fun `empty personas map to an empty list`() {
-        assertEquals(emptyList<String>(), EnvelopeMetadata(personas = emptySet()).mapToProto().personas)
-    }
-
-    @Test
-    fun `personas are preserved`() {
-        val personas = linkedSetOf("payer", "first_day", "persona1")
-        assertEquals(personas.toList(), EnvelopeMetadata(personas = personas).mapToProto().personas)
     }
 
     @Test
@@ -118,16 +113,12 @@ internal class EnvelopeMetadataMapperTest {
     fun `absent proto user fields map to null`() {
         val metadata = SessionMetadata().toPayload()
         assertNull(metadata.userId)
-        assertNull(metadata.email)
-        assertNull(metadata.username)
     }
 
     @Test
     fun `empty string proto fields are preserved`() {
-        val metadata = SessionMetadata(user_id = "", email = "", username = "").toPayload()
+        val metadata = SessionMetadata(user_id = "").toPayload()
         assertEquals("", metadata.userId)
-        assertEquals("", metadata.email)
-        assertEquals("", metadata.username)
     }
 
     @Test
@@ -135,17 +126,6 @@ internal class EnvelopeMetadataMapperTest {
         val metadata = SessionMetadata().toPayload()
         assertNull(metadata.timezoneDescription)
         assertNull(metadata.locale)
-    }
-
-    @Test
-    fun `empty proto personas map to null`() {
-        assertNull(SessionMetadata(personas = emptyList()).toPayload().personas)
-    }
-
-    @Test
-    fun `duplicate personas are deduped on read`() {
-        val personas = listOf("payer", "first_day", "payer")
-        assertEquals(setOf("payer", "first_day"), SessionMetadata(personas = personas).toPayload().personas)
     }
 
     @Test

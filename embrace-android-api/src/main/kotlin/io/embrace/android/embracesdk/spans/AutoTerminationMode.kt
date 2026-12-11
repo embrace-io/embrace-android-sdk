@@ -16,7 +16,8 @@ public sealed class AutoTerminationMode {
     public object OnBackground : AutoTerminationMode()
 
     /**
-     * The span will be stopped with a failure error code once [timeoutMs] has elapsed since it started
+     * The span will be stopped with a failure error code once [timeoutMs] has elapsed since it started.
+     * A [timeoutMs] of zero or less is treated as [None].
      */
     public class Timeout(
         /** The timeout in milliseconds. */
@@ -35,6 +36,7 @@ public sealed class AutoTerminationMode {
 
     /** Deprecated upper-case aliases for the modes. */
     public companion object {
+        // Getters, not @JvmField: a field would read null if None/OnBackground initialise before this class.
 
         /**
          * The span will not terminate automatically

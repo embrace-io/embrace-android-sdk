@@ -85,3 +85,7 @@ public final class io/embrace/android/embracesdk/internal/instrumentation/byteco
 	public static final fun onCreate (Landroid/app/Application;)V
 }
 
+public final class io/embrace/android/embracesdk/otel/kotlin/SpanContextExtKt {
+	public static final fun toEmbraceSpanContext (Lio/opentelemetry/kotlin/tracing/SpanContext;)Lio/embrace/android/embracesdk/context/SpanContext;
+}
+

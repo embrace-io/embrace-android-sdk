@@ -10,3 +10,7 @@ public final class io/embrace/android/embracesdk/otel/java/EmbraceOtelJavaExtens
 	public static final fun getJavaOpenTelemetry (Lio/embrace/android/embracesdk/api/SdkApi;)Lio/opentelemetry/api/OpenTelemetry;
 }
 
+public final class io/embrace/android/embracesdk/otel/java/SpanContextExtKt {
+	public static final fun toEmbraceSpanContext (Lio/opentelemetry/api/trace/SpanContext;)Lio/embrace/android/embracesdk/context/SpanContext;
+}
+

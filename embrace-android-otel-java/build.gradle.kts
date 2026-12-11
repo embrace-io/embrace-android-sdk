@@ -19,4 +19,8 @@ dependencies {
     implementation(libs.opentelemetry.kotlin.sdk.api)
     implementation(libs.opentelemetry.java.aliases)
     implementation(libs.opentelemetry.kotlin.compat)
+
+    testImplementation(project(":embrace-android-api"))
+    testImplementation(platform(libs.opentelemetry.bom))
+    testImplementation(libs.opentelemetry.api)
 }

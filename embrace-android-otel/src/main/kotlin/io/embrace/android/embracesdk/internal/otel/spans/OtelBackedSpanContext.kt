@@ -57,17 +57,25 @@ val invalidEmbraceSpanContext: io.embrace.android.embracesdk.context.SpanContext
 
 fun SpanContext.toEmbraceSpanContext(): io.embrace.android.embracesdk.context.SpanContext = OtelBackedSpanContext(this)
 
+/**
+ * Like [toEmbraceSpanContext], but copies this context so a mutable source can't change it later.
+ */
+fun SpanContext.copyToEmbraceSpanContext(): io.embrace.android.embracesdk.context.SpanContext =
+    OtelBackedSpanContext(OtelBackedSpanContext(this).copyToOtelSpanContext())
+
 fun io.embrace.android.embracesdk.context.SpanContext.toOtelSpanContext(): SpanContext = when (this) {
     is OtelBackedSpanContext -> otel
-    else -> {
-        val source = this
-        createSpanContext(traceIdBytes, spanIdBytes) {
-            isSampled = source.traceFlags.isSampled
-            isRandom = source.traceFlags.isRandom
-            isRemote = source.isRemote
-            source.traceState.asMap().takeIf { it.isNotEmpty() }?.let { entries ->
-                traceState { entries.forEach { (key, value) -> put(key, value) } }
-            }
+    else -> copyToOtelSpanContext()
+}
+
+private fun io.embrace.android.embracesdk.context.SpanContext.copyToOtelSpanContext(): SpanContext {
+    val source = this
+    return createSpanContext(traceIdBytes, spanIdBytes) {
+        isSampled = source.traceFlags.isSampled
+        isRandom = source.traceFlags.isRandom
+        isRemote = source.isRemote
+        source.traceState.asMap().takeIf { it.isNotEmpty() }?.let { entries ->
+            traceState { entries.forEach { (key, value) -> put(key, value) } }
         }
     }
 }

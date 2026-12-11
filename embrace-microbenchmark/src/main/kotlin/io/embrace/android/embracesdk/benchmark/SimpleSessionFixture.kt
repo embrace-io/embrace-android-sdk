@@ -5,12 +5,17 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.payload.AppFramework
+import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
+import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
+import kotlin.random.Random
 
 /**
  * One session's worth of telemetry, in the form each persistence mode needs to serialize it.
@@ -19,8 +24,10 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
  * how big it is once persisted. [attributesPerSpan] sets how much each of those spans carries.
  * [useKotlinSdk] selects the opentelemetry-kotlin implementation that records the spans.
  *
- * Time is frozen so the fixture is identical on every run: wall-clock timestamps would make the
- * compressed size depend on how fast the machine recorded the spans.
+ * The fixture is identical on every run, so that its compressed size is too. Time is frozen, session
+ * IDs come from a seeded source, and the IDs the OTel SDK and process generate randomly are replaced
+ * with seeded values of the same length, so that they still compress like random IDs. Spans are put
+ * back in the order they were created, as the repository flushes them in no particular order.
  */
 internal class SimpleSessionFixture(
     private val completedSpanCount: Int = COMPLETED_SPAN_COUNT,
@@ -73,8 +80,15 @@ internal class SimpleSessionFixture(
 
     val envelope: Envelope<SessionPartPayload>
 
+    private val idRandom = Random(SPAN_ID_SEED)
+    private val seededIds = HashMap<String, String>()
+
     init {
-        val harness = TelemetryDestinationHarness(useKotlinSdk, Clock { FIXTURE_TIME_MS })
+        val harness = TelemetryDestinationHarness(
+            useKotlinSdk = useKotlinSdk,
+            clock = Clock { FIXTURE_TIME_MS },
+            uuidSource = UuidSourceImpl(Random(SESSION_ID_SEED)),
+        )
         val spanService = harness.createUncappedSpanService()
 
         repeat(completedSpanCount) { index ->
@@ -91,7 +105,7 @@ internal class SimpleSessionFixture(
                 populate(index)
             }
         }
-        spanSnapshots = inFlight.mapNotNull(EmbraceSdkSpan::snapshot)
+        val snapshots = inFlight.mapNotNull(EmbraceSdkSpan::snapshot)
 
         val sessionPartSpanId = checkNotNull(harness.currentSessionPartSpan.current()?.spanId) {
             "no session part span to end"
@@ -99,10 +113,15 @@ internal class SimpleSessionFixture(
 
         // the session span is exported as it stops, so it arrives in the flushed batch like any other
         val flushed = harness.currentSessionPartSpan.endSession(startNewSession = false)
-        sessionSpan = checkNotNull(flushed.singleOrNull { it.spanId == sessionPartSpanId }) {
+        val flushedSessionSpan = checkNotNull(flushed.singleOrNull { it.spanId == sessionPartSpanId }) {
             "session span missing from the flushed spans"
         }
-        completedSpans = flushed.filterNot { it.spanId == sessionPartSpanId }
+        val completed = flushed.filterNot { it.spanId == sessionPartSpanId }
+            .sortedBy { checkNotNull(it.name).substringAfterLast('-').toInt() }
+
+        sessionSpan = flushedSessionSpan.withSeededIds()
+        completedSpans = completed.map { it.withSeededIds() }
+        spanSnapshots = snapshots.map { it.withSeededIds() }
 
         check(spanSnapshots.size == IN_FLIGHT_SPAN_COUNT) {
             "expected $IN_FLIGHT_SPAN_COUNT in-flight spans but snapshotted ${spanSnapshots.size}"
@@ -121,6 +140,34 @@ internal class SimpleSessionFixture(
                 spanSnapshots = spanSnapshots,
             ),
         )
+    }
+
+    private fun Span.withSeededIds(): Span = copy(
+        traceId = seededId(traceId),
+        spanId = seededId(spanId),
+        parentSpanId = seededId(parentSpanId),
+        attributes = attributes?.map { it.withSeededProcessIdentifier() },
+        links = links?.map { it.withSeededIds() },
+    )
+
+    private fun Link.withSeededIds(): Link = copy(
+        traceId = seededId(traceId),
+        spanId = seededId(spanId),
+        attributes = attributes?.map { it.withSeededProcessIdentifier() },
+    )
+
+    private fun Attribute.withSeededProcessIdentifier(): Attribute =
+        if (key == EmbSessionAttributes.EMB_PROCESS_IDENTIFIER) copy(data = seededId(data)) else this
+
+    /**
+     * Swaps a randomly generated hex ID for a seeded one of the same length, the same ID always getting the
+     * same replacement. An all-zero ID marks an absent parent and is kept.
+     */
+    private fun seededId(id: String?): String? = when {
+        id == null || id.all { it == '0' } -> id
+        else -> seededIds.getOrPut(id) {
+            buildString(id.length) { repeat(id.length) { append(HEX_DIGITS[idRandom.nextInt(HEX_DIGITS.length)]) } }
+        }
     }
 
     private fun SpanService.newSpan(name: String): EmbraceSdkSpan = createSpan(name = name).also {
@@ -143,5 +190,8 @@ internal class SimpleSessionFixture(
         const val IN_FLIGHT_SPAN_COUNT = 2
         const val ATTRIBUTES_PER_SPAN = 5
         const val FIXTURE_TIME_MS = 1_726_739_283_136L
+        const val SESSION_ID_SEED = 1L
+        const val SPAN_ID_SEED = 2L
+        const val HEX_DIGITS = "0123456789abcdef"
     }
 }

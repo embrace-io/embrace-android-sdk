@@ -67,8 +67,10 @@ dumps; for an `examples/ExampleApp` failure, read the job's log.
 
 ## Build & Architecture
 
-- Gradle Kotlin DSL with convention plugins in `build-logic/src/main/kotlin/embrace-*-conventions.gradle.kts`. New modules
-  apply a convention plugin rather than configuring the build directly.
+- Gradle Kotlin DSL with convention plugins in the `build-logic` included build: binary plugins in
+  `build-logic/src/main/kotlin/io/embrace/gradle/` (IDs registered in `build-logic/build.gradle.kts`) and the remaining
+  precompiled `embrace-*-conventions.gradle.kts` scripts. New modules apply a convention plugin rather than configuring
+  the build directly.
 - All versions live in `gradle/libs.versions.toml` and `gradle.properties`. The SDK targets an older Kotlin stdlib
   (`kotlinCoreLibrariesVersion`) than it compiles with, so check it before using recent stdlib APIs.
 - Configuration cache is enabled with `problems=fail`; all build logic must be compatible.

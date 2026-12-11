@@ -1,9 +1,8 @@
+import io.embrace.gradle.EmbraceJvmConventionsPlugin
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 
-plugins {
-    id("embrace-jvm-conventions")
-    id("embrace-publishing-conventions")
-}
+apply<EmbraceJvmConventionsPlugin>()
+apply(plugin = "embrace-publishing-conventions")
 
 // Kover is only applied on CI by the root project
 pluginManager.withPlugin("org.jetbrains.kotlinx.kover") {

@@ -28,6 +28,8 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValues
 import io.embrace.android.embracesdk.internal.otel.spans.toExceptionEventAttributes
 import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
@@ -340,7 +342,7 @@ internal class BufferingSdkInstance(
             if (key.isBlank() || attributes.size >= limits.getMaxCustomAttributeCount()) {
                 return false
             }
-            attributes[key] = value
+            attributes[key] = value.toAttributeValue()
             return true
         }
 
@@ -351,7 +353,7 @@ internal class BufferingSdkInstance(
             if (links.size >= limits.getMaxCustomLinkCount()) {
                 return false
             }
-            val copy = attributes.toMap()
+            val copy = attributes.toAttributeValues()
             links.add { addLink(linkedSpanContext, copy) }
             return true
         }
@@ -361,7 +363,7 @@ internal class BufferingSdkInstance(
                 return false
             }
             val time = timestampMs ?: clock.now()
-            val copy = attributes.toMap()
+            val copy = attributes.toAttributeValues()
             events.add { addEvent(name, time, copy) }
             return true
         }

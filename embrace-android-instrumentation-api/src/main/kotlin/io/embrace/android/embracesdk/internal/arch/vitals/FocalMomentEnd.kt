@@ -3,25 +3,44 @@ package io.embrace.android.embracesdk.internal.arch.vitals
 import io.embrace.android.embracesdk.internal.utils.event.EventKey
 
 /**
- * A focal moment ended with [outcome], as the [type] decided while it was open. Its final window spans [startUptimeNanos] to
- * [endUptimeNanos] on the `SystemClock.uptimeMillis` timebase (in nanoseconds), starting at [startEpochMs] on the wall clock. The
- * window may start before its [FocalMomentStart.openedUptimeNanos], as a moment is back-dated to cover the render of a frame already
- * in flight when it opened, and the start of a janky frame group already in progress that it counts. [reported] is whether any
- * vital marked it as worth reporting while it was open.
- *
- * Emitted on the Vitals thread, and delivered synchronously to every handler there.
+ * A focal moment has ended.
  */
 data class FocalMomentEnd(
+
+    /**
+     * The kind of focal moment.
+     */
     val type: FocalMomentType,
+
+    /**
+     * How the focal moment ended.
+     */
     val outcome: FocalOutcome,
+
+    /**
+     * When the focal moment's window starts, in nanoseconds on the `SystemClock.uptimeMillis` timebase. This can be earlier than
+     * its [FocalMomentStart.openedUptimeNanos].
+     */
     val startUptimeNanos: Long,
+
+    /**
+     * When the focal moment's window starts, in milliseconds on the wall clock.
+     */
     val startEpochMs: Long,
+
+    /**
+     * When the focal moment's window ends, in nanoseconds on the `SystemClock.uptimeMillis` timebase.
+     */
     val endUptimeNanos: Long,
+
+    /**
+     * Whether any vital marked the focal moment for report.
+     */
     val reported: Boolean,
 ) {
     companion object {
         /**
-         * The channel every focal moment end is emitted on.
+         * The channel every focal moment end is emitted on. Handlers are invoked synchronously on the Vitals thread.
          */
         val KEY: EventKey<FocalMomentEnd> = EventKey()
     }

@@ -30,8 +30,9 @@ import io.embrace.android.embracesdk.internal.vitals.VitalsScheduler
  * emitted as [FocalMomentStart] / [FocalMomentEnd] events, which the vitals captures observe to capture their own data over each
  * moment.
  *
- * Focal moments are time-adjusted to cover any poor user experiences. The start will get back-dated if there was a frame busy rendering
- * when the focal moment opened, and a capture can back-date it further with [backdateTo] to cover what it counts. While a quiet
+ * Focal moments are time-adjusted to cover any poor user experiences. A moment opened by a touch-down starts at the touch-down's OS
+ * event time, so it covers the touch's dispatch delay. The start will get back-dated further if there was a frame busy rendering when
+ * the focal moment opened, and a capture can back-date it further with [backdateTo] to cover what it counts. While a quiet
  * moment only settles once a round trip through the main thread shows that the main thread isn't busy, so a moment never ends
  * while the main thread is blocked.
  *
@@ -97,7 +98,8 @@ internal class FocalMomentTrackerImpl(
 
     private var state = State.None
 
-    // The start of the moment's window, back-dated to cover any frame in flight when it opened, or a janky frame group it counts.
+    // The start of the moment's window, back-dated to cover the touch-down that opened it, any frame in flight when it opened, or a
+    // janky frame group it counts.
     private var windowStartNanos = 0L
     private var windowStartEpochMs = 0L
     private var touchHeld = false
@@ -209,6 +211,9 @@ internal class FocalMomentTrackerImpl(
     @WorkerThread
     private fun startFocalMoment(openedByDown: Boolean) {
         val nowMs = nowMs()
+        // read once, as the main thread overwrites them on the next touch-down
+        val inputEventMs = if (openedByDown) pendingDownEventMs else FocalMomentStart.NO_INPUT
+        val inputProcessedMs = if (openedByDown) pendingDownProcessedMs else FocalMomentStart.NO_INPUT
         cutoffMs = nowMs + timeoutMs
         windowStartNanos = nowMs.millisToNanos()
         windowStartEpochMs = clock.now()
@@ -220,10 +225,14 @@ internal class FocalMomentTrackerImpl(
             FocalMomentStart(
                 openedUptimeNanos = windowStartNanos,
                 openedEpochMs = windowStartEpochMs,
-                inputEventUptimeMs = if (openedByDown) pendingDownEventMs else FocalMomentStart.NO_INPUT,
-                inputProcessedUptimeMs = if (openedByDown) pendingDownProcessedMs else FocalMomentStart.NO_INPUT,
+                inputEventUptimeMs = inputEventMs,
+                inputProcessedUptimeMs = inputProcessedMs,
             ),
         )
+        if (openedByDown) {
+            // the moment covers the touch from when the user made it, not from when it reached the Vitals thread
+            backdateTo(minOf(inputEventMs, inputProcessedMs).millisToNanos())
+        }
         // Started on the Vitals thread, not at the touch-down's processing time, so hop latency is never reported as a block.
         startProbe()
         settle.notifyActivity(nowMs)

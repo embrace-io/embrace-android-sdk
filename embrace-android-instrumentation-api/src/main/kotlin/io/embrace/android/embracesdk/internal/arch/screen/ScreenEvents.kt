@@ -60,19 +60,20 @@ class ScreenStop(
 ) {
 
     // Written and read only on the emitting thread, while and after the event is delivered.
-    private val screenAttributes = LinkedHashMap<String, String>()
+    private val screenAttributes = LinkedHashMap<String, Any>()
 
     /**
-     * Sets an attribute summarizing the screen, replacing any value already written for [key].
+     * Sets an attribute summarizing the screen, replacing any value already written for [key]. The value keeps its type, such as
+     * a `Long` count or a `Double`, when it is recorded.
      */
-    fun setAttribute(key: String, value: String) {
+    fun setAttribute(key: String, value: Any) {
         screenAttributes[key] = value
     }
 
     /**
      * Returns what has been written with [setAttribute], to read once every handler has run.
      */
-    fun writtenAttributes(): Map<String, String> = screenAttributes
+    fun writtenAttributes(): Map<String, Any> = screenAttributes
 
     /**
      * Why the screen stopped.

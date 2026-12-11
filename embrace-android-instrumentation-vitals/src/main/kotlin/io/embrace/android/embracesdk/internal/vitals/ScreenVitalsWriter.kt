@@ -9,9 +9,9 @@ import java.util.WeakHashMap
 
 /**
  * Writes each screen's vitals totals on its [ScreenStop]: the [collector]'s totals since its snapshot at the screen's [ScreenStart],
- * and the maximums since then. A stop is lined up with its start by the screen's tag, so an Activity
- * and a navigation screen open at once each get their own totals; a screen without a tag gets none. Totals that are zero are left
- * off.
+ * and the maximums since then. The vitals any period has are written by [writePeriodVitals], followed by the totals of the screen's
+ * focal moments. A stop is lined up with its start by the screen's tag, so an Activity and a navigation screen open at once each get
+ * their own totals; a screen without a tag gets none. Totals that are zero are left off, and the rest keep their types.
  *
  * A focal moment's outcome, duration and histogram entry count when it ends, so a moment that a screen change ends lands on the
  * screen snapshotted next.
@@ -47,7 +47,7 @@ internal class ScreenVitalsWriter(
         val open = synchronized(openScreens) {
             openScreens.values.toList().also { openScreens.clear() }
         }
-        open.forEach(::free)
+        open.forEach(collector::release)
     }
 
     private fun onScreenStart(start: ScreenStart) {
@@ -55,50 +55,33 @@ internal class ScreenVitalsWriter(
         val snapshot = collector.snapshot()
         val replaced = synchronized(openScreens) { openScreens.put(tag, snapshot) }
         // a start without a stop for the same screen: its stamps would otherwise be held until evicted
-        replaced?.let(::free)
+        replaced?.let(collector::release)
     }
 
     private fun onScreenStop(stop: ScreenStop) {
         val tag = stop.screenTag ?: return
         val start = synchronized(openScreens) { openScreens.remove(tag) } ?: return
         val totals = collector.totalsSince(start)
-        val longestStuckMs = collector.stuckRunMs.takeMax(start.longestStuckStamp)
-        val longestBlockMs = collector.blockMs.takeMax(start.longestBlockStamp)
-        // a screen doesn't report its worst group; read only to free the stamp
-        collector.groupDroppedFramesMax.takeMax(start.worstGroupStamp)
+        // the same vitals as any period, such as a focal moment
+        writePeriodVitals(totals, stop::setAttribute)
 
-        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_DROPPED_FRAMES, totals.droppedFrames)
-        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_EXPECTED_FRAMES, totals.expectedFrames)
+        // then the totals of the screen's focal moments
         stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS, totals.settledMoments)
         stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_INTERRUPTED_FOCAL_MOMENTS, totals.interruptedMoments)
         stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_TIMEOUT_FOCAL_MOMENTS, totals.timeoutMoments)
         stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS, totals.successfulMoments)
         if (totals.focalJankNanos > 0L) {
-            stop.setAttribute(
-                EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_NORMALIZED_DROPPED_FRAMES,
-                totals.focalNormalizedDroppedFrames.toString(),
-            )
+            stop.setAttribute(EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_NORMALIZED_DROPPED_FRAMES, totals.focalNormalizedDroppedFrames)
         }
         stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_DURATION_MS, totals.focalDurationMs)
         if (!totals.focalMomentDurations.isEmpty) {
             stop.setAttribute(EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS, totals.focalMomentDurations.toString())
         }
-        // 0 when there was nothing to measure, and -1 if the stamp was evicted
-        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_LONGEST_STUCK_MS, longestStuckMs.toLong())
-        stop.setNonZero(EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS, totals.totalBlockedMs)
-        stop.setNonZero(EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT, totals.blockCount)
-        stop.setNonZero(EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS, longestBlockMs.toLong())
-    }
-
-    private fun free(start: VitalsSnapshot) {
-        collector.groupDroppedFramesMax.takeMax(start.worstGroupStamp)
-        collector.stuckRunMs.takeMax(start.longestStuckStamp)
-        collector.blockMs.takeMax(start.longestBlockStamp)
     }
 
     private fun ScreenStop.setNonZero(key: String, value: Long) {
         if (value > 0L) {
-            setAttribute(key, value.toString())
+            setAttribute(key, value)
         }
     }
 }

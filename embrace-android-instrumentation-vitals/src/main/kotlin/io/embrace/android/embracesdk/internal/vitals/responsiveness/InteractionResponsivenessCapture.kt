@@ -7,19 +7,21 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
+import io.embrace.android.embracesdk.internal.vitals.VitalsCollector
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.MainThreadBlock
 
 /**
  * Captures the interaction responsiveness of each focal moment: the dispatch delay of the touch-down that opened it, taken from its
- * [FocalMomentStart], and the [MainThreadBlock]s reported before its [FocalMomentEnd]. A dispatch delay or block of at least
- * [reportMs] marks the moment for report; only a reported moment emits an [InteractionResponsivenessResult]. Everything runs on the
- * Vitals thread.
+ * [FocalMomentStart], and the [MainThreadBlock]s reported before its [FocalMomentEnd]. The dispatch delay is also reported to the
+ * [collector], so every period's vitals carry it. A dispatch delay or block of at least [reportMs] marks the moment for report; only
+ * a reported moment emits an [InteractionResponsivenessResult]. Everything runs on the Vitals thread.
  */
 internal class InteractionResponsivenessCapture(
     // Focal moment start, block and end events are handled from it once subscribed.
     private val eventBus: EventBus,
     private val emit: (InteractionResponsivenessResult) -> Unit,
+    private val collector: VitalsCollector,
     private val blockThresholdMs: Long,
     private val probeIntervalMs: Long,
     private val reportMs: Long,
@@ -64,6 +66,7 @@ internal class InteractionResponsivenessCapture(
         if (start.hasInput) {
             inputStartMs = minOf(start.inputEventUptimeMs, start.inputProcessedUptimeMs)
             dispatchDelayMs = maxOf(start.inputProcessedUptimeMs - start.inputEventUptimeMs, 0L)
+            collector.onDispatchDelay(dispatchDelayMs)
             if (dispatchDelayMs >= reportMs) {
                 tracker.markForReport()
             }

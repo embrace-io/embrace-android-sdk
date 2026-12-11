@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
 import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentType
 import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import io.embrace.android.embracesdk.internal.vitals.VitalsCollector
 import io.embrace.android.embracesdk.internal.vitals.fake.FakeFocalMomentTracker
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.MainThreadBlock
 import org.junit.Assert.assertEquals
@@ -18,9 +19,11 @@ internal class InteractionResponsivenessCaptureTest {
     private val eventBus = EventBus(FakeErrorHandler())
     private val emitted = mutableListOf<InteractionResponsivenessResult>()
     private val tracker = FakeFocalMomentTracker()
+    private val collector = VitalsCollector(eventBus)
     private val capture = InteractionResponsivenessCapture(
         eventBus = eventBus,
         emit = emitted::add,
+        collector = collector,
         blockThresholdMs = 50L,
         probeIntervalMs = 16L,
         reportMs = 200L,
@@ -28,13 +31,15 @@ internal class InteractionResponsivenessCaptureTest {
     ).apply { subscribe() }
 
     @Test
-    fun `a touch-down opened moment starts at the touch-down, with its dispatch delay`() {
+    fun `a touch-down opened moment starts at the touch-down, with its dispatch delay, which the collector gets too`() {
+        val dispatchDelays = collector.dispatchDelayMs.stamp()
         // the touch-down occurred at 1000 and was processed at 1030; the moment opened at 1040 (epoch 5_000) and ended at 1140
         start(openedMs = 1_040, openedEpochMs = 5_000, inputEventMs = 1_000, inputProcessedMs = 1_030)
         end(FocalOutcome.Settled, windowStartMs = 1_040, windowStartEpochMs = 5_000, endMs = 1_140)
 
         val result = emitted.single()
         assertEquals(30L, result.dispatchDelayMs)
+        assertEquals(30, collector.dispatchDelayMs.takeMax(dispatchDelays))
         assertEquals("the touch-down is 40ms before the window start", 4_960L, result.startTimeMs)
         assertEquals("from the touch-down to the end", 140L, result.durationMs)
         assertEquals(FocalOutcome.Settled, result.outcome)
@@ -58,12 +63,14 @@ internal class InteractionResponsivenessCaptureTest {
     fun `a moment no touch-down opened has no dispatch delay and spans the end's window`() {
         start(openedMs = 1_000, openedEpochMs = 5_000, inputEventMs = 900, inputProcessedMs = 930)
         end(FocalOutcome.Settled, windowStartMs = 1_000, windowStartEpochMs = 5_000, endMs = 1_100)
+        val dispatchDelays = collector.dispatchDelayMs.stamp()
         // a touch move opened this one, and a frame in flight back-dated its window 20ms
         start(openedMs = 2_000, openedEpochMs = 6_000)
         end(FocalOutcome.Interrupted, windowStartMs = 1_980, windowStartEpochMs = 5_980, endMs = 2_050)
 
         val moved = emitted.last()
         assertNull("the earlier touch-down doesn't leak into a moment it didn't open", moved.dispatchDelayMs)
+        assertEquals("nor reports a dispatch delay to the collector", 0, collector.dispatchDelayMs.takeMax(dispatchDelays))
         assertEquals(5_980L, moved.startTimeMs)
         assertEquals(70L, moved.durationMs)
         assertEquals(FocalOutcome.Interrupted, moved.outcome)

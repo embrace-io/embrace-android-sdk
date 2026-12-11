@@ -17,6 +17,12 @@ object EmbScreenVitalsAttributes {
     const val INTERACTION_RESPONSIVENESS_BLOCK_COUNT: String = "interaction_responsiveness.block_count"
 
     /**
+     * The longest delay between a touch-down that opened a focal moment in the interval, such as a focal moment or a screen, and the app processing it, in milliseconds. Absent when no touch-down opened one, such as when a move opened the focal moment.
+     */
+    @ExperimentalSemconv
+    const val INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS: String = "interaction_responsiveness.dispatch_delay_ms"
+
+    /**
      * Duration of the longest main-thread block observed during the interval, such as a focal moment or a screen's focal moments, in milliseconds.
      */
     @ExperimentalSemconv
@@ -41,13 +47,13 @@ object EmbScreenVitalsAttributes {
     const val SMOOTHNESS_EXPECTED_FRAMES: String = "smoothness.expected_frames"
 
     /**
-     * Total duration of the screen's focal moments, in milliseconds.
+     * Total duration of the screen's focal moments, in milliseconds. A moment opened by a touch-down runs from the touch-down's OS event time.
      */
     @ExperimentalSemconv
     const val SMOOTHNESS_FOCAL_DURATION_MS: String = "smoothness.focal_duration_ms"
 
     /**
-     * The screen's focal moments counted by duration, comma-delimited: up to 250, 500, 1000, 2500 and 5000 ms, and over 5000 ms.
+     * The screen's focal moments counted by duration, comma-delimited: up to 250, 500, 1000, 2500 and 5000 ms, and over 5000 ms. A moment opened by a touch-down runs from the touch-down's OS event time.
      */
     @ExperimentalSemconv
     const val SMOOTHNESS_FOCAL_MOMENT_DURATIONS: String = "smoothness.focal_moment_durations"
@@ -65,10 +71,16 @@ object EmbScreenVitalsAttributes {
     const val SMOOTHNESS_INTERRUPTED_FOCAL_MOMENTS: String = "smoothness.interrupted_focal_moments"
 
     /**
-     * The longest run of consecutive janky frames over the interval, such as a focal moment or a screen, in milliseconds of wall time.
+     * The longest run of consecutive janky frames over the interval, such as a focal moment or a screen, in milliseconds of wall time. A run already in progress when the interval starts counts in full.
      */
     @ExperimentalSemconv
     const val SMOOTHNESS_LONGEST_STUCK_MS: String = "smoothness.longest_stuck_ms"
+
+    /**
+     * Total jank over the interval, such as a focal moment or a screen, expressed in 60fps-reference frames.
+     */
+    @ExperimentalSemconv
+    const val SMOOTHNESS_NORMALIZED_DROPPED_FRAMES: String = "smoothness.normalized_dropped_frames"
 
     /**
      * Number of the screen's focal moments that ended settled.
@@ -87,4 +99,10 @@ object EmbScreenVitalsAttributes {
      */
     @ExperimentalSemconv
     const val SMOOTHNESS_TIMEOUT_FOCAL_MOMENTS: String = "smoothness.timeout_focal_moments"
+
+    /**
+     * The most 60fps-reference frames dropped by one group of janky frames over the interval, such as a focal moment or a screen: the jank of the janky frames that became visible in the second from the group's first, capped at 60. A group already in progress when the interval starts counts in full.
+     */
+    @ExperimentalSemconv
+    const val SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES: String = "smoothness.worst_window_dropped_frames"
 }

@@ -15,8 +15,8 @@ import io.embrace.android.embracesdk.internal.vitals.util.MaxBuffer
  * Always-on cumulative vitals totals for all of our tracked vitals. Consumers (such as screens) take a [snapshot] when they
  * start, and read the vitals for the time since with [totalsSince].
  *
- * Maximums can't be subtracted, so each has a [MaxBuffer] ([groupDroppedFramesMax], [stuckRunMs], [blockMs]), which a consumer
- * stamps when it starts and reads when it ends.
+ * Maximums can't be subtracted, so each has a [MaxBuffer] ([groupDroppedFramesMax], [stuckRunMs], [blockMs], [dispatchDelayMs]).
+ * A [snapshot] stamps them all when a consumer starts, and [totalsSince] reads them with the totals when it ends.
  */
 internal class VitalsCollector(
     // Main-thread block events are handled from it once subscribed.
@@ -83,6 +83,11 @@ internal class VitalsCollector(
      */
     val blockMs: MaxBuffer = MaxBuffer()
 
+    /**
+     * The longest dispatch delay of a touch-down that opened a focal moment, in ms, as reported with [onDispatchDelay].
+     */
+    val dispatchDelayMs: MaxBuffer = MaxBuffer()
+
     private val blockHandler = EventHandler<MainThreadBlock> { block -> onBlock(block.durationMs) }
     private val focalMomentStartHandler = EventHandler<FocalMomentStart> { synchronized(lock) { focalOpen = true } }
     private val focalMomentEndHandler = EventHandler(::onFocalMomentEnd)
@@ -103,17 +108,27 @@ internal class VitalsCollector(
      * The totals counted so far, holding no stamps, for the start of a period that only needs totals.
      */
     fun snapshotTotalsOnly(): VitalsSnapshot = synchronized(lock) {
-        snapshotWith(VitalsSnapshot.NO_STAMP, VitalsSnapshot.NO_STAMP, VitalsSnapshot.NO_STAMP)
+        snapshotWith(VitalsSnapshot.NO_STAMP, VitalsSnapshot.NO_STAMP, VitalsSnapshot.NO_STAMP, VitalsSnapshot.NO_STAMP)
     }
 
     /**
-     * The totals counted so far, with a stamp on each maximum taken at the same point, for the start of a period. Every stamp must be
-     * read once with `takeMax`; see [VitalsSnapshot].
+     * The totals counted so far, with a stamp on each maximum taken at the same point, for the start of a period. The snapshot must
+     * end with exactly one [totalsSince] or [release]; see [VitalsSnapshot].
      */
     fun snapshot(): VitalsSnapshot = synchronized(lock) {
         // Stamped with the totals. The maximums are sampled after the lock is released, so a frame or block counted just before
         // the snapshot can still raise its maximums, as a run or group already in progress counts in full.
-        snapshotWith(groupDroppedFramesMax.stamp(), stuckRunMs.stamp(), blockMs.stamp())
+        snapshotWith(groupDroppedFramesMax.stamp(), stuckRunMs.stamp(), blockMs.stamp(), dispatchDelayMs.stamp())
+    }
+
+    /**
+     * Frees [start]'s stamps without reading its totals, for a period that ends without reporting them.
+     */
+    fun release(start: VitalsSnapshot) {
+        groupDroppedFramesMax.takeMax(start.worstGroupStamp)
+        stuckRunMs.takeMax(start.longestStuckStamp)
+        blockMs.takeMax(start.longestBlockStamp)
+        dispatchDelayMs.takeMax(start.longestDispatchDelayStamp)
     }
 
     // Called under lock.
@@ -121,6 +136,7 @@ internal class VitalsCollector(
         worstGroupStamp: Long,
         longestStuckStamp: Long,
         longestBlockStamp: Long,
+        longestDispatchDelayStamp: Long,
     ): VitalsSnapshot =
         VitalsSnapshot(
             frameCount = frameCount,
@@ -139,12 +155,32 @@ internal class VitalsCollector(
             worstGroupStamp = worstGroupStamp,
             longestStuckStamp = longestStuckStamp,
             longestBlockStamp = longestBlockStamp,
+            longestDispatchDelayStamp = longestDispatchDelayStamp,
         )
 
     /**
-     * The totals counted since [start] was taken. Its stamps are left for the caller to read.
+     * The totals counted since [start] was taken, with the maximums sampled since then. Reading the maximums frees [start]'s stamps,
+     * so call it, or [release], exactly once for each snapshot. A stamp that was evicted or never taken reads as 0.
      */
-    fun totalsSince(start: VitalsSnapshot): VitalsTotals = synchronized(lock) {
+    fun totalsSince(start: VitalsSnapshot): VitalsTotals {
+        // lock-free reads, so outside the lock, like the samples they read
+        val worstWindowDroppedFrames = groupDroppedFramesMax.takeMax(start.worstGroupStamp).coerceAtLeast(0)
+        val longestStuckMs = stuckRunMs.takeMax(start.longestStuckStamp).coerceAtLeast(0)
+        val longestBlockMs = blockMs.takeMax(start.longestBlockStamp).coerceAtLeast(0)
+        val longestDispatchDelayMs = dispatchDelayMs.takeMax(start.longestDispatchDelayStamp).coerceAtLeast(0)
+        return synchronized(lock) {
+            totalsWith(start, worstWindowDroppedFrames, longestStuckMs, longestBlockMs, longestDispatchDelayMs)
+        }
+    }
+
+    // Called under lock.
+    private fun totalsWith(
+        start: VitalsSnapshot,
+        worstWindowDroppedFrames: Int,
+        longestStuckMs: Int,
+        longestBlockMs: Int,
+        longestDispatchDelayMs: Int,
+    ): VitalsTotals =
         VitalsTotals(
             frameCount = frameCount - start.frameCount,
             expectedFrames = expectedFrames - start.expectedFrames,
@@ -159,8 +195,11 @@ internal class VitalsCollector(
             focalDurationMs = focalDurationMs - start.focalDurationMs,
             focalJankNanos = focalJankNanos - start.focalJankNanos,
             focalMomentDurations = focalMomentDurations - start.focalMomentDurations,
+            worstWindowDroppedFrames = worstWindowDroppedFrames,
+            longestStuckMs = longestStuckMs,
+            longestBlockMs = longestBlockMs,
+            longestDispatchDelayMs = longestDispatchDelayMs,
         )
-    }
 
     @WorkerThread
     override fun onFrame(
@@ -232,6 +271,14 @@ internal class VitalsCollector(
             blockCount++
         }
         blockMs.sample(durationMs.toIntMs())
+    }
+
+    /**
+     * Records the dispatch delay of the touch-down that opened a focal moment: how long it waited before the main thread processed it.
+     */
+    @WorkerThread
+    fun onDispatchDelay(delayMs: Long) {
+        dispatchDelayMs.sample(delayMs.toIntMs())
     }
 
     private fun Long.toIntMs(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

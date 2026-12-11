@@ -49,8 +49,9 @@ internal class FocalMomentTrackerImpl(
     // Touch and screen events are handled from it once subscribed; focal moment start, end and block events are emitted on it, on
     // the Vitals thread.
     private val eventBus: EventBus,
-    override val idleThresholdMs: Long = FocalMomentTracker.DEFAULT_IDLE_THRESHOLD_MS,
-    override val heldIdleThresholdMs: Long = FocalMomentTracker.DEFAULT_HELD_IDLE_THRESHOLD_MS,
+    // How long a moment must be quiet before it settles, and how long while a touch is held down (press and hold).
+    private val idleThresholdMs: Long = FocalMomentTracker.DEFAULT_IDLE_THRESHOLD_MS,
+    private val heldIdleThresholdMs: Long = FocalMomentTracker.DEFAULT_HELD_IDLE_THRESHOLD_MS,
     // How long a moment may run past its latest input: continuous redraw or a busy main thread can otherwise keep it open forever.
     private val timeoutMs: Long = FocalMomentTracker.DEFAULT_TIMEOUT_MS,
     // Only non-null when interaction responsiveness is captured; builds the probe whose blocks are emitted as MainThreadBlock events.

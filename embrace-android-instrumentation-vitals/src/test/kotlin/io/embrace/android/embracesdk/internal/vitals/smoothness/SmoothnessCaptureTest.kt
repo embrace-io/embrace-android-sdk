@@ -15,76 +15,54 @@ import org.junit.Test
 internal class SmoothnessCaptureTest {
 
     private val eventBus = EventBus(FakeErrorHandler())
-    private val emitted = mutableListOf<SmoothnessResult>()
     private val collector = VitalsCollector(eventBus)
-    private val tracker = FakeFocalMomentTracker(idleThresholdMs = 150L, heldIdleThresholdMs = 600L)
+    private val tracker = FakeFocalMomentTracker()
     private val capture = SmoothnessCapture(
         eventBus = eventBus,
-        emit = emitted::add,
         collector = collector,
         reportDroppedFramesPerSecond = 10,
         tracker = tracker,
-        jankHeuristicMultiplier = 2.5,
     ).apply { subscribe() }
 
     @Test
-    fun `normalizes jank to 60fps reference frames per the SMOOTHNESS doc examples`() {
+    fun `on-time frames neither mark nor back-date the moment`() {
         start()
-        // one dropped 120Hz frame (8.33ms) -> 0.5
-        frame(jankNanos = 1_000_000_000L / 120)
-        // one dropped 30Hz frame (33.33ms) -> 2.0
-        frame(jankNanos = 1_000_000_000L / 30)
-        // a one-second frame on a 30Hz display -> ~60
-        frame(jankNanos = 1_000_000_000L)
-        end(FocalOutcome.Settled, startEpochMs = 1_000, durationMs = 1_100)
+        frame(jankNanos = 0)
+        frame(jankNanos = 0)
+        end()
 
-        val result = emitted.single()
-        // 0.5 + 2.0 + 60.0
-        assertEquals(62.5, result.normalizedDroppedFrames, 0.01)
-        assertEquals(FocalOutcome.Settled, result.outcome)
-        assertEquals(1_000L, result.startTimeMs)
-        assertEquals(1_100L, result.durationMs)
-        assertEquals(3, result.frameCount)
-        assertEquals(150L, result.idleThresholdMs)
-        assertEquals(600L, result.heldIdleThresholdMs)
-        assertEquals(2.5, result.jankHeuristicMultiplier, 0.0)
+        assertTrue(tracker.marks == 0 && tracker.backdates.isEmpty())
     }
 
     @Test
-    fun `on-time frames contribute zero dropped frames`() {
-        start()
-        frame(0)
-        frame(0)
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 10)
-
-        val result = emitted.single()
-        assertEquals(0.0, result.normalizedDroppedFrames, 0.0)
-        assertEquals(0, result.worstGroupDroppedFrames)
-        assertEquals(0, result.longestStuckMs)
-        assertTrue("on-time frames neither mark nor back-date the moment", tracker.marks == 0 && tracker.backdates.isEmpty())
-    }
-
-    @Test
-    fun `a moment whose worst group stays under the threshold isn't marked, and unreported emits nothing`() {
+    fun `a moment whose worst group stays under the threshold isn't marked`() {
         start()
         frame(jankNanos = 100 * NANOS_PER_MS) // 6 reference frames
         frame(jankNanos = 0)
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 200, reported = false)
+        end()
 
         assertEquals(0, tracker.marks)
-        assertTrue(emitted.isEmpty())
     }
 
     @Test
-    fun `a moment whose worst group reaches the threshold is marked once, and its span carries the group and longest stuck run`() {
+    fun `a moment whose worst group reaches the threshold is marked once`() {
         start()
-        repeat(3) { frame(jankNanos = 100 * NANOS_PER_MS, stuckNanos = 100 * NANOS_PER_MS) } // 6, then 12, then 18 frames
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 400)
+        repeat(3) { frame(jankNanos = 100 * NANOS_PER_MS) } // 6, then 12, then 18 frames
+        end()
 
         assertEquals(1, tracker.marks)
-        val result = emitted.single()
-        assertEquals(18, result.worstGroupDroppedFrames)
-        assertEquals(300, result.longestStuckMs)
+    }
+
+    @Test
+    fun `each moment is marked on its own`() {
+        start()
+        frame(jankNanos = 200 * NANOS_PER_MS) // 12 reference frames
+        end()
+        start()
+        frame(jankNanos = 200 * NANOS_PER_MS, vsyncMs = 2_000) // a new group of 12
+        end()
+
+        assertEquals(2, tracker.marks)
     }
 
     @Test
@@ -92,7 +70,7 @@ internal class SmoothnessCaptureTest {
         frame(jankNanos = 500 * NANOS_PER_MS) // 30 frames, before the moment
         start()
         frame(jankNanos = 50 * NANOS_PER_MS, vsyncMs = 2_000) // a new group of 3
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 100, reported = false)
+        end()
 
         assertEquals(0, tracker.marks)
     }
@@ -101,68 +79,31 @@ internal class SmoothnessCaptureTest {
     fun `a janky frame in a group already in progress back-dates the moment to the group's start, and counts it in full`() {
         frame(jankNanos = 100 * NANOS_PER_MS, vsyncMs = 500, dispatchMs = 300) // before the moment
         start()
-        frame(jankNanos = 100 * NANOS_PER_MS, vsyncMs = 800, dispatchMs = 700)
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 300)
+        frame(jankNanos = 100 * NANOS_PER_MS, vsyncMs = 800, dispatchMs = 700) // the group is now 12 reference frames
+        end()
 
         assertEquals(listOf(300 * NANOS_PER_MS), tracker.backdates)
         assertEquals(1, tracker.marks)
-        assertEquals(12, emitted.single().worstGroupDroppedFrames)
     }
 
     @Test
-    fun `a focal moment with no frames is not a smoothness signal and emits nothing`() {
+    fun `frames outside a focal moment neither mark nor back-date`() {
+        frame(jankNanos = 1_000 * NANOS_PER_MS) // before any moment
         start()
-        // e.g. a tap with no visual change: the focal moment opened and closed without a redraw
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 100)
+        end()
+        frame(jankNanos = 1_000 * NANOS_PER_MS, vsyncMs = 2_000) // after it ended
 
-        assertEquals(0, emitted.size)
-    }
-
-    @Test
-    fun `a single frame is enough to emit`() {
-        start()
-        frame(jankNanos = 0)
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 100)
-
-        assertEquals(1, emitted.size)
-    }
-
-    @Test
-    fun `resets accumulators between focal moments`() {
-        start()
-        frame(1_000_000_000L)
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 1)
-
-        start()
-        frame(0)
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 1)
-
-        val second = emitted.last()
-        assertEquals(0.0, second.normalizedDroppedFrames, 0.0)
-    }
-
-    @Test
-    fun `frames outside a focal moment are ignored`() {
-        frame(1_000_000_000L) // before any moment
-        start()
-        frame(0)
-        end(FocalOutcome.Interrupted, startEpochMs = 0, durationMs = 1)
-        frame(1_000_000_000L) // after it ended
-
-        val result = emitted.single()
-        assertEquals(1, result.frameCount)
-        assertEquals(0.0, result.normalizedDroppedFrames, 0.0)
-        assertEquals(FocalOutcome.Interrupted, result.outcome)
+        assertTrue(tracker.marks == 0 && tracker.backdates.isEmpty())
     }
 
     @Test
     fun `a closed capture ignores focal moments`() {
         capture.close()
         start()
-        frame(0)
-        end(FocalOutcome.Settled, startEpochMs = 0, durationMs = 1)
+        frame(jankNanos = 1_000 * NANOS_PER_MS)
+        end()
 
-        assertTrue(emitted.isEmpty())
+        assertTrue(tracker.marks == 0 && tracker.backdates.isEmpty())
     }
 
     private fun start() = eventBus.emit(
@@ -171,24 +112,16 @@ internal class SmoothnessCaptureTest {
     )
 
     /** Delivers a frame to the collector and then the capture, in the data source's listener order. */
-    private fun frame(jankNanos: Long, stuckNanos: Long = 0L, vsyncMs: Long = 0L, dispatchMs: Long = vsyncMs) {
+    private fun frame(jankNanos: Long, vsyncMs: Long = 0L, dispatchMs: Long = vsyncMs) {
         listOf(collector, capture).forEach { listener ->
-            listener.onFrame(vsyncMs * NANOS_PER_MS, dispatchMs * NANOS_PER_MS, jankNanos, stuckNanos, expectedFrames = 1)
+            listener.onFrame(vsyncMs * NANOS_PER_MS, dispatchMs * NANOS_PER_MS, jankNanos, stuckNanos = 0L, expectedFrames = 1)
         }
     }
 
-    /** Ends the moment, which started at [startEpochMs] on the wall clock and ran for [durationMs]. */
-    private fun end(outcome: FocalOutcome, startEpochMs: Long, durationMs: Long, reported: Boolean = true) {
-        val end = FocalMomentEnd(
-            type = FocalMomentType.Interaction,
-            outcome = outcome,
-            startUptimeNanos = 0L,
-            startEpochMs = startEpochMs,
-            endUptimeNanos = durationMs * NANOS_PER_MS,
-            reported = reported,
-        )
-        eventBus.emit(FocalMomentEnd.KEY, end)
-    }
+    private fun end() = eventBus.emit(
+        FocalMomentEnd.KEY,
+        FocalMomentEnd(FocalMomentType.Interaction, FocalOutcome.Settled, 0L, 0L, 100 * NANOS_PER_MS, reported = false),
+    )
 
     private companion object {
         const val NANOS_PER_MS = 1_000_000L

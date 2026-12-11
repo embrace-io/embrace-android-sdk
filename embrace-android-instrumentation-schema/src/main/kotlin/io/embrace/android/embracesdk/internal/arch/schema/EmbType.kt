@@ -29,11 +29,7 @@ sealed class EmbType(type: String, subtype: String?) : EmbraceAttribute {
 
         object UiLoad : Performance("ui_load")
 
-        object Smoothness : Performance("smoothness")
-
         object ScreenLoad : Performance("screen_load")
-
-        object InteractionResponsiveness : Performance("interaction_responsiveness")
 
         object FocalMoment : Performance("focal_moment")
     }

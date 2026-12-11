@@ -24,24 +24,22 @@ import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTrackerImpl
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentVitalsWriter
 import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessCapture
-import io.embrace.android.embracesdk.internal.vitals.responsiveness.InteractionResponsivenessResult
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadRelay
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadResult
 import io.embrace.android.embracesdk.internal.vitals.screenload.ScreenLoadTracker
 import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessCapture
-import io.embrace.android.embracesdk.internal.vitals.smoothness.SmoothnessResult
 import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
 
 /**
- * Owns the OS plumbing for the smoothness vital: the frame-metrics listener and touch callback, both
- * feeding the single tracker. The tracker scopes a focal moment to a user interaction and reports
- * framerate quality over it.
+ * Owns the OS plumbing for the vitals: the frame-metrics listener and touch callback, both feeding the focal moment tracker, which
+ * scopes a focal moment to a user interaction. The captures mark the moments worth reporting, and each reported moment is recorded
+ * as one `focal-moment` span carrying its vitals from the collector.
  */
 internal class VitalsDataSource(
     private val args: InstrumentationArgs,
 ) : DataSourceImpl(
     args = args,
-    // Vitals emits a span per gesture and per navigation, so it needs a ceiling: an unlimited source would
+    // Vitals emits a span per reported focal moment and per navigation, so it needs a ceiling: an unlimited source would
     // exhaust the session's shared internal-span budget and starve other instrumentation. Reset per session part.
     limitStrategy = UpToLimitStrategy(args.configService.config.vitals::spanLimit),
     instrumentationName = "vitals_data_source",
@@ -181,10 +179,7 @@ internal class VitalsDataSource(
         if (responsivenessEnabled) {
             val responsiveness = InteractionResponsivenessCapture(
                 eventBus = args.eventBus,
-                emit = ::emitInteractionResponsivenessResult,
                 collector = collector,
-                blockThresholdMs = blockThresholdMs,
-                probeIntervalMs = MainThreadProbe.DEFAULT_PACE_MS,
                 reportMs = cfg.interactionResponsivenessReportMs,
                 tracker = tracker,
             )
@@ -194,11 +189,9 @@ internal class VitalsDataSource(
 
         val smoothness = SmoothnessCapture(
             eventBus = args.eventBus,
-            emit = ::emitSmoothnessResult,
             collector = collector,
             reportDroppedFramesPerSecond = cfg.smoothnessReportDroppedFramesPerSecond,
             tracker = tracker,
-            jankHeuristicMultiplier = cfg.jankHeuristicMultiplier,
         )
         smoothnessCapture = smoothness
         smoothness.subscribe()
@@ -307,28 +300,6 @@ internal class VitalsDataSource(
         }
     }
 
-    private fun emitSmoothnessResult(result: SmoothnessResult) {
-        captureTelemetry {
-            recordCompletedSpan(
-                name = "smoothness",
-                startTimeMs = result.startTimeMs,
-                endTimeMs = result.startTimeMs + result.durationMs,
-                type = EmbType.Performance.Smoothness,
-                private = true,
-                attributes = SchemaType.Smoothness(
-                    outcome = result.outcome.name.lowercase(),
-                    frameCount = result.frameCount,
-                    normalizedDroppedFrames = result.normalizedDroppedFrames,
-                    idleThresholdMs = result.idleThresholdMs,
-                    heldIdleThresholdMs = result.heldIdleThresholdMs,
-                    jankHeuristicMultiplier = result.jankHeuristicMultiplier,
-                    worstGroupDroppedFrames = result.worstGroupDroppedFrames,
-                    longestStuckMs = result.longestStuckMs,
-                ).attributes(),
-            )
-        }
-    }
-
     private fun createProbeFactory(blockThresholdMs: Long): (MainThreadProbe.BlockCallback) -> MainThreadProbe = { onBlock ->
         MainThreadProbe(
             looper = Looper.getMainLooper(),
@@ -336,27 +307,6 @@ internal class VitalsDataSource(
             onBlock = onBlock,
             errorHandler = args.errorHandler,
         )
-    }
-
-    private fun emitInteractionResponsivenessResult(result: InteractionResponsivenessResult) {
-        captureTelemetry {
-            recordCompletedSpan(
-                name = "interaction-responsiveness",
-                startTimeMs = result.startTimeMs,
-                endTimeMs = result.startTimeMs + result.durationMs,
-                type = EmbType.Performance.InteractionResponsiveness,
-                private = true,
-                attributes = SchemaType.InteractionResponsiveness(
-                    outcome = result.outcome.name.lowercase(),
-                    dispatchDelayMs = result.dispatchDelayMs,
-                    longestBlockMs = result.longestBlockMs,
-                    totalBlockedMs = result.totalBlockedMs,
-                    blockCount = result.blockCount,
-                    blockThresholdMs = result.blockThresholdMs,
-                    probeIntervalMs = result.probeIntervalMs,
-                ).attributes(),
-            )
-        }
     }
 
     private fun emitScreenLoadResult(result: ScreenLoadResult) {

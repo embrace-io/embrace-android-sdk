@@ -2,7 +2,6 @@ package io.embrace.android.embracesdk.network
 
 import io.embrace.android.embracesdk.annotation.InternalApi
 import io.embrace.android.embracesdk.context.SpanContext
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 
 /**
  * The parent decision that a [NetworkSpanParentProvider] returns for one request. You should not implement the `NetworkSpanParent`
@@ -51,13 +50,6 @@ public interface NetworkSpanParent {
         @JvmStatic
         public fun parent(spanContext: SpanContext): NetworkSpanParent =
             NetworkSpanParentImpl(spanContext.traceId, spanContext.spanId)
-
-        /**
-         * Parents the network span to [span].
-         */
-        @JvmStatic
-        public fun parent(span: EmbraceSpan): NetworkSpanParent =
-            NetworkSpanParentImpl(span.traceId, span.spanId)
 
         /**
          * Parents the network span to the span with [traceId] and [spanId].

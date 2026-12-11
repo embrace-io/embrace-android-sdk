@@ -18,7 +18,6 @@ import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.network.EmbraceNetworkRequest as LegacyNetworkRequest
 
 internal class NetworkRequestApiDelegate(
@@ -72,9 +71,6 @@ internal class NetworkRequestApiDelegate(
     override fun removeHttpRequestInfoModifier(modifier: HttpRequestInfoModifier) {
         httpRequestInfoModifierChain.remove(modifier)
     }
-
-    override fun setNetworkSpanParent(span: EmbraceSpan): NetworkSpanParentToken =
-        networkSpanParentService.value.set(span)
 
     override fun setNetworkSpanParent(spanContext: SpanContext): NetworkSpanParentToken =
         networkSpanParentService.value.set(spanContext)

@@ -133,11 +133,6 @@ internal class NoopSdkInstance(
         logDropped("remove_http_request_info_modifier")
     }
 
-    override fun setNetworkSpanParent(span: EmbraceSpan): NetworkSpanParentToken {
-        logDropped("set_network_span_parent")
-        return NoopNetworkSpanParentToken
-    }
-
     override fun setNetworkSpanParent(spanContext: SpanContext): NetworkSpanParentToken {
         logDropped("set_network_span_parent")
         return NoopNetworkSpanParentToken

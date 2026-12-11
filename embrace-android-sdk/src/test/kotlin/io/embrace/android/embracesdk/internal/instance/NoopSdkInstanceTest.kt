@@ -44,7 +44,6 @@ internal class NoopSdkInstanceTest {
         assertFalse(instance.recordCompletedSpan("span", 1, 2))
         assertSame(NoopEmbraceSdkSpan, instance.startSpan("span"))
         assertNull(instance.getSpan("id"))
-        assertSame(NoopNetworkSpanParentToken, instance.setNetworkSpanParent(NoopEmbraceSdkSpan))
         assertSame(NoopNetworkSpanParentToken, instance.setNetworkSpanParent(invalidEmbraceSpanContext))
     }
 

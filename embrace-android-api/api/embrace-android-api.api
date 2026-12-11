@@ -188,7 +188,6 @@ public abstract interface class io/embrace/android/embracesdk/api/NetworkRequest
 	public abstract fun recordNetworkRequest (Ljava/lang/String;Lio/embrace/android/embracesdk/network/http/HttpMethod;JJLkotlin/jvm/functions/Function1;)V
 	public abstract fun removeHttpRequestInfoModifier (Lio/embrace/android/embracesdk/network/http/HttpRequestInfoModifier;)V
 	public abstract fun setNetworkSpanParent (Lio/embrace/android/embracesdk/context/SpanContext;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
-	public abstract fun setNetworkSpanParent (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/network/NetworkSpanParentToken;
 	public abstract fun setNetworkSpanParentProvider (Lio/embrace/android/embracesdk/network/NetworkSpanParentProvider;)V
 }
 
@@ -226,7 +225,7 @@ public final class io/embrace/android/embracesdk/api/SdkApi$DefaultImpls {
 	public static fun logWarning (Lio/embrace/android/embracesdk/api/SdkApi;Ljava/lang/String;)V
 	public static fun recordCompletedSpan (Lio/embrace/android/embracesdk/api/SdkApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;)Z
 	public static fun recordNetworkRequest (Lio/embrace/android/embracesdk/api/SdkApi;Lio/embrace/android/embracesdk/network/EmbraceNetworkRequest;)V
-	public static synthetic fun recordSpan (Lio/embrace/android/embracesdk/api/SdkApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public static fun recordSpan (Lio/embrace/android/embracesdk/api/SdkApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public static fun start (Lio/embrace/android/embracesdk/api/SdkApi;Landroid/content/Context;)V
 	public static fun trackExperiment (Lio/embrace/android/embracesdk/api/SdkApi;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
 	public static fun trackFeatureFlag (Lio/embrace/android/embracesdk/api/SdkApi;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
@@ -438,13 +437,11 @@ public abstract interface class io/embrace/android/embracesdk/network/NetworkSpa
 	public abstract fun getSpanId ()Ljava/lang/String;
 	public abstract fun getTraceId ()Ljava/lang/String;
 	public static fun parent (Lio/embrace/android/embracesdk/context/SpanContext;)Lio/embrace/android/embracesdk/network/NetworkSpanParent;
-	public static fun parent (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/network/NetworkSpanParent;
 	public static fun parent (Ljava/lang/String;Ljava/lang/String;)Lio/embrace/android/embracesdk/network/NetworkSpanParent;
 }
 
 public final class io/embrace/android/embracesdk/network/NetworkSpanParent$Companion {
 	public final fun parent (Lio/embrace/android/embracesdk/context/SpanContext;)Lio/embrace/android/embracesdk/network/NetworkSpanParent;
-	public final fun parent (Lio/embrace/android/embracesdk/spans/EmbraceSpan;)Lio/embrace/android/embracesdk/network/NetworkSpanParent;
 	public final fun parent (Ljava/lang/String;Ljava/lang/String;)Lio/embrace/android/embracesdk/network/NetworkSpanParent;
 }
 
@@ -685,7 +682,7 @@ public abstract interface class io/embrace/android/embracesdk/spans/TracingApi {
 	public static synthetic fun recordCompletedSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;ILjava/lang/Object;)Z
 	public static synthetic fun recordCompletedSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Z
 	public abstract fun recordSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public synthetic fun recordSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public fun recordSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public static synthetic fun recordSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun recordSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun startSpan (Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/lang/Long;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;
@@ -697,7 +694,7 @@ public final class io/embrace/android/embracesdk/spans/TracingApi$DefaultImpls {
 	public static fun recordCompletedSpan (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;)Z
 	public static synthetic fun recordCompletedSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;ILjava/lang/Object;)Z
 	public static synthetic fun recordCompletedSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;JJLio/embrace/android/embracesdk/spans/ErrorCode;Lio/embrace/android/embracesdk/context/SpanContext;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Z
-	public static synthetic fun recordSpan (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public static fun recordSpan (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public static synthetic fun recordSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun recordSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/util/Map;Ljava/util/List;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun startSpan$default (Lio/embrace/android/embracesdk/spans/TracingApi;Ljava/lang/String;Lio/embrace/android/embracesdk/context/SpanContext;Ljava/lang/Long;Lio/embrace/android/embracesdk/spans/AutoTerminationMode;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/embrace/android/embracesdk/spans/EmbraceSpan;

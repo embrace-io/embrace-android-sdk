@@ -178,7 +178,6 @@ internal class SdkApiDispatcherTest {
         sdk.untrackFeatureFlags(emptyList())
         sdk.deviceId
         sdk.applicationInitEnd()
-        sdk.setNetworkSpanParent(NoopEmbraceSdkSpan)
         sdk.setNetworkSpanParent(invalidEmbraceSpanContext)
         sdk.clearNetworkSpanParent(NoopNetworkSpanParentToken)
         sdk.setNetworkSpanParentProvider { NetworkSpanParent.UseDefault }
@@ -193,7 +192,6 @@ internal class SdkApiDispatcherTest {
                 "untrack_feature_flag",
                 "get_device_id",
                 "application_init_end",
-                "set_network_span_parent",
                 "set_network_span_parent",
                 "clear_network_span_parent",
                 "set_network_span_parent_provider",
@@ -221,9 +219,8 @@ internal class SdkApiDispatcherTest {
         assertFalse(sdk.startView("view"))
         assertSame(NoopEmbraceSdkSpan, sdk.startSpan("span"))
         assertEquals("", sdk.deviceId)
-        assertSame(NoopNetworkSpanParentToken, sdk.setNetworkSpanParent(NoopEmbraceSdkSpan))
         assertSame(NoopNetworkSpanParentToken, sdk.setNetworkSpanParent(invalidEmbraceSpanContext))
-        assertEquals(6, errorHandler.sdkErrorMessages.size)
+        assertEquals(5, errorHandler.sdkErrorMessages.size)
     }
 
     @Test

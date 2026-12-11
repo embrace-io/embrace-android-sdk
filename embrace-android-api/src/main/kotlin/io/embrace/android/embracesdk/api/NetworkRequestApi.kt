@@ -7,7 +7,6 @@ import io.embrace.android.embracesdk.network.NetworkSpanParentProvider
 import io.embrace.android.embracesdk.network.NetworkSpanParentToken
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 
 /**
  * The public API that is used for capturing network requests manually
@@ -78,11 +77,6 @@ public interface NetworkRequestApi {
      * [addHttpRequestInfoModifier].
      */
     public fun removeHttpRequestInfoModifier(modifier: HttpRequestInfoModifier)
-
-    /**
-     * Sets the span that network spans started from now on are parented to, returning a token that clears only this set.
-     */
-    public fun setNetworkSpanParent(span: EmbraceSpan): NetworkSpanParentToken
 
     /**
      * Sets the span context that network spans started from now on are parented to, returning a token that clears only this set.

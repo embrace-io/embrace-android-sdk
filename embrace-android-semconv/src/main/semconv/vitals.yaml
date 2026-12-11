@@ -1,6 +1,20 @@
 file_format: definition/2
 
 attribute_groups:
+  - id: emb.vitals
+    visibility: public
+    stability: development
+    brief: "Embrace vitals over a period, such as a screen or a focal moment (experimental)"
+    attributes:
+      - ref: smoothness.dropped_frames
+      - ref: smoothness.expected_frames
+      - ref: smoothness.normalized_dropped_frames
+      - ref: smoothness.worst_window_dropped_frames
+      - ref: smoothness.longest_stuck_ms
+      - ref: interaction_responsiveness.total_blocked_ms
+      - ref: interaction_responsiveness.block_count
+      - ref: interaction_responsiveness.longest_block_ms
+      - ref: interaction_responsiveness.dispatch_delay_ms
   - id: emb.screen_vitals
     visibility: public
     stability: development
@@ -29,11 +43,13 @@ attribute_groups:
     attributes:
       - ref: smoothness.dropped_frames
       - ref: smoothness.expected_frames
-  - id: emb.vitals
+  - id: emb.focal_moment
     visibility: public
     stability: development
-    brief: "Embrace vitals over a period, such as a screen or a focal moment (experimental)"
+    brief: "Embrace focal moment span attributes (experimental)"
     attributes:
+      - ref: focal_moment.type
+      - ref: focal_moment.outcome
       - ref: smoothness.dropped_frames
       - ref: smoothness.expected_frames
       - ref: smoothness.normalized_dropped_frames
@@ -43,6 +59,12 @@ attribute_groups:
       - ref: interaction_responsiveness.block_count
       - ref: interaction_responsiveness.longest_block_ms
       - ref: interaction_responsiveness.dispatch_delay_ms
+  - id: emb.vitals_config
+    visibility: public
+    stability: development
+    brief: "Embrace vitals config that applied to a foreground session part (experimental)"
+    attributes:
+      - ref: vitals.report_thresholds
 
 attributes:
   - key: smoothness.dropped_frames
@@ -105,3 +127,38 @@ attributes:
     brief: "The screen's focal moments counted by duration, comma-delimited: up to 250, 500, 1000, 2500 and 5000 ms, and over 5000 ms. A moment opened by a touch-down runs from the touch-down's OS event time."
     stability: development
     examples: ["2,1,0,0,0,0"]
+  - key: interaction_responsiveness.dispatch_delay_ms
+    type: int
+    brief: "The longest wait between a touch-down that opened a focal moment and the app processing it, over the interval, such as a focal moment or a screen, in milliseconds. Absent when no touch-down opened a focal moment in the interval."
+    stability: development
+    examples: [2, 30]
+  - key: interaction_responsiveness.longest_block_ms
+    type: int
+    brief: "Duration of the longest main-thread block observed during the interval, such as a focal moment or a screen's focal moments, in milliseconds."
+    stability: development
+    examples: [0, 300]
+  - key: interaction_responsiveness.total_blocked_ms
+    type: int
+    brief: "Sum of the durations of all main-thread blocks observed during the interval, such as a focal moment or a screen's focal moments, in milliseconds."
+    stability: development
+    examples: [0, 450]
+  - key: interaction_responsiveness.block_count
+    type: int
+    brief: "Number of main-thread blocks observed during the interval, such as a focal moment or a screen's focal moments."
+    stability: development
+    examples: [0, 3]
+  - key: focal_moment.type
+    type: string
+    brief: "What opened the focal moment."
+    stability: development
+    examples: ["interaction"]
+  - key: focal_moment.outcome
+    type: string
+    brief: "How the focal moment ended."
+    stability: development
+    examples: ["settled", "interrupted", "timeout"]
+  - key: vitals.report_thresholds
+    type: string
+    brief: "The thresholds at or above which each vital reports a focal moment as a span, as comma-delimited key=value pairs keyed by their remote config names. smoothness_report_dropped_frames_per_second applies to smoothness.worst_window_dropped_frames, and interaction_responsiveness_report_ms to interaction_responsiveness.dispatch_delay_ms and longest_block_ms. A pair is absent when its vital isn't captured."
+    stability: development
+    examples: ["smoothness_report_dropped_frames_per_second=10,interaction_responsiveness_report_ms=200"]

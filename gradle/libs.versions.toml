@@ -152,7 +152,8 @@ opentelemetry-kotlin-api = { module = "io.opentelemetry.kotlin:api", version.ref
 opentelemetry-kotlin-api-ext = { module = "io.opentelemetry.kotlin:api-ext", version.ref = "otelKotlin" }
 opentelemetry-kotlin-sdk-api = { module = "io.opentelemetry.kotlin:sdk-api", version.ref = "otelKotlin" }
 opentelemetry-kotlin-sdk = { module = "io.opentelemetry.kotlin:implementation", version.ref = "otelKotlin" }
-opentelemetry-kotlin-compat = { module = "io.opentelemetry.kotlin:compat", version.ref = "otelKotlin" }
+opentelemetry-kotlin-context-threadlocal = { module = "io.opentelemetry.kotlin:context-threadlocal", version.ref = "otelKotlin" }
+opentelemetry-kotlin-compat ={ module = "io.opentelemetry.kotlin:compat", version.ref = "otelKotlin" }
 opentelemetry-kotlin-noop = { module = "io.opentelemetry.kotlin:noop", version.ref = "otelKotlin" }
 opentelemetry-kotlin-exporters-core = { module = "io.opentelemetry.kotlin:exporters-core", version.ref = "otelKotlin" }
 opentelemetry-kotlin-semconv = { module = "io.opentelemetry.kotlin:semconv", version.ref = "otelKotlin" }

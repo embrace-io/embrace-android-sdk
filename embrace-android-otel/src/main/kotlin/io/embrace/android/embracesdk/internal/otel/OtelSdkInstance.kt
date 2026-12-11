@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.getEmbraceSpan
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.context.CurrentContextStorage
 import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.error.NoopSdkErrorHandler
 import io.opentelemetry.kotlin.error.SdkErrorHandler
@@ -22,16 +23,23 @@ internal fun createSdkOtelInstance(
     errorHandler: SdkErrorHandler = NoopSdkErrorHandler,
 ): OpenTelemetry {
     val factory = selectOtelSdkFactory(sdkFactories, useKotlinSdk)
-    // share implicit context with opentelemetry-java (when bundled) so customer OTel Java code interoperates
-    val sharedStorage = (sdkFactories - factory).firstNotNullOfOrNull { it.createSharedContextStorage() }
+    val contextStorage = selectContextStorage(factory, sdkFactories)
     return factory.create {
         clock(clock)
-        sharedStorage?.let { context { storage { it } } }
+        contextStorage?.let { context { storage { it } } }
         errorHandler(errorHandler)
         tracerProvider { tracerProvider() }
         loggerProvider { loggerProvider() }
     }
 }
+
+/**
+ * Shares implicit context with opentelemetry-java when it's bundled, so customer OTel Java code interoperates.
+ * Otherwise uses the selected factory's default storage.
+ */
+internal fun selectContextStorage(factory: OtelSdkFactory, sdkFactories: List<OtelSdkFactory>): CurrentContextStorage? =
+    (sdkFactories - factory).firstNotNullOfOrNull { it.createSharedContextStorage() }
+        ?: factory.createDefaultContextStorage()
 
 internal fun OpenTelemetry.getDefaultContext(): Context? {
     return currentContext().getEmbraceSpan()?.createContext()

@@ -27,6 +27,11 @@ interface OtelSdkFactory {
      * Context storage that another implementation should use so that both share the current context.
      */
     fun createSharedContextStorage(): CurrentContextStorage? = null
+
+    /**
+     * Context storage to use when no other implementation shares one. Null keeps the implementation's own default.
+     */
+    fun createDefaultContextStorage(): CurrentContextStorage? = null
 }
 
 /**

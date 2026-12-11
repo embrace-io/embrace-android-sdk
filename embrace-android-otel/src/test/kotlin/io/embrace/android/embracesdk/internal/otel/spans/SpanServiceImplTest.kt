@@ -42,8 +42,9 @@ import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkWrapper
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.payload.Span
-import io.embrace.android.embracesdk.spans.EmbraceSpan
+import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
 import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +68,7 @@ internal class SpanServiceImplTest(
     private val clock = FakeClock()
     private val otelClock = FakeOtelKotlinClock(clock)
     private var spanCreationAllowed: Boolean = true
+    private var canStartNewSpanCalls = 0
 
     @Before
     fun setup() {
@@ -183,6 +185,91 @@ internal class SpanServiceImplTest(
             assertEquals(REMOTE_TRACE_ID, traceId)
             assertEquals(REMOTE_SPAN_ID, parentSpanId)
         }
+    }
+
+    @Test
+    fun `invalid span context parent starts a root span`() {
+        val invalidParent = createInvalidSpanContext().toEmbraceSpanContext()
+        val span = spansService.startSpan(name = "root", parent = invalidParent)
+        assertTrue(span.isRecording)
+        assertNull(span.parent)
+        assertTrue(span.spanContext.isValid)
+        assertEquals(OtelIds.INVALID_SPAN_ID, checkNotNull(span.snapshot()).parentSpanId)
+
+        assertTrue(spansService.recordCompletedSpan(name = "completed", startTimeMs = 10, endTimeMs = 20, parent = invalidParent))
+        val completed = spanRepository.completedOtelSpans().single { it.name == "emb-completed" }
+        assertEquals(OtelIds.INVALID_SPAN_ID, completed.parentSpanId)
+    }
+
+    @Test
+    fun `span limits apply whatever the parent`() {
+        val trackedParent = spansService.startSpan(name = "tracked-parent")
+        spanCreationAllowed = false
+        val parents = listOf(
+            null,
+            trackedParent,
+            trackedParent.spanContext,
+            remoteParent(),
+            createInvalidSpanContext().toEmbraceSpanContext(),
+        )
+        parents.forEach { parent ->
+            assertEquals(NoopEmbraceSdkSpan, spansService.startSpan(name = "child", parent = parent))
+            assertFalse(spansService.recordCompletedSpan(name = "child", startTimeMs = 10, endTimeMs = 20, parent = parent))
+        }
+    }
+
+    @Test
+    fun `cannot create child if parent not started`() {
+        val unstartedParent = spansService.createSpan(name = "parent")
+        canStartNewSpanCalls = 0
+        assertEquals(NoopEmbraceSdkSpan, spansService.startSpan(name = "child", parent = unstartedParent))
+        assertFalse(spansService.recordCompletedSpan(name = "child", startTimeMs = 10, endTimeMs = 20, parent = unstartedParent))
+        assertEquals(0, canStartNewSpanCalls)
+    }
+
+    @Test
+    fun `can create child if parent has stopped`() {
+        val parentSpan = spansService.startSpan(name = "parent").apply { end() }
+        val childSpan = spansService.startSpan(name = "child", parent = parentSpan)
+        assertTrue(childSpan.isRecording)
+        assertEquals(parentSpan, childSpan.parent)
+    }
+
+    @Test
+    fun `span context of a tracked span resolves to that span`() {
+        val parentSpan = spansService.startSpan(name = "parent")
+        val childSpan = spansService.startSpan(name = "child", parent = parentSpan.spanContext)
+        assertEquals(parentSpan, childSpan.parent)
+        assertEquals(parentSpan.traceId, childSpan.traceId)
+
+        assertTrue(spansService.recordCompletedSpan(name = "completed", startTimeMs = 10, endTimeMs = 20, parent = parentSpan.spanContext))
+        val completed = spanRepository.completedOtelSpans().single { it.name == "emb-completed" }
+        assertEquals(parentSpan.spanId, completed.parentSpanId)
+    }
+
+    @Test
+    fun `untracked remote span context is used as the parent context without an embrace parent`() {
+        val trackedSpan = spansService.startSpan(name = "tracked")
+        val childSpan = spansService.startSpan(name = "child", parent = remoteParent())
+        assertTrue(childSpan.isRecording)
+        assertNull(childSpan.parent)
+        assertEquals(REMOTE_TRACE_ID, childSpan.traceId)
+        assertNotEquals(trackedSpan.traceId, childSpan.traceId)
+
+        assertTrue(spansService.recordCompletedSpan(name = "completed", startTimeMs = 10, endTimeMs = 20, parent = remoteParent()))
+        with(spanRepository.completedOtelSpans().single { it.name == "emb-completed" }) {
+            assertEquals(REMOTE_TRACE_ID, traceId)
+            assertEquals(REMOTE_SPAN_ID, parentSpanId)
+        }
+    }
+
+    @Test
+    fun `child created via span context is auto-terminated with its parent`() {
+        val parentSpan = spansService.startSpan(name = "parent", autoTerminationMode = AutoTerminationMode.OnBackground)
+        val childSpan = spansService.startSpan(name = "child", parent = parentSpan.spanContext)
+        spanRepository.autoTerminateEmbraceSpans(clock.now())
+        assertFalse(parentSpan.isRecording)
+        assertFalse(childSpan.isRecording)
     }
 
     @Test
@@ -764,7 +851,8 @@ internal class SpanServiceImplTest(
     }
 
     @Suppress("UNUSED_PARAMETER")
-    private fun canStartNewSpan(parentSpan: EmbraceSpan?, internal: Boolean, type: EmbType): Boolean {
+    private fun canStartNewSpan(internal: Boolean, type: EmbType): Boolean {
+        canStartNewSpanCalls++
         return spanCreationAllowed
     }
 

@@ -171,7 +171,7 @@ internal class EmbSpanChangeNotificationTest(
         val spanService = SpanServiceImpl(
             spanRepository = spanRepository,
             dataValidator = dataValidator,
-            canStartNewSpan = { _, _, _ -> true },
+            canStartNewSpan = { _, _ -> true },
             embraceSpanFactory = spanFactory,
             tracer = tracer,
             openTelemetry = otelInstance,

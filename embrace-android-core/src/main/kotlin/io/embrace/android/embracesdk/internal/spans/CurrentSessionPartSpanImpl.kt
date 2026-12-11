@@ -24,7 +24,6 @@ import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.tracing.Tracer
@@ -78,15 +77,15 @@ internal class CurrentSessionPartSpanImpl(
     override fun initialized(): Boolean = initialized
 
     /**
-     * Creating a new Span is only possible if the current session part span is active, the parent has already been started, and the
+     * Creating a new Span is only possible if the current session part span is active and the
      * session trace limit for the span's budget has not been reached. Network request spans draw from their own budget so that a
      * network-heavy app cannot starve the rest of the SDK's instrumentation. Once this method returns true, a new span is assumed to
      * have been created and will be counted as such towards the limits, so make sure there's no case afterwards where a Span is not
      * created.
      */
-    override fun canStartNewSpan(parent: EmbraceSpan?, internal: Boolean, type: EmbType): Boolean {
+    override fun canStartNewSpan(internal: Boolean, type: EmbType): Boolean {
         val state = sessionPartState ?: return false
-        if (!state.isReady || (parent != null && !parent.spanContext.isValid)) {
+        if (!state.isReady) {
             return false
         }
 

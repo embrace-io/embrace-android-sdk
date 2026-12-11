@@ -5,7 +5,6 @@ import io.embrace.android.embracesdk.internal.arch.schema.AppTerminationCause
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.payload.Span
-import io.embrace.android.embracesdk.spans.EmbraceSpan
 
 /**
  * Abstraction of the current session part span
@@ -28,7 +27,7 @@ interface CurrentSessionPartSpan : Initializable {
     /**
      * Returns true if a span with the given parameters can be started in the current session
      */
-    fun canStartNewSpan(parent: EmbraceSpan?, internal: Boolean, type: EmbType): Boolean
+    fun canStartNewSpan(internal: Boolean, type: EmbType): Boolean
 
     /**
      * Returns true if a span event can be added to the current session part span. Breadcrumbs are counted against a

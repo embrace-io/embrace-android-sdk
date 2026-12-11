@@ -136,7 +136,7 @@ internal class TelemetryDestinationHarness(
         return SpanServiceImpl(
             spanRepository = spanRepository,
             dataValidator = validator,
-            canStartNewSpan = { _, _, _ -> true },
+            canStartNewSpan = { _, _ -> true },
             embraceSpanFactory = factory,
             tracer = otelSdkWrapper.sdkTracer,
             openTelemetry = otelSdkWrapper.openTelemetryKotlin,

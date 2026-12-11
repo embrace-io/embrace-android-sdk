@@ -90,7 +90,9 @@ internal class SdkApiDispatcher(
         severity: Severity,
         attributes: Map<String, Any>,
         action: (LogDsl.() -> Unit)?,
-    ) = record("log_message") { target.logMessage(message, severity, attributes, action) }
+    ) = record("log_message") {
+        target.logMessage(message, severity, attributes, action?.let { guardUserAction(it) })
+    }
 
     @Deprecated("Log attachments are deprecated and will be removed in a future release.")
     override fun logMessage(message: String, severity: Severity, properties: Map<String, Any>, attachment: ByteArray) =
@@ -111,7 +113,9 @@ internal class SdkApiDispatcher(
         startTimeMs: Long,
         endTimeMs: Long,
         action: NetworkRequestDsl.() -> Unit,
-    ) = record("record_network_request") { target.recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs, action) }
+    ) = record("record_network_request") {
+        target.recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs, guardUserAction(action))
+    }
 
     @Deprecated("Use recordNetworkRequest(url, httpMethod, startTimeMs, endTimeMs) instead.")
     override fun recordNetworkRequest(networkRequest: EmbraceNetworkRequest) =
@@ -229,6 +233,8 @@ internal class SdkApiDispatcher(
     private fun guardSpanAction(action: SpanDsl.() -> Unit): SpanDsl.() -> Unit = {
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { errorHandler.guardUserCode { action() } }
     }
+
+    private fun <R> guardUserAction(action: R.() -> Unit): R.() -> Unit = { errorHandler.guardUserCode { action() } }
 
     @Deprecated(
         "Retain the EmbraceSpan returned when starting a span, or use a SpanProcessor instead. " +

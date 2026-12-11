@@ -18,19 +18,22 @@ import io.embrace.android.embracesdk.context.TraceState
 public interface EmbraceSpan : SpanDsl, SpanContext {
 
     /**
-     * The span context for this [EmbraceSpan] instance. This is invalid if the span has not been started.
+     * The span context for this [EmbraceSpan] instance. This is invalid if the span has not been started or is a no-op span,
+     * in which case its IDs are all zeros. Check [isValid] rather than the IDs to tell whether the span is real.
      */
     public val spanContext: SpanContext
 
     /**
-     * ID of the Trace that this Span belongs to, or an all-zero invalid ID if the span has not been started.
+     * ID of the Trace that this Span belongs to. This is never null: a span that has not been started, or a no-op span, returns
+     * an all-zero ID. Check [isValid] rather than comparing against null.
      */
     override val traceId: String get() = spanContext.traceId
 
     override val traceIdBytes: ByteArray get() = spanContext.traceIdBytes
 
     /**
-     * ID of the Span, or an all-zero invalid ID if the span has not been started.
+     * ID of the Span. This is never null: a span that has not been started, or a no-op span, returns an all-zero ID. Check
+     * [isValid] rather than comparing against null.
      */
     override val spanId: String get() = spanContext.spanId
 

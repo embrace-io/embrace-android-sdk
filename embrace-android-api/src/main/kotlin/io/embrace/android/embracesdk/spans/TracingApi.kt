@@ -21,7 +21,11 @@ public interface TracingApi {
      *
      * Note: the [EmbraceSpan] created will not be started. For a method that creates and starts the span, use [startSpan]
      */
-    @Deprecated("Use startSpan() instead.", ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"))
+    @Deprecated(
+        "Use startSpan() instead. startSpan() starts the span immediately: if you later called start(startTimeMs) on the " +
+            "returned span, pass that time as startSpan()'s startTimeMs instead.",
+        ReplaceWith("startSpan(name, parent, autoTerminationMode = autoTerminationMode)"),
+    )
     public fun createSpan(
         name: String,
         parent: SpanContext? = null,

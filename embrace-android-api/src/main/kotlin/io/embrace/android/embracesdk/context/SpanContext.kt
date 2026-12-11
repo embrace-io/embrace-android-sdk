@@ -4,6 +4,10 @@ import io.embrace.android.embracesdk.annotation.InternalApi
 
 /**
  * The state of a span that is propagated along a distributed trace: a trace ID, a span ID, trace flags and trace state.
+ *
+ * Equality is not defined across implementations: an [io.embrace.android.embracesdk.spans.EmbraceSpan] is itself a
+ * [SpanContext] but compares by identity, while other implementations may compare by value. To check whether two
+ * contexts refer to the same span, compare their [traceId] and [spanId].
  */
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)

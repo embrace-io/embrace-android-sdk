@@ -18,6 +18,7 @@ import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 internal class PowerSaveModeReceiver(
     private val errorHandler: ErrorHandler,
     private val powerSaveModeSourceProvider: Provider<PowerSaveModeSource?>,
+    private val backgroundWorker: BackgroundWorker,
     private val callback: (powerSaveMode: Boolean) -> Unit,
     private val versionChecker: VersionChecker = BuildVersionChecker,
 ) : BroadcastReceiver() {
@@ -30,12 +31,16 @@ internal class PowerSaveModeReceiver(
     override fun onReceive(context: Context, intent: Intent) {
         runCatching {
             if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
-                powerSaveModeSourceProvider()?.isPowerSaveMode()?.let(callback)
+                backgroundWorker.submit {
+                    runCatching {
+                        powerSaveModeSourceProvider()?.isPowerSaveMode()?.let(callback)
+                    }
+                }
             }
         }
     }
 
-    fun register(context: Context, backgroundWorker: BackgroundWorker) {
+    fun register(context: Context) {
         backgroundWorker.submit {
             EmbTrace.trace("power-service-registration") {
                 errorHandler.guardSdkCode(SdkErrorType.RegistrationFail) {

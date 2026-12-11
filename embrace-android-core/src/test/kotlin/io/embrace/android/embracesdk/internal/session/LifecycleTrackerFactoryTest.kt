@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.session
 
 import android.app.Application
@@ -21,18 +23,18 @@ internal class LifecycleTrackerFactoryTest {
     private val application = Application()
 
     @Test
-    fun `androidx implementation used by default`() {
+    fun `activity implementation used by default`() {
+        val tracker = createTracker(activityTrackerEnabled = null)
+        assertTrue(tracker is ActivityProcessLifecycleTracker)
+    }
+
+    @Test
+    fun `androidx implementation used when activity implementation disabled by config`() {
         val tracker = createTracker(activityTrackerEnabled = false)
         assertTrue(tracker is AndroidxProcessLifecycleTracker)
     }
 
-    @Test
-    fun `activity implementation used when enabled by config`() {
-        val tracker = createTracker(activityTrackerEnabled = true)
-        assertTrue(tracker is ActivityProcessLifecycleTracker)
-    }
-
-    private fun createTracker(activityTrackerEnabled: Boolean) = createLifecycleTracker(
+    private fun createTracker(activityTrackerEnabled: Boolean?) = createLifecycleTracker(
         configService = FakeConfigService(
             config = EmbraceConfig(
                 autoDataCapture = {

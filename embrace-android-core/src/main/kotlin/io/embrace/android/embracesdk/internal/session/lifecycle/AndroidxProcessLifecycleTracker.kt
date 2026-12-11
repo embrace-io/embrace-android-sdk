@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 /**
  * Reports process state transitions as observed by androidx's ProcessLifecycleOwner.
  */
+@Deprecated("Superseded by ActivityProcessLifecycleTracker. Remove in 10.1.0.")
 class AndroidxProcessLifecycleTracker(
     private val lifecycleOwner: LifecycleOwner,
     private val errorHandler: ErrorHandler,

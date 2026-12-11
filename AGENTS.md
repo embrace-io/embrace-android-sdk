@@ -1,6 +1,6 @@
 # Embrace Android SDK - Development Guide
 
-Conventions and rules for AI coding agents and human contributors. Distilled from `CONTRIBUTING.md`, `buildSrc/`,
+Conventions and rules for AI coding agents and human contributors. Distilled from `CONTRIBUTING.md`, `build-logic/`,
 `config/detekt/`, `.editorconfig`, module READMEs and build scripts; update this file when those change.
 
 > **Last update**: December 1 2026.
@@ -67,7 +67,7 @@ dumps; for an `examples/ExampleApp` failure, read the job's log.
 
 ## Build & Architecture
 
-- Gradle Kotlin DSL with convention plugins in `buildSrc/src/main/kotlin/embrace-*-conventions.gradle.kts`. New modules
+- Gradle Kotlin DSL with convention plugins in `build-logic/src/main/kotlin/embrace-*-conventions.gradle.kts`. New modules
   apply a convention plugin rather than configuring the build directly.
 - All versions live in `gradle/libs.versions.toml` and `gradle.properties`. The SDK targets an older Kotlin stdlib
   (`kotlinCoreLibrariesVersion`) than it compiles with, so check it before using recent stdlib APIs.

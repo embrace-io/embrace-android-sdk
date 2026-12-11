@@ -34,14 +34,15 @@ import io.embrace.android.embracesdk.internal.utils.UuidSourceImpl
 
 /**
  * [useKotlinSdk] selects the opentelemetry-kotlin implementation that backs the OTel module.
- * [clock] supplies every timestamp the recorded telemetry carries.
+ * [clock] supplies every timestamp the recorded telemetry carries, and [uuidSource] every session ID.
  */
 internal class TelemetryDestinationHarness(
     useKotlinSdk: Boolean = false,
     clock: Clock = NormalizedIntervalClock(),
+    uuidSource: UuidSource = UuidSourceImpl(),
 ) {
 
-    private val initServices = TestInitServices(clock)
+    private val initServices = TestInitServices(clock, uuidSource)
     private val configService = BenchmarkConfigService(
         thresholdCheck = BehaviorThresholdCheck { initServices.uuidSource.createUuid() },
         remoteConfig = RemoteConfig(
@@ -143,11 +144,10 @@ internal class TelemetryDestinationHarness(
         )
     }
 
-    private class TestInitServices(val clock: Clock) {
+    private class TestInitServices(val clock: Clock, val uuidSource: UuidSource) {
         val telemetryService: InternalTelemetryService = NoopInternalTelemetryService
         val errorHandler: ErrorHandler = ErrorHandlerImpl(clock::now, ::androidLogcat)
         val systemInfo: SystemInfo = SystemInfo()
-        val uuidSource: UuidSource = UuidSourceImpl()
         val instrumentedConfig: InstrumentedConfig = InstrumentedConfigImpl
     }
 

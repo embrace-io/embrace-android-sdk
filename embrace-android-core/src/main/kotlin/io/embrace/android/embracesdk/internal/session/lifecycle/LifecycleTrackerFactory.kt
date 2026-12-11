@@ -14,16 +14,18 @@ import io.embrace.android.embracesdk.internal.utils.event.EventBus
  *
  * @param startupContext the context the SDK was started with. This may be an activity, which is a
  * useful signal when guessing the initial process state, so it must not be the application context.
+ * @param submitProbe runs the process importance probe off the calling thread.
  */
 fun createLifecycleTracker(
     configService: ConfigService,
     eventBus: EventBus,
     startupContext: Context?,
     errorHandler: ErrorHandler,
+    submitProbe: (Runnable) -> Unit = Runnable::run,
 ): LifecycleTracker {
     return when {
         configService.config.autoDataCapture.activityProcessLifecycleTrackerEnabled -> {
-            ActivityProcessLifecycleTracker(eventBus, startupContext)
+            ActivityProcessLifecycleTracker(eventBus, startupContext, submitProbe = submitProbe)
         }
         else -> {
             @Suppress("DEPRECATION")

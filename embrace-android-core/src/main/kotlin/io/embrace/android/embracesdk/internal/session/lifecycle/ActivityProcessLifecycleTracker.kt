@@ -29,6 +29,7 @@ import io.embrace.android.embracesdk.internal.injection.getSystemServiceSafe
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import java.lang.ref.WeakReference
+import java.util.concurrent.FutureTask
 
 /**
  * Reports process state transitions by counting started activities, without depending on
@@ -39,7 +40,8 @@ import java.lang.ref.WeakReference
  *
  * 1. Tracking begins when the class is constructed, rather than in `InitializationProvider`. We attempt to
  *    address this by setting the initial process state from the process importance ActivityManager reports,
- *    falling back to whether Context is a live activity when the importance can't be read.
+ *    falling back to whether Context is a live activity when the importance can't be read. Reading the importance
+ *    is a binder call, so it runs via `submitProbe` and is joined when the state is first needed.
  * 2. The implementation is simplified as several concepts/classes are not relevant to our SDK
  */
 class ActivityProcessLifecycleTracker(
@@ -51,6 +53,7 @@ class ActivityProcessLifecycleTracker(
     private val runningAppProcesses: (Context) -> List<ActivityManager.RunningAppProcessInfo>? = {
         it.getSystemServiceSafe<ActivityManager>(Context.ACTIVITY_SERVICE)?.runningAppProcesses
     },
+    submitProbe: (Runnable) -> Unit = Runnable::run,
 ) : LifecycleTracker {
 
     private val lock = Any()
@@ -86,23 +89,23 @@ class ActivityProcessLifecycleTracker(
         }
     }
 
+    @Volatile
+    private var initialStateResolved = false
+
+    private val liveStartupActivity: WeakReference<Activity>? = startupContext.findLiveActivity()?.let(::WeakReference)
+
+    private val foregroundProbe = FutureTask { startupContext.isForegroundProcess() }
+
     init {
-        // Only track an activity as a startup activity if the process is in the foreground
-        val liveActivity = startupContext.findLiveActivity()
-        val foregroundProcess = startupContext.isForegroundProcess() ?: (liveActivity != null)
-        synchronized(lock) {
-            foreground = foregroundProcess
-            unobservedStartedActivity = when {
-                !foregroundProcess -> null
-                liveActivity != null -> WeakReference(liveActivity)
-                else -> UNKNOWN_ACTIVITY
-            }
-        }
+        runCatching { submitProbe(foregroundProbe) }
     }
 
-    override fun getProcessState(): ProcessState = when {
-        foreground -> ProcessState.Foreground
-        else -> ProcessState.Background
+    override fun getProcessState(): ProcessState {
+        resolveInitialState()
+        return when {
+            foreground -> ProcessState.Foreground
+            else -> ProcessState.Background
+        }
     }
 
     private val onStarted = EventHandler<Activity> { activity ->
@@ -149,6 +152,7 @@ class ActivityProcessLifecycleTracker(
     }
 
     override fun register(listener: ProcessStateListener) {
+        resolveInitialState()
         this.listener = listener
         eventBus.addHandler(ActivityLifecycle.STARTED, PROCESS_STATE_ORDER, onStarted)
         eventBus.addHandler(ActivityLifecycle.STOPPED, PROCESS_STATE_ORDER, onStopped)
@@ -168,8 +172,32 @@ class ActivityProcessLifecycleTracker(
         eventBus.removeHandler(ActivityLifecycle.DESTROYED, onDestroyed)
         runCatching { removeCallbacks(backgroundRunnable) }
         synchronized(lock) {
+            initialStateResolved = true
             startedActivities.clear()
             unobservedStartedActivity = null
+        }
+    }
+
+    private fun resolveInitialState() {
+        if (initialStateResolved) {
+            return
+        }
+        foregroundProbe.run()
+        val importanceForeground = runCatching { foregroundProbe.get() }.getOrNull()
+        synchronized(lock) {
+            if (initialStateResolved) {
+                return
+            }
+            // Only track an activity as a startup activity if the process is in the foreground
+            val liveActivity = liveStartupActivity?.get()
+            val foregroundProcess = importanceForeground ?: (liveActivity != null)
+            foreground = foregroundProcess
+            unobservedStartedActivity = when {
+                !foregroundProcess -> null
+                liveActivity != null -> WeakReference(liveActivity)
+                else -> UNKNOWN_ACTIVITY
+            }
+            initialStateResolved = true
         }
     }
 

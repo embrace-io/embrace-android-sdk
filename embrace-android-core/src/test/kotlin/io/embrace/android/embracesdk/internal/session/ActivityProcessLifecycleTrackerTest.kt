@@ -13,8 +13,12 @@ import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityProcessLifecycleTracker
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * Covers the ActivityLifecycleCallbacks-based implementation, i.e. deciding when a transition
@@ -26,6 +30,7 @@ internal class ActivityProcessLifecycleTrackerTest {
     private lateinit var application: FakeApplication
     private lateinit var listener: FakeProcessStateListener
     private var processes: List<RunningAppProcessInfo>? = null
+    private var probeCount = 0
     private lateinit var pendingTasks: MutableList<Pair<Runnable, Long>>
     private lateinit var eventBus: EventBus
 
@@ -400,15 +405,77 @@ internal class ActivityProcessLifecycleTrackerTest {
         assertEquals(listOf(1), foregroundCounts)
     }
 
+    @Test
+    fun `the importance probe is submitted rather than run on the constructing thread`() {
+        val submitted = mutableListOf<Runnable>()
+        setProcessImportance(RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+        val tracker = createTracker(registerTracker = false, submitProbe = submitted::add)
+        assertEquals(0, probeCount)
+
+        submitted.single().run()
+        assertEquals(1, probeCount)
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
+        assertEquals(1, probeCount)
+    }
+
+    @Test
+    fun `reading the state before the submitted probe runs probes inline once`() {
+        val submitted = mutableListOf<Runnable>()
+        setProcessImportance(RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+        createTracker(submitProbe = submitted::add)
+        assertEquals(1, probeCount)
+        assertEquals(1, listener.foregroundCount.get())
+
+        submitted.single().run()
+        assertEquals(1, probeCount)
+    }
+
+    @Test
+    fun `an activity started after registration waits for a running probe`() {
+        setProcessImportance(RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+        val probeStarted = CountDownLatch(1)
+        val releaseProbe = CountDownLatch(1)
+        val tracker = ActivityProcessLifecycleTracker(
+            eventBus,
+            application,
+            postDelayed = { runnable, delayMs -> pendingTasks.add(runnable to delayMs) },
+            removeCallbacks = { runnable -> pendingTasks.removeAll { it.first === runnable } },
+            runningAppProcesses = {
+                probeStarted.countDown()
+                releaseProbe.await()
+                processes
+            },
+            submitProbe = { thread { it.run() } },
+        )
+        assertTrue(probeStarted.await(1, TimeUnit.SECONDS))
+
+        val registration = thread { tracker.register(listener) }
+        releaseProbe.countDown()
+        registration.join()
+        val controller = buildActivity().start()
+        assertEquals(1, listener.foregroundCount.get())
+        assertEquals(ProcessState.Foreground, tracker.getProcessState())
+
+        controller.stop()
+        elapseDebounce()
+        assertEquals(1, listener.backgroundCount.get())
+        assertEquals(ProcessState.Background, tracker.getProcessState())
+    }
+
     private fun createTracker(
         startupContext: Context? = application,
         registerTracker: Boolean = true,
+        submitProbe: (Runnable) -> Unit = Runnable::run,
     ): ActivityProcessLifecycleTracker = ActivityProcessLifecycleTracker(
         eventBus,
         startupContext,
         postDelayed = { runnable, delayMs -> pendingTasks.add(runnable to delayMs) },
         removeCallbacks = { runnable -> pendingTasks.removeAll { it.first === runnable } },
-        runningAppProcesses = { processes },
+        runningAppProcesses = {
+            probeCount++
+            processes
+        },
+        submitProbe = submitProbe,
     ).apply {
         if (registerTracker) {
             register(listener)

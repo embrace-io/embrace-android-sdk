@@ -330,7 +330,9 @@ internal fun createRealSdkInstance(
         createProcessStateTracker(
             errorHandler = errorHandler,
             lifecycleTracker = overrides?.lifecycleTracker.resolve {
-                createLifecycleTracker(configService, eventBus, context, errorHandler)
+                createLifecycleTracker(configService, eventBus, context, errorHandler) {
+                    workerThreadPool.backgroundWorker(Worker.Background.NonIoRegWorker).submit(it)
+                }
             },
         )
     }

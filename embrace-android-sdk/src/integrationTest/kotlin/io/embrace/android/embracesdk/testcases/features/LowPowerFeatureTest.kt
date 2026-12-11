@@ -153,6 +153,7 @@ internal class LowPowerFeatureTest(
         shadowPowerManager.setIsPowerSaveMode(powerSaveModeEnabled)
         application.sendBroadcast(Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         shadowMainLooper.idle()
+        testRule.setup.awaitUserSessionEvents()
     }
 
     internal companion object {

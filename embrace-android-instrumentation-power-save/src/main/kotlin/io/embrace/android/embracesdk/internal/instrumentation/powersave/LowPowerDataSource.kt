@@ -22,10 +22,11 @@ class LowPowerDataSource internal constructor(
         private const val MAX_CAPTURED_POWER_MODE_INTERVALS = 100
     }
 
-    private val receiver = PowerSaveModeReceiver(args.errorHandler, provider, ::onPowerSaveModeChanged)
+    private val receiver =
+        PowerSaveModeReceiver(args.errorHandler, provider, backgroundWorker, ::onPowerSaveModeChanged)
     private var span: SpanToken? = null
 
-    override fun onDataCaptureEnabled() = receiver.register(args.context, backgroundWorker)
+    override fun onDataCaptureEnabled() = receiver.register(args.context)
 
     override fun onDataCaptureDisabled() = receiver.unregister(args.context)
 

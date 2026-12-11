@@ -15,19 +15,22 @@ class PowerStateDataSource(
     defaultValue = PowerMode.Unknown,
 ) {
     private val powerSaveModeSourceProvider: Provider<PowerSaveModeSource?> = { args.powerSaveModeSource() }
-    private val receiver =
-        PowerSaveModeReceiver(args.errorHandler, powerSaveModeSourceProvider, ::onPowerSaveModeChanged)
+    private val backgroundWorker = args.backgroundWorker(Worker.Background.NonIoRegWorker)
+    private val receiver = PowerSaveModeReceiver(
+        args.errorHandler,
+        powerSaveModeSourceProvider,
+        backgroundWorker,
+        ::onPowerSaveModeChanged,
+    )
 
     override val captureStateOnCreation = false
 
     override fun onDataCaptureEnabled() {
         super.onDataCaptureEnabled()
-        args.backgroundWorker(Worker.Background.NonIoRegWorker).run {
-            receiver.register(args.context, this)
-            submit {
-                powerSaveModeSourceProvider()?.let {
-                    onPowerSaveModeChanged(it.isPowerSaveMode())
-                }
+        receiver.register(args.context)
+        backgroundWorker.submit {
+            powerSaveModeSourceProvider()?.let {
+                onPowerSaveModeChanged(it.isPowerSaveMode())
             }
         }
     }

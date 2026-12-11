@@ -19,6 +19,7 @@ import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
+import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttributes
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Attribute
@@ -32,6 +33,7 @@ import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.Clock
+import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -80,8 +82,28 @@ private class SpanDependencies(
     val redactionFunction: ((key: String, value: String) -> String)?,
     val telemetryService: InternalTelemetryService,
     val errorHandler: ErrorHandler,
-)
+) {
+    /**
+     * Runs [action], tracking a failure as an SDK error and counting it as a drop of [telemetryType].
+     */
+    inline fun dropOnFailure(telemetryType: String, action: () -> Unit) {
+        val succeeded = errorHandler.guardSdkCode(SdkErrorType.SpanOperationFail, false) {
+            action()
+            true
+        }
+        if (!succeeded) {
+            telemetryService.trackAppliedLimit(telemetryType, AppliedLimitType.Drop)
+        }
+    }
 
+    fun setTypedAttributesOrDrop(mutator: AttributesMutator, attributes: Map<String, Any>) {
+        attributes.forEach { (key, value) ->
+            dropOnFailure(SPAN_ATTRIBUTE_TELEMETRY_TYPE) { mutator.setTypedAttribute(key, value) }
+        }
+    }
+}
+
+private const val SPAN_ATTRIBUTE_TELEMETRY_TYPE = "span_attribute"
 private const val SPAN_LINK_TELEMETRY_TYPE = "span_link"
 private const val SPAN_EVENT_TELEMETRY_TYPE = "span_event"
 
@@ -418,7 +440,7 @@ private class EmbraceSpanImpl(
             }
         }
 
-        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.Drop)
+        deps.telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_TELEMETRY_TYPE, AppliedLimitType.Drop)
         false
     }
 
@@ -521,7 +543,7 @@ private class EmbraceSpanImpl(
                 return
             }
         }
-        deps.telemetryService.trackAppliedLimit("span_attribute", AppliedLimitType.Drop)
+        deps.telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_TELEMETRY_TYPE, AppliedLimitType.Drop)
     }
 
     override fun removeSystemAttribute(key: String) {
@@ -720,7 +742,7 @@ private class EmbraceSpanImpl(
         creationLinkCount = links.size
         return {
             setTypedAttributes(attributes)
-            addLinks(links)
+            addLinks(links, redact = false)
         }
     }
 
@@ -742,37 +764,47 @@ private class EmbraceSpanImpl(
         return if (redacted == payloadValue) value else redacted
     }
 
+    // The populate functions below run app objects' toString() while holding the span's monitor. Each attribute, event
+    // and link is guarded separately so a value that throws is dropped rather than preventing the OTel span ending.
     private fun populateAttributes(spanToStop: Span) {
-        spanToStop.setTypedAttributes(systemAttributes)
-        spanToStop.setTypedAttributes(customAttributes.redactIfSensitive())
+        deps.setTypedAttributesOrDrop(spanToStop, systemAttributes)
+        customAttributes.forEach { (key, value) ->
+            deps.dropOnFailure(SPAN_ATTRIBUTE_TELEMETRY_TYPE) {
+                spanToStop.setTypedAttribute(key, redactIfSensitive(key, value))
+            }
+        }
     }
 
     private fun populateEvents(spanToStop: Span) {
         withEventCopies { system, custom ->
-            (system + redactCustomEvents(custom)).forEach { event ->
-                val eventAttributes = deps.dataValidator.truncateAttributes(event.attributes, internal)
+            system.forEach { spanToStop.addEventOrDrop(it, redact = false) }
+            custom.forEach { spanToStop.addEventOrDrop(it, redact = true) }
+        }
+    }
 
-                spanToStop.addEvent(
-                    name = event.name,
-                    timestamp = event.timestampNanos,
-                ) {
-                    setTypedAttributes(eventAttributes)
-                }
-            }
+    private fun Span.addEventOrDrop(event: SpanEvent, redact: Boolean) = deps.dropOnFailure(SPAN_EVENT_TELEMETRY_TYPE) {
+        val attributes = if (redact) event.attributes.redactIfSensitive() else event.attributes
+        val eventAttributes = deps.dataValidator.truncateAttributes(attributes, internal)
+        addEvent(name = event.name, timestamp = event.timestampNanos) {
+            deps.setTypedAttributesOrDrop(this, eventAttributes)
         }
     }
 
     private fun populateLinks(spanToStop: Span) {
         withLinkCopies { system, custom ->
-            spanToStop.addLinks(system + redactCustomLinks(custom.drop(creationLinkCount)))
+            spanToStop.addLinks(system, redact = false)
+            spanToStop.addLinks(custom.drop(creationLinkCount), redact = true)
         }
     }
 
-    private fun SpanLinkCreator.addLinks(links: List<EmbraceLinkData>) {
-        links.forEach {
-            val linkAttributes = deps.dataValidator.truncateAttributes(it.attributes, false)
-            addLink(it.spanContext) {
-                setTypedAttributes(linkAttributes)
+    private fun SpanLinkCreator.addLinks(links: List<EmbraceLinkData>, redact: Boolean) {
+        links.forEach { link ->
+            deps.dropOnFailure(SPAN_LINK_TELEMETRY_TYPE) {
+                val attributes = if (redact) link.attributes.redactIfSensitive() else link.attributes
+                val linkAttributes = deps.dataValidator.truncateAttributes(attributes, false)
+                addLink(link.spanContext) {
+                    deps.setTypedAttributesOrDrop(this, linkAttributes)
+                }
             }
         }
     }

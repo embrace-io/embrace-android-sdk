@@ -518,6 +518,58 @@ internal class EmbraceSpanImplTest(
     }
 
     @Test
+    fun `an attribute that throws when the span stops is dropped and the span still ends`() {
+        errorHandler.throwOnSdkError = false
+        with(embraceSpan) {
+            assertTrue(start())
+            assertTrue(setAttribute("broken", throwsAfterFirstToString()))
+            assertTrue(setAttribute("ok", "value"))
+            assertTrue(end())
+            assertFalse(isRecording)
+        }
+        val exported = spanExporter.exportedSpans.single().attributes
+        assertFalse(exported.containsKey("broken"))
+        assertEquals("value", exported["ok"])
+        assertEquals(0, spanRepository.getActiveEmbraceSpans().size)
+        assertEquals(listOf("span_attribute" to AppliedLimitType.Drop), telemetryService.appliedLimits)
+        assertEquals(listOf(SdkErrorType.SpanOperationFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
+    }
+
+    @Test
+    fun `an event or link with an attribute that throws when the span stops is dropped and the span still ends`() {
+        errorHandler.throwOnSdkError = false
+        val linkedContext = checkNotNull(FakeEmbraceSdkSpan.started().spanContext).toOtelSpanContext()
+        with(embraceSpan) {
+            assertTrue(start())
+            assertTrue(addEvent("broken-event", null, mapOf("broken" to throwsAfterFirstToString())))
+            assertTrue(addEvent("ok-event"))
+            assertTrue(addLink(linkedContext, mapOf("broken" to throwsAfterFirstToString())))
+            assertTrue(addLink(linkedContext, mapOf("ok" to "value")))
+            assertTrue(end())
+            assertFalse(isRecording)
+        }
+        val exported = spanExporter.exportedSpans.single()
+        assertEquals(listOf("ok-event"), exported.events.map { it.name })
+        assertEquals(listOf(mapOf("ok" to "value")), exported.links.map { it.attributes })
+        assertEquals(
+            listOf("span_event" to AppliedLimitType.Drop, "span_link" to AppliedLimitType.Drop),
+            telemetryService.appliedLimits,
+        )
+    }
+
+    @Test
+    fun `a self-referencing list attribute is exported without overflowing the stack`() {
+        val list = mutableListOf<Any>("a")
+        list.add(list)
+        with(embraceSpan) {
+            assertTrue(start())
+            assertTrue(setAttribute("cycle", list))
+            assertTrue(end())
+        }
+        assertEquals("[a, (this Collection)]", spanExporter.exportedSpans.single().attributes["cycle"])
+    }
+
+    @Test
     fun `retained event and link data is released when a span stops but the span remains retrievable`() {
         with(embraceSpan) {
             assertTrue(start())
@@ -1363,6 +1415,12 @@ internal class EmbraceSpanImplTest(
         } else {
             value
         }
+    }
+
+    private fun throwsAfterFirstToString(): Any = object {
+        private var calls = 0
+
+        override fun toString(): String = if (++calls > 1) error("broken toString") else "value"
     }
 
     private fun stopCallback(spanId: String) {

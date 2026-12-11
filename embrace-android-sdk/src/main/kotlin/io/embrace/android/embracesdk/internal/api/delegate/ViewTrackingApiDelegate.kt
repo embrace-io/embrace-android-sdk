@@ -10,11 +10,11 @@ internal class ViewTrackingApiDelegate(
 
     override fun startView(name: String): Boolean {
         val dataSource = registry.findByType(ViewDataSource::class)
-        return dataSource?.startView(name, true) ?: false
+        return dataSource?.startView(name = name, isManual = true) ?: false
     }
 
     override fun endView(name: String): Boolean {
         val dataSource = registry.findByType(ViewDataSource::class)
-        return dataSource?.endView(name) ?: false
+        return dataSource?.endView(name = name, isManual = true) ?: false
     }
 }

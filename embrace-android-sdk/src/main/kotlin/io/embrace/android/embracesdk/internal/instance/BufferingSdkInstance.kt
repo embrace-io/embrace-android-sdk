@@ -19,6 +19,7 @@ import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.config.instrumented.InstrumentedConfigImpl
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.ErrorHandlerImpl
@@ -47,7 +48,7 @@ import io.opentelemetry.kotlin.OpenTelemetry
 internal class BufferingSdkInstance(
     private val clock: Clock,
     private val errorHandler: ErrorHandler = ErrorHandlerImpl(clock::now, ::androidLogcat),
-    private val exceptionEventName: String = InstrumentedConfigImpl.otelLimits.getExceptionEventName(),
+    private val otelLimits: OtelLimitsConfig = InstrumentedConfigImpl.otelLimits,
 ) : SdkInstance,
     InternalSdkApi by NoopSdkInstance(clock, errorHandler, NoopSdkInstance.SDK_NOT_INITIALIZED) {
 
@@ -56,6 +57,7 @@ internal class BufferingSdkInstance(
     private val userSessionListeners = CallBuffer<UserSessionApi, UserSessionListener>()
     private val userIdentifierCalls = CallBuffer<UserApi, UserIdentifierCall>()
 
+    @Volatile
     private var bufferedSpanCount = 0
     private var bufferedExperimentEntryCount = 0
 
@@ -195,7 +197,10 @@ internal class BufferingSdkInstance(
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         action: (SpanDsl.() -> Unit)?,
     ): Boolean {
-        val recorded = action?.let { SpanDslRecorder(clock, exceptionEventName).apply(it).replay() }
+        if (completedSpanCalls.target == null && bufferedSpanCount >= MAX_BUFFERED_SPAN_CALLS) {
+            return false
+        }
+        val recorded = action?.let { SpanDslRecorder(clock, otelLimits).apply(it).replay() }
         return completedSpanCalls.submit(
             buffer = { calls ->
                 if (bufferedSpanCount >= MAX_BUFFERED_SPAN_CALLS) {
@@ -325,12 +330,17 @@ internal class BufferingSdkInstance(
      */
     private class SpanDslRecorder(
         private val clock: Clock,
-        private val exceptionEventName: String,
+        private val limits: OtelLimitsConfig,
     ) : SpanDsl {
-        private val ops = mutableListOf<SpanDsl.() -> Unit>()
+        private val attributes = LinkedHashMap<String, Any>()
+        private val events = mutableListOf<SpanDsl.() -> Unit>()
+        private val links = mutableListOf<SpanDsl.() -> Unit>()
 
         override fun setAttribute(key: String, value: Any): Boolean {
-            ops.add { setAttribute(key, value) }
+            if (key.isBlank() || attributes.size >= limits.getMaxCustomAttributeCount()) {
+                return false
+            }
+            attributes[key] = value
             return true
         }
 
@@ -338,22 +348,36 @@ internal class BufferingSdkInstance(
             linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
             attributes: Map<String, Any>,
         ): Boolean {
+            if (links.size >= limits.getMaxCustomLinkCount()) {
+                return false
+            }
             val copy = attributes.toMap()
-            ops.add { addLink(linkedSpanContext, copy) }
+            links.add { addLink(linkedSpanContext, copy) }
             return true
         }
 
         override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean {
+            if (events.size >= limits.getMaxCustomEventCount()) {
+                return false
+            }
             val time = timestampMs ?: clock.now()
             val copy = attributes.toMap()
-            ops.add { addEvent(name, time, copy) }
+            events.add { addEvent(name, time, copy) }
             return true
         }
 
-        override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean =
-            addEvent(exceptionEventName, null, attributes + exception.toExceptionEventAttributes())
+        override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean {
+            if (events.size >= limits.getMaxCustomEventCount()) {
+                return false
+            }
+            return addEvent(limits.getExceptionEventName(), null, attributes + exception.toExceptionEventAttributes())
+        }
 
-        fun replay(): SpanDsl.() -> Unit = { ops.forEach { it() } }
+        fun replay(): SpanDsl.() -> Unit = {
+            attributes.forEach { (key, value) -> setAttribute(key, value) }
+            events.forEach { it() }
+            links.forEach { it() }
+        }
     }
 
     /**

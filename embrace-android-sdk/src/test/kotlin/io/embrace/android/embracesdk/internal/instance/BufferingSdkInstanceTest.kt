@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentApiCall
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
+import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConfigImpl
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
@@ -349,6 +350,54 @@ internal class BufferingSdkInstanceTest {
         assertEquals(mapOf("key" to "value"), span.attributes)
         assertEquals(listOf(Triple("event", 1000L, mapOf("eventKey" to "eventValue"))), span.events)
         assertEquals(listOf(link), span.links)
+    }
+
+    @Test
+    fun `buffered span actions retain at most the custom event limit and stop running once the buffer is full`() {
+        val maxEvents = OtelLimitsConfigImpl.getMaxCustomEventCount()
+        repeat(MAX_BUFFERED_SPAN_CALLS) {
+            assertTrue(
+                instance.recordCompletedSpan("span-$it", 1, 2) {
+                    repeat(10_000) { addEvent("event") }
+                },
+            )
+        }
+        var ran = false
+        assertFalse(instance.recordCompletedSpan("dropped", 1, 2) { ran = true })
+        assertFalse(ran)
+
+        instance.drainCompletedSpans(target)
+        assertEquals(MAX_BUFFERED_SPAN_CALLS, target.spans.size)
+        target.spans.forEach { assertEquals(maxEvents, it.events.size) }
+    }
+
+    @Test
+    fun `buffered span action stops recording past the custom limits`() {
+        val limits = OtelLimitsConfigImpl
+        val results = mutableListOf<Boolean>()
+        instance.recordCompletedSpan("span", 1, 2) {
+            repeat(limits.getMaxCustomAttributeCount() + 1) { results.add(setAttribute("key-$it", it)) }
+            repeat(limits.getMaxCustomEventCount()) { results.add(addEvent("event")) }
+            results.add(recordException(IllegalStateException()))
+            repeat(limits.getMaxCustomLinkCount() + 1) { results.add(addLink(NoopEmbraceSdkSpan)) }
+        }
+        instance.drainCompletedSpans(target)
+
+        assertEquals(3, results.count { !it })
+        val span = target.spans.single()
+        assertEquals(limits.getMaxCustomAttributeCount(), span.attributes.size)
+        assertFalse(span.attributes.containsKey("key-${limits.getMaxCustomAttributeCount()}"))
+        assertEquals(limits.getMaxCustomEventCount(), span.events.size)
+        assertEquals(limits.getMaxCustomLinkCount(), span.links.size)
+    }
+
+    @Test
+    fun `span actions still run after draining a full buffer`() {
+        repeat(MAX_BUFFERED_SPAN_CALLS) { instance.recordCompletedSpan("span-$it", 1, 2) }
+        instance.drainCompletedSpans(target)
+        var ran = false
+        assertTrue(instance.recordCompletedSpan("forwarded", 1, 2) { ran = true })
+        assertTrue(ran)
     }
 
     @Test

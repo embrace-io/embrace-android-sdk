@@ -5,6 +5,8 @@ import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEventImpl
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValues
 import io.embrace.android.embracesdk.internal.otel.spans.toExceptionEventAttributes
 import io.embrace.android.embracesdk.spans.SpanDsl
 
@@ -21,14 +23,14 @@ internal class ChildSpanDataCollector(
     val events: MutableList<SpanEvent> = mutableListOf()
 
     override fun setAttribute(key: String, value: Any): Boolean {
-        attributes[key] = value
+        attributes[key] = value.toAttributeValue()
         return true
     }
 
     override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean = false
 
     override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean {
-        events.add(SpanEventImpl(name, (timestampMs ?: clock.now()).millisToNanos(), attributes.toMap()))
+        events.add(SpanEventImpl(name, (timestampMs ?: clock.now()).millisToNanos(), attributes.toAttributeValues()))
         return true
     }
 

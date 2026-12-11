@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.session.message
 
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.config.ConfigService
+import io.embrace.android.embracesdk.internal.delivery.caching.SINGLE_FILE_PERSISTENCE_DEPRECATION
 import io.embrace.android.embracesdk.internal.envelope.log.LogEnvelopeSource
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.payload.Envelope
@@ -51,6 +52,7 @@ internal class PayloadFactoryImpl(
         ProcessState.Background -> endBackgroundActivityWithCrash(initial, crashId)
     }
 
+    @Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
     override fun snapshotPayload(
         state: ProcessState,
         timestamp: Long,

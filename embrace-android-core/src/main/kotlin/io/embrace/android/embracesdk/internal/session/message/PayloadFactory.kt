@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.session.message
 
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
+import io.embrace.android.embracesdk.internal.delivery.caching.SINGLE_FILE_PERSISTENCE_DEPRECATION
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.LogPayload
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
@@ -44,6 +45,7 @@ interface PayloadFactory {
     /**
      * Provides a snapshot of the active session
      */
+    @Deprecated(SINGLE_FILE_PERSISTENCE_DEPRECATION)
     fun snapshotPayload(state: ProcessState, timestamp: Long, initial: SessionPartToken): Envelope<SessionPartPayload>?
 
     /**

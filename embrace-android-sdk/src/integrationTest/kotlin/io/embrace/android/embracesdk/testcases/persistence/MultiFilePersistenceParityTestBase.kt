@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.testcases.persistence
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
+import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.config.FakeProjectConfig
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
@@ -39,8 +40,6 @@ internal abstract class MultiFilePersistenceParityTestBase(
     otelSdkMode: OtelSdkMode,
 ) {
 
-    internal enum class PersistenceMode { SINGLE_FILE, MULTI_FILE }
-
     private val backgroundActivityEnabled = BackgroundActivityRemoteConfig(100f)
 
     /**
@@ -49,10 +48,7 @@ internal abstract class MultiFilePersistenceParityTestBase(
     protected fun remoteConfig(
         backgroundActivity: BackgroundActivityRemoteConfig = backgroundActivityEnabled,
     ) = RemoteConfig(
-        pctMultiFilePersistenceEnabled = when (persistenceMode) {
-            PersistenceMode.MULTI_FILE -> 100.0f
-            PersistenceMode.SINGLE_FILE -> 0.0f
-        },
+        pctMultiFilePersistenceEnabled = persistenceMode.pctEnabled,
         backgroundActivityConfig = backgroundActivity,
     )
 
@@ -157,8 +153,6 @@ internal abstract class MultiFilePersistenceParityTestBase(
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
-        fun modes(): List<Array<Any>> = PersistenceMode.entries.flatMap { persistenceMode ->
-            OtelSdkMode.entries.map { otelSdkMode -> arrayOf(persistenceMode, otelSdkMode) }
-        }
+        fun modes(): List<Array<Any>> = PersistenceMode.parameters(OtelSdkMode.entries)
     }
 }

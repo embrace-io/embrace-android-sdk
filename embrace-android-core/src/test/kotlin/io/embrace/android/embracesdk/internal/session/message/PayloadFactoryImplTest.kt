@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.session.message
 
 import io.embrace.android.embracesdk.fakes.FakeConfigService
@@ -34,11 +36,12 @@ internal class PayloadFactoryImplTest(
     private lateinit var configService: FakeConfigService
     private lateinit var partPayloadSource: FakeSessionPartPayloadSource
     private lateinit var factory: PayloadFactoryImpl
+    private val singleFilePersistence: () -> PersistenceConfig = { PersistenceConfig(multiFileEnabled = { false }) }
 
     @Before
     fun setUp() {
         val initServices = TestInitServices(otelSdkMode = otelSdkMode)
-        configService = FakeConfigService()
+        configService = FakeConfigService(config = EmbraceConfig(persistence = singleFilePersistence))
         partPayloadSource = FakeSessionPartPayloadSource()
         val collator = PayloadMessageCollatorImpl(
             sessionPartEnvelopeSource = FakeSessionPartEnvelopeSource(partPayloadSource = partPayloadSource),
@@ -61,7 +64,10 @@ internal class PayloadFactoryImplTest(
 
     @Test
     fun `verify expected payloads with ba enabled`() {
-        configService.config = EmbraceConfig(backgroundActivity = { BackgroundActivityConfig(captureEnabled = { true }) })
+        configService.config = EmbraceConfig(
+            backgroundActivity = { BackgroundActivityConfig(captureEnabled = { true }) },
+            persistence = singleFilePersistence,
+        )
         verifyPayloadWithState(state = ProcessState.Foreground, zygoteCreated = true, startNewSession = true)
         verifyPayloadWithState(state = ProcessState.Background, zygoteCreated = true, startNewSession = true)
         verifyPayloadWithManual()
@@ -69,7 +75,10 @@ internal class PayloadFactoryImplTest(
 
     @Test
     fun `verify expected payloads with ba disabled`() {
-        configService.config = EmbraceConfig(backgroundActivity = { BackgroundActivityConfig(captureEnabled = { false }) })
+        configService.config = EmbraceConfig(
+            backgroundActivity = { BackgroundActivityConfig(captureEnabled = { false }) },
+            persistence = singleFilePersistence,
+        )
         verifyPayloadWithState(state = ProcessState.Foreground, zygoteCreated = true, startNewSession = false)
         verifyPayloadWithState(state = ProcessState.Background, zygoteCreated = false, startNewSession = false)
         verifyPayloadWithManual()

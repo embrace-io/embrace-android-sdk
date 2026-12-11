@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package io.embrace.android.embracesdk.internal.session.orchestrator
 
 import android.app.ActivityManager
@@ -23,6 +25,7 @@ import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
 import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
 import io.embrace.android.embracesdk.fakes.FakeUserSessionPropertiesService
 import io.embrace.android.embracesdk.fakes.FakeVersionChecker
+import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.fakes.behavior.FakeUserSessionBehavior
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
@@ -68,17 +71,29 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-internal class SessionOrchestratorTest {
+@RunWith(Parameterized::class)
+internal class SessionOrchestratorTest(
+    private val persistenceMode: PersistenceMode,
+) {
+
+    companion object {
+        @JvmStatic
+        @Parameterized.Parameters(name = "{0}")
+        fun modes(): List<Array<Any>> = PersistenceMode.parameters()
+    }
 
     private lateinit var orchestrator: SessionOrchestratorImpl
     private lateinit var payloadFactory: PayloadFactoryImpl
@@ -124,7 +139,7 @@ internal class SessionOrchestratorTest {
         assertEquals(0, payloadCollator.sessionCount.get())
         assertEquals(1, payloadCollator.baCount.get())
         assertEquals(sessionTracker.getActiveSessionPartId(), currentSessionPartSpan.getId())
-        assertTrue(store.storedSessionPartPayloads.isEmpty())
+        assertEquals(0, persistedPartCount())
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
         assertEquals(1, fakeDataSource.enableDataCaptureCount)
         with(checkNotNull(activeUserSession())) {
@@ -141,7 +156,7 @@ internal class SessionOrchestratorTest {
         assertEquals(1, payloadCollator.sessionCount.get())
         assertEquals(0, payloadCollator.baCount.get())
         assertEquals(sessionTracker.getActiveSessionPartId(), currentSessionPartSpan.getId())
-        assertTrue(store.storedSessionPartPayloads.isEmpty())
+        assertEquals(0, persistedPartCount())
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
         assertEquals(1, fakeDataSource.enableDataCaptureCount)
         // starting in fg produces user session
@@ -186,6 +201,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `saved background activity save overridden after is sent`() {
+        assumeTrue(persistenceMode == PersistenceMode.SingleFile)
         createOrchestrator(ProcessState.Background)
         clock.tick()
         orchestrator.onSessionDataUpdate()
@@ -204,13 +220,14 @@ internal class SessionOrchestratorTest {
         clock.tick()
         orchestrator.onForeground()
         clock.tick()
-        assertEquals(1, store.storedSessionPartPayloads.size)
+        assertEquals(1, persistedPartCount())
         sessionCacheExecutor.runCurrentlyBlocked()
-        assertEquals(1, store.storedSessionPartPayloads.size)
+        assertEquals(1, persistedPartCount())
     }
 
     @Test
     fun `saved session overridden after it is sent`() {
+        assumeTrue(persistenceMode == PersistenceMode.SingleFile)
         createOrchestrator(ProcessState.Foreground)
         clock.tick()
         sessionCacheExecutor.runCurrentlyBlocked()
@@ -227,9 +244,9 @@ internal class SessionOrchestratorTest {
         clock.tick()
         orchestrator.onBackground()
         clock.tick()
-        assertEquals(1, store.storedSessionPartPayloads.size)
+        assertEquals(1, persistedPartCount())
         sessionCacheExecutor.runCurrentlyBlocked()
-        assertEquals(1, store.storedSessionPartPayloads.size)
+        assertEquals(1, persistedPartCount())
     }
 
     @Test
@@ -257,12 +274,12 @@ internal class SessionOrchestratorTest {
 
         clock.tick(1000)
         orchestrator.onBackground()
-        val storedBefore = store.storedSessionPartPayloads.size
+        val storedBefore = persistedPartCount()
 
         clock.tick(10000)
         orchestrator.endSessionWithManual()
 
-        assertEquals(storedBefore + 1, store.storedSessionPartPayloads.size)
+        assertEquals(storedBefore + 1, persistedPartCount())
         val secondUserSession = activeUserSession()
         assertNotEquals(firstUserSession.userSessionId, secondUserSession.userSessionId)
     }
@@ -299,6 +316,7 @@ internal class SessionOrchestratorTest {
         createOrchestrator(
             startingProcessState = ProcessState.Foreground,
             configService = FakeConfigService(
+                config = persistenceConfig(),
                 sessionBehavior = FakeUserSessionBehavior(sessionControlEnabled = true),
             ),
         )
@@ -307,33 +325,33 @@ internal class SessionOrchestratorTest {
         assertEquals(1, payloadCollator.sessionCount.get())
         orchestrator.endSessionWithManual()
         assertEquals(1, payloadCollator.sessionCount.get())
-        assertTrue(store.storedSessionPartPayloads.isEmpty())
+        assertEquals(0, persistedPartCount())
     }
 
     @Test
     fun `ending session manually above time threshold succeeds`() {
         createOrchestrator(
             startingProcessState = ProcessState.Foreground,
-            configService = FakeConfigService(),
+            configService = FakeConfigService(config = persistenceConfig()),
         )
         clock.tick(10000)
         assertEquals(1, payloadCollator.sessionCount.get())
         orchestrator.endSessionWithManual()
         assertEquals(2, payloadCollator.sessionCount.get())
-        checkNotNull(store.storedSessionPartPayloads.last())
+        assertTrue(persistedPartCount() > 0)
     }
 
     @Test
     fun `first manual end always succeeds regardless of time since session start`() {
         createOrchestrator(
             startingProcessState = ProcessState.Foreground,
-            configService = FakeConfigService(),
+            configService = FakeConfigService(config = persistenceConfig()),
         )
         clock.tick(1000)
 
         orchestrator.endSessionWithManual()
         assertEquals(2, payloadCollator.sessionCount.get())
-        checkNotNull(store.storedSessionPartPayloads.last())
+        assertTrue(persistedPartCount() > 0)
     }
 
     @Test
@@ -365,7 +383,7 @@ internal class SessionOrchestratorTest {
     fun `rate limit of manual end`() {
         createOrchestrator(
             startingProcessState = ProcessState.Foreground,
-            configService = FakeConfigService(),
+            configService = FakeConfigService(config = persistenceConfig()),
         )
 
         clock.tick(10000)
@@ -385,7 +403,7 @@ internal class SessionOrchestratorTest {
     fun `ending session manually when no session exists does not start a new session`() {
         createOrchestrator(
             startingProcessState = ProcessState.Background,
-            configService = FakeConfigService(),
+            configService = FakeConfigService(config = persistenceConfig()),
         )
         clock.tick(1000)
         orchestrator.endSessionWithManual()
@@ -410,6 +428,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `periodic caching started with initial session`() {
+        assumeTrue(persistenceMode == PersistenceMode.SingleFile)
         createOrchestrator(ProcessState.Foreground)
         assertEquals(0, store.cachedSessionPartPayloads.size)
         sessionCacheExecutor.runCurrentlyBlocked()
@@ -420,7 +439,7 @@ internal class SessionOrchestratorTest {
     fun `test session part span cold start`() {
         createOrchestrator(ProcessState.Background)
         orchestrator.onForeground()
-        checkNotNull(store.storedSessionPartPayloads.last())
+        assertTrue(persistedPartCount() > 0)
     }
 
     @Test
@@ -428,7 +447,7 @@ internal class SessionOrchestratorTest {
         createOrchestrator(ProcessState.Background)
         orchestrator.onForeground()
         orchestrator.onBackground()
-        checkNotNull(store.storedSessionPartPayloads.last())
+        assertTrue(persistedPartCount() > 0)
     }
 
     @Test
@@ -436,7 +455,7 @@ internal class SessionOrchestratorTest {
         createOrchestrator(ProcessState.Background)
         orchestrator.onForeground()
         orchestrator.handleCrash("my-crash-id")
-        checkNotNull(store.storedSessionPartPayloads.last())
+        assertTrue(persistedPartCount() > 0)
     }
 
     @Test
@@ -957,6 +976,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `initial session part creates a session part directory`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
 
         val directory = sessionPartDirs().single()
@@ -968,6 +988,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `each new session part creates its own directory`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val partIds = mutableListOf(checkNotNull(sessionTracker.getActiveSessionPartId()))
 
@@ -987,6 +1008,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `no session part directory is created when multi file persistence is disabled`() {
+        assumeTrue(persistenceMode == PersistenceMode.SingleFile)
         createOrchestrator(ProcessState.Foreground)
         clock.tick(10000)
         orchestrator.onBackground()
@@ -997,6 +1019,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `no session part directory is created when a new session part is not started`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         val configService = multiFilePersistenceConfigService(backgroundActivity = false)
         createOrchestrator(ProcessState.Foreground, configService)
         val initial = sessionPartDirs().single()
@@ -1010,6 +1033,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `crash does not create a session part directory`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val initial = sessionPartDirs().single()
 
@@ -1022,6 +1046,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `the session part span is rewritten with its end time when the part ends`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val first = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
@@ -1035,6 +1060,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `a crash rewrites the session part span with its end time before the process dies`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val sessionPartId = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
@@ -1046,6 +1072,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `a session part that ends without a new part starting still records its end time`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         val configService = multiFilePersistenceConfigService(backgroundActivity = false)
         createOrchestrator(ProcessState.Foreground, configService)
         val sessionPartId = checkNotNull(sessionTracker.getActiveSessionPartId())
@@ -1059,6 +1086,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `the single-file store does not receive a session part when multi file persistence is enabled`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val sessionPartId = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
@@ -1071,6 +1099,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `no session part envelope is assembled when multi file persistence is enabled`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         val sessionPartId = checkNotNull(sessionTracker.getActiveSessionPartId())
         clock.tick(10000)
@@ -1084,6 +1113,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `a session part envelope is assembled when multi file persistence is disabled`() {
+        assumeTrue(persistenceMode == PersistenceMode.SingleFile)
         createOrchestrator(ProcessState.Foreground)
         clock.tick(10000)
         orchestrator.onBackground()
@@ -1096,6 +1126,7 @@ internal class SessionOrchestratorTest {
 
     @Test
     fun `no periodic caching is started when multi file persistence is enabled`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
         createOrchestrator(ProcessState.Foreground, multiFilePersistenceConfigService())
         assertEquals(0, sessionCacheExecutor.scheduledTasksCount())
 
@@ -1307,7 +1338,7 @@ internal class SessionOrchestratorTest {
         )
 
         val first = activeUserSession()
-        val storedBefore = store.storedSessionPartPayloads.size
+        val storedBefore = persistedPartCount()
 
         // Background well before max duration, then sit in BG past max duration without coming back to FG.
         clock.tick(1_000)
@@ -1328,7 +1359,7 @@ internal class SessionOrchestratorTest {
         assertEquals(ProcessState.Background, activePart.processState)
 
         // Two extra parts are persisted: end of FG session at onBackground, and end of BG session at max-duration.
-        assertEquals(storedBefore + 2, store.storedSessionPartPayloads.size)
+        assertEquals(storedBefore + 2, persistedPartCount())
     }
 
     @Test
@@ -1979,14 +2010,19 @@ internal class SessionOrchestratorTest {
         customMaxSessionDurationMs: Long = maxDurationMs,
         customInactivityTimeoutMs: Long = inactivityMs,
     ) = FakeConfigService(
+        config = persistenceConfig(),
         sessionBehavior = FakeUserSessionBehavior(
             maxSessionDurationMs = customMaxSessionDurationMs,
             sessionInactivityTimeoutMs = customInactivityTimeoutMs,
         ),
     )
 
-    private fun backgroundActivityConfig(enabled: Boolean) =
-        EmbraceConfig(backgroundActivity = { BackgroundActivityConfig(captureEnabled = { enabled }) })
+    private fun persistenceConfig() = EmbraceConfig(persistence = persistenceMode::config)
+
+    private fun backgroundActivityConfig(enabled: Boolean) = EmbraceConfig(
+        backgroundActivity = { BackgroundActivityConfig(captureEnabled = { enabled }) },
+        persistence = persistenceMode::config,
+    )
 
     private fun storeWithUserSession(
         userSessionId: String,
@@ -2026,6 +2062,16 @@ internal class SessionOrchestratorTest {
     private fun sessionPartDirs(): List<SessionPartDirectory> {
         drainPersistence()
         return partDirs()
+    }
+
+    private fun persistedPartCount(): Int = when (persistenceMode) {
+        PersistenceMode.SingleFile -> store.storedSessionPartPayloads.size
+        PersistenceMode.MultiFile -> {
+            if (!sessionPersistenceExecutor.isShutdown) {
+                drainPersistence()
+            }
+            partDirs().count { sessionSpanOnDisk(it.sessionPartId)?.end_time_unix_nano != null }
+        }
     }
 
     private fun partDirs(): List<SessionPartDirectory> =

@@ -92,6 +92,11 @@ internal class LogsApiDelegateTest {
         assertEquals("my message", log.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
         assertNotNull(log.attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
         assertEquals("bar", log.attributes["foo"])
+
+        delegate.logMessage("", Severity.Error) { setCustomStacktrace(RuntimeException().stackTrace) }
+        val empty = logService.loggedMessages.last()
+        assertNull(empty.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertNotNull(empty.attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
     }
 
     @Test
@@ -172,9 +177,11 @@ internal class LogsApiDelegateTest {
         assertEquals("", default.message)
         assertEquals(LogSeverity.Error, default.severity)
         assertEquals("handled", default.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertNull(default.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
         assertEquals("my message", custom.message)
         assertEquals(LogSeverity.Info, custom.severity)
         assertEquals("handled", custom.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertEquals("my message", custom.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
         assertEquals("bar", custom.attributes["foo"])
     }
 

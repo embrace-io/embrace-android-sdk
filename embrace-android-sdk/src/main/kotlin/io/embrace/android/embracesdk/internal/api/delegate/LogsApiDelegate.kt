@@ -113,7 +113,8 @@ internal class LogsApiDelegate(
         stacktraceElements?.let {
             return ExceptionData(
                 name = null,
-                message = message,
+                // logMessage, and logCustomStacktrace through it, pass "" for no message, which is not an exception message
+                message = message.ifEmpty { null },
                 stacktrace = serializeStacktrace(it),
                 logExceptionType = LogExceptionType.Handled,
             )

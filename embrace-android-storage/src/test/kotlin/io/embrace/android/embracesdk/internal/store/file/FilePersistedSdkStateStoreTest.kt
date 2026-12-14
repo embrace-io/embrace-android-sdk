@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fs.FakeFileSystemRule
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
 import io.embrace.android.embracesdk.internal.store.PersistedSdkState
+import io.embrace.android.embracesdk.internal.store.file.FilePersistedSdkStateStore.Companion.WRITE_DELAY_MS
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import okio.ForwardingFileSystem
 import okio.IOException
@@ -33,7 +34,7 @@ internal class FilePersistedSdkStateStoreTest {
     }
 
     @Test
-    fun `missing file creates and persists identity`() {
+    fun `missing file creates and persists identity at once`() {
         val state = createStore().snapshot()
         assertEquals(PersistedSdkState(deviceId = "device-id", installTimestampMs = 5000L), state)
         executor.runCurrentlyBlocked()
@@ -51,17 +52,20 @@ internal class FilePersistedSdkStateStoreTest {
     }
 
     @Test
-    fun `updates are coalesced into one write and read back`() {
+    fun `the first write is immediate and later updates within the delay are coalesced and read back`() {
         val store = createStore()
         store.update { userId = "a" }
-        store.update { sessionProperties = mapOf("k" to "v") }
         executor.runCurrentlyBlocked()
         assertEquals(1, writes)
 
-        val reread = createStore(uuid = "other")
-        assertEquals(store.snapshot(), reread.snapshot())
-        executor.runCurrentlyBlocked()
+        store.update { sessionProperties = mapOf("k" to "v") }
+        executor.moveForwardAndRunBlocked(WRITE_DELAY_MS / 2)
+        store.update { userId = "b" }
+        executor.moveForwardAndRunBlocked(WRITE_DELAY_MS / 2 - 1)
         assertEquals(1, writes)
+        executor.moveForwardAndRunBlocked(1)
+        assertEquals(2, writes)
+        assertEquals(store.snapshot(), createStore(uuid = "other").snapshot())
     }
 
     @Test
@@ -71,7 +75,7 @@ internal class FilePersistedSdkStateStoreTest {
         assertEquals(PersistedSdkState(deviceId = "device-id", installTimestampMs = 5000L), state)
         assertEquals("PersistedSdkStateLoadFail", errorHandler.sdkErrorMessages.single().msg)
 
-        executor.runCurrentlyBlocked()
+        runWrites()
         assertEquals(1, writes)
         assertEquals(state, createStore(uuid = "other").snapshot())
         assertEquals(1, errorHandler.sdkErrorMessages.size)
@@ -80,10 +84,10 @@ internal class FilePersistedSdkStateStoreTest {
     @Test
     fun `failed write keeps the previous file`() {
         createStore().update { userId = "kept" }
-        executor.runCurrentlyBlocked()
+        runWrites()
         failWrites = true
         createStore().update { userId = "lost" }
-        executor.runCurrentlyBlocked()
+        runWrites()
         failWrites = false
 
         assertEquals("PersistedSdkStateWriteFail", errorHandler.sdkErrorMessages.single().msg)
@@ -98,7 +102,7 @@ internal class FilePersistedSdkStateStoreTest {
         assertEquals(1, writes)
         assertEquals("flushed", createStore(uuid = "other").snapshot().userId)
 
-        executor.runCurrentlyBlocked()
+        runWrites()
         assertEquals(1, writes)
     }
 
@@ -106,7 +110,7 @@ internal class FilePersistedSdkStateStoreTest {
     fun `flush without a pending update doesn't write`() {
         val store = createStore()
         store.snapshot()
-        executor.runCurrentlyBlocked()
+        runWrites()
         store.flush()
         assertEquals(1, writes)
     }
@@ -128,7 +132,7 @@ internal class FilePersistedSdkStateStoreTest {
         FilePersistedSdkStateStore.create(fsRule.fileSystem, path, state)
 
         assertEquals(state, createStore().snapshot())
-        executor.runCurrentlyBlocked()
+        runWrites()
         assertEquals(0, writes)
     }
 
@@ -140,14 +144,16 @@ internal class FilePersistedSdkStateStoreTest {
         assertEquals("seeded", store.snapshot().deviceId)
         store.update { userId = "held" }
         store.flush()
-        executor.runCurrentlyBlocked()
+        runWrites()
         assertEquals(0, writes)
 
         barrier.open()
-        executor.runCurrentlyBlocked()
+        runWrites()
         assertEquals(1, writes)
         assertEquals("held", createStore().snapshot().userId)
     }
+
+    private fun runWrites() = executor.moveForwardAndRunBlocked(WRITE_DELAY_MS)
 
     private fun createStore(
         uuid: String = "device-id",

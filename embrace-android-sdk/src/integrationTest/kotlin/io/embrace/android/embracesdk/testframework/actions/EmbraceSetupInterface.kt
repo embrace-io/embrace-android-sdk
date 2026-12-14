@@ -252,7 +252,10 @@ internal class EmbraceSetupInterface(
             errorHandler = fakeInitServices.errorHandler,
             clock = fakeClock,
             uuidSource = uuidSource,
-        ).update(action)
+        ).run {
+            update(action)
+            flush()
+        }
     }
 
     /**

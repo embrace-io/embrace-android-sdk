@@ -1,10 +1,6 @@
 package io.embrace.android.embracesdk.internal.vitals.smoothness
 
 import androidx.annotation.WorkerThread
-import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
-import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
-import io.embrace.android.embracesdk.internal.utils.event.EventBus
-import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.FrameListener
 import io.embrace.android.embracesdk.internal.vitals.VitalsCollector
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTracker
@@ -14,40 +10,15 @@ import io.embrace.android.embracesdk.internal.vitals.focalmoment.FocalMomentTrac
  * frames, as counted by the [collector]. A moment is back-dated to the start of any janky frame group that was already in progress
  * when it opened.
  *
- * Frames must reach it after the [tracker], so that a frame which ends a focal moment does so before it could be counted, and after
- * the [collector], so that the collector has already counted each frame. Everything runs on the Vitals thread.
+ * Frames must reach it after the [tracker], so that a frame which ends a focal moment does so first and the tracker ignores what
+ * this gate then does, and after the [collector], so that the collector has already counted each frame. Everything runs on the
+ * Vitals thread.
  */
 internal class SmoothnessCapture(
-    private val eventBus: EventBus,
     private val collector: VitalsCollector,
     private val reportDroppedFramesPerSecond: Int,
     private val tracker: FocalMomentTracker,
-) : FrameListener, AutoCloseable {
-
-    private var open = false
-    private var marked = false
-
-    private val focalMomentStartHandler = EventHandler<FocalMomentStart> {
-        open = true
-        marked = false
-    }
-    private val focalMomentEndHandler = EventHandler<FocalMomentEnd> { open = false }
-
-    /**
-     * Starts handling focal moment start and end events.
-     */
-    fun subscribe() {
-        eventBus.addHandler(FocalMomentStart.KEY, focalMomentStartHandler)
-        eventBus.addHandler(FocalMomentEnd.KEY, focalMomentEndHandler)
-    }
-
-    /**
-     * Stops handling focal moment events.
-     */
-    override fun close() {
-        eventBus.removeHandler(FocalMomentStart.KEY, focalMomentStartHandler)
-        eventBus.removeHandler(FocalMomentEnd.KEY, focalMomentEndHandler)
-    }
+) : FrameListener {
 
     @WorkerThread
     override fun onFrame(
@@ -57,13 +28,13 @@ internal class SmoothnessCapture(
         stuckNanos: Long,
         expectedFrames: Int,
     ) {
-        if (!open || jankNanos <= 0L) {
+        if (jankNanos <= 0L) {
             return
         }
-        // a group already in progress when the moment opened counts in full, so the moment starts with it
+        // Both do nothing unless a moment is open, and marking is idempotent. A group already in progress when the moment opened
+        // counts in full, so the moment starts with it.
         tracker.backdateTo(collector.groupStartNanos)
-        if (!marked && collector.groupDroppedFrames >= reportDroppedFramesPerSecond) {
-            marked = true
+        if (collector.groupDroppedFrames >= reportDroppedFramesPerSecond) {
             tracker.markForReport()
         }
     }

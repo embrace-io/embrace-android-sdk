@@ -73,9 +73,6 @@ internal class VitalsDataSource(
     private val focalMomentSpanRecorder = EventHandler(::recordFocalMomentSpan)
 
     @Volatile
-    private var smoothnessCapture: SmoothnessCapture? = null
-
-    @Volatile
     private var responsivenessCapture: InteractionResponsivenessCapture? = null
 
     @Volatile
@@ -136,13 +133,10 @@ internal class VitalsDataSource(
         }
 
         val smoothness = SmoothnessCapture(
-            eventBus = args.eventBus,
             collector = vitalsCollector,
             reportDroppedFramesPerSecond = cfg.smoothnessReportDroppedFramesPerSecond,
             tracker = tracker,
         )
-        smoothnessCapture = smoothness
-        smoothness.subscribe()
 
         val screenLoad = ScreenLoadRelay(
             scheduler = vitalsScheduler,
@@ -183,7 +177,6 @@ internal class VitalsDataSource(
         activityListener = null
         refreshRate.close()
         screenLoadRelay?.close()
-        smoothnessCapture?.close()
         responsivenessCapture?.close()
         args.eventBus.removeHandler(FocalMomentEnd.KEY, focalMomentSpanRecorder)
         focalMomentVitalsWriter?.close()
@@ -196,7 +189,6 @@ internal class VitalsDataSource(
         focalTracker = null
         screenVitalsWriter = null
         focalMomentVitalsWriter = null
-        smoothnessCapture = null
         responsivenessCapture = null
         screenLoadRelay = null
     }

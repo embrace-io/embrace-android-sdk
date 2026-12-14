@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.prefs.createSharedPrefsMigrator
 import io.embrace.android.embracesdk.internal.prefs.startFreshInstallState
 import io.embrace.android.embracesdk.internal.serialization.EmbraceSerializer
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
+import io.embrace.android.embracesdk.internal.session.lifecycle.readProcessImportance
 import io.embrace.android.embracesdk.internal.storage.OrphanSweeper
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.SdkStorage
@@ -225,6 +226,25 @@ internal class ConfigLoadServices(
 
     val workerThreadPool: WorkerThreadPool = EmbTrace.trace("worker-thread-pool-init") {
         workerThreadPoolSupplier?.invoke() ?: WorkerThreadPoolImpl(preStartServices.errorHandler)
+    }
+
+    /**
+     * The process importance, read off the init thread as early as possible.
+     */
+    private val prefetchedProcessImportance: FutureTask<Int?> = FutureTask(::readProcessImportance).also { task ->
+        preStartServices.errorHandler.guardSdkCode(SdkErrorType.Ignored) {
+            workerThreadPool.backgroundWorker(Worker.Background.NonIoRegWorker).submit(task)
+        }
+    }
+
+    /**
+     * Returns the prefetched process importance, reading it on the caller's thread if the prefetch hasn't started.
+     */
+    val processImportance: () -> Int? = {
+        preStartServices.errorHandler.guardSdkCode(SdkErrorType.Ignored, null) {
+            prefetchedProcessImportance.run()
+            prefetchedProcessImportance.get()
+        }
     }
 
     val persistedConfig: PersistedConfig = EmbTrace.trace(

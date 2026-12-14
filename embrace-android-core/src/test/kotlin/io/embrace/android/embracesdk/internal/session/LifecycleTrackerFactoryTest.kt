@@ -2,7 +2,6 @@
 
 package io.embrace.android.embracesdk.internal.session
 
-import android.app.Application
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.config.resolved.AutoDataCaptureConfig
@@ -11,6 +10,7 @@ import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityProcessL
 import io.embrace.android.embracesdk.internal.session.lifecycle.AndroidxProcessLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,18 +20,20 @@ import org.junit.Test
  */
 internal class LifecycleTrackerFactoryTest {
 
-    private val application = Application()
+    private var importanceReads = 0
 
     @Test
     fun `activity implementation used by default`() {
         val tracker = createTracker(activityTrackerEnabled = null)
         assertTrue(tracker is ActivityProcessLifecycleTracker)
+        assertEquals(1, importanceReads)
     }
 
     @Test
     fun `androidx implementation used when activity implementation disabled by config`() {
         val tracker = createTracker(activityTrackerEnabled = false)
         assertTrue(tracker is AndroidxProcessLifecycleTracker)
+        assertEquals(0, importanceReads)
     }
 
     private fun createTracker(activityTrackerEnabled: Boolean?) = createLifecycleTracker(
@@ -43,7 +45,11 @@ internal class LifecycleTrackerFactoryTest {
             ),
         ),
         eventBus = EventBus(FakeErrorHandler()),
-        startupContext = application,
+        initialImportance = {
+            importanceReads++
+            null
+        },
         errorHandler = FakeErrorHandler(),
+        importanceExecutor = { it.run() },
     )
 }

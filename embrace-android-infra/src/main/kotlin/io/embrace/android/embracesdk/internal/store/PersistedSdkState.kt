@@ -56,4 +56,9 @@ data class PersistedSdkState(
      * The scope that [Ordinal.AppVersionStartup] was last reset for, or null if it never has been.
      */
     val appVersionStartupScope: String? = null,
+
+    /**
+     * The build identifier the hosted SDK last reported, which symbolicates its crashes.
+     */
+    val hostedBuildId: HostedBuildId? = null,
 )

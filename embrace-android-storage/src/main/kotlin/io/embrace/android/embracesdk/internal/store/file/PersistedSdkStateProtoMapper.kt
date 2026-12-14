@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.store.file
 
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.internal.store.PersistedSdkState
 import okio.ByteString
 
@@ -19,6 +20,7 @@ fun PersistedSdkStateProto.toPersistedSdkState(deviceId: String, installTimestam
         rnBundleUrl = rn_bundle_url,
         rnBundleId = rn_bundle_id,
         appVersionStartupScope = app_version_startup_scope,
+        hostedBuildId = hosted_build_id?.let { HostedBuildId(it.key, it.value_) },
     )
 
 /**
@@ -39,6 +41,7 @@ fun PersistedSdkState.toProto(base: PersistedSdkStateProto): PersistedSdkStatePr
     rn_bundle_url = rnBundleUrl,
     rn_bundle_id = rnBundleId,
     app_version_startup_scope = appVersionStartupScope,
+    hosted_build_id = hostedBuildId?.let { HostedBuildIdProto(key = it.key, value_ = it.value) },
 )
 
 private fun UserSessionProto.toUserSession(): UserSessionMetadata.Classified = UserSessionMetadata.Classified(

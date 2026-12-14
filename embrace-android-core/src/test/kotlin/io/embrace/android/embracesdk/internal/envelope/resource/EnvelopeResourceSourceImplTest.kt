@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.injection.createHostedSdkVersionIn
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +34,7 @@ internal class EnvelopeResourceSourceImplTest {
         val source = EnvelopeResourceSourceImpl(
             FakeConfigService(),
             hostedSdkVersionInfo,
+            FakePersistedSdkStateStore(),
             AppEnvironment.Environment.Prod,
             FakeDevice(),
             "",
@@ -155,6 +157,27 @@ internal class EnvelopeResourceSourceImplTest {
     }
 
     @Test
+    fun `a hosted build id is persisted, added on the next launch, and replaced by that launch's value`() {
+        val stateStore = FakePersistedSdkStateStore()
+        createSource(FakeDevice(), stateStore = stateStore).apply {
+            add(HostedBuildId.KEY_UNITY_BUILD_ID, "build-guid")
+            add(HostedBuildId.KEY_UNITY_BUILD_ID, "build-guid")
+            add("key", "value")
+        }
+        assertEquals(1, stateStore.updateCount)
+        assertEquals(HostedBuildId(HostedBuildId.KEY_UNITY_BUILD_ID, "build-guid"), stateStore.state.hostedBuildId)
+
+        val nextLaunch = createSource(FakeDevice(), stateStore = stateStore)
+        val extras = nextLaunch.getEnvelopeResource().extras
+        assertEquals("build-guid", extras[HostedBuildId.KEY_UNITY_BUILD_ID])
+        assertFalse(extras.containsKey("key"))
+
+        nextLaunch.add(HostedBuildId.KEY_UNITY_BUILD_ID, "new-guid")
+        assertEquals("new-guid", nextLaunch.getEnvelopeResource().extras[HostedBuildId.KEY_UNITY_BUILD_ID])
+        assertEquals(HostedBuildId(HostedBuildId.KEY_UNITY_BUILD_ID, "new-guid"), stateStore.state.hostedBuildId)
+    }
+
+    @Test
     fun `an extra that collides with a built-in field is reported`() {
         val source = createSource(FakeDevice())
         source.add("hosted_platform_version", "0.72")
@@ -259,9 +282,11 @@ internal class EnvelopeResourceSourceImplTest {
         configService: FakeConfigService = FakeConfigService(),
         useKotlinSdk: Boolean = false,
         installSourceProvider: () -> InstallSource? = { null },
+        stateStore: FakePersistedSdkStateStore = FakePersistedSdkStateStore(),
     ) = EnvelopeResourceSourceImpl(
         configService,
-        createHostedSdkVersionInfo(AppFramework.Unity, FakePersistedSdkStateStore(), errorHandler),
+        createHostedSdkVersionInfo(AppFramework.Unity, stateStore, errorHandler),
+        stateStore,
         AppEnvironment.Environment.Prod,
         device,
         "",

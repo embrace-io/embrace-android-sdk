@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.prefs.LegacyPrefsFixtures.ALL_LIVE_KEYS
+import io.embrace.android.embracesdk.internal.prefs.LegacyPrefsFixtures.HOSTED_BUILD_ID
 import io.embrace.android.embracesdk.internal.prefs.LegacyPrefsFixtures.IDENTITY
 import io.embrace.android.embracesdk.internal.prefs.LegacyPrefsFixtures.USER_SESSION
 import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
@@ -87,6 +88,7 @@ internal class SharedPrefsMigratorTest {
                 rnBundleUrl = "assets://index.android.bundle",
                 rnBundleId = "bundle-id",
                 appVersionStartupScope = "1.0_1",
+                hostedBuildId = HOSTED_BUILD_ID,
             ),
             persistedState(),
         )

@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
@@ -206,6 +207,45 @@ internal class SessionPartPayloadSourceImplTest {
         source.endSessionPart(SessionPartSnapshotType.NormalEnd, true)
         assertTrue(otelPayloadMapper.recordCalled)
     }
+
+    @Test
+    fun `a payload mapper that fails to record still ends the session part with its spans`() {
+        val endingSpan = checkNotNull(currentSessionPartSpan.sessionPartSpan)
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val source = createSourceWithMapper(
+            FakeOtelPayloadMapper().apply { recordFailure = OutOfMemoryError() },
+            errorHandler,
+        )
+        val payload = source.getSessionPartPayload(SessionPartSnapshotType.NormalEnd, true)
+        assertFalse(endingSpan.isRecording)
+        assertNotNull(payload.spans?.single())
+        assertEquals(listOf(SdkErrorType.SafeDataCaptureFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
+    }
+
+    @Test
+    fun `a payload mapper that fails to snapshot does not drop completed spans from a cached payload`() {
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val source = createSourceWithMapper(
+            FakeOtelPayloadMapper().apply { snapshotFailure = OutOfMemoryError() },
+            errorHandler,
+        )
+        val payload = source.getSessionPartPayload(SessionPartSnapshotType.PeriodicCache, false)
+        assertEquals(listOf("cache-span"), payload.spans?.map { it.name })
+        assertEquals(listOf(SdkErrorType.SafeDataCaptureFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
+    }
+
+    private fun createSourceWithMapper(
+        otelPayloadMapper: FakeOtelPayloadMapper,
+        errorHandler: FakeErrorHandler,
+    ) = SessionPartPayloadSourceImpl(
+        mapOf("armeabi-v7a" to "my-symbols"),
+        currentSessionPartSpan,
+        spanRepository,
+        otelPayloadMapper,
+        FakeProcessStateTracker(),
+        FakeClock(),
+        errorHandler,
+    )
 
     private fun assertPayloadPopulated(
         payload: SessionPartPayload,

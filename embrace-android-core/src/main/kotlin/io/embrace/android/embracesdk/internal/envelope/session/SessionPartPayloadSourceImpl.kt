@@ -91,15 +91,24 @@ internal class SessionPartPayloadSourceImpl(
                     crashId != null -> AppTerminationCause.Crash
                     else -> null
                 }
-                otelPayloadMapper?.record()
+                // guarded on its own so a failing mapper cannot stop the part ending or drop its spans
+                errorHandler.guardSdkCode(SdkErrorType.SafeDataCaptureFail) {
+                    otelPayloadMapper?.record()
+                }
                 currentSessionPartSpan.endSession(
                     startNewSession = startNewSession,
                     appTerminationCause = appTerminationCause,
                 )
             }
 
-            else -> spanRepository.completedOtelSpans()
-                .plus(otelPayloadMapper?.snapshotSpans() ?: emptyList())
+            else -> {
+                val completedSpans = spanRepository.completedOtelSpans()
+                val mapperSpans = errorHandler.guardSdkCode(SdkErrorType.SafeDataCaptureFail, emptyList()) {
+                    otelPayloadMapper?.snapshotSpans() ?: emptyList()
+                }
+                // skip the copy when there is nothing to add, as a failed mapper may mean memory is short
+                if (mapperSpans.isEmpty()) completedSpans else completedSpans + mapperSpans
+            }
         }
     }
 

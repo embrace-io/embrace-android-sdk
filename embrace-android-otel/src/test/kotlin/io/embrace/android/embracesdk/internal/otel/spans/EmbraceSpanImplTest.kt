@@ -519,8 +519,7 @@ internal class EmbraceSpanImplTest(
     }
 
     @Test
-    fun `an attribute that throws when the span stops is dropped and the span still ends`() {
-        errorHandler.throwOnSdkError = false
+    fun `an attribute is stringified when set so one that throws when the span stops is still exported`() {
         with(embraceSpan) {
             assertTrue(start())
             assertTrue(setAttribute("broken", throwsAfterFirstToString()))
@@ -529,16 +528,14 @@ internal class EmbraceSpanImplTest(
             assertFalse(isRecording)
         }
         val exported = spanExporter.exportedSpans.single().attributes
-        assertFalse(exported.containsKey("broken"))
+        assertEquals("value", exported["broken"])
         assertEquals("value", exported["ok"])
         assertEquals(0, spanRepository.getActiveEmbraceSpans().size)
-        assertEquals(listOf("span_attribute" to AppliedLimitType.Drop), telemetryService.appliedLimits)
-        assertEquals(listOf(SdkErrorType.SpanOperationFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
+        assertTrue(telemetryService.appliedLimits.isEmpty())
     }
 
     @Test
-    fun `an event or link with an attribute that throws when the span stops is dropped and the span still ends`() {
-        errorHandler.throwOnSdkError = false
+    fun `event and link attributes are stringified when added so ones that throw when the span stops are still exported`() {
         val linkedContext = checkNotNull(FakeEmbraceSdkSpan.started().spanContext).toOtelSpanContext()
         with(embraceSpan) {
             assertTrue(start())
@@ -550,12 +547,10 @@ internal class EmbraceSpanImplTest(
             assertFalse(isRecording)
         }
         val exported = spanExporter.exportedSpans.single()
-        assertEquals(listOf("ok-event"), exported.events.map { it.name })
-        assertEquals(listOf(mapOf("ok" to "value")), exported.links.map { it.attributes })
-        assertEquals(
-            listOf("span_event" to AppliedLimitType.Drop, "span_link" to AppliedLimitType.Drop),
-            telemetryService.appliedLimits,
-        )
+        assertEquals(listOf("broken-event", "ok-event"), exported.events.map { it.name })
+        assertEquals(mapOf("broken" to "value"), exported.events.first().attributes)
+        assertEquals(listOf(mapOf("broken" to "value"), mapOf("ok" to "value")), exported.links.map { it.attributes })
+        assertTrue(telemetryService.appliedLimits.isEmpty())
     }
 
     @Test

@@ -61,7 +61,6 @@ jobs:
           ref: release/${{ steps.base_version.outputs.base_version }}
           persist-credentials: true
 
-      # release/X.Y.0 is reused for later versions; its version only moves forward.
       - name: Set version in gradle.properties
         env:
           RC_VERSION: ${{ inputs.rc_version }}
@@ -74,9 +73,19 @@ jobs:
             echo "::error::Unexpected version '${current_version}' in gradle.properties on ${RELEASE_BRANCH}"
             exit 1
           fi
-          order=$("$RUNNER_TEMP/release-version.sh" compare "$current_version" "$RC_VERSION")
-          if [[ "$order" == 1 ]]; then
-            echo "::error::Refusing to move ${RELEASE_BRANCH} back from ${current_version} to ${RC_VERSION}. Versions only go forward: alpha < beta < rc < X.Y.0 < X.Y.1."
+          if git ls-remote --exit-code --tags origin "refs/tags/${RC_VERSION}" > /dev/null; then
+            echo "::error::${RC_VERSION} has already been released: tag ${RC_VERSION} exists."
+            exit 1
+          fi
+          latest=""
+          for tag in $(git ls-remote --tags --refs origin "refs/tags/${BASE_VERSION%.0}.*" | sed 's#.*refs/tags/##'); do
+            "$RUNNER_TEMP/release-version.sh" validate "$tag" 2>/dev/null || continue
+            if [[ -z "$latest" || $("$RUNNER_TEMP/release-version.sh" compare "$tag" "$latest") == 1 ]]; then
+              latest=$tag
+            fi
+          done
+          if [[ -n "$latest" && $("$RUNNER_TEMP/release-version.sh" compare "$latest" "$RC_VERSION") == 1 ]]; then
+            echo "::error::Refusing to release ${RC_VERSION}: ${latest} has already been released. Versions only go forward: alpha < beta < rc < X.Y.0 < X.Y.1."
             exit 1
           fi
           sed -i -r "s#^version=.*#version=${RC_VERSION}#" gradle.properties
@@ -88,7 +97,6 @@ jobs:
           if [[ -n "$changes" ]]; then
             git add gradle.properties
             git commit -m "CI/CD: change version to be released: ${RC_VERSION}"
-            git push origin HEAD:${RELEASE_BRANCH}
           else
             echo "gradle.properties already set to ${RC_VERSION}"
           fi

@@ -157,9 +157,17 @@ internal class EnvelopeResourceSourceImplTest {
     }
 
     @Test
-    fun `a hosted build id is persisted, added on the next launch, and replaced by that launch's value`() {
+    fun `a hosted build id is persisted, added on the next launch, and replaced by that launch's non-empty value`() {
         val stateStore = FakePersistedSdkStateStore()
         createSource(FakeDevice(), stateStore = stateStore).apply {
+            add(HostedBuildId.KEY_UNITY_BUILD_ID, "")
+            add(HostedBuildId.KEY_JAVASCRIPT_PATCH_NUMBER, "")
+            val extras = getEnvelopeResource().extras
+            assertFalse(extras.containsKey(HostedBuildId.KEY_UNITY_BUILD_ID))
+            assertFalse(extras.containsKey(HostedBuildId.KEY_JAVASCRIPT_PATCH_NUMBER))
+            assertEquals(0, stateStore.updateCount)
+            assertNull(stateStore.state.hostedBuildId)
+
             add(HostedBuildId.KEY_UNITY_BUILD_ID, "build-guid")
             add(HostedBuildId.KEY_UNITY_BUILD_ID, "build-guid")
             add("key", "value")
@@ -175,6 +183,21 @@ internal class EnvelopeResourceSourceImplTest {
         nextLaunch.add(HostedBuildId.KEY_UNITY_BUILD_ID, "new-guid")
         assertEquals("new-guid", nextLaunch.getEnvelopeResource().extras[HostedBuildId.KEY_UNITY_BUILD_ID])
         assertEquals(HostedBuildId(HostedBuildId.KEY_UNITY_BUILD_ID, "new-guid"), stateStore.state.hostedBuildId)
+
+        nextLaunch.add(HostedBuildId.KEY_UNITY_BUILD_ID, "")
+        assertEquals("new-guid", nextLaunch.getEnvelopeResource().extras[HostedBuildId.KEY_UNITY_BUILD_ID])
+        assertEquals(HostedBuildId(HostedBuildId.KEY_UNITY_BUILD_ID, "new-guid"), stateStore.state.hostedBuildId)
+        assertEquals(
+            "new-guid",
+            createSource(FakeDevice(), stateStore = stateStore).getEnvelopeResource().extras[HostedBuildId.KEY_UNITY_BUILD_ID],
+        )
+
+        nextLaunch.add(HostedBuildId.KEY_JAVASCRIPT_PATCH_NUMBER, "")
+        assertFalse(nextLaunch.getEnvelopeResource().extras.containsKey(HostedBuildId.KEY_JAVASCRIPT_PATCH_NUMBER))
+        assertEquals(HostedBuildId(HostedBuildId.KEY_UNITY_BUILD_ID, "new-guid"), stateStore.state.hostedBuildId)
+
+        nextLaunch.add("key", "")
+        assertEquals("", nextLaunch.getEnvelopeResource().extras["key"])
     }
 
     @Test

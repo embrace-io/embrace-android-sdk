@@ -61,7 +61,6 @@ jobs:
           ref: release/${{ steps.base_version.outputs.base_version }}
           persist-credentials: true
 
-      # release/X.Y.0 is reused for later versions; its version only moves forward.
       - name: Set version in gradle.properties
         env:
           RC_VERSION: ${{ inputs.rc_version }}
@@ -88,7 +87,6 @@ jobs:
           if [[ -n "$changes" ]]; then
             git add gradle.properties
             git commit -m "CI/CD: change version to be released: ${RC_VERSION}"
-            git push origin HEAD:${RELEASE_BRANCH}
           else
             echo "gradle.properties already set to ${RC_VERSION}"
           fi

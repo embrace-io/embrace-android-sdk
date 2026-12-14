@@ -28,17 +28,22 @@ internal interface VitalsScheduler {
     fun newVitalsHandler(callback: Handler.Callback): Handler
 }
 
+/**
+ * A [VitalsScheduler] on a dedicated Vitals thread, which starts when it is constructed and ends on [stop].
+ */
 internal class HandlerVitalsScheduler(private val errorHandler: ErrorHandler) : VitalsScheduler {
 
-    /**
-     * Handler backed by the dedicated vitals thread. Valid only after [start]; also used by
-     * the data source for the frame-metrics and display-change callbacks so everything shares one thread.
-     * Catches anything thrown by dispatched work so it can't kill the thread or the app.
-     */
-    lateinit var handler: Handler
-        private set
+    private val thread = HandlerThread(HANDLER_THREAD_NAME).apply { start() }
 
-    private var thread: HandlerThread? = null
+    /**
+     * Handler backed by the Vitals thread, also used for the frame-metrics and display-change callbacks so everything shares one
+     * thread. Catches anything thrown by dispatched work so it can't kill the thread or the app.
+     */
+    val handler: Handler = object : Handler(thread.looper) {
+        override fun dispatchMessage(msg: Message) {
+            errorHandler.guardSdkCode(SdkErrorType.UiCallbackFail) { super.dispatchMessage(msg) }
+        }
+    }
 
     // Created on the first main-thread post rather than with the scheduler, to keep it off the startup path. Only touched on the
     // Vitals thread.
@@ -48,25 +53,11 @@ internal class HandlerVitalsScheduler(private val errorHandler: ErrorHandler) : 
     private var stopped = false
 
     /**
-     * Starts the backing thread and prepares its [handler].
-     */
-    fun start() {
-        val thread = HandlerThread(HANDLER_THREAD_NAME).apply { start() }
-        this.thread = thread
-        handler = object : Handler(thread.looper) {
-            override fun dispatchMessage(msg: Message) {
-                errorHandler.guardSdkCode(SdkErrorType.UiCallbackFail) { super.dispatchMessage(msg) }
-            }
-        }
-    }
-
-    /**
      * Stops the backing thread. Later calls to schedule work are dropped rather than posted to a dead thread.
      */
     fun stop() {
         stopped = true
-        thread?.quitSafely()
-        thread = null
+        thread.quitSafely()
     }
 
     override fun post(action: Runnable) {
@@ -94,9 +85,6 @@ internal class HandlerVitalsScheduler(private val errorHandler: ErrorHandler) : 
         }
     }
 
-    /**
-     * Valid only after [start].
-     */
     override fun newVitalsHandler(callback: Handler.Callback): Handler = VitalsHandler(handler.looper, callback)
 
     /**

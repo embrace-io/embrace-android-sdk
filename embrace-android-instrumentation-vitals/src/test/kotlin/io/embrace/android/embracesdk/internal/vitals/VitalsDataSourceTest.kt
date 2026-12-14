@@ -47,6 +47,8 @@ import io.mockk.spyk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +70,7 @@ internal class VitalsDataSourceTest {
         responsivenessEnabled: Boolean = false,
         displayManager: DisplayManager? = null,
         eventBus: EventBus? = null,
+        vitalsConfig: VitalsConfig = VitalsConfig(spanLimit = { spanLimit }),
     ): Pair<VitalsDataSource, FakeInstrumentationArgs> {
         val application: Application = ApplicationProvider.getApplicationContext()
         val errorHandler = FakeErrorHandler()
@@ -81,7 +84,7 @@ internal class VitalsDataSourceTest {
         application.registerActivityLifecycleCallbacks(BusRelay(args.eventBus))
         args.configService.config = EmbraceConfig(
             autoDataCapture = { AutoDataCaptureConfig(interactionResponsivenessCaptureEnabled = { responsivenessEnabled }) },
-            vitals = { VitalsConfig(spanLimit = { spanLimit }) },
+            vitals = { vitalsConfig },
         )
         return VitalsDataSource(args) to args
     }
@@ -522,6 +525,27 @@ internal class VitalsDataSourceTest {
 
         assertEquals("the probe message is gone", nextBeforeTouch, mainLooper.nextScheduledTaskTime)
     }
+
+    @Test
+    fun `a part that fails to build when data capture is enabled stops the Vitals thread it started`() {
+        // read only once the Vitals thread has started, by the focal moment tracker
+        val failingConfig = object : VitalsConfig by VitalsConfig() {
+            override val smoothnessIdleThresholdMs: Long get() = error("unreadable config")
+        }
+        val (dataSource, _) = createDataSource(spanLimit = 10, vitalsConfig = failingConfig)
+        val running = vitalsThreads()
+
+        assertThrows(IllegalStateException::class.java) { dataSource.onDataCaptureEnabled() }
+
+        (vitalsThreads() - running).forEach { thread ->
+            thread.join(TIMEOUT_MS)
+            assertFalse("the Vitals thread was stopped", thread.isAlive)
+        }
+        assertNull(dataSource.vitalsScheduler)
+    }
+
+    // Other tests leave their data sources enabled, so their Vitals threads may still be running.
+    private fun vitalsThreads(): Set<Thread> = Thread.getAllStackTraces().keys.filter { it.name == "emb-vitals" }.toSet()
 
     /** Enables data capture and resumes an activity, so its window reports touches to the focal moment tracker. */
     private fun VitalsDataSource.startScreen(): ActivityController<Activity> {

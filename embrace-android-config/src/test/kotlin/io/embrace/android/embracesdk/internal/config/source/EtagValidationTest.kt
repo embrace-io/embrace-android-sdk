@@ -16,13 +16,16 @@ internal class EtagValidationTest {
     fun `weak and quoted etags are valid`() {
         assertTrue(isValidEtag("W/\"x\""))
         assertTrue(isValidEtag("\"abc-123\""))
+        assertTrue(isValidEtag("W/\"a b\""))
     }
 
     @Test
-    fun `a tab, a control character, DEL and non-ASCII are invalid`() {
+    fun `a tab, a control character, DEL, non-ASCII and blank are invalid`() {
         assertFalse(isValidEtag("a\tb"))
         assertFalse(isValidEtag("a\nb"))
         assertFalse(isValidEtag("a\u007Fb"))
         assertFalse(isValidEtag("café"))
+        assertFalse(isValidEtag(""))
+        assertFalse(isValidEtag("   "))
     }
 }

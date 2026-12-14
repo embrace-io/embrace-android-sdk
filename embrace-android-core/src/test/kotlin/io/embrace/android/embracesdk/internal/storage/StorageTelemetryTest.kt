@@ -3,10 +3,12 @@ package io.embrace.android.embracesdk.internal.storage
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fs.FakeFileSystemRule
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.semconv.EmbTelemetryAttributes
 import okio.Path
 import okio.Path.Companion.toPath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -44,8 +46,23 @@ internal class StorageTelemetryTest {
         assertEquals(0L, storageUsed())
     }
 
-    private fun logTelemetry(storage: SdkStorage) {
-        StorageTelemetry(storage, telemetryService, FakeStorageAvailabilityChecker()).log()
+    @Test
+    fun `reports bytes used without available bytes when the available bytes cannot be read`() {
+        val storage = SdkStorageImpl(fsRule.fileSystem, dataDir / "missing", errorHandler)
+        val throwingChecker = object : StorageAvailabilityChecker {
+            override fun getAvailableBytes(): Long = throw IllegalArgumentException("Invalid path: /data/missing")
+        }
+        logTelemetry(storage, throwingChecker)
+        assertEquals(0L, storageUsed())
+        assertFalse(telemetryService.storageTelemetryMap.containsKey(EmbTelemetryAttributes.EMB_STORAGE_AVAILABLE))
+        assertEquals(SdkErrorType.StorageAvailabilityFail.toString(), errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    private fun logTelemetry(
+        storage: SdkStorage,
+        storageAvailabilityChecker: StorageAvailabilityChecker = FakeStorageAvailabilityChecker(),
+    ) {
+        StorageTelemetry(storage, telemetryService, storageAvailabilityChecker, errorHandler).log()
     }
 
     private fun storageUsed(): Long? =

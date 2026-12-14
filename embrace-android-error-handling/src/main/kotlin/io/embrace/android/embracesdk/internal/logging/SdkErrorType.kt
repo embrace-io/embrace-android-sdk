@@ -91,6 +91,7 @@ sealed class SdkErrorType(private val severity: Severity) {
     object RemoteConfigParseFail : SdkErrorType(Severity.Error)
     object RemoteConfigStoreFail : SdkErrorType(Severity.Error)
     object StorageRootFail : SdkErrorType(Severity.Error)
+    object StorageAvailabilityFail : SdkErrorType(Severity.Error)
     object DeliveredAeiLoadFail : SdkErrorType(Severity.Error)
     object DeliveredAeiWriteFail : SdkErrorType(Severity.Error)
     object PersistedSdkStateLoadFail : SdkErrorType(Severity.Error)

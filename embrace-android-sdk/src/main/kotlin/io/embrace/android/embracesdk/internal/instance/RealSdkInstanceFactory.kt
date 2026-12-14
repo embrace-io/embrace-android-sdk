@@ -397,6 +397,7 @@ internal fun createRealSdkInstance(
             sdkStorage,
             telemetryService,
             StatFsAvailabilityChecker(lazy { sdkStorage.root.toFile() }),
+            errorHandler,
         )
     }
 

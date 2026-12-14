@@ -50,7 +50,6 @@ jobs:
           ref: release/${{ steps.base_version.outputs.base_version }}
           persist-credentials: true
 
-      # Hotfixes reuse the release/X.Y.0 branch, so the version needs bumping before publishing.
       - name: Set version in gradle.properties
         env:
           RC_VERSION: ${{ inputs.rc_version }}
@@ -76,7 +75,6 @@ jobs:
           if [[ `git status --porcelain` ]]; then
             git add gradle.properties
             git commit -m "CI/CD: change version to be released: ${RC_VERSION}"
-            git push origin HEAD:${RELEASE_BRANCH}
           else
             echo "gradle.properties already set to ${RC_VERSION}"
           fi

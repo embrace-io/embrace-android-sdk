@@ -779,9 +779,9 @@ HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStat
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Unverified;->isConnected()Z
 Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Wan;
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Wan;-><init>(Z)V
-HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Wan;->isConnected()Z
 Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Wifi;
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Wifi;-><init>(Z)V
+HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Wifi;->isConnected()Z
 Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus;
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus;-><init>(Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectionType;)V
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus;-><init>(Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectionType;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -790,7 +790,7 @@ HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStat
 Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatusKt;
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatusKt;-><clinit>()V
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatusKt;->getOptimisticUnknown()Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Unknown;
-HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatusKt;->getOptimisticWan()Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Wan;
+HSPLio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatusKt;->getOptimisticWifi()Lio/embrace/android/embracesdk/internal/capture/connectivity/ConnectivityStatus$Wifi;
 Lio/embrace/android/embracesdk/internal/capture/connectivity/EmbraceNetworkConnectivityService$$ExternalSyntheticLambda0;
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/EmbraceNetworkConnectivityService$$ExternalSyntheticLambda0;-><init>(Lio/embrace/android/embracesdk/internal/capture/connectivity/EmbraceNetworkConnectivityService;)V
 HSPLio/embrace/android/embracesdk/internal/capture/connectivity/EmbraceNetworkConnectivityService$$ExternalSyntheticLambda0;->run()V
@@ -4794,6 +4794,9 @@ HSPLio/embrace/android/embracesdk/internal/otel/sdk/ApiKey;->getInstrumentationS
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/ApiKey;->getInstrumentationScopeVersion()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/ApiKey;->getSchemaUrl()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/ApiKey;->hashCode()I
+Lio/embrace/android/embracesdk/internal/otel/sdk/AttributeValueExtKt;
+HSPLio/embrace/android/embracesdk/internal/otel/sdk/AttributeValueExtKt;->toAttributeValue(Ljava/lang/Object;)Ljava/lang/Object;
+HSPLio/embrace/android/embracesdk/internal/otel/sdk/AttributeValueExtKt;->toAttributeValues(Ljava/util/Map;)Ljava/util/Map;
 Lio/embrace/android/embracesdk/internal/otel/sdk/DataValidator$$ExternalSyntheticLambda0;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator$$ExternalSyntheticLambda0;-><init>()V
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator$$ExternalSyntheticLambda0;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
@@ -4814,7 +4817,6 @@ HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->truncateAttr
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->truncateAttributes(Ljava/util/Map;ZLjava/lang/Integer;)Ljava/util/Map;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->truncateEvents(Ljava/util/List;Z)Ljava/util/List;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->truncateName(Ljava/lang/String;Z)Ljava/lang/String;
-HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->withoutNullEntries(Ljava/util/Map;)Ljava/util/Map;
 Lio/embrace/android/embracesdk/internal/otel/sdk/EmbraceExtKt;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/EmbraceExtKt;-><clinit>()V
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/EmbraceExtKt;->findAttributeValue(Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
@@ -5191,6 +5193,7 @@ Lio/embrace/android/embracesdk/internal/payload/EnvelopeResource;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;-><clinit>()V
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;-><init>(Ljava/lang/String;Lio/embrace/android/embracesdk/internal/payload/AppFramework;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/util/Map;)V
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;-><init>(Ljava/lang/String;Lio/embrace/android/embracesdk/internal/payload/AppFramework;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->equals(Ljava/lang/Object;)Z
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getAppEcosystemId()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getAppFramework()Lio/embrace/android/embracesdk/internal/payload/AppFramework;
 HSPLio/embrace/android/embracesdk/internal/payload/EnvelopeResource;->getAppVersion()Ljava/lang/String;
@@ -5970,6 +5973,7 @@ HSPLio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWrite
 HSPLio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;->access$getResourceSource$p(Lio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;)Lio/embrace/android/embracesdk/internal/envelope/resource/EnvelopeResourceSource;
 HSPLio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;->access$getSessionsDir$p(Lio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;)Lkotlin/Lazy;
 HSPLio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;->access$getWorker$p(Lio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;)Lio/embrace/android/embracesdk/internal/worker/BackgroundWorker;
+HSPLio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;->carryOver$embrace_android_core(Ljava/util/List;)V
 HSPLio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;->execute$lambda$0(Lio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl$PartWriters;)Z
 HSPLio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;->execute$lambda$1(Lkotlin/jvm/functions/Function0;)V
 HSPLio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl;->execute(Lio/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl$PartWriters;Lio/embrace/android/embracesdk/internal/logging/SdkErrorType;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)V
@@ -8653,7 +8657,6 @@ HSPLio/opentelemetry/kotlin/logging/model/LogRecordModel;->getSeverityNumber()Li
 HSPLio/opentelemetry/kotlin/logging/model/LogRecordModel;->getSeverityText()Ljava/lang/String;
 HSPLio/opentelemetry/kotlin/logging/model/LogRecordModel;->getSpanContext()Lio/opentelemetry/kotlin/tracing/SpanContext;
 HSPLio/opentelemetry/kotlin/logging/model/LogRecordModel;->getTimestamp()Ljava/lang/Long;
-HSPLio/opentelemetry/kotlin/logging/model/LogRecordModel;->setStringAttribute(Ljava/lang/String;Ljava/lang/String;)V
 Lio/opentelemetry/kotlin/logging/model/ReadWriteLogRecord;
 Lio/opentelemetry/kotlin/logging/model/ReadWriteLogRecordImpl;
 HSPLio/opentelemetry/kotlin/logging/model/ReadWriteLogRecordImpl;-><init>(Lio/opentelemetry/kotlin/logging/model/LogRecordModel;)V
@@ -9873,10 +9876,14 @@ HSPLkotlin/collections/ArrayDeque$Companion;-><init>(Lkotlin/jvm/internal/Defaul
 Lkotlin/collections/ArrayDeque;
 HSPLkotlin/collections/ArrayDeque;-><clinit>()V
 HSPLkotlin/collections/ArrayDeque;-><init>()V
+HSPLkotlin/collections/ArrayDeque;->add(Ljava/lang/Object;)Z
 HSPLkotlin/collections/ArrayDeque;->addLast(Ljava/lang/Object;)V
+HSPLkotlin/collections/ArrayDeque;->clear()V
 HSPLkotlin/collections/ArrayDeque;->ensureCapacity(I)V
+HSPLkotlin/collections/ArrayDeque;->get(I)Ljava/lang/Object;
 HSPLkotlin/collections/ArrayDeque;->getSize()I
 HSPLkotlin/collections/ArrayDeque;->isEmpty()Z
+HSPLkotlin/collections/ArrayDeque;->nullifyNonEmpty(II)V
 HSPLkotlin/collections/ArrayDeque;->positiveMod(I)I
 HSPLkotlin/collections/ArrayDeque;->registerModification()V
 HSPLkotlin/collections/ArrayDeque;->removeLast()Ljava/lang/Object;
@@ -10117,11 +10124,15 @@ HSPLkotlin/collections/builders/MapBuilder;->addKey$kotlin_stdlib(Ljava/lang/Obj
 HSPLkotlin/collections/builders/MapBuilder;->allocateValuesArray()[Ljava/lang/Object;
 HSPLkotlin/collections/builders/MapBuilder;->build()Ljava/util/Map;
 HSPLkotlin/collections/builders/MapBuilder;->checkIsMutable$kotlin_stdlib()V
+HSPLkotlin/collections/builders/MapBuilder;->containsAllEntries$kotlin_stdlib(Ljava/util/Collection;)Z
+HSPLkotlin/collections/builders/MapBuilder;->containsEntry$kotlin_stdlib(Ljava/util/Map$Entry;)Z
 HSPLkotlin/collections/builders/MapBuilder;->containsKey(Ljava/lang/Object;)Z
+HSPLkotlin/collections/builders/MapBuilder;->contentEquals(Ljava/util/Map;)Z
 HSPLkotlin/collections/builders/MapBuilder;->ensureCapacity(I)V
 HSPLkotlin/collections/builders/MapBuilder;->ensureExtraCapacity(I)V
 HSPLkotlin/collections/builders/MapBuilder;->entriesIterator$kotlin_stdlib()Lkotlin/collections/builders/MapBuilder$EntriesItr;
 HSPLkotlin/collections/builders/MapBuilder;->entrySet()Ljava/util/Set;
+HSPLkotlin/collections/builders/MapBuilder;->equals(Ljava/lang/Object;)Z
 HSPLkotlin/collections/builders/MapBuilder;->findKey(Ljava/lang/Object;)I
 HSPLkotlin/collections/builders/MapBuilder;->getCapacity$kotlin_stdlib()I
 HSPLkotlin/collections/builders/MapBuilder;->getEntries()Ljava/util/Set;
@@ -11018,6 +11029,8 @@ HSPLkotlinx/serialization/json/Json;-><init>(Lkotlinx/serialization/json/JsonCon
 HSPLkotlinx/serialization/json/Json;->encodeToString(Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;)Ljava/lang/String;
 HSPLkotlinx/serialization/json/Json;->getConfiguration()Lkotlinx/serialization/json/JsonConfiguration;
 HSPLkotlinx/serialization/json/Json;->getSerializersModule()Lkotlinx/serialization/modules/SerializersModule;
+Lkotlinx/serialization/json/JsonArray;
+Lkotlinx/serialization/json/JsonArraySerializer;
 Lkotlinx/serialization/json/JsonBuilder;
 HSPLkotlinx/serialization/json/JsonBuilder;-><init>(Lkotlinx/serialization/json/Json;)V
 HSPLkotlinx/serialization/json/JsonBuilder;->build$kotlinx_serialization_json()Lkotlinx/serialization/json/JsonConfiguration;
@@ -12549,7 +12562,6 @@ HSPLokio/AsyncTimeout;-><init>()V
 HSPLokio/AsyncTimeout;->access$getCompanion$p()Lokio/AsyncTimeout$Companion;
 HSPLokio/AsyncTimeout;->access$getCondition$cp()Ljava/util/concurrent/locks/Condition;
 HSPLokio/AsyncTimeout;->access$getIDLE_TIMEOUT_MILLIS$cp()J
-HSPLokio/AsyncTimeout;->access$getIDLE_TIMEOUT_NANOS$cp()J
 HSPLokio/AsyncTimeout;->access$getIdleSentinel$cp()Lokio/AsyncTimeout;
 HSPLokio/AsyncTimeout;->access$getLock$cp()Ljava/util/concurrent/locks/ReentrantLock;
 HSPLokio/AsyncTimeout;->access$getQueue$cp()Lokio/PriorityQueue;

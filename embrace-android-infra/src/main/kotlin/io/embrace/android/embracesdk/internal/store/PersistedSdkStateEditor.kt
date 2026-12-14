@@ -15,6 +15,7 @@ class PersistedSdkStateEditor internal constructor(private val state: PersistedS
     var rnBundleUrl: String? = state.rnBundleUrl
     var rnBundleId: String? = state.rnBundleId
     var appVersionStartupScope: String? = state.appVersionStartupScope
+    var hostedBuildId: HostedBuildId? = state.hostedBuildId
 
     internal fun build(): PersistedSdkState = state.copy(
         userId = userId,
@@ -25,6 +26,7 @@ class PersistedSdkStateEditor internal constructor(private val state: PersistedS
         rnBundleUrl = rnBundleUrl,
         rnBundleId = rnBundleId,
         appVersionStartupScope = appVersionStartupScope,
+        hostedBuildId = hostedBuildId,
     )
 }
 

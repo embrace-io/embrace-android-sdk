@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.session.BACKGROUND_ONLY_MARKER
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.store.PersistedSdkState
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -70,7 +71,14 @@ class LegacyPrefsReader(
             hostedPlatformVersion = hostedPlatformVersionKey?.let(::string),
             rnBundleUrl = string(KEY_RN_BUNDLE_URL),
             rnBundleId = string(KEY_RN_BUNDLE_ID),
+            hostedBuildId = readHostedBuildId(),
         )
+    }
+
+    private fun readHostedBuildId(): HostedBuildId? {
+        string(KEY_UNITY_BUILD_ID)?.let { return HostedBuildId(HostedBuildId.KEY_UNITY_BUILD_ID, it) }
+        string(KEY_JAVASCRIPT_PATCH)?.let { return HostedBuildId(HostedBuildId.KEY_JAVASCRIPT_PATCH_NUMBER, it) }
+        return null
     }
 
     private fun readNetworkCaptureRemaining(): Map<String, Int> =
@@ -153,5 +161,7 @@ class LegacyPrefsReader(
         const val KEY_DART_SDK_VERSION = "io.embrace.dart.sdk.version"
         const val KEY_RN_BUNDLE_URL = "io.embrace.jsbundle.url"
         const val KEY_RN_BUNDLE_ID = "io.embrace.jsbundle.id"
+        const val KEY_UNITY_BUILD_ID = "io.embrace.unity.build.id"
+        const val KEY_JAVASCRIPT_PATCH = "io.embrace.javascript.patch"
     }
 }

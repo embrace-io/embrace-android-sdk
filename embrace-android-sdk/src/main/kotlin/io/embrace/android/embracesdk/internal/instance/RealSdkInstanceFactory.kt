@@ -671,6 +671,7 @@ internal fun createRealSdkInstance(
             versionChecker = versionChecker,
             errorHandler = errorHandler,
             hostedSdkVersionInfo = hostedSdkVersionInfo,
+            stateStore = persistedSdkStateStore,
             rnBundleIdTracker = rnBundleIdTracker,
             useKotlinSdkProvider = { otelSdkWrapper.value.useKotlinSdk },
         )

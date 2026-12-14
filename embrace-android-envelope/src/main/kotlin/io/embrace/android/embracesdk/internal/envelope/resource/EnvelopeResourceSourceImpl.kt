@@ -9,12 +9,15 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.serialization.envelopeResourceFieldKeys
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
+import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 class EnvelopeResourceSourceImpl(
     private val configService: ConfigService,
     private val hosted: HostedSdkVersionInfo,
+    private val stateStore: PersistedSdkStateStore,
     private val environment: AppEnvironment.Environment,
     private val device: Device,
     private val versionName: String,
@@ -73,6 +76,7 @@ class EnvelopeResourceSourceImpl(
             initiatingPackageName = installSource?.initiatingPackageName,
             packageSource = installSource?.packageSource,
             extras = buildMap {
+                stateStore.snapshot().hostedBuildId?.let { put(it.key, it.value) }
                 putAll(extras)
                 pctRollouts?.let { put(KEY_PCT_ROLLOUTS, it) }
                 put(KEY_OTEL_SDK_MODE, otelSdkMode)
@@ -89,6 +93,12 @@ class EnvelopeResourceSourceImpl(
                         "(appFramework=${configService.appFramework})",
                 ),
             )
+        }
+        if (key in HostedBuildId.KEYS) {
+            val buildId = HostedBuildId(key, value)
+            if (stateStore.snapshot().hostedBuildId != buildId) {
+                stateStore.update { hostedBuildId = buildId }
+            }
         }
         extras[key] = value
         notifyIfChanged()

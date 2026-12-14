@@ -70,6 +70,7 @@ fun createEnvelopeResourceSource(
     versionChecker: VersionChecker,
     errorHandler: ErrorHandler,
     hostedSdkVersionInfo: SdkVersionInfo,
+    stateStore: PersistedSdkStateStore,
     rnBundleIdTracker: Lazy<RnBundleIdTracker>,
     useKotlinSdkProvider: () -> Boolean,
 ): EnvelopeResourceSource {
@@ -97,6 +98,7 @@ fun createEnvelopeResourceSource(
     return EmbTrace.trace("resource-source-impl-init") {
         EnvelopeResourceSourceImpl(
             hosted = hostedSdkVersionInfo,
+            stateStore = stateStore,
             environment = appEnvironment.environment,
             configService = configService,
             device = device,

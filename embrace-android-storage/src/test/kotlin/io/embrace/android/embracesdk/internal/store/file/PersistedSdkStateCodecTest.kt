@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.store.file
 import com.squareup.wire.ProtoAdapter
 import com.squareup.wire.ProtoWriter
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.internal.store.PersistedSdkState
 import okio.Buffer
 import okio.ByteString
@@ -29,6 +30,7 @@ internal class PersistedSdkStateCodecTest {
         rnBundleUrl = "assets://index.android.bundle",
         rnBundleId = "bundle-id",
         appVersionStartupScope = "2.1.0",
+        hostedBuildId = HostedBuildId("unity_build_id", "build-guid"),
     )
 
     @Test

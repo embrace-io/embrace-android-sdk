@@ -6,8 +6,10 @@ import io.embrace.android.embracesdk.fakes.FakeSharedPreferences
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.prefs.LegacyPrefsFixtures.ALL_LIVE_KEYS
+import io.embrace.android.embracesdk.internal.prefs.LegacyPrefsFixtures.HOSTED_BUILD_ID
 import io.embrace.android.embracesdk.internal.prefs.LegacyPrefsFixtures.IDENTITY
 import io.embrace.android.embracesdk.internal.prefs.LegacyPrefsFixtures.USER_SESSION
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.store.PersistedSdkState
 import kotlinx.serialization.builtins.MapSerializer
@@ -66,6 +68,7 @@ internal class LegacyPrefsReaderTest {
                     userSession = USER_SESSION,
                     rnBundleUrl = "assets://index.android.bundle",
                     rnBundleId = "bundle-id",
+                    hostedBuildId = HOSTED_BUILD_ID,
                 ),
                 ordinals = mapOf(
                     Ordinal.Session to 41,
@@ -107,6 +110,11 @@ internal class LegacyPrefsReaderTest {
                 framework.name,
                 values,
                 listOf(state.hostedSdkVersion, state.hostedPlatformVersion),
+            )
+            assertEquals(
+                framework.name,
+                HostedBuildId(HostedBuildId.KEY_JAVASCRIPT_PATCH_NUMBER, "js-patch"),
+                state.hostedBuildId,
             )
         }
     }

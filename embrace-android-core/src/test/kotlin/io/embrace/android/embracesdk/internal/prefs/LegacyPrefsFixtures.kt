@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.prefs
 import io.embrace.android.embracesdk.ResourceReader
 import io.embrace.android.embracesdk.fakes.FakeSharedPreferences
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 
 internal object LegacyPrefsFixtures {
 
@@ -21,6 +22,7 @@ internal object LegacyPrefsFixtures {
         "embrace.user_session" to ResourceReader.readResourceAsText("legacy_prefs_user_session.json"),
         "io.embrace.jsbundle.url" to "assets://index.android.bundle",
         "io.embrace.jsbundle.id" to "bundle-id",
+        "io.embrace.unity.build.id" to "build-guid",
         "io.embrace.sessionnumber" to 41,
         "io.embrace.sessionpartnumber" to 50,
         "io.embrace.crashnumber" to 2,
@@ -32,6 +34,8 @@ internal object LegacyPrefsFixtures {
         "io.embrace.networkcapturerulerule-b" to 0,
         "io.embrace.aeiHashCode" to setOf("100_1", "200_2"),
     )
+
+    val HOSTED_BUILD_ID = HostedBuildId(HostedBuildId.KEY_UNITY_BUILD_ID, "build-guid")
 
     val USER_SESSION = UserSessionMetadata.Classified(
         startTimeMs = 1000L,

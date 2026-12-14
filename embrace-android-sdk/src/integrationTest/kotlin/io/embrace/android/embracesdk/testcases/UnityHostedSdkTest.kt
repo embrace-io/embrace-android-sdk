@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.config.FakeProjectConfig
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.payload.AppFramework
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import org.junit.Assert.assertEquals
@@ -90,6 +91,23 @@ internal class UnityHostedSdkTest(
                 assertEquals("28.9.1", res.hostedPlatformVersion)
                 assertEquals("1.2.3", res.hostedSdkVersion)
                 assertEquals("unity build id", res.extras["unity_build_id"])
+            }
+        )
+    }
+
+    @Test
+    fun `unity build id from the previous launch is on the first session part`() {
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            setupAction = {
+                seedPersistedSdkState { hostedBuildId = HostedBuildId("unity_build_id", "previous launch id") }
+            },
+            testCaseAction = {
+                recordSession()
+            },
+            assertAction = {
+                val res = checkNotNull(getSingleSessionEnvelope().resource)
+                assertEquals("previous launch id", res.extras["unity_build_id"])
             }
         )
     }

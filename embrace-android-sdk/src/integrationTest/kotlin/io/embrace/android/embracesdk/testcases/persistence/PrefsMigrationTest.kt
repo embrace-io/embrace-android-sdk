@@ -55,6 +55,7 @@ internal class PrefsMigrationTest(
                     .putInt("$NETWORK_CAPTURE_RULE_PREFIX${rule.id}", 3)
                     .putString(USER_ID_KEY, USER_ID)
                     .putString(SESSION_PROPERTIES_KEY, """{"$PROPERTY_KEY":"$PROPERTY_VALUE"}""")
+                    .putString(UNITY_BUILD_ID_KEY, UNITY_BUILD_ID)
                     .commit()
                 standInPrefsFile()
             },
@@ -62,7 +63,9 @@ internal class PrefsMigrationTest(
                 recordSession()
             },
             assertAction = {
-                val attrs = checkNotNull(getSingleSessionEnvelope().findSessionPartSpan().attributes)
+                val envelope = getSingleSessionEnvelope()
+                assertEquals(UNITY_BUILD_ID, envelope.resource?.extras?.get("unity_build_id"))
+                val attrs = checkNotNull(envelope.findSessionPartSpan().attributes)
                 assertEquals("42", attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_NUMBER))
                 assertEquals("2", attrs.findAttributeValue(EmbAppAttributes.EMB_APP_VERSION_STARTUP_COUNTER))
 
@@ -123,6 +126,8 @@ internal class PrefsMigrationTest(
         const val PROPERTY_KEY = "perm"
         const val PROPERTY_VALUE = "value"
         const val NETWORK_CAPTURE_RULE_PREFIX = "io.embrace.networkcapturerule"
+        const val UNITY_BUILD_ID_KEY = "io.embrace.unity.build.id"
+        const val UNITY_BUILD_ID = "build-guid"
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")

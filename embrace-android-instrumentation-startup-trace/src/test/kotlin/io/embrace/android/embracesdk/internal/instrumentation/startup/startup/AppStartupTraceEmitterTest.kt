@@ -1027,4 +1027,20 @@ internal class AppStartupTraceEmitterTest {
         private const val STARTUP_ACTIVITY_NAME = "StartupActivity"
         private const val APP_VERSION_STARTUP_COUNTER = 3
     }
+
+    @Test
+    fun `startup completes for the first observed activity after a background that came before any activity was seen`() {
+        simulateApi(VERSION_CODES.TIRAMISU)
+        startupService = null
+        createTraceEmitter().run {
+            // the SDK started after the first activity was created, so no activity has been seen when the app is
+            // sent to the background
+            onBackground()
+
+            // the user returns and opens a screen, the first activity creation the SDK observes
+            firstActivityInit(startupCompleteCallback = { dataCollectionCompletedCallbackInvokedCount++ })
+            firstFrameRendered(STARTUP_ACTIVITY_NAME)
+        }
+        assertEquals(1, dataCollectionCompletedCallbackInvokedCount)
+    }
 }

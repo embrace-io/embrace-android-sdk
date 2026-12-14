@@ -2141,4 +2141,45 @@ internal class SessionOrchestratorTest(
         )
         assertEquals(endTimeMs, checkNotNull(sessionPartSpan).snapshot()?.endTimeNanos?.nanosToMillis())
     }
+
+    @Test
+    fun `a background-only user session restored by a process that starts in the foreground is recorded as terminated`() {
+        val store = storeWithUserSession(userSessionId = "bg-live", isBackgroundOnly = true)
+        createOrchestrator(
+            startingProcessState = ProcessState.Foreground,
+            configService = backgroundEnabledConfigService(),
+            stateStoreOverride = store,
+        )
+
+        // the first part of this process belongs to a new user session, so "bg-live" has no part here that could
+        // carry its final-part attributes
+        assertNotEquals("bg-live", activeUserSession().userSessionId)
+
+        // so the decision resurrection reads must say it was terminated, or its last part in the dead process is
+        // never stamped as final
+        assertEquals(
+            UserSessionRestoreDecision.Terminated(
+                userSessionId = "bg-live",
+                backgroundOnly = true,
+                reason = EmbUserSessionTerminationReasonValues.BACKGROUND_ONLY_USER_SESSION_FOREGROUNDED,
+            ),
+            orchestrator.userSessionRestoreDecision,
+        )
+    }
+
+    @Test
+    fun `a background-only user session restored by a process that starts in the background keeps a part until foreground`() {
+        val store = storeWithUserSession(userSessionId = "bg-live", isBackgroundOnly = true)
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundEnabledConfigService(),
+            stateStoreOverride = store,
+        )
+
+        // the first part of this process still belongs to the restored session, and is the one that the foreground
+        // transition ends with BACKGROUND_ONLY_USER_SESSION_FOREGROUNDED
+        assertEquals("bg-live", activeUserSession().userSessionId)
+        orchestrator.onForeground()
+        assertNotEquals("bg-live", activeUserSession().userSessionId)
+    }
 }

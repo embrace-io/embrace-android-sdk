@@ -279,19 +279,23 @@ internal class SdkApiDispatcherTest {
     }
 
     @Test
-    fun `log DSL exceptions are user code errors`() {
-        sdk.target = DslSdkApi()
+    fun `log DSL exceptions are user code errors and the log is still recorded`() {
+        val target = DslSdkApi()
+        sdk.target = target
         sdk.logMessage("x") { throw IllegalStateException("user failure") }
         assertUserCodeFailure()
+        assertEquals(1, target.recordedCalls)
     }
 
     @Test
-    fun `network DSL exceptions are user code errors`() {
-        sdk.target = DslSdkApi()
+    fun `network DSL exceptions are user code errors and the request is still recorded`() {
+        val target = DslSdkApi()
+        sdk.target = target
         sdk.recordNetworkRequest("https://example.com", HttpMethod.Get, 1, 2) {
             completed(200) { throw IllegalStateException("user failure") }
         }
         assertUserCodeFailure()
+        assertEquals(1, target.recordedCalls)
     }
 
     private fun assertUserCodeFailure() {
@@ -300,6 +304,8 @@ internal class SdkApiDispatcherTest {
     }
 
     private class DslSdkApi : SdkInstance by throwingSdkApi() {
+        var recordedCalls = 0
+
         override fun logMessage(
             message: String,
             severity: Severity,
@@ -307,6 +313,7 @@ internal class SdkApiDispatcherTest {
             action: (LogDsl.() -> Unit)?,
         ) {
             action?.let { EmbraceLogDsl().apply(it) }
+            recordedCalls++
         }
 
         override fun recordNetworkRequest(
@@ -317,6 +324,7 @@ internal class SdkApiDispatcherTest {
             action: NetworkRequestDsl.() -> Unit,
         ) {
             EmbraceNetworkRequestDsl(url, httpMethod, startTimeMs, endTimeMs).apply(action)
+            recordedCalls++
         }
     }
 

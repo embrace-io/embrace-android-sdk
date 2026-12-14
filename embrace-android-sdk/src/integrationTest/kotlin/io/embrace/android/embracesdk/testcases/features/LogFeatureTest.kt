@@ -206,6 +206,36 @@ internal class LogFeatureTest(
     }
 
     @Test
+    fun `log whose action throws after setting an exception is still sent`() {
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            testCaseAction = {
+                logTimestamps.add(clock.now())
+                embrace.logMessage("payment failed", Severity.Error) {
+                    setException(testException)
+                    error("app code threw")
+                }
+                clock.tick(2000L)
+            },
+            assertAction = {
+                val log = getSingleLogEnvelope().getLogOfType(EmbType.System.Exception)
+                assertOtelLogReceived(
+                    log,
+                    expectedMessage = "payment failed",
+                    expectedSeverityNumber = SeverityNumber.ERROR,
+                    expectedSeverityText = getSeverityText(Severity.Error),
+                    expectedTimeMs = logTimestamps.remove(),
+                    expectedType = LogExceptionType.Handled.value,
+                    expectedExceptionName = testException.javaClass.simpleName,
+                    expectedExceptionMessage = checkNotNull(testException.message),
+                    expectedStacktrace = testException.getSafeStackTrace()?.toList(),
+                    expectedEmbType = "sys.exception",
+                )
+            }
+        )
+    }
+
+    @Test
     fun `log exception with different severities sent`() {
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,

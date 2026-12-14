@@ -4,7 +4,8 @@ interface OrdinalStore {
 
     /**
      * Increments and returns the ordinal. An ordinal that has never been written returns the value
-     * supplied by [seed] on its first read; subsequent calls increment by 1. [seed] returns 1 by default.
+     * supplied by [seed] on its first read; subsequent calls increment by 1, and an ordinal at [Int.MAX_VALUE] stays
+     * there. [seed] returns 1 by default.
      *
      * For an ordinal that declares a [Ordinal.scopeKey], the counter is scoped to [scope], which is
      * persisted under that key. If the persisted scope differs from the one supplied (including

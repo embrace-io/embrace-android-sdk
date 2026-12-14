@@ -47,7 +47,12 @@ class MmapOrdinalStore private constructor(
         errorHandler.guardSdkCode(SdkErrorType.PayloadStorageFail, -1) {
             val offset = slotOffset(slotIndex(ordinal))
             val value = decode(buffer.getInt(offset))
-            val next = if (value == UNSET) seed() else value + 1
+            val next = when (value) {
+                UNSET -> seed()
+                // The slot already holds the maximum, so there is nothing to write.
+                Int.MAX_VALUE -> return@guardSdkCode value
+                else -> value + 1
+            }
             buffer.putInt(offset, encode(next))
             next
         }

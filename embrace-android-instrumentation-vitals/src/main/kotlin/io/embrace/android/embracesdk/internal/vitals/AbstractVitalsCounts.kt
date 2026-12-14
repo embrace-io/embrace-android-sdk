@@ -7,7 +7,7 @@ import io.embrace.android.embracesdk.internal.vitals.util.Histogram
  */
 internal abstract class AbstractVitalsCounts {
 
-    /** The vsyncs the rendered frames occupied: 1 per on-time frame, more for one that was dropped. */
+    /** The vsyncs the rendered frames occupied, which is 1 per on-time frame and more for a dropped one. */
     abstract val expectedFrames: Long
 
     /** The vsyncs a janky frame occupied besides the one it appeared on. */

@@ -24,7 +24,7 @@ internal class VitalsCollector(
 ) : FrameListener, AutoCloseable {
 
     // Guards the counters, which other threads read, so a snapshot never sees a frame or block half-counted. The rest of the state is
-    // only on the Vitals thread, and the MaxBuffers are lock-free.
+    // only used on the Vitals thread, and the MaxBuffers are lock-free.
     private val lock = Any()
     private var expectedFrames = 0L
     private var droppedFrames = 0L
@@ -41,13 +41,14 @@ internal class VitalsCollector(
     private var focalJankNanos = 0L
     private val focalMomentDurations = Histogram.ofEdges(250L, 500L, 1_000L, 2_500L, 5_000L)
 
-    // Whether a focal moment is open, so its frames' jank counts as focal. Only on the Vitals thread.
+    // Whether a focal moment is open, so that its frames' jank counts as focal. Only used on the Vitals thread.
     private var focalOpen = false
 
-    // The jank so far in the current janky frame group, which starts at groupStartNanos; 0 before any. Only on the Vitals thread.
+    // The jank so far in the current janky frame group, which starts at groupStartNanos, or 0 before any. Only used on the Vitals
+    // thread.
     private var groupJankNanos = 0L
 
-    // The wall time so far of the current stuck run; 0 when the latest frame was on time. Only on the Vitals thread.
+    // The wall time so far of the current stuck run, or 0 when the latest frame was on time. Only used on the Vitals thread.
     private var stuckRunNanos = 0L
 
     /**
@@ -234,8 +235,8 @@ internal class VitalsCollector(
         }
     }
 
-    // Adds a janky frame to its group and to the stuck run, and samples both. Vitals-thread fields and lock-free buffers, so outside
-    // the lock.
+    // Adds a janky frame to its group and to the stuck run, and samples both. Called outside the lock, as it only touches Vitals-thread
+    // fields and lock-free buffers.
     @WorkerThread
     private fun sampleJankyFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, stuckNanos: Long) {
         if (groupJankNanos == 0L || vsyncNanos - groupStartNanos >= GROUP_NANOS) {

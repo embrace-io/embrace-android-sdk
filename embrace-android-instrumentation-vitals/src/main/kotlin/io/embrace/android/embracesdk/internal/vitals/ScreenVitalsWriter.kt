@@ -61,7 +61,7 @@ internal class ScreenVitalsWriter(
         val start = synchronized(openScreens) { openScreens.remove(tag) } ?: return
         val totals = collector.totalsSince(start)
         // the same vitals as any period, such as a focal moment
-        writePeriodVitals(totals, stop::setAttribute)
+        writePeriodVitals(totals) { key, value -> stop.setAttribute(key, value) }
 
         // then the totals of the screen's focal moments
         stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS, totals.settledMoments)

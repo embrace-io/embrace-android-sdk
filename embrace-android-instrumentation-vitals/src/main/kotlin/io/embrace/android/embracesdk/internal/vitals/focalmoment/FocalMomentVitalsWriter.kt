@@ -58,7 +58,7 @@ internal class FocalMomentVitalsWriter(
     private fun onFocalMomentEnd(end: FocalMomentEnd) {
         val start = open.getAndSet(null) ?: return
         if (end.reported) {
-            writePeriodVitals(collector.totalsSince(start), end::setAttribute)
+            writePeriodVitals(collector.totalsSince(start)) { key, value -> end.setAttribute(key, value) }
         } else {
             collector.release(start)
         }

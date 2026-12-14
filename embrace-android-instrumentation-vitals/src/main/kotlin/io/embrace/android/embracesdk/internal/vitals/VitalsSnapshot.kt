@@ -16,7 +16,6 @@ import io.embrace.android.embracesdk.internal.vitals.util.Histogram
  * meaningless.
  */
 internal class VitalsSnapshot(
-    override val frameCount: Long,
     override val expectedFrames: Long,
     override val droppedFrames: Long,
     override val jankNanos: Long,

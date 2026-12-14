@@ -264,7 +264,6 @@ internal class VitalsDataSourceTest {
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 0, expected = 1), args.collectScreenAttributes())
         val afterOnTimeFrame = dataSource.vitalsCollector.snapshotTotalsOnly()
-        assertEquals(1L, afterOnTimeFrame.frameCount)
         assertEquals(1L, afterOnTimeFrame.expectedFrames)
         assertEquals(0L, afterOnTimeFrame.droppedFrames)
 
@@ -274,7 +273,6 @@ internal class VitalsDataSourceTest {
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 3, expected = 4), args.collectScreenAttributes())
         val droppedFrame = dataSource.vitalsCollector.totalsSince(afterOnTimeFrame)
-        assertEquals(1L, droppedFrame.frameCount)
         assertEquals(4L, droppedFrame.expectedFrames)
         assertEquals(3L, droppedFrame.droppedFrames)
         assertTrue(droppedFrame.jankNanos > 0L)

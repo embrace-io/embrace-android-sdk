@@ -30,7 +30,6 @@ internal class VitalsCollectorTest {
 
         assertSnapshot(
             snapshot(
-                frameCount = 2L,
                 expectedFrames = 4L,
                 droppedFrames = 2L,
                 jankNanos = 40.ms,
@@ -56,7 +55,6 @@ internal class VitalsCollectorTest {
 
         assertTotals(
             totals(
-                frameCount = 2L,
                 expectedFrames = 3L,
                 droppedFrames = 1L,
                 jankNanos = 20.ms,
@@ -299,7 +297,6 @@ internal class VitalsCollectorTest {
     /** A snapshot with every total not given at 0. */
     @Suppress("LongParameterList")
     private fun snapshot(
-        frameCount: Long = 0L,
         expectedFrames: Long = 0L,
         droppedFrames: Long = 0L,
         jankNanos: Long = 0L,
@@ -310,7 +307,6 @@ internal class VitalsCollectorTest {
         focalDurationMs: Long = 0L,
         focalMomentDurations: Histogram = noDurations,
     ) = VitalsSnapshot(
-        frameCount = frameCount,
         expectedFrames = expectedFrames,
         droppedFrames = droppedFrames,
         jankNanos = jankNanos,
@@ -332,7 +328,6 @@ internal class VitalsCollectorTest {
     /** The totals for a period with every total not given at 0. */
     @Suppress("LongParameterList")
     private fun totals(
-        frameCount: Long = 0L,
         expectedFrames: Long = 0L,
         droppedFrames: Long = 0L,
         jankNanos: Long = 0L,
@@ -343,7 +338,6 @@ internal class VitalsCollectorTest {
         focalDurationMs: Long = 0L,
         focalMomentDurations: Histogram = noDurations,
     ) = VitalsTotals(
-        frameCount = frameCount,
         expectedFrames = expectedFrames,
         droppedFrames = droppedFrames,
         jankNanos = jankNanos,

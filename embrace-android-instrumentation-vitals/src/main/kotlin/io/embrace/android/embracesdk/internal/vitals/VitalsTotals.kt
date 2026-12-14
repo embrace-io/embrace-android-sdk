@@ -7,7 +7,6 @@ import io.embrace.android.embracesdk.internal.vitals.util.Histogram
  * period started. A maximum is 0 when nothing was sampled, or when its stamp was evicted or never taken.
  */
 internal class VitalsTotals(
-    override val frameCount: Long,
     override val expectedFrames: Long,
     override val droppedFrames: Long,
     override val jankNanos: Long,

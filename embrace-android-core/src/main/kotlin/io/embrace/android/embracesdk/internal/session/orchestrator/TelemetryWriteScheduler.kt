@@ -108,6 +108,14 @@ internal class TelemetryWriteScheduler<T>(
         runCatching { worker.submit(writeTask()) }
     }
 
+    /**
+     * Disarms any waiting write and hands the buffered items to the caller to write instead.
+     */
+    fun takePending(): List<T> {
+        disarm()
+        return queue.drain()
+    }
+
     private fun writeTask(): Runnable = guard(
         Runnable {
             val drained = queue.drain()

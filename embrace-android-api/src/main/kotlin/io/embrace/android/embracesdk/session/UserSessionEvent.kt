@@ -24,6 +24,10 @@ public sealed class UserSessionEvent(
      * session is brought into memory, such as setting a user ID or user session properties.
      */
     public class UserSessionActive private constructor(userSessionId: String) : UserSessionEvent(userSessionId) {
+
+        /**
+         * Creates instances for SDK use.
+         */
         public companion object {
 
             /**
@@ -38,6 +42,10 @@ public sealed class UserSessionEvent(
      * The current user session has ended.
      */
     public class UserSessionEnded private constructor(userSessionId: String) : UserSessionEvent(userSessionId) {
+
+        /**
+         * Creates instances for SDK use.
+         */
         public companion object {
 
             /**

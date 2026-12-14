@@ -2,6 +2,9 @@ package io.embrace.android.embracesdk.api
 
 import io.embrace.android.embracesdk.annotation.InternalApi
 
+/**
+ * Records breadcrumbs.
+ */
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)
 public interface BreadcrumbApi {

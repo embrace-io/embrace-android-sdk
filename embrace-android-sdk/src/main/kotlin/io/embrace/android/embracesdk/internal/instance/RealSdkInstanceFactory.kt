@@ -33,6 +33,7 @@ import io.embrace.android.embracesdk.internal.delivery.scheduling.SchedulingServ
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageServiceImpl
 import io.embrace.android.embracesdk.internal.envelope.metadata.EnvelopeMetadataSourceImpl
 import io.embrace.android.embracesdk.internal.injection.ConfigLoadServices
+import io.embrace.android.embracesdk.internal.injection.DeferredOrdinalStore
 import io.embrace.android.embracesdk.internal.injection.OtelSignalContext
 import io.embrace.android.embracesdk.internal.injection.PreStartServices
 import io.embrace.android.embracesdk.internal.injection.SdkOverrides
@@ -308,7 +309,7 @@ internal fun createRealSdkInstance(
 
     val persistedSdkStateStore: PersistedSdkStateStore by configLoadServices.persistedSdkStateStore
     val ordinalStore: OrdinalStore by lazy {
-        overrides?.ordinalStore.resolve { configLoadServices.ordinalStore.value }
+        overrides?.ordinalStore.resolve { DeferredOrdinalStore(configLoadServices.ordinalStore) }
     }
 
     val eventBus: EventBus by lazy {

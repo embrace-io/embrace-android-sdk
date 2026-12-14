@@ -19,6 +19,7 @@ import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectivityS
 import io.embrace.android.embracesdk.internal.capture.connectivity.toOptimisticStatus
 import io.embrace.android.embracesdk.internal.instance.SdkState
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
+import io.embrace.android.embracesdk.testframework.LifecycleTrackerMode
 import org.robolectric.Robolectric
 import org.robolectric.android.controller.ActivityController
 
@@ -70,6 +71,9 @@ internal class EmbraceActionInterface(
     fun awaitUserSessionEvents() = setup.awaitUserSessionEvents()
 
     private var appHasStarted: Boolean = false
+
+    /** Activities stopped by [stopActivity], which must restart rather than start. */
+    private val stoppedActivities = mutableSetOf<ActivityController<*>>()
 
     /**
      * Starts & ends a session for the purposes of testing. An action can be supplied as a lambda
@@ -131,15 +135,26 @@ internal class EmbraceActionInterface(
         }
     }
 
+    /**
+     * Foregrounds the androidx tracker. The activity tracker foregrounds when an activity starts.
+     */
     private fun onForeground() {
-        invokeWithMainLooperUnblock {
-            setup.fakeLifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        if (setup.lifecycleTrackerMode == LifecycleTrackerMode.ANDROIDX) {
+            invokeWithMainLooperUnblock {
+                setup.fakeLifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            }
         }
     }
 
+    /**
+     * Backgrounds the androidx tracker, or lets the activity tracker's debounce elapse after the last activity stopped.
+     */
     private fun onBackground() {
-        invokeWithMainLooperUnblock {
-            setup.fakeLifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        when (setup.lifecycleTrackerMode) {
+            LifecycleTrackerMode.ACTIVITY -> setup.runBackgroundDebounce()
+            LifecycleTrackerMode.ANDROIDX -> invokeWithMainLooperUnblock {
+                setup.fakeLifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            }
         }
     }
 
@@ -221,7 +236,11 @@ internal class EmbraceActionInterface(
                 }
                 onForeground()
             }
-            invokeWithMainLooperUnblock(activityController::start)
+            if (stoppedActivities.remove(activityController)) {
+                invokeWithMainLooperUnblock(activityController::restart)
+            } else {
+                invokeWithMainLooperUnblock(activityController::start)
+            }
             setup.getClock().tick(LIFECYCLE_EVENT_GAP)
             invokeWithMainLooperUnblock(activityController::resume)
             invokeWithMainLooperUnblock { postOnResume(activityController.get()) }
@@ -242,7 +261,7 @@ internal class EmbraceActionInterface(
             }
 
             invokeWithMainLooperUnblock {
-                lastActivity?.stop()
+                lastActivity?.let(::stopActivity)
             }
 
             appExecutionTimes.firstActionTimeMs = clock.now()
@@ -258,7 +277,7 @@ internal class EmbraceActionInterface(
             setup.getClock().tick()
             appExecutionTimes.lastBackgroundTimeMs = clock.now()
             invokeWithMainLooperUnblock {
-                lastActivity?.stop()
+                lastActivity?.let(::stopActivity)
             }
             onBackground()
         }
@@ -340,6 +359,11 @@ internal class EmbraceActionInterface(
                 },
             )
         )
+
+    private fun stopActivity(activityController: ActivityController<*>) {
+        activityController.stop()
+        stoppedActivities.add(activityController)
+    }
 
     private fun invokeWithMainLooperUnblock(action: () -> Unit) {
         action()

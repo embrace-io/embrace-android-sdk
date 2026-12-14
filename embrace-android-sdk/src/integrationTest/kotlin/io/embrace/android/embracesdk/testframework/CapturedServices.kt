@@ -15,6 +15,7 @@ import io.embrace.android.embracesdk.internal.otel.config.OtelSdkConfig
 import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkWrapper
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
+import io.embrace.android.embracesdk.internal.session.lifecycle.LifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
@@ -40,6 +41,7 @@ internal class CapturedServices(
     lateinit var payloadStorageService: PayloadStorageService
     lateinit var intakeService: IntakeService
     lateinit var eventBus: EventBus
+    lateinit var lifecycleTracker: LifecycleTracker
     lateinit var persistedSdkStateStore: Lazy<PersistedSdkStateStore>
     lateinit var networkCaptureRuleStore: Lazy<NetworkCaptureRuleStore>
     var threadBlockageService: ThreadBlockageService? = null

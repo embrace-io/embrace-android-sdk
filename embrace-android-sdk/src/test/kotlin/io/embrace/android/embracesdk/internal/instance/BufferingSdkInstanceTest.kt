@@ -535,14 +535,19 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
-    fun `user session event listener removal is forwarded only after draining`() {
-        val listener = UserSessionEventListener {}
-        instance.removeUserSessionEventListener(listener)
-        instance.drainUserSessionListeners(target)
+    fun `user session event listener removals are buffered in order with adds and replayed when drained`() {
+        val added = UserSessionListener {}
+        val removed = UserSessionEventListener {}
+        instance.removeUserSessionEventListener(removed)
+        instance.addUserSessionListener(added)
+        instance.removeUserSessionEventListener(removed)
         assertTrue(target.calls.isEmpty())
 
-        instance.removeUserSessionEventListener(listener)
-        assertEquals(listOf<Any>("remove_event_listener" to listener), target.calls)
+        instance.drainUserSessionListeners(target)
+        assertEquals(listOf<Any>("remove_event_listener" to removed, "add_listener" to added), target.calls)
+
+        instance.removeUserSessionEventListener(removed)
+        assertEquals("remove_event_listener" to removed, target.calls.last())
     }
 
     @Test

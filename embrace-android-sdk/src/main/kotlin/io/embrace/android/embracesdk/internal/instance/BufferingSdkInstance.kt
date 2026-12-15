@@ -56,7 +56,7 @@ internal class BufferingSdkInstance(
 
     private val completedSpanCalls = CallBuffer<TracingApi, CompletedSpanCall>()
     private val experimentCalls = CallBuffer<ExperimentApi, ExperimentApiCall>()
-    private val userSessionListeners = CallBuffer<UserSessionApi, UserSessionListener>()
+    private val userSessionListeners = CallBuffer<UserSessionApi, UserSessionListenerCall>()
     private val userIdentifierCalls = CallBuffer<UserApi, UserIdentifierCall>()
 
     @Volatile
@@ -90,8 +90,13 @@ internal class BufferingSdkInstance(
     }
 
     fun drainUserSessionListeners(target: UserSessionApi) {
-        userSessionListeners.drain(target) { listeners ->
-            errorHandler.guardSdkCodeEach(SdkErrorType.PublicApiFail, listeners) { target.addUserSessionListener(it) }
+        userSessionListeners.drain(target) { calls ->
+            errorHandler.guardSdkCodeEach(SdkErrorType.PublicApiFail, calls) { call ->
+                when (call) {
+                    is UserSessionListenerCall.Add -> target.addUserSessionListener(call.listener)
+                    is UserSessionListenerCall.RemoveEvent -> target.removeUserSessionEventListener(call.listener)
+                }
+            }
         }
     }
 
@@ -155,19 +160,24 @@ internal class BufferingSdkInstance(
     @Deprecated("Register in Embrace.start(context) { userSession { addListener(listener) } } instead.")
     override fun addUserSessionListener(listener: UserSessionListener) {
         userSessionListeners.submit(
-            buffer = { listeners ->
-                if (listener !in listeners) {
-                    listeners.add(listener)
+            buffer = { calls ->
+                val call = UserSessionListenerCall.Add(listener)
+                if (call !in calls) {
+                    calls.add(call)
                 }
             },
             forward = { it.addUserSessionListener(listener) },
         )
     }
 
-    // only deprecated listeners can be buffered, as there is no non-deprecated add on UserSessionApi
     override fun removeUserSessionEventListener(listener: UserSessionEventListener) {
         userSessionListeners.submit(
-            buffer = {},
+            buffer = { calls ->
+                val call = UserSessionListenerCall.RemoveEvent(listener)
+                if (call !in calls) {
+                    calls.add(call)
+                }
+            },
             forward = { it.removeUserSessionEventListener(listener) },
         )
     }
@@ -175,7 +185,7 @@ internal class BufferingSdkInstance(
     @Deprecated("Use removeUserSessionEventListener() with a UserSessionEventListener instead.")
     override fun removeUserSessionListener(listener: UserSessionListener) {
         userSessionListeners.submit(
-            buffer = { listeners -> listeners.remove(listener) },
+            buffer = { calls -> calls.remove(UserSessionListenerCall.Add(listener)) },
             forward = { it.removeUserSessionListener(listener) },
         )
     }
@@ -316,6 +326,12 @@ internal class BufferingSdkInstance(
     }
 
     private class UserIdentifierCall(val value: String?)
+
+    // an event listener removal is replayed after the listeners registered by Embrace.start(), so it can remove one
+    private sealed interface UserSessionListenerCall {
+        data class Add(val listener: UserSessionListener) : UserSessionListenerCall
+        data class RemoveEvent(val listener: UserSessionEventListener) : UserSessionListenerCall
+    }
 
     private class CompletedSpanCall(
         val name: String,

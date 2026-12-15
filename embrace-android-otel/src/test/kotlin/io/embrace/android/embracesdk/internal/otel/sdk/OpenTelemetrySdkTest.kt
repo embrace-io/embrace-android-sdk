@@ -191,6 +191,7 @@ internal class OpenTelemetrySdkTest(
             packageName = "com.test.app",
             systemInfo = systemInfo,
             uuidSource = TestUuidSource(),
+            errorHandler = FakeErrorHandler(),
             externalExportDispatcher = immediateExportDispatcher(),
         )
         spanExporter = FakeSpanExporter()

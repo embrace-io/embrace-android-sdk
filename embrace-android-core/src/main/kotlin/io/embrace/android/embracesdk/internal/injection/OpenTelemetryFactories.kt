@@ -47,6 +47,7 @@ fun createOtelSdkConfig(
     userIdProvider = userIdProvider,
     eventMetadataProvider = eventMetadataProvider,
     processIdentifierProvider = IdGenerator.Companion::generateLaunchInstanceId,
+    errorHandler = errorHandler,
     externalExportDispatcher = ExternalExportDispatcher(errorHandler),
     externalConfig = externalOtelConfig,
 )

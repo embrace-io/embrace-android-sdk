@@ -1,6 +1,9 @@
 package io.embrace.android.embracesdk.internal.otel.config
 
 import io.embrace.android.embracesdk.internal.SystemInfo
+import io.embrace.android.embracesdk.internal.logging.ErrorHandler
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.DefaultLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.EmbraceLogRecordProcessor
@@ -8,7 +11,7 @@ import io.embrace.android.embracesdk.internal.otel.logs.LogSink
 import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilteringLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilteringLogRecordProcessor
 import io.embrace.android.embracesdk.internal.otel.sdk.IdGenerator
-import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttributes
+import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
 import io.embrace.android.embracesdk.internal.otel.spans.DefaultSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
@@ -35,6 +38,7 @@ class OtelSdkConfig(
     val packageName: String,
     private val systemInfo: SystemInfo,
     private val uuidSource: UuidSource,
+    private val errorHandler: ErrorHandler,
     private val sessionIdsProvider: () -> SessionIdsProvider? = { null },
     private val userIdProvider: () -> String? = { null },
     private val eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
@@ -58,7 +62,10 @@ class OtelSdkConfig(
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_NAME, sdkName)
             setStringAttribute(TelemetryAttributes.TELEMETRY_DISTRO_VERSION, sdkVersion)
 
-            setTypedAttributes(externalConfig.getResourceAttributes())
+            val attrs = externalConfig.getResourceAttributes().entries
+            errorHandler.guardSdkCodeEach(SdkErrorType.OtelResourceAttributeFail, attrs) { (key, value) ->
+                setTypedAttribute(key, value)
+            }
         }
 
     /**

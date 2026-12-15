@@ -809,6 +809,7 @@ internal class SpanServiceImplTest(
             packageName = "com.test.app",
             systemInfo = SystemInfo(),
             uuidSource = TestUuidSource(),
+            errorHandler = FakeErrorHandler(),
             sessionIdsProvider = { FakeSessionIdsProvider(userSessionId = "fake-session-id") },
             processIdentifierProvider = { "fake-pid" },
             externalExportDispatcher = immediateExportDispatcher(),

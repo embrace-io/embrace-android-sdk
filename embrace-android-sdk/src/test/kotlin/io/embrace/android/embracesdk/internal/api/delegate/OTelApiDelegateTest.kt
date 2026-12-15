@@ -43,6 +43,7 @@ internal class OTelApiDelegateTest(
             packageName = "com.test.app",
             systemInfo = SystemInfo(),
             uuidSource = TestUuidSource(),
+            errorHandler = FakeErrorHandler(),
             externalExportDispatcher = ExternalExportDispatcher(FakeErrorHandler()),
         )
         otelSdkWrapper = OtelSdkWrapper(

@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.SystemInfo
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
@@ -21,6 +22,7 @@ import io.opentelemetry.kotlin.semconv.OsAttributes
 import io.opentelemetry.kotlin.semconv.ServiceAttributes
 import io.opentelemetry.kotlin.semconv.TelemetryAttributes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 internal class OtelSdkConfigTest {
@@ -46,6 +48,7 @@ internal class OtelSdkConfigTest {
             packageName = "com.test.app",
             systemInfo = systemInfo,
             uuidSource = TestUuidSource(),
+            errorHandler = FakeErrorHandler(),
             externalExportDispatcher = immediateExportDispatcher(),
         )
 
@@ -65,6 +68,22 @@ internal class OtelSdkConfigTest {
             DeviceAttributes.DEVICE_MODEL_NAME to systemInfo.deviceModel,
         ).mapKeys { it.key }
         assertEquals(expected, attrs)
+    }
+
+    @Test
+    fun `resource attribute that throws is dropped and tracked`() {
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        val configuration = config(
+            ExternalOtelConfig().apply {
+                setResourceAttribute("bad", ThrowingToString())
+                setResourceAttribute("good", "value")
+            },
+            errorHandler,
+        )
+        val attrs = FakeAttributesMutator().apply(configuration.resourceAction).attributes
+        assertEquals("value", attrs["good"])
+        assertFalse(attrs.containsKey("bad"))
+        assertEquals(SdkErrorType.OtelResourceAttributeFail.toString(), errorHandler.sdkErrorMessages.single().msg)
     }
 
     @Test
@@ -110,7 +129,10 @@ internal class OtelSdkConfigTest {
         assertEquals(1, logProcessor.shutdownCount)
     }
 
-    private fun config(externalConfig: ExternalOtelConfig) = OtelSdkConfig(
+    private fun config(
+        externalConfig: ExternalOtelConfig,
+        errorHandler: FakeErrorHandler = FakeErrorHandler(),
+    ) = OtelSdkConfig(
         spanRepository = SpanRepository(FakeErrorHandler()),
         logSink = LogSinkImpl(FakeErrorHandler()),
         sdkName = "sdk",
@@ -119,7 +141,12 @@ internal class OtelSdkConfigTest {
         packageName = "com.test.app",
         systemInfo = SystemInfo(),
         uuidSource = TestUuidSource(),
+        errorHandler = errorHandler,
         externalExportDispatcher = immediateExportDispatcher(),
         externalConfig = externalConfig,
     )
+
+    private class ThrowingToString {
+        override fun toString(): String = error("boom")
+    }
 }

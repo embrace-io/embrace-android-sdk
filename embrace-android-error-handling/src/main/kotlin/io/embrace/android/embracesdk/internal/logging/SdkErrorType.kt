@@ -70,6 +70,7 @@ sealed class SdkErrorType(private val severity: Severity) {
     object OtelSdkLoadFail : SdkErrorType(Severity.Error)
     object OtelExternalExportFail : SdkErrorType(Severity.Error)
     object OtelProcessorFail : SdkErrorType(Severity.Error)
+    object OtelResourceAttributeFail : SdkErrorType(Severity.Error)
     object SpanOperationFail : SdkErrorType(Severity.Error)
     object EventBusHandlerFail : SdkErrorType(Severity.Error)
     object EventBusEmitFail : SdkErrorType(Severity.Error)

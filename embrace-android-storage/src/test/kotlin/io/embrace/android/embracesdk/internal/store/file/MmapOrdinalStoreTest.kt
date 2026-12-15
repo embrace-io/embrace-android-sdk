@@ -57,6 +57,15 @@ class MmapOrdinalStoreTest {
     }
 
     @Test
+    fun `stage rejects user session`() {
+        val staged = File(tempFolder.root, "ordinals.bin.staged.tmp")
+        assertThrows(IllegalArgumentException::class.java) {
+            MmapOrdinalStore.stage(FileSystem.SYSTEM, staged.toOkioPath(), mapOf(Ordinal.UserSession to 5), errorHandler)
+        }
+        assertFalse(staged.exists())
+    }
+
+    @Test
     fun `create then open round trips initial values`() {
         val store = createAndOpen(mapOf(Ordinal.Session to 5, Ordinal.Crash to 2, Ordinal.AppVersionStartup to 3))
         assertEquals(listOf(file.name), tempFolder.root.list()?.toList())
@@ -168,6 +177,29 @@ class MmapOrdinalStoreTest {
         assertEquals(9, store.incrementAndGet(Ordinal.NativeCrash))
         assertEquals(1, store.incrementAndGet(Ordinal.SessionPart))
         assertArrayEquals(ordinalFile(10, 9, -1, -1, 1, -1), file.readBytes())
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `a file cut off inside the header opens with every ordinal unset`() {
+        file.writeBytes(ordinalFile(5, 5, 5, 5, 5, 5).copyOf(2))
+        val store = reopen()
+        Ordinal.entries.filter { it != Ordinal.UserSession }.forEach {
+            assertEquals(1, store.incrementAndGet(it))
+        }
+        assertEquals(LENGTH, file.length())
+    }
+
+    @Test
+    fun `a file cut off in the middle of a slot keeps the whole slots before it`() {
+        // magic, Crash = 7, NativeCrash = 8, then two of AeiCrash's four bytes
+        file.writeBytes(ordinalFile(7, 8, 9, 5, 5, 5).copyOf(4 + 2 * 4 + 2))
+        val store = reopen()
+        assertEquals(8, store.incrementAndGet(Ordinal.Crash))
+        assertEquals(9, store.incrementAndGet(Ordinal.NativeCrash))
+        assertEquals(1, store.incrementAndGet(Ordinal.Session))
+        assertEquals(1, store.incrementAndGet(Ordinal.SessionPart))
+        assertEquals(LENGTH, file.length())
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 

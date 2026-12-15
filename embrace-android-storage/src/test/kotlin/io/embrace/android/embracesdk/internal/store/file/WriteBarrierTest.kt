@@ -29,4 +29,17 @@ internal class WriteBarrierTest {
         assertThrows(IllegalStateException::class.java) { barrier.open() }
         assertEquals(listOf("b"), ran)
     }
+
+    @Test
+    fun `the first of several failures is rethrown after every write ran`() {
+        val barrier = WriteBarrier()
+        barrier.runWhenOpen { throw IllegalStateException("first") }
+        barrier.runWhenOpen { ran.add("b") }
+        barrier.runWhenOpen { throw IllegalArgumentException("second") }
+        barrier.runWhenOpen { ran.add("d") }
+
+        val thrown = assertThrows(IllegalStateException::class.java) { barrier.open() }
+        assertEquals("first", thrown.message)
+        assertEquals(listOf("b", "d"), ran)
+    }
 }

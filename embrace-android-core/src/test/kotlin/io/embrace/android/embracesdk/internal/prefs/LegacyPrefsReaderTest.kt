@@ -166,6 +166,19 @@ internal class LegacyPrefsReaderTest {
     }
 
     @Test
+    fun `ordinals outside the usual range and an empty network capture rule id are read as is`() {
+        prefs.seed(
+            *IDENTITY,
+            "io.embrace.crashnumber" to -2,
+            "io.embrace.sessionnumber" to Int.MAX_VALUE,
+            "io.embrace.networkcapturerule" to 3,
+        )
+        val snapshot = readSnapshot()
+        assertEquals(mapOf(Ordinal.Crash to -2, Ordinal.Session to Int.MAX_VALUE), snapshot.ordinals)
+        assertEquals(mapOf("" to 3), snapshot.networkCaptureRemaining)
+    }
+
+    @Test
     fun `a background-only user session keeps its marker`() {
         seedUserSession(userSessionAttrs() + ("emb.is_background_only_part" to "1"))
         assertEquals(USER_SESSION.copy(isBackgroundOnly = true), readSnapshot().persistedSdkState.userSession)

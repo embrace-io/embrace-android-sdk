@@ -287,6 +287,9 @@ internal class MultiFilePersistenceLifecycleParityTest(
                     testRule.setup.getFakedWorkerExecutor(Worker.Background.IoRegWorker)
                 ioRegWorker.blockingMode = true
                 recordSession()
+                // PersistenceWorker's fake executor holds the persisted SDK state's delayed write until drained:
+                // write it now, as a process that lived through the session would have
+                testRule.services.persistedSdkStateStore.value.flush()
                 ioRegWorker.shutdownNow()
             },
             assertAction = {

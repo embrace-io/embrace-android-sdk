@@ -5,8 +5,8 @@ import java.io.IOException
 import java.io.InputStream
 
 /**
- * Reads at most [maxBytes] from [delegate], throwing [IOException] with [message] on any read that
- * finds more.
+ * Reads at most [maxBytes] from [delegate], throwing [LimitExceededException] with [message] on any
+ * read that finds more.
  */
 class BoundedInputStream(
     delegate: InputStream,
@@ -69,6 +69,11 @@ class BoundedInputStream(
             return -1
         }
         exceeded = true
-        throw IOException(message)
+        throw LimitExceededException(message)
     }
+
+    /**
+     * Thrown when the delegate holds more than the cap.
+     */
+    class LimitExceededException(message: String) : IOException(message)
 }

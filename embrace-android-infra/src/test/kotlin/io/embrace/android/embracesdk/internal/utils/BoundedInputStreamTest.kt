@@ -24,7 +24,9 @@ internal class BoundedInputStreamTest {
 
     @Test
     fun `a stream over the cap throws rather than truncating`() {
-        val exc = assertThrows(IOException::class.java) { bounded(ByteArray(11), 10).readBytes() }
+        val exc = assertThrows(BoundedInputStream.LimitExceededException::class.java) {
+            bounded(ByteArray(11), 10).readBytes()
+        }
         assertEquals(MSG, exc.message)
     }
 

@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import okio.FileSystem
 import okio.Path
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -40,6 +41,7 @@ class FilePersistedSdkStateStore(
     private val lock = Any()
     private val writeLock = Any()
     private val writePending = AtomicBoolean(false)
+    private val firstWrite = AtomicBoolean(true)
 
     @Volatile
     private var current: PersistedSdkState? = initial
@@ -67,7 +69,8 @@ class FilePersistedSdkStateStore(
 
     private fun scheduleWrite() {
         if (writePending.compareAndSet(false, true)) {
-            writes.runWhenOpen { worker.submit(::write) }
+            val delayMs = if (firstWrite.getAndSet(false)) 0L else WRITE_DELAY_MS
+            writes.runWhenOpen { worker.schedule<Unit>(::write, delayMs, TimeUnit.MILLISECONDS) }
         }
     }
 
@@ -88,12 +91,14 @@ class FilePersistedSdkStateStore(
 
     companion object {
 
+        const val WRITE_DELAY_MS: Long = 1000L
+
         fun create(fileSystem: FileSystem, path: Path, state: PersistedSdkState) {
             writeFile(fileSystem, path, state.toProto(PersistedSdkStateProto()))
         }
 
         private fun writeFile(fileSystem: FileSystem, path: Path, proto: PersistedSdkStateProto) {
-            fileSystem.writeAtomically(path, sync = false) { PersistedSdkStateCodec.encode(proto, it) }
+            fileSystem.writeAtomically(path) { PersistedSdkStateCodec.encode(proto, it) }
         }
     }
 }

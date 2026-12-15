@@ -770,6 +770,40 @@ internal class SessionPartWriterImplTest {
     }
 
     @Test
+    fun `a writes complete callback that throws is reported and does not escape the worker`() {
+        val writer = createWriter(onWritesComplete = { error("writes complete failed") })
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        writer.endPart()
+        writer.onSessionPartEnded(SESSION_PART_ID)
+        drain()
+
+        assertSdkErrors("SessionPartWritesCompleteFail")
+    }
+
+    @Test
+    fun `a crash cancels the delayed write of a span that stopped while it was armed`() {
+        var delayedWritesAtShutdown: Int? = null
+        val recordingExecutor = ShutdownRecordingExecutor(executor) {
+            delayedWritesAtShutdown = executor.scheduledTasksCount()
+        }
+        val writer = createWriter(worker = BackgroundWorker(recordingExecutor))
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        val span = inFlightSpan("view-load")
+        writer.onSpanSnapshotChanged(span)
+        span.end()
+        writer.onSpanSnapshotChanged(span)
+        writer.onSessionPartEnded(SESSION_PART_ID, crashing = true)
+        writer.onCrash()
+
+        assertEquals(0, delayedWritesAtShutdown)
+        assertNoSdkErrors()
+    }
+
+    @Test
     fun `the first write of a session part is not debounced`() {
         executor.blockingMode = false
         val writer = createWriter()

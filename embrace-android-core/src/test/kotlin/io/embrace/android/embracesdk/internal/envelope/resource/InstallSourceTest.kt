@@ -14,6 +14,7 @@ import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -24,6 +25,8 @@ import org.junit.Test
 internal class InstallSourceTest {
 
     private lateinit var packageManager: PackageManager
+    private val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+    private val executor = BlockingScheduledExecutorService(blockingMode = true)
 
     @Before
     fun setUp() {
@@ -76,7 +79,15 @@ internal class InstallSourceTest {
     fun `package source is not read below API 33`() {
         // the mock throws if packageSource is read
         every { packageManager.getInstallSourceInfo(PACKAGE_NAME) } returns installSourceInfo(PLAY, CHROME, null)
-        assertEquals(InstallSource(PLAY, CHROME, null), read(Build.VERSION_CODES.S_V2))
+        listOf(Build.VERSION_CODES.R, Build.VERSION_CODES.S_V2).forEach {
+            assertEquals(InstallSource(PLAY, CHROME, null), read(it))
+        }
+    }
+
+    @Test
+    fun `empty package names are kept as read`() {
+        every { packageManager.getInstallSourceInfo(PACKAGE_NAME) } returns installSourceInfo("", CHROME, null)
+        assertEquals(InstallSource("", CHROME, null), read(Build.VERSION_CODES.R))
     }
 
     @Suppress("DEPRECATION")
@@ -101,14 +112,51 @@ internal class InstallSourceTest {
     }
 
     @Test
-    fun `a failing read leaves the install source absent and is reported`() {
-        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
-        val executor = BlockingScheduledExecutorService(blockingMode = true)
-        val tracker = InstallSourceTracker(
-            reader = { error("read failed") },
-            backgroundWorker = BackgroundWorker(executor),
-            errorHandler = errorHandler,
+    fun `the install source is absent until the worker reads it`() {
+        val tracker = tracker { SOURCE }
+        var retrieved = 0
+
+        tracker.startAsyncRetrieval { retrieved++ }
+        assertNull(tracker.installSource)
+        assertEquals(0, retrieved)
+
+        executor.runCurrentlyBlocked()
+        assertEquals(SOURCE, tracker.installSource)
+        assertEquals(1, retrieved)
+    }
+
+    @Test
+    fun `a second retrieval reads again and keeps the last source`() {
+        var reads = 0
+        val tracker = tracker { SOURCE.copy(packageSource = ++reads) }
+        var retrieved = 0
+
+        tracker.startAsyncRetrieval { retrieved++ }
+        tracker.startAsyncRetrieval { retrieved++ }
+        executor.runCurrentlyBlocked()
+
+        assertEquals(SOURCE.copy(packageSource = 2), tracker.installSource)
+        assertEquals(2, retrieved)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `a throwing callback keeps the install source and is reported`() {
+        val tracker = tracker { SOURCE }
+
+        tracker.startAsyncRetrieval { error("callback failed") }
+        executor.runCurrentlyBlocked()
+
+        assertEquals(SOURCE, tracker.installSource)
+        assertEquals(
+            SdkErrorType.InstallSourceCaptureFail.toString(),
+            errorHandler.sdkErrorMessages.single().msg,
         )
+    }
+
+    @Test
+    fun `a failing read leaves the install source absent and is reported`() {
+        val tracker = tracker { error("read failed") }
         var retrieved = false
 
         tracker.startAsyncRetrieval { retrieved = true }
@@ -121,6 +169,12 @@ internal class InstallSourceTest {
             errorHandler.sdkErrorMessages.single().msg,
         )
     }
+
+    private fun tracker(reader: () -> InstallSource) = InstallSourceTracker(
+        reader = reader,
+        backgroundWorker = BackgroundWorker(executor),
+        errorHandler = errorHandler,
+    )
 
     private fun read(sdkInt: Int): InstallSource =
         readInstallSource(packageManager, PACKAGE_NAME, VersionChecker { it <= sdkInt })
@@ -142,5 +196,6 @@ internal class InstallSourceTest {
         const val CHROME = "com.android.chrome"
         const val SHELL = "com.android.shell"
         const val APP_DISTRIBUTION = "dev.firebase.appdistribution"
+        val SOURCE = InstallSource(PLAY, null, PackageInstaller.PACKAGE_SOURCE_STORE)
     }
 }

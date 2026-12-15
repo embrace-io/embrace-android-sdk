@@ -340,6 +340,8 @@ internal class SessionOrchestratorImpl(
                 return
             }
 
+            var classificationUnwritten = false
+
             // the user session events this transition queues are handed to the delivery worker once it has finished, so that
             // listeners see the session part and process state it set. The finally hands them over even if it throws, so
             // they aren't held until the next transition
@@ -377,7 +379,7 @@ internal class SessionOrchestratorImpl(
                         startSessionPartCallback = {
                             // the previous session part has fully ended at this point. Transition the user session
                             // before creating the new session part so that the user session is always ready
-                            transitionUserSession(transitionType, endAppState, timestamp)
+                            classificationUnwritten = transitionUserSession(transitionType, endAppState, timestamp)
 
                             // create the next session part span if we should, and update the SDK state to reflect the
                             // transition
@@ -401,6 +403,14 @@ internal class SessionOrchestratorImpl(
                             if (endAppState == ProcessState.Foreground) {
                                 sessionTracker.setProcessStateSummary(newSessionPart.sessionPartId, userSession.userSessionId)
                             }
+                        }
+
+                        // written with the new part's index, so that a process death soon after reaching the foreground leaves
+                        // neither the background-only default nor a part index the next launch would reuse. In the multi-file
+                        // mode it is queued ahead of the part's own files, which share the worker
+                        if (classificationUnwritten) {
+                            classificationUnwritten = false
+                            stateStore.writeSoon()
                         }
                         boundaryDelegate.prepareForNewSessionPart()
                         sessionPartSpanAttrPopulator.populateSessionPartSpanStartAttrs(newSessionPart, userSession)
@@ -439,6 +449,10 @@ internal class SessionOrchestratorImpl(
                 }
             } finally {
                 userSessionEvents.submitPending()
+                // a transition that made no part, or threw before the write above, still writes the classification soon
+                if (classificationUnwritten) {
+                    errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateWriteFail) { stateStore.writeSoon() }
+                }
             }
         }
     }
@@ -607,9 +621,15 @@ internal class SessionOrchestratorImpl(
         }
 
     /**
-     * Decides what to do with the user session at the start of a session-part transition.
+     * Decides what to do with the user session at the start of a session-part transition. Returns whether it classified an
+     * unclassified user session as not background-only, which replaces the background-only default it was persisted with.
      */
-    private fun transitionUserSession(transitionType: TransitionType, endProcessState: ProcessState, timestamp: Long) {
+    private fun transitionUserSession(
+        transitionType: TransitionType,
+        endProcessState: ProcessState,
+        timestamp: Long,
+    ): Boolean {
+        var classifiedNotBackgroundOnly = false
         when {
             // User session does not need to be modified when the part transition is happening due to a crash
             transitionType == TransitionType.Crash -> {}
@@ -649,12 +669,11 @@ internal class SessionOrchestratorImpl(
 
                 // Update the current user session either by modifying the existing one or replacing it with a new one
                 when (val current = currentUserSession()) {
-                    is UserSessionMetadata.Unclassified -> setActiveUserSession(
-                        current.classify(
-                            isBackgroundOnly = endProcessState == ProcessState.Background,
-                            updatedLastActivityMs = timestamp,
-                        ),
-                    )
+                    is UserSessionMetadata.Unclassified -> {
+                        val isBackgroundOnly = endProcessState == ProcessState.Background
+                        setActiveUserSession(current.classify(isBackgroundOnly = isBackgroundOnly, updatedLastActivityMs = timestamp))
+                        classifiedNotBackgroundOnly = !isBackgroundOnly
+                    }
 
                     is UserSessionMetadata.Classified ->
                         if (current.continueUserSession(timestamp, endProcessState)) {
@@ -669,6 +688,7 @@ internal class SessionOrchestratorImpl(
                 scheduleSessionEndTimers(endProcessState)
             }
         }
+        return classifiedNotBackgroundOnly
     }
 
     private fun createUnclassifiedUserSession(startTimeMs: Long): UserSessionMetadata.Unclassified =

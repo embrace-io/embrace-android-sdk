@@ -17,6 +17,12 @@ interface PersistedSdkStateStore {
     fun update(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState
 
     /**
+     * Persists any update that hasn't been written yet without waiting to batch it with later updates, for changes that a
+     * process dying shortly after must not lose. Unlike [flush], it writes in the background.
+     */
+    fun writeSoon()
+
+    /**
      * Persists any update that hasn't been written yet, blocking the calling thread until it is.
      */
     fun flush()

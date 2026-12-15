@@ -70,6 +70,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -1818,11 +1819,75 @@ internal class SessionOrchestratorTest(
         val persisted = checkNotNull(store.state.userSession)
         assertEquals(initialUserSession.userSessionId, persisted.userSessionId)
         assertEquals(true, persisted.isBackgroundOnly)
+        assertEquals(0, store.writeSoonCount)
 
-        // foregrounding within the window rewrites the persisted copy as a regular session
+        // foregrounding within the window rewrites the persisted copy as a regular session, and has it written without
+        // waiting for the batched write, so a process death soon after doesn't leave the background-only default
         clock.tick(1000)
         orchestrator.onForeground()
         assertEquals(false, checkNotNull(store.state.userSession).isBackgroundOnly)
+        assertEquals(1, store.writeSoonCount)
+
+        // later updates of the classified session are batched
+        clock.tick(1000)
+        orchestrator.onBackground()
+        clock.tick(1000)
+        orchestrator.onForeground()
+        assertEquals(1, store.writeSoonCount)
+    }
+
+    @Test
+    fun `the foreground classification is written with the new part index ahead of the part's own files`() {
+        assumeTrue(persistenceMode == PersistenceMode.MultiFile)
+        val backing = FakePersistedSdkStateStore()
+        var written: PersistedSdkState? = null
+        var partFileWritesBefore = -1
+        val recordingStore = object : PersistedSdkStateStore by backing {
+            override fun writeSoon() {
+                written = backing.state
+                partFileWritesBefore = sessionPersistenceExecutor.submitCount
+                backing.writeSoon()
+            }
+        }
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = multiFilePersistenceConfigService(),
+            stateStoreOverride = recordingStore,
+        )
+
+        clock.tick(1000)
+        orchestrator.onForeground()
+
+        with(checkNotNull(checkNotNull(written).userSession)) {
+            assertEquals(false, isBackgroundOnly)
+            assertEquals(activeUserSession().partIndex, partIndex)
+        }
+        assertTrue(sessionPersistenceExecutor.submitCount > partFileWritesBefore)
+    }
+
+    @Test
+    fun `the foreground classification is written soon when the transition throws before writing it`() {
+        val backing = FakePersistedSdkStateStore()
+        var failPartIndexUpdate = false
+        val flakyStore = object : PersistedSdkStateStore by backing {
+            override fun update(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState {
+                val partIndex = backing.state.userSession?.partIndex
+                return backing.update(action).also {
+                    check(!failPartIndexUpdate || it.userSession?.partIndex == partIndex) { "simulated write failure" }
+                }
+            }
+        }
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundEnabledConfigService(),
+            stateStoreOverride = flakyStore,
+        )
+
+        failPartIndexUpdate = true
+        clock.tick(1000)
+        assertThrows(IllegalStateException::class.java) { orchestrator.onForeground() }
+        assertEquals(false, checkNotNull(backing.state.userSession).isBackgroundOnly)
+        assertEquals(1, backing.writeSoonCount)
     }
 
     @Test

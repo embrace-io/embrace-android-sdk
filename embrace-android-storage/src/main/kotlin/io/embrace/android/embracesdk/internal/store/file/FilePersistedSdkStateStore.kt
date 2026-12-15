@@ -19,8 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A [PersistedSdkStateStore] backed by the file at [path], whose parent directory must exist. The file is read on
- * first access. Updates made before the next background write are written together. A missing or unreadable file
- * reads as empty state with a new device ID and install timestamp.
+ * first access. Updates made before the next background write are written together, unless [writeSoon] writes them
+ * first. A missing or unreadable file reads as empty state with a new device ID and install timestamp.
  *
  * Writes aren't fsynced, so they survive the process dying but a power cut can lose the file, device ID included.
  *
@@ -74,6 +74,11 @@ class FilePersistedSdkStateStore(
             val delayMs = if (firstWrite.getAndSet(false)) 0L else WRITE_DELAY_MS
             writes.runWhenOpen { worker.schedule<Unit>(::writeScheduled, delayMs, TimeUnit.MILLISECONDS) }
         }
+    }
+
+    // runs beside any scheduled write, which then finds nothing left to write unless another update came after
+    override fun writeSoon() {
+        writes.runWhenOpen { worker.submit(::write) }
     }
 
     override fun flush() {

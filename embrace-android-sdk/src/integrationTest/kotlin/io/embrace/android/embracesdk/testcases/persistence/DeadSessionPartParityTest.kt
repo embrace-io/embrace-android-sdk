@@ -4,11 +4,17 @@ import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.findEventsOfType
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.getLogOfType
+import io.embrace.android.embracesdk.assertions.getSessionPartId
+import io.embrace.android.embracesdk.assertions.getUserSessionId
+import io.embrace.android.embracesdk.assertions.getUserSessionPartIndex
+import io.embrace.android.embracesdk.assertions.isBackgroundOnlyPart
+import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.config.behavior.DEFAULT_PERIODIC_CACHE_INTERVAL_MS
 import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRemoteConfig
@@ -21,6 +27,7 @@ import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionProperty
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
+import io.embrace.android.embracesdk.internal.store.file.FilePersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testcases.features.createNativeSymbolsForCurrentArch
@@ -31,6 +38,8 @@ import io.embrace.android.embracesdk.testframework.actions.EmbracePayloadAsserti
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -173,6 +182,51 @@ internal class DeadSessionPartParityTest(
     }
 
     @Test
+    fun `a part the process died in soon after reaching the foreground is delivered and continued as a foreground session`() {
+        lateinit var deadPart: SessionIdsSnapshot
+        testRule.runTest(
+            persistedRemoteConfig = remoteConfig(),
+            testCaseAction = {
+                awaitPersistedUserSession()
+                recordSession(endInBackground = false) {
+                    deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+                    testRule.setup.getFakedWorkerExecutor(Worker.Background.PeriodicCacheWorker).runCurrentlyBlocked()
+                }
+                killProcess()
+            },
+            assertAction = {
+                assertEquals(0, getSessionEnvelopes(0).size)
+            },
+        )
+        relaunch(testCaseAction = { recordSession() }) {
+            val foregroundParts = getSessionEnvelopes(2, assertOrdering = false)
+            val resurrected = foregroundParts.single { it.getSessionPartId() == deadPart.sessionPartId }
+            assertFalse(resurrected.isBackgroundOnlyPart())
+            val next = foregroundParts.single { it != resurrected }
+            assertEquals(deadPart.userSessionId, next.getUserSessionId())
+            // the next launch starts in the background, so its background part takes the index after the dead part's
+            // and its foreground part the one after that
+            val deadPartIndex = checkNotNull(resurrected.getUserSessionPartIndex()).toInt()
+            assertEquals((deadPartIndex + 2).toString(), next.getUserSessionPartIndex())
+        }
+    }
+
+    @Test
+    fun `a part the process died in before reaching the foreground is delivered as background-only`() {
+        testRule.runTest(
+            persistedRemoteConfig = remoteConfig(),
+            testCaseAction = {
+                awaitPersistedUserSession()
+                testRule.setup.getFakedWorkerExecutor(Worker.Background.PeriodicCacheWorker).runCurrentlyBlocked()
+                killProcess()
+            },
+        )
+        relaunch {
+            assertTrue(getSessionEnvelopes(1, ProcessState.Background).single().isBackgroundOnlyPart())
+        }
+    }
+
+    @Test
     fun `every part left by processes that died before resurrecting anything is delivered by the next launch`() {
         val deadProcesses = 3
         val deadPartIds = (1..deadProcesses).map { process ->
@@ -234,6 +288,7 @@ internal class DeadSessionPartParityTest(
     private fun relaunch(
         instrumentedConfig: FakeInstrumentedConfig = FakeInstrumentedConfig(),
         setupAction: EmbraceSetupInterface.() -> Unit = {},
+        testCaseAction: EmbraceActionInterface.() -> Unit = {},
         assertAction: EmbracePayloadAssertionInterface.() -> Unit,
     ) {
         testRule.services.networkConnectivityService.close()
@@ -243,7 +298,7 @@ internal class DeadSessionPartParityTest(
             instrumentedConfig = instrumentedConfig,
             persistedRemoteConfig = remoteConfig(),
             setupAction = setupAction,
-            testCaseAction = {},
+            testCaseAction = testCaseAction,
             assertAction = assertAction,
         )
     }
@@ -285,6 +340,24 @@ internal class DeadSessionPartParityTest(
     private fun EmbraceActionInterface.persistAfterOneInterval() {
         clock.tick(WRITE_INTERVAL_MS)
         persistDueWrites()
+    }
+
+    /**
+     * Waits until the user session the SDK started in the background is written, with the background-only value it is
+     * persisted with until classified. A first launch holds state writes until its install state migration finishes,
+     * at a time the test doesn't control, and the write is delayed if the store has already written once.
+     */
+    private fun EmbraceActionInterface.awaitPersistedUserSession() {
+        clock.tick(FilePersistedSdkStateStore.WRITE_DELAY_MS)
+        val worker = testRule.setup.getFakedWorkerExecutor(Worker.Background.PersistenceWorker)
+        waitUntilConditionMet(
+            waitTimeMs = 5_000,
+            dataProvider = {
+                worker.runCurrentlyBlocked()
+                runCatching { testRule.setup.readPersistedSdkStateProto().user_session }.getOrNull()
+            },
+            condition = { it != null },
+        )
     }
 
     private fun persistDueWrites() {

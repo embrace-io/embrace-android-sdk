@@ -107,6 +107,14 @@ internal class SdkApiDispatcher(
         attachmentUrl: String,
     ) = record("log_message") { target.logMessage(message, severity, properties, attachmentId, attachmentUrl) }
 
+    @Deprecated("Use logMessage(message, severity, properties) { setException(throwable) } instead.")
+    override fun logException(
+        throwable: Throwable,
+        severity: Severity,
+        properties: Map<String, Any>,
+        message: String?,
+    ) = record("log_message") { target.logException(throwable, severity, properties, message) }
+
     override fun recordNetworkRequest(
         url: String,
         httpMethod: HttpMethod,

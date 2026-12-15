@@ -124,6 +124,17 @@ internal class SdkApiDispatcherTest {
 
     @Test
     @Suppress("DEPRECATION")
+    fun `logException does not read the throwable message outside the guard`() {
+        val throwable = object : RuntimeException() {
+            override val message: String get() = error("hostile getMessage")
+        }
+        sdk.logException(throwable)
+        assertEquals(listOf("logException/4"), calls)
+        assertEquals(listOf("log_message"), telemetryService.apiCalls)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
     fun `deprecated child span overloads reach the target through the action overload`() {
         val activity = Activity()
         sdk.addLoadTraceChildSpan(activity, "span", 1, 2)

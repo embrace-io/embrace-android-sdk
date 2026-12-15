@@ -31,9 +31,23 @@ internal class PowerSaveModeReceiver(
     override fun onReceive(context: Context, intent: Intent) {
         runCatching {
             if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
-                backgroundWorker.submit {
-                    runCatching {
-                        powerSaveModeSourceProvider()?.isPowerSaveMode()?.let(callback)
+                readPowerSaveMode()
+            }
+        }
+    }
+
+    /**
+     * Reads the power save mode on the background worker and passes it to the callback, unless [unregister] has run by then.
+     */
+    fun readPowerSaveMode() {
+        backgroundWorker.submit {
+            runCatching {
+                // read outside the lock, as it is a binder call
+                powerSaveModeSourceProvider()?.isPowerSaveMode()?.let { powerSaveMode ->
+                    synchronized(lock) {
+                        if (!closed) {
+                            callback(powerSaveMode)
+                        }
                     }
                 }
             }

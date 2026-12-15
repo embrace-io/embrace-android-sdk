@@ -67,6 +67,38 @@ internal class PersistedConfigTest {
     }
 
     @Test
+    fun `persisted remote change between launches flips selection on next launch`() {
+        val storageDir = temporaryFolder.newFolder()
+        val firstLaunch = createPersistedConfig(
+            persisted = RemoteConfig(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 0f)),
+            localEnabled = true,
+            storageDir = storageDir,
+        )
+        assertFalse(firstLaunch.otelBehavior.shouldUseKotlinSdk())
+
+        val nextLaunch = createPersistedConfig(
+            persisted = RemoteConfig(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 100f)),
+            localEnabled = false,
+            storageDir = storageDir,
+        )
+        assertTrue(nextLaunch.otelBehavior.shouldUseKotlinSdk())
+    }
+
+    @Test
+    fun `kotlin sdk falls back to local flag when persisted config is unusable`() {
+        val corruptDir = temporaryFolder.newFolder()
+        File(corruptDir, PersistedConfig.CONFIG_RESPONSE_FILE_NAME).writeText("{not valid json")
+        assertTrue(createPersistedConfig(localEnabled = true, storageDir = corruptDir).otelBehavior.shouldUseKotlinSdk())
+
+        val noAppId = createPersistedConfig(
+            persisted = RemoteConfig(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = 0f)),
+            localEnabled = true,
+            appId = null,
+        )
+        assertTrue(noAppId.otelBehavior.shouldUseKotlinSdk())
+    }
+
+    @Test
     fun `device id sourced from state store when not co-cached`() {
         val store =
             FakePersistedSdkStateStore(PersistedSdkState(deviceId = "persisted-device-id", installTimestampMs = 0L))

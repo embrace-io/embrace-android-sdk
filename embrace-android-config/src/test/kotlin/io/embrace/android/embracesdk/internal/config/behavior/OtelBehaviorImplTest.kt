@@ -1,5 +1,7 @@
 package io.embrace.android.embracesdk.internal.config.behavior
 
+import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
+import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.createOtelBehavior
 import io.embrace.android.embracesdk.internal.config.behavior.OtelBehavior.Companion.DEFAULT_MAX_SPAN_EVENTS_PER_SESSION_PART
 import io.embrace.android.embracesdk.internal.config.remote.DataRemoteConfig
@@ -36,6 +38,27 @@ internal class OtelBehaviorImplTest {
         with(createOtelBehavior(remoteCfg = RemoteConfig(dataConfig = DataRemoteConfig(maxSpanEventsPerSessionPart = 25)))) {
             assertEquals(25, getMaxSpanEventsPerSessionPart())
         }
+    }
+
+    @Test
+    fun `partial rollout is decided by device id alone and is monotonic`() {
+        listOf(DEVICE_LOWEST, DEVICE_HIGHEST).forEach { deviceId ->
+            val decisions = (1..99).map { pct ->
+                val localTrue = rolloutBehavior(localEnabled = true, pct = pct.toFloat(), deviceId = deviceId).shouldUseKotlinSdk()
+                val localFalse = rolloutBehavior(localEnabled = false, pct = pct.toFloat(), deviceId = deviceId).shouldUseKotlinSdk()
+                assertEquals("local flag changed the remote decision at $pct%", localTrue, localFalse)
+                localTrue
+            }
+            assertEquals("not monotonic for $deviceId", decisions.sorted(), decisions)
+        }
+        assertTrue(rolloutBehavior(localEnabled = false, pct = 1f, deviceId = DEVICE_LOWEST).shouldUseKotlinSdk())
+        assertFalse(rolloutBehavior(localEnabled = true, pct = 99f, deviceId = DEVICE_HIGHEST).shouldUseKotlinSdk())
+    }
+
+    @Test
+    fun `device id that cannot be normalized is outside partial rollouts but inside a full one`() {
+        assertFalse(rolloutBehavior(localEnabled = true, pct = 99f, deviceId = "").shouldUseKotlinSdk())
+        assertTrue(rolloutBehavior(localEnabled = false, pct = 100f, deviceId = "").shouldUseKotlinSdk())
     }
 
     @Test
@@ -141,5 +164,17 @@ internal class OtelBehaviorImplTest {
                 assertEquals(interval, getPeriodicCacheIntervalMs())
             }
         }
+    }
+
+    private fun rolloutBehavior(localEnabled: Boolean, pct: Float, deviceId: String) = OtelBehaviorImpl(
+        thresholdCheck = BehaviorThresholdCheck { deviceId },
+        local = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(otelKotlinSdkEnabled = localEnabled)),
+        remote = RemoteConfig(otelKotlinSdkConfig = OtelKotlinSdkConfig(pctEnabled = pct)),
+    )
+
+    private companion object {
+        // the last six hex digits pick the rollout bucket
+        const val DEVICE_LOWEST = "07D85B44E4E245F4A30E559BFC000000"
+        const val DEVICE_HIGHEST = "07D85B44E4E245F4A30E559BFCFFFFFF"
     }
 }

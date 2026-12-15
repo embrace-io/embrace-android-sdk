@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeOtelKotlinClock
 import io.embrace.android.embracesdk.fakes.FakeSpanExporter
+import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.fakes.FakeSpanService
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.fakes.TestUuidSource
@@ -22,10 +23,13 @@ import io.opentelemetry.kotlin.context.rootContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -152,6 +156,56 @@ internal class OpenTelemetrySdkTest(
     }
 
     @Test
+    fun `wrapper reports the fallback sdk when the preferred factory is absent`() {
+        val fallback = loadOtelSdkFactories(FakeErrorHandler()).filter { it.isKotlinSdk != otelSdkMode.useKotlinSdk }
+        val wrapper = createSdkWrapper(sdkFactories = fallback)
+        assertEquals(!otelSdkMode.useKotlinSdk, wrapper.useKotlinSdk)
+    }
+
+    @Test
+    fun `concurrent tracer and logger init and span recording succeed`() {
+        val threadCount = 4
+        val pool = Executors.newFixedThreadPool(threadCount)
+        val start = CountDownLatch(1)
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        try {
+            val futures = (0 until threadCount).map { idx ->
+                pool.submit {
+                    start.await()
+                    runCatching {
+                        if (idx % 2 == 0) {
+                            sdk.sdkTracer.startSpan("span-$idx").end()
+                        } else {
+                            sdk.sdkLogger.emit(body = "log-$idx")
+                        }
+                    }.onFailure(failures::add)
+                }
+            }
+            start.countDown()
+            futures.forEach { it.get(5, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdown()
+        }
+        assertTrue("unexpected failures: $failures", failures.isEmpty())
+        assertEquals(setOf("span-0", "span-2"), spanExporter.exportedSpans.map { it.name }.toSet())
+        assertEquals(threadCount / 2, logExporter.exportedLogs.size)
+    }
+
+    @Test
+    fun `throwing customer span processor does not block span export`() {
+        sdk = createSdkWrapper { config ->
+            config.externalConfig.addSpanProcessor(
+                FakeSpanProcessor(
+                    onStartAction = { error("onStart boom") },
+                    onEndAction = { error("onEnd boom") },
+                ),
+            )
+        }
+        sdk.sdkTracer.startSpan("survives").end()
+        assertEquals("survives", spanExporter.exportedSpans.single().name)
+    }
+
+    @Test
     fun `implicit context is confined to the thread that attached it`() {
         // creating the SDK installs its context storage
         createSdkOtelInstance(
@@ -201,14 +255,18 @@ internal class OpenTelemetrySdkTest(
         return configuration
     }
 
-    private fun createSdkWrapper(): OtelSdkWrapper {
-        configuration = createOtelSdkConfig()
+    private fun createSdkWrapper(
+        sdkFactories: List<OtelSdkFactory> = loadOtelSdkFactories(FakeErrorHandler()),
+        configure: (OtelSdkConfig) -> Unit = {},
+    ): OtelSdkWrapper {
+        configuration = createOtelSdkConfig().apply(configure)
         return OtelSdkWrapper(
             otelClock = FakeOtelKotlinClock(FakeClock()),
             configuration = configuration,
             spanServiceProvider = ::FakeSpanService,
             errorHandler = FakeErrorHandler(),
             useKotlinSdk = otelSdkMode.useKotlinSdk,
+            sdkFactories = sdkFactories,
         )
     }
 }

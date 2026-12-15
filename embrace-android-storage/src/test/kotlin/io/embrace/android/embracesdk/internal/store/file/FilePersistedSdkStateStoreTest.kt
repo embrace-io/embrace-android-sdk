@@ -131,6 +131,49 @@ internal class FilePersistedSdkStateStoreTest {
     }
 
     @Test
+    fun `flush writes an update whose background write failed`() {
+        val store = createStore()
+        store.snapshot()
+        executor.runCurrentlyBlocked()
+
+        failWrites = true
+        store.update { userId = "retried" }
+        runWrites()
+        failWrites = false
+        assertEquals("PersistedSdkStateWriteFail", errorHandler.sdkErrorMessages.single().msg)
+
+        store.flush()
+        assertEquals(2, writes)
+        assertEquals("retried", createStore(uuid = "other").snapshot().userId)
+    }
+
+    @Test
+    fun `flush writes an identity whose first write failed`() {
+        failWrites = true
+        val store = createStore()
+        val state = store.snapshot()
+        executor.runCurrentlyBlocked()
+        failWrites = false
+
+        store.flush()
+        assertEquals(state.deviceId, createStore(uuid = "other").snapshot().deviceId)
+    }
+
+    @Test
+    fun `an update after a failed write is written in the background`() {
+        val store = createStore()
+        failWrites = true
+        store.update { userId = "failed" }
+        executor.runCurrentlyBlocked()
+        failWrites = false
+
+        store.update { sessionProperties = mapOf("k" to "v") }
+        runWrites()
+        assertEquals(1, writes)
+        assertEquals(store.snapshot(), createStore(uuid = "other").snapshot())
+    }
+
+    @Test
     fun `flush writes a pending update on the calling thread`() {
         val store = createStore()
         store.update { userId = "flushed" }

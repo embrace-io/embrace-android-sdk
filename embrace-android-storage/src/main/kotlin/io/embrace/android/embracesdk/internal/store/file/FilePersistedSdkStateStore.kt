@@ -40,7 +40,8 @@ class FilePersistedSdkStateStore(
 
     private val lock = Any()
     private val writeLock = Any()
-    private val writePending = AtomicBoolean(false)
+    private val scheduled = AtomicBoolean(false)
+    private val unwritten = AtomicBoolean(false)
     private val firstWrite = AtomicBoolean(true)
 
     @Volatile
@@ -68,9 +69,10 @@ class FilePersistedSdkStateStore(
     }
 
     private fun scheduleWrite() {
-        if (writePending.compareAndSet(false, true)) {
+        unwritten.set(true)
+        if (scheduled.compareAndSet(false, true)) {
             val delayMs = if (firstWrite.getAndSet(false)) 0L else WRITE_DELAY_MS
-            writes.runWhenOpen { worker.schedule<Unit>(::write, delayMs, TimeUnit.MILLISECONDS) }
+            writes.runWhenOpen { worker.schedule<Unit>(::writeScheduled, delayMs, TimeUnit.MILLISECONDS) }
         }
     }
 
@@ -80,11 +82,20 @@ class FilePersistedSdkStateStore(
         }
     }
 
+    private fun writeScheduled() {
+        scheduled.set(false)
+        write()
+    }
+
     private fun write() = synchronized(writeLock) {
         // a flush may have written this update already
-        if (writePending.getAndSet(false)) {
-            errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateWriteFail) {
+        if (unwritten.getAndSet(false)) {
+            val written = errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateWriteFail, false) {
                 writeFile(fileSystem, path, synchronized(lock) { snapshot().toProto(base) })
+                true
+            }
+            if (!written) {
+                unwritten.set(true)
             }
         }
     }

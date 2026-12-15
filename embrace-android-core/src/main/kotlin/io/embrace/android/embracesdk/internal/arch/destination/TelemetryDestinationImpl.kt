@@ -12,6 +12,9 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.logging.ErrorHandler
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
@@ -34,6 +37,7 @@ class TelemetryDestinationImpl(
     private val spanService: SpanService,
     private val loggerSupplier: Provider<Logger>,
     private val currentSessionPartSpan: CurrentSessionPartSpan,
+    private val errorHandler: ErrorHandler,
 ) : TelemetryDestination {
 
     override var sessionUpdateAction: (() -> Unit)? = null
@@ -66,7 +70,7 @@ class TelemetryDestinationImpl(
 
             with(schemaType) {
                 setStringAttribute(telemetryType.key, telemetryType.value)
-                attributes().forEach {
+                errorHandler.guardSdkCodeEach(SdkErrorType.SafeDataCaptureFail, attributes().entries) {
                     setTypedAttribute(it.key, it.value)
                 }
             }

@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.instance
 
 import android.content.Context
+import io.embrace.android.embracesdk.config.SdkConfig
 import io.embrace.android.embracesdk.fakes.FakeEmbraceInternalInterface
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
@@ -29,6 +30,7 @@ internal class SdkStateHolderTest {
     private val failed = FakeInstance(calls, prefix = "failed:")
     private val disabled = FakeInstance(calls, prefix = "disabled:")
     private val recordDeletion: PersistedTelemetryDeletion = { { calls += "deleteTelemetry" } }
+    private val configs = mutableListOf<(SdkConfig.() -> Unit)?>()
 
     @Test
     fun `initial state`() {
@@ -63,6 +65,23 @@ internal class SdkStateHolderTest {
         holder.start(context)
         assertEquals(SdkState.Enabled, holder.state)
         assertEquals(listOf("instantiate", "enable", "onTransition"), calls)
+    }
+
+    @Test
+    fun `start without a config block passes no config to the instance factory`() {
+        val holder = createHolder(FakeInstance(calls))
+        holder.api.start(context)
+        assertEquals(listOf(null), configs)
+    }
+
+    @Test
+    fun `config block of a repeated start is not applied`() {
+        val holder = createHolder(FakeInstance(calls))
+        val first: SdkConfig.() -> Unit = {}
+        holder.api.start(context, first)
+        holder.api.start(context) {}
+        assertEquals(1, configs.size)
+        assertSame(first, configs.single())
     }
 
     @Test
@@ -651,8 +670,9 @@ internal class SdkStateHolderTest {
         persistedTelemetryDeletion: PersistedTelemetryDeletion = recordDeletion,
         instanceFactory: () -> SdkInstance?,
     ) = SdkStateHolder(
-        realSdkInstanceFactory = { _, _ ->
+        realSdkInstanceFactory = { _, config ->
             calls += "instantiate"
+            configs += config
             instanceFactory()
         },
         preStart = buffer,

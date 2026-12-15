@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.fakes.FakeSpanExporter
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.config.ExternalOtelConfig
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import io.embrace.android.embracesdk.session.UserSessionEventListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,6 +61,21 @@ internal class SdkConfigImplTest {
         assertEquals(listOf(logRecordExporter), otelConfig.getLogExporters())
         assertEquals(listOf(logRecordProcessor), otelConfig.getLogRecordProcessors())
         assertEquals(mapOf("key" to "value"), otelConfig.getResourceAttributes())
+        assertNoMessages()
+    }
+
+    @Test
+    fun `listeners that are equal but not the same instance are deduplicated`() {
+        data class KeyedListener(val key: String) : UserSessionEventListener {
+            override fun onUserSessionEvent(event: UserSessionEvent) {}
+        }
+        sdkConfig.configure {
+            userSession {
+                addListener(KeyedListener("same"))
+                addListener(KeyedListener("same"))
+            }
+        }
+        assertEquals(listOf(UserSessionEventListenerAdapter(KeyedListener("same"))), sdkConfig.userSessionListeners)
         assertNoMessages()
     }
 

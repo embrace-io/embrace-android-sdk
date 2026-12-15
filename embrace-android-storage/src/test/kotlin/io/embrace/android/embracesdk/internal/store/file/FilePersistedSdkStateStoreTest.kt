@@ -15,6 +15,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 internal class FilePersistedSdkStateStoreTest {
 
@@ -75,6 +78,39 @@ internal class FilePersistedSdkStateStoreTest {
         assertEquals(1, writes)
         assertEquals(state, createStore(uuid = "other").snapshot())
         assertEquals(1, errorHandler.sdkErrorMessages.size)
+    }
+
+    @Test
+    fun `a directory at the state path reads as empty state and tracks the load failure`() {
+        fsRule.fileSystem.createDirectories(path)
+        val store = createStore()
+        assertEquals(PersistedSdkState(deviceId = "device-id", installTimestampMs = 5000L), store.snapshot())
+        assertEquals("PersistedSdkStateLoadFail", errorHandler.sdkErrorMessages.first().msg)
+        executor.runCurrentlyBlocked()
+        assertEquals("b", store.update { userId = "b" }.userId)
+        executor.runCurrentlyBlocked()
+    }
+
+    @Test
+    fun `concurrent updates are all in the state a later launch reads`() {
+        executor.blockingMode = false
+        val store = createStore()
+        val start = CountDownLatch(1)
+        val threads = List(THREADS) { t ->
+            thread {
+                start.await(5, TimeUnit.SECONDS)
+                repeat(UPDATES) { i ->
+                    store.update { sessionProperties = sessionProperties + ("$t-$i" to "v") }
+                }
+            }
+        }
+        start.countDown()
+        threads.forEach { it.join(10_000) }
+        store.flush()
+
+        val expected = (0 until THREADS).flatMap { t -> (0 until UPDATES).map { i -> "$t-$i" } }.toSet()
+        assertEquals(expected, store.snapshot().sessionProperties.keys)
+        assertEquals(expected, createStore(uuid = "other").snapshot().sessionProperties.keys)
     }
 
     @Test
@@ -169,4 +205,9 @@ internal class FilePersistedSdkStateStoreTest {
         initial = initial,
         writes = barrier,
     )
+
+    private companion object {
+        const val THREADS = 4
+        const val UPDATES = 50
+    }
 }

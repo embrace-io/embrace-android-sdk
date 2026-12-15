@@ -106,6 +106,20 @@ internal class EmbraceNetworkRequestDslTest {
     }
 
     @Test
+    fun `only the last completed call is kept`() {
+        val request = buildRequest {
+            completed(200) {
+                bytesSent = BYTES_SENT
+                bytesReceived = BYTES_RECEIVED
+            }
+            completed(500)
+        }
+        assertEquals(500, request.responseCode)
+        assertNull(request.bytesSent)
+        assertNull(request.bytesReceived)
+    }
+
+    @Test
     fun testHttpMethodFromString() {
         assertEquals(HttpMethod.Patch, HttpMethod.fromString("patch"))
         assertEquals(HttpMethod.Get, HttpMethod.fromString("PROPFIND"))

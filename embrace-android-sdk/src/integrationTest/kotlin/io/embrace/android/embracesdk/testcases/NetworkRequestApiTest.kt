@@ -24,6 +24,7 @@ import io.embrace.android.embracesdk.semconv.EmbNetworkRequestAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
+import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.embrace.android.embracesdk.testframework.actions.EmbracePayloadAssertionInterface
 import io.embrace.android.embracesdk.testframework.assertions.assertSessionIds
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
@@ -197,21 +198,25 @@ internal class NetworkRequestApiTest(
 
     @Test
     fun `a request with neither completed nor incomplete is not recorded`() {
-        testRule.runTest(
-            testCaseAction = {
-                recordSession {
-                    clock.tick(5)
-                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
-                        w3cTraceparent = TRACEPARENT
-                    }
-                }
-            },
-            assertAction = {
-                val session = getSingleSessionEnvelope()
-                val spans = session.data.spans?.filter { it.attributes?.findAttributeValue("http.request.method") != null }
-                assertEquals(0, spans?.size ?: 0)
+        assertNoNetworkRequestInSession {
+            embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
+                w3cTraceparent = TRACEPARENT
             }
-        )
+        }
+    }
+
+    @Test
+    fun `a request with an empty url is not recorded`() {
+        assertNoNetworkRequestInSession {
+            embrace.recordNetworkRequest("", HttpMethod.Get, START_TIME, END_TIME) { completed(200) }
+        }
+    }
+
+    @Test
+    fun `a request that ends before it starts is not recorded`() {
+        assertNoNetworkRequestInSession {
+            embrace.recordNetworkRequest(URL, HttpMethod.Get, END_TIME, START_TIME) { completed(200) }
+        }
     }
 
     /**
@@ -553,6 +558,21 @@ internal class NetworkRequestApiTest(
                         },
                     ))
                 }
+            }
+        )
+    }
+
+    private fun assertNoNetworkRequestInSession(action: EmbraceActionInterface.() -> Unit) {
+        testRule.runTest(
+            testCaseAction = {
+                recordSession {
+                    clock.tick(5)
+                    action()
+                }
+            },
+            assertAction = {
+                val spans = getSingleSessionEnvelope().data.spans.orEmpty()
+                assertEquals(0, spans.count { it.attributes?.findAttributeValue(HttpAttributes.HTTP_REQUEST_METHOD) != null })
             }
         )
     }

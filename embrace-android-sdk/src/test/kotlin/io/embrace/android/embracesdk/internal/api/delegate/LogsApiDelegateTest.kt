@@ -76,6 +76,30 @@ internal class LogsApiDelegateTest {
     }
 
     @Test
+    fun `logMessage with an exception that has a null message and a cause`() {
+        delegate.logMessage("msg", Severity.Error) { setException(IllegalStateException(null, RuntimeException("cause"))) }
+        val log = logService.loggedMessages.single()
+        assertEquals("IllegalStateException", log.attributes[ExceptionAttributes.EXCEPTION_TYPE])
+        assertEquals("", log.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertNotNull(log.attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
+    }
+
+    @Test
+    fun `logMessage with an empty custom stacktrace`() {
+        delegate.logMessage("msg", Severity.Error) { setCustomStacktrace(emptyArray()) }
+        val log = logService.loggedMessages.single()
+        assertEquals("handled", log.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+    }
+
+    @Test
+    fun `logMessage with an empty message and an exception`() {
+        delegate.logMessage("", Severity.Error) { setException(IllegalStateException("boom")) }
+        val log = logService.loggedMessages.single()
+        assertEquals("", log.message)
+        assertEquals("boom", log.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+    }
+
+    @Test
     fun `logMessage keeps the last of exception or custom stacktrace`() {
         delegate.logMessage("first") {
             setException(IllegalStateException("test"))

@@ -73,6 +73,14 @@ internal class EmbraceNetworkRequestDslTest {
     }
 
     @Test
+    fun `an incomplete request with an empty error type and message still builds`() {
+        val request = buildRequest { incomplete("", "") }
+        assertEquals("", request.errorType)
+        assertEquals("", request.errorMessage)
+        assertNull(request.responseCode)
+    }
+
+    @Test
     fun `a request with neither completed nor incomplete builds nothing`() {
         val dsl = EmbraceNetworkRequestDsl(URL, HttpMethod.Get, START_TIME, END_TIME).apply {
             traceId = TRACE_ID

@@ -285,6 +285,17 @@ internal class SpanServiceImplTest(
     }
 
     @Test
+    fun `blank attribute key is rejected and an empty list value is kept`() {
+        val span = spansService.startSpan(name = "span", internal = false)
+        assertFalse(span.setAttribute(" ", "value"))
+        assertTrue(span.setAttribute("empty", emptyList<String>()))
+        assertTrue(span.end())
+        val completed = spanRepository.completedOtelSpans().single { it.name == "span" }
+        assertEquals("[]", completed.attributes?.findAttributeValue("empty"))
+        assertNull(completed.attributes?.findAttributeValue(" "))
+    }
+
+    @Test
     fun `start a span directly`() {
         spanRepository.flushOtelSpans()
         val parentStartTime = clock.now()

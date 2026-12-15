@@ -47,6 +47,12 @@ internal class SessionPartWriteTrackerTest {
     }
 
     @Test
+    fun `another directory with the same part id is not being written to`() {
+        tracker.markWriting(directory)
+        assertFalse(tracker.isWriting(otherDirectory.copy(sessionPartId = directory.sessionPartId)))
+    }
+
+    @Test
     fun `a completed directory is no longer being written to`() {
         tracker.markWriting(directory)
         tracker.markComplete(directory)

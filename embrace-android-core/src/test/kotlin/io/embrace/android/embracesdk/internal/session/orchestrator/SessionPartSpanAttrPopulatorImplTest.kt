@@ -15,6 +15,7 @@ import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
+import io.opentelemetry.kotlin.semconv.UserAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -178,6 +179,24 @@ internal class SessionPartSpanAttrPopulatorImplTest {
         populator.populateSessionPartSpanStartAttrs(sessionPart = zygote, userSession = null)
 
         assertEquals(experiments, destination.attributes[EmbCommonAttributes.EMB_EXPERIMENTS])
+    }
+
+    @Test
+    fun `user id is added to start attributes when set`() {
+        populator = SessionPartSpanAttrPopulatorImpl(
+            destination = destination,
+            startupDurationProvider = { 0 },
+            appVersionStartupCounterProvider = { 7 },
+            logLimitingService = FakeLogLimitingService(),
+            metadataService = FakeMetadataService(),
+            processIdentifier = PROCESS_ID,
+            experimentRecordsProvider = { null },
+            userIdProvider = { "user-123" },
+        )
+
+        populator.populateSessionPartSpanStartAttrs(sessionPart = zygote, userSession = userSession)
+
+        assertEquals("user-123", destination.attributes[UserAttributes.USER_ID])
     }
 
     @Test

@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
+import io.opentelemetry.kotlin.semconv.UserAttributes
 
 internal class SessionPartSpanAttrPopulatorImpl(
     private val destination: TelemetryDestination,
@@ -23,6 +24,7 @@ internal class SessionPartSpanAttrPopulatorImpl(
     private val metadataService: MetadataService,
     private val processIdentifier: String,
     private val experimentRecordsProvider: () -> String?,
+    private val userIdProvider: () -> String? = { null },
 ) : SessionPartSpanAttrPopulator {
 
     override fun populateSessionPartSpanStartAttrs(sessionPart: SessionPartToken, userSession: UserSessionMetadata?) {
@@ -49,6 +51,9 @@ internal class SessionPartSpanAttrPopulatorImpl(
 
             experimentRecordsProvider()?.let { records ->
                 addSessionPartAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, records)
+            }
+            userIdProvider()?.let { userId ->
+                addSessionPartAttribute(UserAttributes.USER_ID, userId)
             }
         }
     }

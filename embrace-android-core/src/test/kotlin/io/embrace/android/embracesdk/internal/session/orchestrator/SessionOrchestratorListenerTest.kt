@@ -48,10 +48,12 @@ import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.session.UserSessionEvent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 internal class SessionOrchestratorListenerTest {
 
@@ -77,6 +79,7 @@ internal class SessionOrchestratorListenerTest {
     private lateinit var destination: FakeTelemetryDestination
     private var orchestratorStartTimeMs: Long = 0
     private var failNextPartPreparation = false
+    private var onUserSessionCleanup: (() -> Unit)? = null
 
     private val maxDurationMs = TimeUnit.MINUTES.toMillis(10)
     private val inactivityMs = TimeUnit.MINUTES.toMillis(5)
@@ -335,6 +338,52 @@ internal class SessionOrchestratorListenerTest {
     }
 
     @Test
+    fun `a listener running as soon as an event is submitted sees the part the transition created`() {
+        configService = sessionBehaviorConfig()
+        createOrchestrator(ProcessState.Foreground, inlineEventWorker = true)
+        orchestrator.onBackground()
+        clock.tick(maxDurationMs + 1)
+        val partBeforeForeground = checkNotNull(sessionTracker.getActiveSessionPart())
+
+        var partSeenByListener: SessionPartToken? = null
+        var userSessionSeenByListener: UserSessionMetadata? = null
+        orchestrator.addUserSessionListener { event ->
+            if (event is UserSessionEvent.UserSessionActive) {
+                partSeenByListener = sessionTracker.getActiveSessionPart()
+                userSessionSeenByListener = orchestrator.currentUserSession()
+            }
+        }
+        orchestrator.onForeground()
+
+        val seen = checkNotNull(partSeenByListener)
+        assertNotEquals(partBeforeForeground.sessionPartId, seen.sessionPartId)
+        assertEquals(ProcessState.Foreground, seen.processState)
+
+        assertEquals(seen.userSessionPartIndex, checkNotNull(userSessionSeenByListener).partIndex)
+    }
+
+    @Test
+    fun `delivery started on another thread during a transition waits for the transition to finish`() {
+        configService = sessionBehaviorConfig()
+        createOrchestrator(ProcessState.Foreground, inlineEventWorker = true, startDelivering = false)
+
+        val partsSeenByListener = mutableListOf<SessionPartToken?>()
+        orchestrator.addUserSessionListener { partsSeenByListener += sessionTracker.getActiveSessionPart() }
+
+        var deliveryThread: Thread? = null
+        onUserSessionCleanup = {
+            deliveryThread = thread { orchestrator.startDeliveringUserSessionEvents() }.apply { join(200) }
+        }
+        clock.tick(10000)
+        orchestrator.endSessionWithManual()
+        checkNotNull(deliveryThread).join(5_000)
+
+        assertEquals(3, partsSeenByListener.size)
+        val active = checkNotNull(sessionTracker.getActiveSessionPart())
+        assertEquals(List(3) { active.sessionPartId }, partsSeenByListener.map { it?.sessionPartId })
+    }
+
+    @Test
     fun `removed listener receives no further events`() {
         configService = sessionBehaviorConfig()
         createOrchestrator(ProcessState.Foreground)
@@ -443,6 +492,8 @@ internal class SessionOrchestratorListenerTest {
         state: ProcessState,
         ordinalStoreOverride: FakeOrdinalStore? = null,
         stateStoreOverride: PersistedSdkStateStore? = null,
+        inlineEventWorker: Boolean = false,
+        startDelivering: Boolean = true,
     ) {
         store = FakePayloadStore()
         appStateTracker = FakeProcessStateTracker(state)
@@ -464,6 +515,12 @@ internal class SessionOrchestratorListenerTest {
                     error("preparing the session part failed")
                 }
                 propertiesService.prepareForNewSessionPart()
+            }
+
+            override fun cleanupAfterUserSessionEnd() {
+                onUserSessionCleanup?.invoke()
+                onUserSessionCleanup = null
+                propertiesService.cleanupAfterUserSessionEnd()
             }
         }
         userService = FakeUserService()
@@ -521,14 +578,16 @@ internal class SessionOrchestratorListenerTest {
             stateStoreOverride ?: FakePersistedSdkStateStore(),
             errorHandler,
             fakeBackgroundWorker(),
-            BackgroundWorker(userSessionEventExecutor),
+            if (inlineEventWorker) fakeBackgroundWorker() else BackgroundWorker(userSessionEventExecutor),
             TestUuidSource(),
             startupClassifier,
             null,
         ).apply {
             attach()
             start()
-            startDeliveringUserSessionEvents()
+            if (startDelivering) {
+                startDeliveringUserSessionEvents()
+            }
         }
         orchestratorStartTimeMs = clock.now()
         userSessionPropertiesService.addProperty("key", "value", PropertyScope.UserSession)

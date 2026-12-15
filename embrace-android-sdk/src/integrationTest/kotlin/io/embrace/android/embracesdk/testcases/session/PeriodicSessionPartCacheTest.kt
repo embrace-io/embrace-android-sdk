@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
+import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
@@ -68,6 +69,8 @@ internal class PeriodicPartCacheTest(
                         },
                         errorMessageSupplier = { "Timeout waiting for cached session" }
                     )
+                    // resurrection must not take this process's own snapshot for a previous process's
+                    assertEquals(emptyList<StoredTelemetryMetadata>(), cacheStorageService.getUndeliveredPayloads())
                     embrace.addUserSessionProperty("Test", "Passed", PropertyScope.Permanent)
                 }
             },

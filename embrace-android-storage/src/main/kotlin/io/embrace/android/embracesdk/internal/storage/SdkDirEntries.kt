@@ -8,6 +8,7 @@ package io.embrace.android.embracesdk.internal.storage
 
 private const val PAYLOAD_V2_TOKEN = "v2.json"
 private const val PAYLOAD_V2_TOKEN_COUNT = 9
+private val PAYLOAD_PRIORITY_TOKENS = setOf("p1", "p3", "p4", "p5", "p7")
 private const val SESSION_PART_DIR_TOKEN_COUNT = 5
 private const val SESSION_PART_DIR_VERSION_TOKEN = "v1"
 
@@ -28,7 +29,11 @@ private val INSTALL_STATE_FILE_NAMES = setOf(
  */
 internal fun isPayloadEntry(path: List<String>): Boolean {
     val tokens = path.singleOrNull()?.split("_") ?: return false
-    return tokens.last() == PAYLOAD_V2_TOKEN && tokens.size == PAYLOAD_V2_TOKEN_COUNT
+    return tokens.size == PAYLOAD_V2_TOKEN_COUNT &&
+        tokens.last() == PAYLOAD_V2_TOKEN &&
+        tokens[0] in PAYLOAD_PRIORITY_TOKENS &&
+        tokens[1].toLongOrNull() != null &&
+        tokens[4].toBooleanStrictOrNull() != null
 }
 
 /**
@@ -46,5 +51,8 @@ internal fun isInstallStateEntry(path: List<String>): Boolean = path.singleOrNul
 
 private fun isSessionPartDirName(name: String): Boolean {
     val tokens = name.split("_")
-    return tokens.size == SESSION_PART_DIR_TOKEN_COUNT && tokens[0] == SESSION_PART_DIR_VERSION_TOKEN
+    return tokens.size == SESSION_PART_DIR_TOKEN_COUNT &&
+        tokens[0] == SESSION_PART_DIR_VERSION_TOKEN &&
+        tokens[1].toLongOrNull() != null &&
+        tokens[2].isNotEmpty()
 }

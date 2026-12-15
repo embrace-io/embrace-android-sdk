@@ -75,10 +75,10 @@ class ThreadBlockageSampler(
      * Retrieves thread blockage intervals for the current session.
      */
     fun getThreadBlockageIntervals(): List<ThreadBlockageInterval> {
-        val results = intervalSink.get().toMutableList()
         val blockage = currentBlockage.get()
+        val results = intervalSink.get().toMutableList()
 
-        if (blockage != null && currentBlockage.get() === blockage) {
+        if (blockage != null && results.none { it.startTime == blockage.startTime }) {
             results.add(
                 ThreadBlockageInterval(
                     startTime = blockage.startTime,

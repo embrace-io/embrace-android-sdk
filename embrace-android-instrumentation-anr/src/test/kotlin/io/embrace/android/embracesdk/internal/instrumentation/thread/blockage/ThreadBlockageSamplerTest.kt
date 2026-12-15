@@ -10,6 +10,7 @@ import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 private const val BASELINE_MS = 16000000000
@@ -420,6 +421,33 @@ internal class ThreadBlockageSamplerTest {
             "Concurrent access threw: ${exception?.javaClass?.simpleName}: ${exception?.message}",
             exception,
         )
+    }
+
+    @Test
+    fun `concurrent Unblocked and getThreadBlockageIntervals never returns a blockage twice`() {
+        val done = AtomicBoolean(false)
+        val duplicate = AtomicReference<List<ThreadBlockageInterval>?>()
+        val reader = Thread {
+            while (!done.get() && duplicate.get() == null) {
+                val intervals = sampler.getThreadBlockageIntervals()
+                if (intervals.map { it.startTime }.toSet().size != intervals.size) {
+                    duplicate.set(intervals)
+                }
+            }
+        }.apply { start() }
+
+        repeat(20_000) { round ->
+            if (round % 50 == 0) {
+                sampler.onPostSessionChange()
+            }
+            val start = BASELINE_MS + round * 10L
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, start)
+            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, start + 5)
+        }
+        done.set(true)
+        reader.join(TimeUnit.SECONDS.toMillis(5))
+
+        assertNull("Blockage returned twice: ${duplicate.get()}", duplicate.get())
     }
 
     @Test

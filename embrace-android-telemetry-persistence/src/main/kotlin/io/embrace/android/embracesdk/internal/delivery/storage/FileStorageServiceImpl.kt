@@ -14,6 +14,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.util.concurrent.RejectedExecutionException
 
 class FileStorageServiceImpl(
@@ -79,6 +80,9 @@ class FileStorageServiceImpl(
                 // a failed rename is the file system failing, like any other write error
                 StorageOutcome.Failed
             }
+        } catch (_: InterruptedIOException) {
+            Thread.currentThread().interrupt()
+            StorageOutcome.Failed
         } catch (_: IOException) {
             StorageOutcome.Failed
         } finally {

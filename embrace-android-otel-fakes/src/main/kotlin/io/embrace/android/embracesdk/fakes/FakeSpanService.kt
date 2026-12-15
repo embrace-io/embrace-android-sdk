@@ -15,7 +15,8 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
-import io.opentelemetry.kotlin.context.rootContext
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.tracing.Span
 
 class FakeSpanService : SpanService {
 
@@ -35,7 +36,7 @@ class FakeSpanService : SpanService {
         name = name,
         parentContext = (parent as? EmbraceSdkSpan)?.createContext()
             ?: fakeOpenTelemetry(OtelSdkMode.REGULAR).run {
-                parent?.let { rootContext().storeSpanContext(it.toOtelSpanContext()) } ?: rootContext()
+                parent?.let { Span.storeInContext(Context.root(), Span.nonRecording(it.toOtelSpanContext())) } ?: Context.root()
             },
         type = type,
         internal = internal,
@@ -115,7 +116,7 @@ class FakeSpanService : SpanService {
         createdSpans.add(
             FakeEmbraceSdkSpan(
                 name = name,
-                parentContext = rootContext(),
+                parentContext = Context.root(),
                 type = type,
                 internal = internal,
                 private = private,

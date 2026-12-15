@@ -25,7 +25,7 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
-import io.opentelemetry.kotlin.tracing.createSpanContext
+import io.opentelemetry.kotlin.tracing.SpanContext
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -94,7 +94,7 @@ class TelemetryDestinationImpl(
         val parent = parentSpanId?.let(spanService::getSpan)?.takeIf { parentTraceId == null || it.traceId == parentTraceId }
         val remoteParent = if (parent == null && parentTraceId != null && parentSpanId != null) {
             // Marked as sampled so the ParentBased sampler records the span whatever the remote parent's sampling decision
-            createSpanContext(parentTraceId, parentSpanId) {
+            SpanContext.create(parentTraceId, parentSpanId) {
                 isRemote = true
                 isSampled = true
             }.takeIf { it.isValid }

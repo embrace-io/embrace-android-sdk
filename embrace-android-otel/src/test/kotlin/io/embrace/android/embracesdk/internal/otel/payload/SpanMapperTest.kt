@@ -145,6 +145,7 @@ internal class SpanMapperTest {
         override val droppedEventsCount: Int = 0
         override val droppedLinksCount: Int = 0
         override val droppedAttributesCount: Int = 0
+        override val spanType: String? = null
         override val resource: Resource
             get() = throw UnsupportedOperationException()
         override val instrumentationScopeInfo: InstrumentationScopeInfo

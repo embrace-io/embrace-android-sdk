@@ -69,8 +69,9 @@ private class LateBindingTracer(private val resolve: () -> Tracer) : Tracer {
         parentContext: Context?,
         spanKind: SpanKind,
         startTimestamp: Long,
+        spanType: String?,
         action: (SpanCreationAction.() -> Unit)?,
-    ): Span = resolve().startSpan(name, parentContext, spanKind, startTimestamp, action)
+    ): Span = resolve().startSpan(name, parentContext, spanKind, startTimestamp, spanType, action)
 }
 
 private class LateBindingLogger(private val resolve: () -> Logger) : Logger {

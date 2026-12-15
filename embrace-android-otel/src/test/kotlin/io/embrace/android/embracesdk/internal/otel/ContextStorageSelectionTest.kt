@@ -3,9 +3,9 @@ package io.embrace.android.embracesdk.internal.otel
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkFactory
 import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.context.ContextKey
 import io.opentelemetry.kotlin.context.CurrentContextStorage
-import io.opentelemetry.kotlin.context.createContextKey
-import io.opentelemetry.kotlin.context.rootContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,13 +17,13 @@ internal class ContextStorageSelectionTest {
     private val factories = loadOtelSdkFactories(FakeErrorHandler())
     private val kotlinFactory = factories.single(OtelSdkFactory::isKotlinSdk)
     private val javaFactory = factories.single { !it.isKotlinSdk }
-    private val key = createContextKey<String>("test-key")
+    private val key = ContextKey.create<String>("test-key")
 
     @Test
     fun `kotlin factory alone confines context to the attaching thread`() {
         val storage = checkNotNull(selectContextStorage(kotlinFactory, listOf(kotlinFactory)))
 
-        val scope = storage.attach(rootContext().set(key, "value"))
+        val scope = storage.attach(Context.root().set(key, "value"))
         assertEquals("value", storage.current().get(key))
         assertNull(storage.valueOnOtherThread())
 
@@ -35,8 +35,8 @@ internal class ContextStorageSelectionTest {
     fun `kotlin factory alone restores the previous context on detach`() {
         val storage = checkNotNull(selectContextStorage(kotlinFactory, listOf(kotlinFactory)))
 
-        val outer = storage.attach(rootContext().set(key, "outer"))
-        val inner = storage.attach(rootContext().set(key, "inner"))
+        val outer = storage.attach(Context.root().set(key, "outer"))
+        val inner = storage.attach(Context.root().set(key, "inner"))
         assertEquals("inner", storage.current().get(key))
 
         inner.detach()
@@ -49,7 +49,7 @@ internal class ContextStorageSelectionTest {
     fun `kotlin factory with java bundled confines context to the attaching thread`() {
         val storage = checkNotNull(selectContextStorage(kotlinFactory, factories))
 
-        val scope = storage.attach(rootContext().set(key, "value"))
+        val scope = storage.attach(Context.root().set(key, "value"))
         try {
             assertEquals("value", storage.current().get(key))
             assertNull(storage.valueOnOtherThread())

@@ -491,7 +491,7 @@ private class EmbraceSpanImpl(
     }
 
     override fun asNewContext(): Context? = startedSpan.get()?.run {
-        return parentContext.storeSpan(this)
+        return Span.storeInContext(parentContext, this)
     }
 
     override fun asW3cTraceParent(): String? = startedSpan.get()?.spanContext?.run { "00-$traceId-$spanId-01" }
@@ -502,7 +502,7 @@ private class EmbraceSpanImpl(
                 traceId = traceId,
                 spanId = spanId,
                 parentSpanId = parent?.spanContext?.takeIf { it.isValid }?.spanId
-                    ?: parentContext.span.spanContext.takeIf { it.isValid }?.spanId
+                    ?: SpanContext.fromContext(parentContext).takeIf { it.isValid }?.spanId
                     ?: OtelIds.INVALID_SPAN_ID,
                 name = name(),
                 startTimeNanos = spanStartTimeMs.takeIf { it > UNSET_TIME }?.millisToNanos(),

@@ -6,15 +6,14 @@ import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.SpanCreationAction
 import io.opentelemetry.kotlin.tracing.StatusData
-import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
 
 /**
  * Embrace-specific decorator that adds extra logic to OTel Tracing.
  */
 internal class EmbInvalidSpan : Span, SpanCreationAction {
 
-    override val parent: SpanContext = createInvalidSpanContext()
-    override val spanContext: SpanContext = createInvalidSpanContext()
+    override val parent: SpanContext = SpanContext.invalid
+    override val spanContext: SpanContext = SpanContext.invalid
 
     override fun setName(name: String) {}
 

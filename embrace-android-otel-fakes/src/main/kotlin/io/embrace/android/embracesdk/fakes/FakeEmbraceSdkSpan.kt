@@ -30,21 +30,18 @@ import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
-import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.factory.toHexString
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.SpanKind
 import io.opentelemetry.kotlin.tracing.StatusData
-import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
-import io.opentelemetry.kotlin.tracing.createSpanContext
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.random.Random
 
 class FakeEmbraceSdkSpan(
     private val openTelemetry: OpenTelemetry = fakeOpenTelemetry(OtelSdkMode.REGULAR),
     var name: String = "fake-span",
-    var parentContext: Context = rootContext(),
+    var parentContext: Context = Context.root(),
     val type: EmbType = EmbType.Performance.Default,
     val internal: Boolean = false,
     val private: Boolean = internal,
@@ -85,13 +82,13 @@ class FakeEmbraceSdkSpan(
 
     private fun createFakeKotlinSdkSpan(timestampMs: Long): Span = FakeSpan(
         name = name,
-        spanContext = createSpanContext(
+        spanContext = SpanContext.create(
             traceId = parent?.spanContext?.takeIf { it.isValid }?.traceId ?: Random.nextBytes(16).toHexString(),
             spanId = Random.nextBytes(8).toHexString(),
         ),
         startTimestamp = timestampMs.millisToNanos(),
         parent = parentContext.getEmbraceSpan()?.spanContext?.toOtelSpanContext()
-            ?: createInvalidSpanContext()
+            ?: SpanContext.invalid
     )
 
     override fun end(errorCode: ErrorCode?, endTimeMs: Long?): Boolean =
@@ -174,7 +171,7 @@ class FakeEmbraceSdkSpan(
     }
 
     override fun asNewContext(): Context? = sdkSpan?.let {
-        parentContext.storeSpan(it)
+        Span.storeInContext(parentContext, it)
     }
 
     override fun asW3cTraceParent(): String? = sdkSpan?.spanContext?.run { "00-${traceId}-${spanId}-01" }
@@ -244,7 +241,7 @@ class FakeEmbraceSdkSpan(
 
         fun started(
             parent: EmbraceSdkSpan? = null,
-            parentContext: Context = parent?.run { parent.asNewContext() } ?: rootContext(),
+            parentContext: Context = parent?.run { parent.asNewContext() } ?: Context.root(),
             clock: FakeClock = FakeClock(),
         ): FakeEmbraceSdkSpan =
             FakeEmbraceSdkSpan(

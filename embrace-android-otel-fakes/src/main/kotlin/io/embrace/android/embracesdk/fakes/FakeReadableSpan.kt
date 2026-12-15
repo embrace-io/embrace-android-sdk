@@ -38,6 +38,7 @@ class FakeReadableSpan(
     override val instrumentationScopeInfo: InstrumentationScopeInfo get() = liveRead()
     override val isEnded: Boolean get() = liveRead()
     override val droppedAttributesCount: Int get() = liveRead()
+    override val spanType: String? get() = liveRead()
 
     private fun liveRead(): Nothing = throw UnsupportedOperationException("read the live span instead of its snapshot")
 }

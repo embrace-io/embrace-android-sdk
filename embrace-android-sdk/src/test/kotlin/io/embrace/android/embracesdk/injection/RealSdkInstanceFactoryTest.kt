@@ -58,7 +58,6 @@ import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
-import io.opentelemetry.kotlin.context.currentContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -80,6 +79,7 @@ import java.io.File
 import java.util.ServiceLoader
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import io.opentelemetry.kotlin.context.Context as OtelContext
 
 @RunWith(AndroidJUnit4::class)
 internal class RealSdkInstanceFactoryTest {
@@ -172,7 +172,7 @@ internal class RealSdkInstanceFactoryTest {
         val processor = checkNotNull(otelSdkConfig).logRecordProcessor
 
         val log = FakeReadWriteLogRecord()
-        processor.onEmit(log, currentContext())
+        processor.onEmit(log, OtelContext.current())
         assertTrue(log.attributes.containsKey(EmbSessionAttributes.EMB_STATE))
     }
 
@@ -477,7 +477,7 @@ internal class RealSdkInstanceFactoryTest {
 
     private fun emittedLogState(): Any? {
         val log = FakeReadWriteLogRecord()
-        checkNotNull(otelSdkConfig).logRecordProcessor.onEmit(log, currentContext())
+        checkNotNull(otelSdkConfig).logRecordProcessor.onEmit(log, OtelContext.current())
         return log.attributes[EmbSessionAttributes.EMB_STATE]
     }
 

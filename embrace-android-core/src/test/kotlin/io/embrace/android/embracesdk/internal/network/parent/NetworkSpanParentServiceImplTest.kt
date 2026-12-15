@@ -12,7 +12,6 @@ import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.network.NetworkSpanParent
 import io.embrace.android.embracesdk.network.NetworkSpanStartInfo
 import io.embrace.android.embracesdk.semconv.EmbNetworkSpanParentAttributes
-import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import kotlin.concurrent.thread
+import io.opentelemetry.kotlin.tracing.SpanContext as OtelSpanContext
 
 internal class NetworkSpanParentServiceImplTest {
 
@@ -148,7 +148,7 @@ internal class NetworkSpanParentServiceImplTest {
         val context = checkout.spanContext
         val token = service.set(context)
         assertSame(token, service.set(context))
-        val sampled = createSpanContext(context.traceId, context.spanId) { isSampled = true }.toEmbraceSpanContext()
+        val sampled = OtelSpanContext.create(context.traceId, context.spanId) { isSampled = true }.toEmbraceSpanContext()
         assertSame(token, service.set(sampled))
 
         assertTrue(errorHandler.warningMessages.isEmpty())

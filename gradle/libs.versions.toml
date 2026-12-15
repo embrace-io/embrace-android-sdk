@@ -9,7 +9,7 @@ lint = "32.3.1"
 openTelemetryCore = "1.68.0"
 lifecycle = "2.8.7"
 annotation = "1.11.0"
-otelKotlin = "0.11.0"
+otelKotlin = "0.12.0"
 kotlinxCoroutines = "1.10.2"
 kotlinxSerialization = "1.8.1"
 # The Gradle plugin must stay on a release built with Kotlin < 2.1: Gradle 8.0.2 compiles build scripts with Kotlin 1.8,

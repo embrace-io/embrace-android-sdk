@@ -24,7 +24,7 @@ import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.embrace.android.embracesdk.testframework.actions.EmbraceOtelExportAssertionInterface
 import io.opentelemetry.kotlin.OpenTelemetry
-import io.opentelemetry.kotlin.context.rootContext
+import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.getTracer
 import io.opentelemetry.kotlin.logging.Logger
 import io.opentelemetry.kotlin.logging.SeverityNumber
@@ -33,8 +33,8 @@ import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import io.opentelemetry.kotlin.semconv.LogAttributes
 import io.opentelemetry.kotlin.semconv.ServiceAttributes
 import io.opentelemetry.kotlin.semconv.UserAttributes
+import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
-import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -128,7 +128,7 @@ internal class ExternalLoggerTest(
                         expectedBody = "test",
                         expectedObservedTimestamp = observedTime,
                         expectedTimestamp = logTime,
-                        expectedSpanContext = createInvalidSpanContext(),
+                        expectedSpanContext = SpanContext.invalid,
                         expectedSeverityNumber = SeverityNumber.FATAL,
                         expectedSeverityText = "DANG",
                         expectedUserSessionId = userSessionId,
@@ -185,7 +185,7 @@ internal class ExternalLoggerTest(
                     eventName = "my.event",
                     timestamp = logTime,
                     observedTimestamp = observedTime,
-                    context = rootContext().storeSpan(span),
+                    context = Span.storeInContext(Context.root(), span),
                     severityNumber = SeverityNumber.INFO,
                     severityText = "",
                 ) {

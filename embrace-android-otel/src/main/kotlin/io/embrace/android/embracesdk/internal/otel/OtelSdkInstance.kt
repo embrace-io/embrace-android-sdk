@@ -8,7 +8,6 @@ import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.CurrentContextStorage
-import io.opentelemetry.kotlin.context.currentContext
 import io.opentelemetry.kotlin.error.NoopSdkErrorHandler
 import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.init.LoggerProviderConfigDsl
@@ -42,5 +41,5 @@ internal fun selectContextStorage(factory: OtelSdkFactory, sdkFactories: List<Ot
         ?: factory.createDefaultContextStorage()
 
 internal fun OpenTelemetry.getDefaultContext(): Context? {
-    return currentContext().getEmbraceSpan()?.createContext()
+    return Context.current().getEmbraceSpan()?.createContext()
 }

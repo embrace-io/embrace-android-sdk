@@ -118,6 +118,26 @@ internal class BlockedThreadDetectorTest {
     }
 
     @Test
+    fun `blockage spanning stop and start ends with unblocked event`() {
+        detector.start()
+        val blockedAt = BASELINE_MS + 3000
+        clock.setCurrentTime(blockedAt)
+        detector.onMonitorThreadInterval(blockedAt)
+
+        detector.stop()
+        clock.setCurrentTime(blockedAt + 1000)
+        detector.start()
+
+        val recoveredAt = blockedAt + 1100
+        detector.onTargetThreadProcessedMessage(recoveredAt)
+
+        assertEquals(
+            listOf(ThreadBlockageEvent.Blocked to BASELINE_MS, ThreadBlockageEvent.Unblocked to recoveredAt),
+            listener.events.filter { it.first != ThreadBlockageEvent.BlockedInterval },
+        )
+    }
+
+    @Test
     fun `starting monitoring thread twice does not result in multiple recurring tasks`() {
         repeat(2) {
             detector.start()

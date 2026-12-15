@@ -365,6 +365,7 @@ internal fun createRealSdkInstance(
             spanService = spanService.value,
             loggerSupplier = { otelSdkWrapper.value.sdkLogger },
             currentSessionPartSpan = currentSessionPartSpan,
+            errorHandler = errorHandler,
         )
     }
 

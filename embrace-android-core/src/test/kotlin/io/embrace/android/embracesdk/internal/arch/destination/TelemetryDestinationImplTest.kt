@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeClock.Companion.DEFAULT_FAKE_CURRENT_TIME
 import io.embrace.android.embracesdk.fakes.FakeCurrentSessionPartSpan
 import io.embrace.android.embracesdk.fakes.FakeEmbraceSdkSpan
+import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecord
 import io.embrace.android.embracesdk.fakes.FakeOpenTelemetryLogger
 import io.embrace.android.embracesdk.fakes.FakeSpanService
@@ -44,6 +45,7 @@ internal class TelemetryDestinationImplTest {
     private lateinit var spanService: FakeSpanService
     private lateinit var logger: FakeOpenTelemetryLogger
     private lateinit var currentSessionPartSpan: FakeCurrentSessionPartSpan
+    private lateinit var errorHandler: FakeErrorHandler
     private var sessionDataUpdated = false
 
     @Before
@@ -52,6 +54,7 @@ internal class TelemetryDestinationImplTest {
         spanService = FakeSpanService()
         logger = FakeOpenTelemetryLogger()
         currentSessionPartSpan = FakeCurrentSessionPartSpan()
+        errorHandler = FakeErrorHandler(throwOnSdkError = false)
         impl = createDestination()
     }
 
@@ -61,6 +64,7 @@ internal class TelemetryDestinationImplTest {
             spanService = spanService,
             loggerSupplier = { logger },
             currentSessionPartSpan = currentSessionPartSpan,
+            errorHandler = errorHandler,
         ).also {
             it.sessionUpdateAction = { sessionDataUpdated = true }
         }
@@ -104,6 +108,27 @@ internal class TelemetryDestinationImplTest {
         assertEquals(5L, attributes["long"])
         assertEquals(listOf("a", "b"), attributes["list"])
         assertEquals(listOf<Byte>(1, 2), (attributes["bytes"] as ByteArray).toList())
+    }
+
+    @Test
+    fun `log attribute whose toString throws is dropped without losing the log or later attributes`() {
+        val throwing = object : java.io.Serializable {
+            override fun toString(): String = error("boom")
+        }
+        impl.addLog(
+            schemaType = Log(
+                TelemetryAttributes(
+                    customAttributes = mapOf("before" to "a", "bad" to throwing, "after" to "b"),
+                ),
+            ),
+            severity = LogSeverity.Info,
+            message = "test",
+        )
+        val attributes = logger.logs.single().attributes
+        assertEquals("a", attributes["before"])
+        assertEquals("b", attributes["after"])
+        assertFalse(attributes.containsKey("bad"))
+        assertEquals("SafeDataCaptureFail", errorHandler.sdkErrorMessages.single().msg)
     }
 
     private fun FakeLogRecord.assertFakeEvent(

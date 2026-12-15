@@ -119,6 +119,7 @@ internal class TelemetryDestinationHarness(
         spanService = spanService,
         loggerSupplier = { otelSdkWrapper.sdkLogger },
         currentSessionPartSpan = currentSessionPartSpan,
+        errorHandler = initServices.errorHandler,
     )
 
     /**

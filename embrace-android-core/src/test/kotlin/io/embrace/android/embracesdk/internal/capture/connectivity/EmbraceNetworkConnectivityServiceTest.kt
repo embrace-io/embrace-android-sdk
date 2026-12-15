@@ -171,6 +171,22 @@ internal class EmbraceNetworkConnectivityServiceTest {
     }
 
     @Test
+    fun `broadcast queued before close does not notify listeners`() {
+        val executor = BlockingScheduledExecutorService(blockingMode = true)
+        val service = createService(worker = BackgroundWorker(executor))
+        val observed = mutableListOf<ConnectivityStatus>()
+        service.addNetworkConnectivityListener { observed.add(it) }
+        observed.clear()
+
+        networkInfo = { fakeNetworkInfo(true, ConnectivityManager.TYPE_WIFI) }
+        service.onReceive(context, Intent())
+        service.close()
+        executor.runCurrentlyBlocked()
+
+        assertEquals(emptyList<ConnectivityStatus>(), observed)
+    }
+
+    @Test
     fun `connectivity is not read when service is constructed`() {
         var read = false
         EmbraceNetworkConnectivityService(

@@ -43,9 +43,11 @@ internal class EmbraceNetworkConnectivityService(
         backgroundWorker.submit {
             errorHandler.guardSdkCode(SdkErrorType.NetworkStatusCaptureFail) {
                 val connectivityStatus = getCurrentConnectivityStatus()
-                if (lastConnectivityStatus != connectivityStatus) {
-                    lastConnectivityStatus = connectivityStatus
-                    notifyNetworkConnectivityListeners(connectivityStatus)
+                synchronized(lock) {
+                    if (!closed && lastConnectivityStatus != connectivityStatus) {
+                        lastConnectivityStatus = connectivityStatus
+                        notifyNetworkConnectivityListeners(connectivityStatus)
+                    }
                 }
             }
         }
@@ -90,6 +92,7 @@ internal class EmbraceNetworkConnectivityService(
     override fun close() {
         synchronized(lock) {
             closed = true
+            networkConnectivityListeners.clear()
             if (registered) {
                 registered = false
                 errorHandler.guardSdkCode(SdkErrorType.ConnectivityUpdateFailure) {

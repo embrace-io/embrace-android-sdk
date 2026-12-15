@@ -23,11 +23,15 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
+/**
+ * [processIdProvider] returns the running process's id. [getUndeliveredPayloads] leaves out incomplete payloads
+ * stamped with that id, as the real storage does, so in a test that runs the SDK the provider must return that SDK's
+ * process id.
+ */
 class FakePayloadStorageService(
-    processIdentifier: String = UUID.randomUUID().toString(),
+    private val processIdProvider: () -> String = UUID.randomUUID().toString().let { id -> { id } },
     workerExecutor: BlockableExecutorService? = null,
 ) : PayloadStorageService {
-    private val processIdProvider: () -> String = { processIdentifier }
     private val serializer = TestPlatformSerializer()
     private val cachedPayloads = Collections.synchronizedMap(LinkedHashMap<StoredTelemetryMetadata, ByteArray>())
     private val deletedPayloads = CopyOnWriteArrayList<StoredTelemetryMetadata>()
@@ -115,8 +119,10 @@ class FakePayloadStorageService(
     override fun getPayloadsByPriority(): List<StoredTelemetryMetadata> =
         cachedPayloads.filter { it.key.complete }.keys.toList()
 
+    // read through storedPayloadMetadata, which iterates the synchronized map under its lock, since the SDK stores
+    // and deletes on its workers while a test reads
     override fun getUndeliveredPayloads(): List<StoredTelemetryMetadata> =
-        cachedPayloads.filter { !it.key.complete && it.key.processIdentifier != processIdProvider() }.keys.toList()
+        storedPayloadMetadata().filter { !it.complete && it.processIdentifier != processIdProvider() }
 
     fun addPayload(metadata: StoredTelemetryMetadata, data: Envelope<*>) {
         store(metadata) { stream ->

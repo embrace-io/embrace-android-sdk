@@ -109,7 +109,7 @@ internal class EmbraceSetupInterface(
     simulatedSdkInt: Int? = null,
     private val payloadStorageLimit: Int = PayloadStorageServiceImpl.DEFAULT_STORAGE_LIMIT,
 ) {
-    private val processIdentifier: String = uuidSource.createUuid()
+    private val previousProcessIdentifier: String = uuidSource.createUuid()
 
     private val simulatedVersionChecker: VersionChecker? = simulatedSdkInt?.let { sdkInt ->
         VersionChecker { min -> sdkInt >= min }
@@ -123,13 +123,15 @@ internal class EmbraceSetupInterface(
         sharedObjectLoaderTestOverride = it
     }
     val fakeLifecycleOwner: TestLifecycleOwner = TestLifecycleOwner(initialState = Lifecycle.State.INITIALIZED)
+    // keyed to the SDK's process id, not previousProcessIdentifier, so resurrection never takes the SDK's own
+    // snapshots for a previous launch's
     val fakePayloadStorageService = if (fakeStorageLayer) {
-        FakePayloadStorageService(processIdentifier)
+        FakePayloadStorageService(processIdProvider = { services.otelSdkConfig.processIdentifier })
     } else {
         null
     }
     val fakeCacheStorageService = if (fakeStorageLayer) {
-        FakePayloadStorageService(processIdentifier)
+        FakePayloadStorageService(processIdProvider = { services.otelSdkConfig.processIdentifier })
     } else {
         null
     }
@@ -338,7 +340,7 @@ internal class EmbraceSetupInterface(
         sessionPartId: String,
         timestamp: Long = fakeClock.now(),
         uuid: String = "c2610cd1-389f-422a-bfbc-25312c7a599a",
-        processIdentifier: String = this.processIdentifier,
+        processIdentifier: String = previousProcessIdentifier,
     ) {
         val directory = SessionPartDirectory(
             timestamp = timestamp,

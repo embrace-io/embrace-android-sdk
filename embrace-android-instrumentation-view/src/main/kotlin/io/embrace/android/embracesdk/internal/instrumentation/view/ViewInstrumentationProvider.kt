@@ -5,14 +5,14 @@ import io.embrace.android.embracesdk.internal.arch.InstrumentationProvider
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSource
 import io.embrace.android.embracesdk.internal.arch.datasource.DataSourceFactory
 
+/**
+ * Registers [ViewDataSource] whether or not activity capture is on, so that views started through the public API
+ * are always captured.
+ */
 class ViewInstrumentationProvider : InstrumentationProvider {
-    override fun register(args: InstrumentationArgs): DataSourceFactory<DataSource>? {
+    override fun register(args: InstrumentationArgs): DataSourceFactory<DataSource> {
         return {
-            if (args.configService.config.breadcrumb.captureActivities) {
-                ViewDataSource(args)
-            } else {
-                null
-            }
+            ViewDataSource(args = args, captureActivities = args.configService.config.breadcrumb.captureActivities)
         }
     }
 }

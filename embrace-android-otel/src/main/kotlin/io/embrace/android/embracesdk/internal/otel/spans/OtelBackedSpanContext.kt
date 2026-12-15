@@ -83,3 +83,9 @@ private fun io.embrace.android.embracesdk.context.SpanContext.copyToOtelSpanCont
  */
 fun io.embrace.android.embracesdk.context.SpanContext.resolveSpanContext(): io.embrace.android.embracesdk.context.SpanContext? =
     if (this is EmbraceSpan) spanContext.takeIf { it.isValid } else this
+
+/**
+ * True if OTel would drop a link to this context with [attributes]: it is invalid and carries no attributes or trace state.
+ */
+fun io.embrace.android.embracesdk.context.SpanContext.isDroppedAsLink(attributes: Map<String, Any>): Boolean =
+    !isValid && attributes.isEmpty() && traceState.asMap().isEmpty()

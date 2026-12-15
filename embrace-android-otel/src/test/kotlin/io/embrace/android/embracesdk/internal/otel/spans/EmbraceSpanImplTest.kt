@@ -79,6 +79,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import io.opentelemetry.kotlin.tracing.Span as OtelSpan
+import io.opentelemetry.kotlin.tracing.SpanContext as OtelSpanContext
 
 @RunWith(Parameterized::class)
 internal class EmbraceSpanImplTest(
@@ -781,6 +782,33 @@ internal class EmbraceSpanImplTest(
         }
 
         assertFalse(embraceSpan.addLink(FakeEmbraceSdkSpan.stopped()))
+    }
+
+    @Test
+    fun `invalid link without attributes or trace state is rejected without using a slot`() {
+        assertTrue(embraceSpan.start())
+        repeat(dataValidator.otelLimitsConfig.getMaxCustomLinkCount()) {
+            assertFalse(embraceSpan.addLink(invalidEmbraceSpanContext))
+        }
+        assertTrue(embraceSpan.addLink(FakeEmbraceSdkSpan.stopped()))
+        assertEquals(1, embraceSpan.snapshot()?.links?.size)
+    }
+
+    @Test
+    fun `invalid link with attributes is recorded`() {
+        assertTrue(embraceSpan.start())
+        assertTrue(embraceSpan.addLink(invalidEmbraceSpanContext, mapOf("key" to "value")))
+        assertEquals(1, embraceSpan.snapshot()?.links?.size)
+    }
+
+    @Test
+    fun `invalid link with trace state is recorded`() {
+        val invalidWithTraceState = OtelSpanContext.create("0".repeat(32), "0".repeat(16)) {
+            traceState { put("vendor", "value") }
+        }.toEmbraceSpanContext()
+        assertTrue(embraceSpan.start())
+        assertTrue(embraceSpan.addLink(invalidWithTraceState))
+        assertEquals(1, embraceSpan.snapshot()?.links?.size)
     }
 
     @Test

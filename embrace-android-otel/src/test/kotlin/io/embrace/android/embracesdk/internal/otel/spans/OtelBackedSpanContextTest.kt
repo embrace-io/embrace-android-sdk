@@ -123,6 +123,18 @@ internal class OtelBackedSpanContextTest {
         assertEquals(backed.traceId to backed.spanId, caller.traceId to caller.spanId)
     }
 
+    @Test
+    fun `only an invalid context with no attributes or trace state is dropped as a link`() {
+        val invalidWithTraceState = OtelSpanContext.create("0".repeat(32), "0".repeat(16)) {
+            traceState { put("vendor", "value") }
+        }.toEmbraceSpanContext()
+        assertFalse(invalidWithTraceState.isValid)
+        assertTrue(invalidEmbraceSpanContext.isDroppedAsLink(emptyMap()))
+        assertFalse(invalidEmbraceSpanContext.isDroppedAsLink(mapOf("key" to "value")))
+        assertFalse(invalidWithTraceState.isDroppedAsLink(emptyMap()))
+        assertFalse(otel.toEmbraceSpanContext().isDroppedAsLink(emptyMap()))
+    }
+
     private class CustomSpanContext(entries: Map<String, String> = mapOf("vendor" to "value")) : SpanContext {
         override val traceId: String = TRACE_ID
         override val traceIdBytes: ByteArray = OtelSpanContext.create(TRACE_ID, SPAN_ID).traceIdBytes

@@ -30,8 +30,10 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValues
+import io.embrace.android.embracesdk.internal.otel.spans.isDroppedAsLink
 import io.embrace.android.embracesdk.internal.otel.spans.toExceptionEventAttributes
 import io.embrace.android.embracesdk.session.UserSessionEventListener
+import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.SpanDsl
@@ -366,6 +368,9 @@ internal class BufferingSdkInstance(
             linkedSpanContext: io.embrace.android.embracesdk.context.SpanContext,
             attributes: Map<String, Any>,
         ): Boolean {
+            if (linkedSpanContext !is EmbraceSpan && linkedSpanContext.isDroppedAsLink(attributes)) {
+                return false
+            }
             if (links.size >= limits.getMaxCustomLinkCount()) {
                 return false
             }

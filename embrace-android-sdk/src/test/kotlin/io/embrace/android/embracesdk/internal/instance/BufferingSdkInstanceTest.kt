@@ -15,6 +15,7 @@ import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConf
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
+import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
 import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
@@ -389,6 +390,21 @@ internal class BufferingSdkInstanceTest {
         assertFalse(span.attributes.containsKey("key-${limits.getMaxCustomAttributeCount()}"))
         assertEquals(limits.getMaxCustomEventCount(), span.events.size)
         assertEquals(limits.getMaxCustomLinkCount(), span.links.size)
+    }
+
+    @Test
+    fun `buffered invalid link without attributes or trace state is rejected without using a slot`() {
+        val results = mutableListOf<Boolean>()
+        instance.recordCompletedSpan("span", 1, 2) {
+            repeat(OtelLimitsConfigImpl.getMaxCustomLinkCount()) { results.add(addLink(invalidEmbraceSpanContext)) }
+            results.add(addLink(NoopEmbraceSdkSpan))
+            results.add(addLink(invalidEmbraceSpanContext, mapOf("key" to "value")))
+        }
+        instance.drainCompletedSpans(target)
+
+        assertEquals(OtelLimitsConfigImpl.getMaxCustomLinkCount(), results.count { !it })
+        assertTrue(results.takeLast(2).all { it })
+        assertEquals(listOf(NoopEmbraceSdkSpan, invalidEmbraceSpanContext), target.spans.single().links)
     }
 
     @Test

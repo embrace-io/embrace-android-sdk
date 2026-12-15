@@ -11,6 +11,7 @@ import org.junit.Before
 import org.junit.Test
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
+import kotlin.concurrent.thread
 
 internal class ForwardingInternalInterfaceTest {
 
@@ -46,6 +47,31 @@ internal class ForwardingInternalInterfaceTest {
         methods.forEach { it.invoke(held, *args(it)) }
         assertEquals(emptyList<String>(), firstCalls)
         assertEquals(expected, secondCalls.sorted())
+    }
+
+    @Test
+    fun `held internal interface forwards every call while the delegate is swapped concurrently`() {
+        val held = EmbraceInternalApi.internalInterface
+        val iterations = 1000
+        val failures = mutableListOf<Throwable>()
+
+        val swapper = thread {
+            repeat(iterations) { i -> EmbraceInternalApi.delegate = if (i % 2 == 0) second else first }
+        }
+        val caller = thread {
+            runCatching {
+                repeat(iterations) {
+                    held.isNetworkSpanForwardingEnabled()
+                    held.addEnvelopeResource("key", "value")
+                    held.setHostedSdkVersion("1.0")
+                }
+            }.onFailure { synchronized(failures) { failures += it } }
+        }
+        swapper.join()
+        caller.join()
+
+        assertEquals(emptyList<Throwable>(), failures)
+        assertEquals(iterations * 3, firstCalls.size + secondCalls.size)
     }
 
     private fun args(method: Method): Array<Any> = method.parameterTypes.map {

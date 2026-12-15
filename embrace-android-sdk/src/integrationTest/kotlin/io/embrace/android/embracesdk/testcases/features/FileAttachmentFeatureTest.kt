@@ -221,6 +221,25 @@ internal class FileAttachmentFeatureTest(
         })
     }
 
+    @Suppress("DEPRECATION")
+    @Test
+    fun `embrace hosted file attachment keeps its id on a log with 100 properties`() {
+        val byteArray = "Hello, world!".toByteArray()
+        val properties = (0 until 100).associate { "key$it" to "value" }
+        testRule.runTest(testCaseAction = {
+            recordSession {
+                embrace.logMessage("test message", Severity.Info, properties, byteArray)
+            }
+        }, assertAction = {
+            val parts = getSingleAttachment()
+            val log = getSingleLogEnvelope().getLogOfType(EmbType.System.Log)
+            val attributes = checkNotNull(log.attributes)
+            assertEquals(parts[1].data, attributes.findAttributeValue(EmbAttachmentAttributes.EMB_ATTACHMENT_ID))
+            assertEquals(byteArray.size.toString(), attributes.findAttributeValue(EmbAttachmentAttributes.EMB_ATTACHMENT_SIZE))
+            assertEquals(100, attributes.count { it.key?.startsWith("key") == true })
+        })
+    }
+
     private fun verifyAttachment(
         parts: List<FormPart>,
         byteArray: ByteArray,

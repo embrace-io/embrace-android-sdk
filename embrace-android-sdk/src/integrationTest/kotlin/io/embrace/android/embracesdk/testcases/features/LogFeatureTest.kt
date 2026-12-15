@@ -527,6 +527,31 @@ internal class LogFeatureTest(
     }
 
     @Test
+    fun `log exception with 100 properties keeps the exception attributes`() {
+        val props = (0 until 100).associate { "prop$it" to "val" }
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            testCaseAction = {
+                recordSession {
+                    embrace.logMessage("test", Severity.Error, props) { setException(testException) }
+                }
+            },
+            assertAction = {
+                val log = getSingleLogEnvelope().getLogOfType(EmbType.System.Exception)
+                val attributes = checkNotNull(log.attributes)
+                assertEquals(100, attributes.count { it.key?.startsWith("prop") == true })
+                assertEquals(testException.javaClass.simpleName, attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_TYPE))
+                assertEquals(testException.message, attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_MESSAGE))
+                assertNotNull(attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_STACKTRACE))
+                assertEquals(
+                    LogExceptionType.Handled.value,
+                    attributes.findAttributeValue(EmbAndroidAttributes.EMB_EXCEPTION_HANDLING),
+                )
+            }
+        )
+    }
+
+    @Test
     fun `exported logs can contain maximum number of session properties`() {
         val maxCustomSessionProps = 200
         testRule.runTest(

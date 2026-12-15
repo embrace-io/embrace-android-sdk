@@ -143,22 +143,10 @@ internal class LogsApiDelegate(
         dst: LogService,
         message: String,
     ) {
-        val attrs = attributes.toMutableMap()
-
-        // add exception name + message attrs
-        val exceptionType = exceptionData?.logExceptionType ?: LogExceptionType.None
-        exceptionData?.name?.let { attrs[ExceptionAttributes.EXCEPTION_TYPE] = it }
-        exceptionData?.message?.let { attrs[ExceptionAttributes.EXCEPTION_MESSAGE] = it }
-        exceptionData?.stacktrace?.let { attrs[ExceptionAttributes.EXCEPTION_STACKTRACE] = it }
-
-        if (exceptionType != LogExceptionType.None) {
-            attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING] = exceptionType.value
-        }
-
-        // add attachment attrs
-        if (attachment != null) {
-            attrs.putAll(attachment.attributes)
-        }
+        // one read of the caller's map, so the schema choice and the attributes cannot see different states of it
+        val callerAttrs = attributes.toMutableMap()
+        // also removes from callerAttrs each key the SDK sets, so it must run before the log is sent
+        val schemaProvider = createSchemaProvider(callerAttrs, exceptionData, attachment)
 
         // map severity value
         val logSeverity = when (severity) {
@@ -171,8 +159,8 @@ internal class LogsApiDelegate(
         dst.log(
             message = message,
             severity = logSeverity,
-            attributes = attrs,
-            schemaProvider = createSchemaProvider(attrs),
+            attributes = callerAttrs,
+            schemaProvider = schemaProvider,
         )
 
         // store attachment
@@ -185,18 +173,62 @@ internal class LogsApiDelegate(
     /**
      * Gets a provider for the SchemaType that should be used for the log. Ordinarily this will be [SchemaType.Log] but
      * it's also possible for [SchemaType.Exception] or [SchemaType.Custom] to be supplied.
+     *
+     * This is the one place the logging API builds its own attributes. It picks the schema type from the caller's
+     * `emb.type`, else from the exception's handling marker, else from a caller's `emb.exception_handling`, and the
+     * send mode from the caller's attributes; and it populates the exception's and attachment's attributes, which
+     * [forEachSdkAttribute] lists. The provider sets those on the schema tier of the [TelemetryAttributes] it is
+     * given, so the caller's attribute limits never count, truncate or redact them, and they win over a caller's
+     * attribute with the same key. Each of those keys is removed from [callerAttrs], so a caller's value it replaces
+     * takes no slot under those limits.
      */
-    private fun createSchemaProvider(attrs: Map<String, Any>): (TelemetryAttributes) -> SchemaType {
-        val type = attrs["emb.type"] as? String
-        val sendMode = attrs[EmbSessionAttributes.EMB_PRIVATE_SEND_MODE] as? String
-        val handledMode = attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING] as? String
+    private fun createSchemaProvider(
+        callerAttrs: MutableMap<String, Any>,
+        exceptionData: ExceptionData?,
+        attachment: Attachment?,
+    ): (TelemetryAttributes) -> SchemaType {
+        forEachSdkAttribute(exceptionData, attachment) { key, _ -> callerAttrs.remove(key) }
 
-        return when {
+        val type = callerAttrs["emb.type"] as? String
+        val sendMode = callerAttrs[EmbSessionAttributes.EMB_PRIVATE_SEND_MODE] as? String
+        // hosted SDKs pass the handling marker as an attribute of their own
+        val handledMode = exceptionData?.logExceptionType?.takeIf { it != LogExceptionType.None }?.value
+            ?: callerAttrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING] as? String
+
+        val schemaProvider: (TelemetryAttributes) -> SchemaType = when {
             type != null -> createCustomSchema(type, sendMode) ?: ::Log
             handledMode == LogExceptionType.Unhandled.value -> ::Exception
             handledMode == LogExceptionType.Handled.value -> ::Exception
             else -> ::Log
         }
+        if (exceptionData == null && attachment == null) {
+            return schemaProvider
+        }
+        return { telemetryAttributes ->
+            forEachSdkAttribute(exceptionData, attachment) { key, value ->
+                telemetryAttributes.setAttribute(key, value, keepBlankishValues = true)
+            }
+            schemaProvider(telemetryAttributes)
+        }
+    }
+
+    /**
+     * The SDK's own attributes for a log: the exception's, its handling marker, and the attachment's. One list serves
+     * both removing their keys from the caller's copy and setting them in the provider, so the two cannot disagree,
+     * and it is read in place so that a log does not allocate a map for them.
+     */
+    private inline fun forEachSdkAttribute(
+        exceptionData: ExceptionData?,
+        attachment: Attachment?,
+        action: (key: String, value: String) -> Unit,
+    ) {
+        exceptionData?.name?.let { action(ExceptionAttributes.EXCEPTION_TYPE, it) }
+        exceptionData?.message?.let { action(ExceptionAttributes.EXCEPTION_MESSAGE, it) }
+        exceptionData?.stacktrace?.let { action(ExceptionAttributes.EXCEPTION_STACKTRACE, it) }
+        exceptionData?.logExceptionType?.takeIf { it != LogExceptionType.None }?.let {
+            action(EmbAndroidAttributes.EMB_EXCEPTION_HANDLING, it.value)
+        }
+        attachment?.attributes?.forEach { (key, value) -> action(key, value) }
     }
 
     private fun createCustomSchema(type: String, sendMode: String?): ((TelemetryAttributes) -> SchemaType)? {

@@ -11,12 +11,16 @@ import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.fakes.injection.TestInitServices
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.schema.SendMode
+import io.embrace.android.embracesdk.internal.config.behavior.REDACTED_LABEL
+import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
+import io.embrace.android.embracesdk.internal.config.resolved.SensitiveKeysConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logs.LogLimitingServiceImpl
 import io.embrace.android.embracesdk.internal.logs.LogServiceImpl
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentService
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbAttachmentAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -28,6 +32,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.UUID
 
 internal class LogsApiDelegateTest {
 
@@ -277,6 +282,121 @@ internal class LogsApiDelegateTest {
         assertNotNull(log.attrs[ExceptionAttributes.EXCEPTION_STACKTRACE])
         assertEquals("handled", log.attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
         assertTrue(telemetryService.appliedLimits.isEmpty())
+    }
+
+    @Test
+    fun `sdk attributes do not count toward the caller attribute limit`() {
+        val hundred = (0 until 100).associate { "prop$it" to "value" }
+        val hundredAndOne = (0 until 101).associate { "prop$it" to "value" }
+        delegate.logMessage("msg", Severity.Error, hundred) { setException(IllegalStateException("test")) }
+        assertTrue(telemetryService.appliedLimits.isEmpty())
+        delegate.logMessage("msg", Severity.Error, hundredAndOne) { setException(IllegalStateException("test")) }
+
+        destination.logEvents.forEach { log ->
+            assertEquals(hundred, log.attrs.filterKeys { it.startsWith("prop") })
+            assertEquals("IllegalStateException", log.attrs[ExceptionAttributes.EXCEPTION_TYPE])
+            assertEquals("test", log.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+            assertNotNull(log.attrs[ExceptionAttributes.EXCEPTION_STACKTRACE])
+            assertEquals("handled", log.attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        }
+        assertEquals(listOf("error_log" to AppliedLimitType.TruncateAttributes), telemetryService.appliedLimits)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `sdk attributes are not redacted`() {
+        configService = FakeConfigService(
+            config = EmbraceConfig(
+                sensitiveKeys = {
+                    SensitiveKeysConfig(
+                        denylist = { listOf(ExceptionAttributes.EXCEPTION_MESSAGE, EmbAttachmentAttributes.EMB_ATTACHMENT_URL) },
+                    )
+                },
+            ),
+        )
+        delegate = createDelegate()
+        delegate.logMessage("msg", Severity.Error) { setException(IllegalStateException("test")) }
+        delegate.logMessage("msg", Severity.Error, mapOf(ExceptionAttributes.EXCEPTION_MESSAGE to "caller"))
+        delegate.logMessage("msg", Severity.Error, emptyMap(), UUID.randomUUID().toString(), "https://example.com/a")
+
+        val (exceptionLog, callerLog, attachmentLog) = destination.logEvents
+        assertEquals("test", exceptionLog.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertEquals(REDACTED_LABEL, callerLog.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertEquals("https://example.com/a", attachmentLog.attrs[EmbAttachmentAttributes.EMB_ATTACHMENT_URL])
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `sdk attribute values are not truncated`() {
+        val longMessage = "m".repeat(2000)
+        val longUrl = "https://example.com/" + "u".repeat(2000)
+        delegate.logMessage("msg", Severity.Error) { setException(IllegalStateException(longMessage)) }
+        delegate.logMessage("msg", Severity.Error, emptyMap(), UUID.randomUUID().toString(), longUrl)
+        delegate.logMessage(longMessage, Severity.Error) { setCustomStacktrace(RuntimeException().stackTrace) }
+
+        val (exceptionLog, attachmentLog, customStacktraceLog) = destination.logEvents
+        assertEquals(longMessage, exceptionLog.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertEquals(longUrl, attachmentLog.attrs[EmbAttachmentAttributes.EMB_ATTACHMENT_URL])
+        assertEquals(longMessage, customStacktraceLog.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertTrue(telemetryService.appliedLimits.none { it.first == "log_attribute_value" })
+    }
+
+    @Test
+    fun `a caller attribute takes no slot when the sdk replaces it and is kept when the sdk has no value for it`() {
+        val shadowed = ExceptionAttributes.EXCEPTION_MESSAGE to "c".repeat(2000)
+        // first, so a shadowed value left in the caller's map would take a slot and evict prop99
+        val props = mapOf(shadowed) + (0 until 100).associate { "prop$it" to "value" }
+        delegate.logMessage("msg", Severity.Error, props) { setException(IllegalStateException("test")) }
+        delegate.logMessage("", Severity.Error, mapOf(ExceptionAttributes.EXCEPTION_MESSAGE to "caller-message")) {
+            setCustomStacktrace(RuntimeException().stackTrace)
+        }
+        delegate.logMessage("msg", Severity.Error, mapOf(ExceptionAttributes.EXCEPTION_STACKTRACE to "caller-stacktrace")) {
+            setException(ThrowingStackTraceException())
+        }
+
+        val (log, noSdkMessage, noSdkStacktrace) = destination.logEvents
+        assertEquals(100, log.attrs.keys.count { it.startsWith("prop") })
+        assertEquals("test", log.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertTrue(telemetryService.appliedLimits.isEmpty())
+        assertEquals("caller-message", noSdkMessage.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertEquals("caller-stacktrace", noSdkStacktrace.attrs[ExceptionAttributes.EXCEPTION_STACKTRACE])
+    }
+
+    @Test
+    fun `sdk attributes survive when the caller attributes cannot be sanitized`() {
+        // throws inside the guard around the whole caller map, which then yields no caller attributes
+        val throwingTelemetry = object : InternalTelemetryService by telemetryService {
+            override fun trackAppliedLimit(telemetryType: String, limitType: AppliedLimitType) {
+                check(limitType != AppliedLimitType.TruncateAttributes)
+                telemetryService.trackAppliedLimit(telemetryType, limitType)
+            }
+        }
+        val logService = LogServiceImpl(
+            destination = destination,
+            configService = configService,
+            logLimitingService = LogLimitingServiceImpl(configService),
+            telemetryService = throwingTelemetry,
+            errorHandler = errorHandler,
+        )
+        delegate = LogsApiDelegate(
+            logService = lazy { logService },
+            attachmentService = AttachmentService(),
+            errorHandler = errorHandler,
+            payloadStore = payloadStore,
+            serializer = TestInitServices(fakeTelemetryService = telemetryService, otelSdkMode = OtelSdkMode.COMPAT).jsonSerializer,
+            telemetryService = telemetryService,
+        )
+        val props = (0 until 101).associate { "prop$it" to "value" }
+        delegate.logMessage("msg", Severity.Error, props) { setException(IllegalStateException("test")) }
+
+        val log = destination.logEvents.single()
+        assertTrue(log.attrs.keys.none { it.startsWith("prop") })
+        assertEquals("IllegalStateException", log.attrs[ExceptionAttributes.EXCEPTION_TYPE])
+        assertEquals("test", log.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertNotNull(log.attrs[ExceptionAttributes.EXCEPTION_STACKTRACE])
+        assertEquals("handled", log.attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertEquals(listOf(SdkErrorType.SafeDataCaptureFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
+        errorHandler.sdkErrorMessages.clear()
     }
 
     @Test

@@ -63,14 +63,7 @@ class SessionMetadataWriter(
             return true
         }
 
-        val firstMetadataWrite = lastWritten == null
-        writeAtomically(
-            partDir = partDir,
-            fileName = METADATA_FILE_NAME,
-            maxBytes = MAX_PART_FILE_BYTES,
-            counters = target.counters,
-            syncImmediately = firstMetadataWrite,
-        ) { stream ->
+        writeAtomically(partDir, METADATA_FILE_NAME, MAX_PART_FILE_BYTES, target.counters) { stream ->
             SessionMetadata.ADAPTER.encode(stream, metadata.copy(written_at_ms = target.currentTimeMs()))
         }
         lastWritten = metadata

@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * first access. Updates made before the next background write are written together. A missing or unreadable file
  * reads as empty state with a new device ID and install timestamp.
  *
+ * Writes aren't fsynced, so they survive the process dying but a power cut can lose the file, device ID included.
+ *
  * If [initial] is given, the store starts from it instead of reading the file, which holds it or will by the time
  * [writes] opens. Background writes wait for [writes] to open, and [flush] writes nothing until it does.
  */
@@ -91,7 +93,7 @@ class FilePersistedSdkStateStore(
         }
 
         private fun writeFile(fileSystem: FileSystem, path: Path, proto: PersistedSdkStateProto) {
-            fileSystem.writeAtomically(path) { PersistedSdkStateCodec.encode(proto, it) }
+            fileSystem.writeAtomically(path, sync = false) { PersistedSdkStateCodec.encode(proto, it) }
         }
     }
 }

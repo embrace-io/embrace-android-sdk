@@ -78,6 +78,8 @@ class BlockingScheduledExecutorService(
 
     fun scheduledTasksCount(): Int = scheduledTasks.size
 
+    fun tasksBlockedCount(): Int = delegateExecutorService.tasksBlockedCount()
+
     var submitCount: Int = 0
 
     override fun execute(command: Runnable?) {

@@ -153,7 +153,7 @@ class SessionPartWriterImpl(
     }
 
     private fun finish(writers: PartWriters, crashing: Boolean) {
-        writers.flushPendingWrites()
+        flushFinalWrites(writers)
 
         if (processTerminating) {
             return
@@ -165,6 +165,26 @@ class SessionPartWriterImpl(
             if (!crashing && !processTerminating) {
                 notifyWritesComplete()
             }
+        }
+    }
+
+    /**
+     * Flushes pending writes with the metadata and span snapshots read on the calling thread, as a read on the
+     * [worker] could pick up changes made after the part ended.
+     */
+    private fun flushFinalWrites(writers: PartWriters) {
+        writers.completedSpanWrites.flush()
+        if (writers.metadataWrites.takePending().isNotEmpty() && !writers.abandoned) {
+            errorHandler.guardSdkCode(SdkErrorType.SessionMetadataWriteFail, null, metadataSource::getEnvelopeMetadata)
+                ?.let { envelopeMetadata ->
+                    execute(writers, SdkErrorType.SessionMetadataWriteFail, { worker.submit(it) }) {
+                        writers.metadata.write(envelopeMetadata)
+                    }
+                }
+        }
+        val snapshots = writers.snapshotsOf(writers.spanSnapshotWrites.takePending())
+        if (snapshots.isNotEmpty()) {
+            execute(writers, SdkErrorType.SpanSnapshotsWriteFail, { worker.submit(it) }) { writers.appendSnapshots(snapshots) }
         }
     }
 
@@ -429,8 +449,9 @@ class SessionPartWriterImpl(
 
         private fun EmbraceSdkSpan.isSessionSpan(): Boolean = hasEmbraceAttribute(EmbType.Ux.Session)
 
-        private fun writeSpanSnapshots(spans: List<EmbraceSdkSpan>) {
-            val snapshots = snapshotsOf(spans)
+        private fun writeSpanSnapshots(spans: List<EmbraceSdkSpan>) = appendSnapshots(snapshotsOf(spans))
+
+        fun appendSnapshots(snapshots: List<Span>) {
             if (snapshots.isNotEmpty()) {
                 spanSnapshots.append(snapshots) { snapshotsOf(inFlightSpanSource()) }
             }

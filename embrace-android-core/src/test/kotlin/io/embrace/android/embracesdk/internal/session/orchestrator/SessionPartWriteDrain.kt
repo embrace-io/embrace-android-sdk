@@ -16,12 +16,12 @@ private const val MAX_DRAIN_ITERATIONS = 100
 
 /**
  * Runs every queued session part write, including the debounced ones, by advancing time until
- * nothing is left scheduled.
+ * nothing is left scheduled or submitted.
  */
 internal fun BlockingScheduledExecutorService.drainWrites(tickMs: Long = WRITE_DRAIN_TICK_MS) {
     repeat(MAX_DRAIN_ITERATIONS) {
         moveForwardAndRunBlocked(tickMs)
-        if (scheduledTasksCount() == 0) {
+        if (scheduledTasksCount() == 0 && tasksBlockedCount() == 0) {
             return
         }
     }

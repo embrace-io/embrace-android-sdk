@@ -39,17 +39,18 @@ class SessionMetadataWriter(
 
     /**
      * Writes the metadata for the active session part, replacing any metadata already on disk.
+     * [envelopeMetadata] is read from the source when null.
      */
-    fun write(): Boolean = SystemTrace.trace("mf-write-metadata") {
-        errorHandler.guardSdkCode(SdkErrorType.SessionMetadataWriteFail, false, ::writeImpl)
+    fun write(envelopeMetadata: EnvelopeMetadata? = null): Boolean = SystemTrace.trace("mf-write-metadata") {
+        errorHandler.guardSdkCode(SdkErrorType.SessionMetadataWriteFail, false) { writeImpl(envelopeMetadata) }
     }
 
-    private fun writeImpl(): Boolean {
+    private fun writeImpl(envelopeMetadata: EnvelopeMetadata?): Boolean {
         val directory = target.directory ?: return false
         val partDir = target.partDir(directory, ::trackFailure) ?: return false
 
         val metadata = buildSessionMetadata(
-            metadata = metadataSource(),
+            metadata = envelopeMetadata ?: metadataSource(),
             resource = resourceSource(),
             directory = directory,
             envelopeVersion = envelopeVersion,

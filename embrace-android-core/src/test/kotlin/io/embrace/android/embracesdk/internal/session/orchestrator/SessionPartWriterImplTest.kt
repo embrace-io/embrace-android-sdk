@@ -69,10 +69,11 @@ internal class SessionPartWriterImplTest {
     private var completedSpanCount = 0
     private var onMetadataRead: () -> Unit = {}
     private var stableContent = false
+    private var liveUserId: String? = null
     private val metadataSource = EnvelopeMetadataSource {
         onMetadataRead()
         val read = writeCount++
-        EnvelopeMetadata(userId = if (stableContent) "user" else "user$read")
+        EnvelopeMetadata(userId = liveUserId ?: if (stableContent) "user" else "user$read")
     }
 
     private lateinit var sessionSpan: FakeEmbraceSdkSpan
@@ -105,6 +106,7 @@ internal class SessionPartWriterImplTest {
         completedSpanCount = 0
         resourceCount = 0
         stableContent = false
+        liveUserId = null
         onMetadataRead = {}
         inFlightSpans = emptyList()
         onSpanSnapshotsRead = {}
@@ -1082,6 +1084,44 @@ internal class SessionPartWriterImplTest {
 
         writer.onSpanCompleted(listOf(completedSpan("network-request")))
         assertEquals(listOf("network-request"), completedSpanNamesIn(SESSION_PART_ID))
+    }
+
+    @Test
+    fun `an ended part keeps the user info it ended with when the worker runs after it changes`() {
+        val writer = createWriter()
+        liveUserId = "first"
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        writer.endPart()
+        writer.onSessionPartEnded(SESSION_PART_ID)
+
+        liveUserId = "second"
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, OTHER_SESSION_PART_ID)
+
+        assertEquals("first", metadataIn(SESSION_PART_ID)?.user_id)
+        assertEquals("second", metadataIn(OTHER_SESSION_PART_ID)?.user_id)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `an ended part keeps the span changes it ended with when the worker runs after they change`() {
+        val writer = createWriter()
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        val hanging = inFlightSpan("hanging")
+        inFlightSpans = listOf(hanging)
+        writer.onSpanSnapshotChanged(hanging)
+        writer.endPart()
+        writer.onSessionPartEnded(SESSION_PART_ID)
+
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, OTHER_SESSION_PART_ID)
+        clock.tick(1000)
+        hanging.end()
+        inFlightSpans = emptyList()
+        writer.onSpanSnapshotChanged(hanging)
+        drain()
+
+        val snapshot = spanSnapshotsOnDisk(SESSION_PART_ID).single { it.name == "hanging" }
+        assertNull(snapshot.end_time_unix_nano)
+        assertNoSdkErrors()
     }
 
     @Test

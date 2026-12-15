@@ -72,7 +72,7 @@ internal class DeprecatedUserSessionListenerTest(
             assertAction = {
                 val expected = listOf("active:$userSessionId", "ended:$userSessionId")
                 listOf(newTypes, oldObject, oldLambda).forEach { events ->
-                    assertEquals(expected, events.take(2))
+                    assertEquals(expected, events.filter { it.endsWith(":$userSessionId") })
                 }
             }
         )

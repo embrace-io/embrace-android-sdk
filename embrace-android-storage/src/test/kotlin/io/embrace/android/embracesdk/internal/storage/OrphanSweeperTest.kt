@@ -105,6 +105,22 @@ internal class OrphanSweeperTest {
     }
 
     @Test
+    fun `stale entries with the right shape but an unparseable token are deleted`() {
+        val orphans = listOf(
+            "p2_1700000000000_uuid_pid_true_session_none_none_v2.json",
+            "p1_notanumber_uuid_pid_true_session_none_none_v2.json",
+            "p1_1700000000000_uuid_pid_yes_session_none_none_v2.json",
+        ).map { stale(write(storage.dir(SdkDir.TelemetryReady) / it)) } + listOf(
+            "v1_notanumber_uuid_none_none",
+            "v1_1700000000000__none_none",
+        ).map { stale(storage.dir(SdkDir.TelemetryPendingSessionParts) / it).also { dir -> write(dir / "metadata.pb") } }
+
+        assertEquals(orphans.size, sweep())
+
+        orphans.forEach { assertFalse("$it survived", fileSystem.exists(it)) }
+    }
+
+    @Test
     fun `stale temp files are deleted and fresh ones kept`() {
         val staleTmp = stale(write(storage.dir(SdkDir.TelemetryReady) / "$V2_PAYLOAD.tmp"))
         val staleSnapshotTmp = stale(write(storage.dir(SdkDir.TelemetryPendingSnapshots) / "$V2_PAYLOAD.tmp"))

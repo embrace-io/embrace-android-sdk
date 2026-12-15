@@ -89,7 +89,7 @@ internal class NetworkSpanParentServiceImplTest {
     @Test
     fun `a context in another trace is not treated as a tracked span with the same span id`() {
         val span = trackedSpan()
-        val context = createSpanContext(untrackedContext().traceId, checkNotNull(span.spanId)).toEmbraceSpanContext()
+        val context = OtelSpanContext.create(untrackedContext().traceId, checkNotNull(span.spanId)).toEmbraceSpanContext()
         span.end()
 
         service.set(context)

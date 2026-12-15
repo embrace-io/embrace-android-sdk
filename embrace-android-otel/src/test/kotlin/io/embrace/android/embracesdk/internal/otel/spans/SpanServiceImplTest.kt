@@ -249,7 +249,7 @@ internal class SpanServiceImplTest(
     @Test
     fun `span context in another trace is not resolved to a tracked span with the same span id`() {
         val trackedSpan = spansService.startSpan(name = "tracked")
-        val parent = createSpanContext(REMOTE_TRACE_ID, checkNotNull(trackedSpan.spanId)) {
+        val parent = SpanContext.create(REMOTE_TRACE_ID, checkNotNull(trackedSpan.spanId)) {
             isRemote = true
             isSampled = true
         }.toEmbraceSpanContext()
@@ -289,7 +289,7 @@ internal class SpanServiceImplTest(
     @Test
     fun `stopped span and unsampled remote context are accepted as links`() {
         val stopped = spansService.startSpan(name = "stopped").apply { end() }
-        val unsampled = createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isRemote = true }.toEmbraceSpanContext()
+        val unsampled = SpanContext.create(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isRemote = true }.toEmbraceSpanContext()
         val span = spansService.startSpan(name = "linker")
         assertTrue(span.addLink(stopped))
         assertTrue(span.addLink(unsampled))

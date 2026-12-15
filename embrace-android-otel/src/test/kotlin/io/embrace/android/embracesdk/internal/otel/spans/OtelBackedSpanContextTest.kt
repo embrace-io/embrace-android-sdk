@@ -87,7 +87,7 @@ internal class OtelBackedSpanContextTest {
     @Test
     fun `copying keeps every trace state entry in order`() {
         val entries = (1..10).map { "vendor$it" to "value$it" }
-        val source = createSpanContext(TRACE_ID, SPAN_ID) {
+        val source = OtelSpanContext.create(TRACE_ID, SPAN_ID) {
             isSampled = true
             traceState { entries.forEach { (key, value) -> put(key, value) } }
         }
@@ -99,7 +99,7 @@ internal class OtelBackedSpanContextTest {
 
     @Test
     fun `copying an empty trace state gives an empty trace state`() {
-        val copy = createSpanContext(TRACE_ID, SPAN_ID).copyToEmbraceSpanContext()
+        val copy = OtelSpanContext.create(TRACE_ID, SPAN_ID).copyToEmbraceSpanContext()
         assertTrue(copy.traceState.asMap().isEmpty())
         assertFalse(copy.traceFlags.isSampled)
         assertFalse(copy.isRemote)

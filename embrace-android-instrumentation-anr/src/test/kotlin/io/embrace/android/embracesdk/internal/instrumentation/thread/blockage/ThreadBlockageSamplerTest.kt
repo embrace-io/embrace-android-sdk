@@ -11,6 +11,7 @@ import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 private const val BASELINE_MS = 16000000000
@@ -19,6 +20,7 @@ internal class ThreadBlockageSamplerTest {
     private val thread = Thread.currentThread()
     private val clock = FakeClock()
     private val config = ThreadBlockageConfig()
+    private val completedCount = AtomicInteger()
     private lateinit var sampler: ThreadBlockageSampler
 
     @Before
@@ -30,6 +32,7 @@ internal class ThreadBlockageSamplerTest {
             config.maxIntervalsPerSession,
             config.maxStacktracesPerInterval,
             config.stacktraceFrameLimit,
+            onIntervalCompleted = { completedCount.incrementAndGet() },
         )
     }
 
@@ -146,20 +149,26 @@ internal class ThreadBlockageSamplerTest {
 
     @Test
     fun `verify hard limit of 100 intervals`() {
-        val intervalRepeatCount = 110
-        val intervalMs: Long = 100
-
-        // simulate 110 intervals
-        repeat(intervalRepeatCount) {
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-            clock.tick(intervalMs)
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
+        repeat(110) {
+            sampler.createThreadBlockageInterval(clock, 100)
         }
+        assertEquals(100, sampler.getThreadBlockageIntervals().size)
+        assertEquals(100, completedCount.get())
+    }
 
-        // verify maximum of 100 intervals were recorded
-        val intervals = sampler.getThreadBlockageIntervals()
-        assertEquals(100, intervals.size)
+    @Test
+    fun `maxIntervalsPerSession of zero clears samples on every completed interval`() {
+        val sampler = ThreadBlockageSampler(
+            clock,
+            thread,
+            0,
+            config.maxStacktracesPerInterval,
+            config.stacktraceFrameLimit,
+        )
+        sampler.createThreadBlockageInterval(clock, 1000)
+        val interval = sampler.getThreadBlockageIntervals().single()
+        assertNull(interval.samples)
+        assertEquals(ThreadBlockageInterval.CODE_SAMPLES_CLEARED, interval.code)
     }
 
     @Test

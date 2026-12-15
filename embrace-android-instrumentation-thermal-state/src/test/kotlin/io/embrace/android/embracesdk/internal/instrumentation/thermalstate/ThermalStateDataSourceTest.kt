@@ -91,6 +91,34 @@ internal class ThermalStateDataSourceTest {
     }
 
     @Test
+    fun `a thermal status change queued before disable is not handled`() {
+        val executor = BlockingScheduledExecutorService(blockingMode = true)
+        val blockingArgs = FakeInstrumentationArgs(
+            backgroundWorkerSupplier = { BackgroundWorker(executor) },
+        )
+        val source = ThermalStateDataSource(blockingArgs) { notifier }
+        source.onDataCaptureEnabled()
+        executor.runCurrentlyBlocked()
+        val deliver = { status: Int ->
+            notifier.addedExecutors.single().execute {
+                notifier.addedListeners.single().onThermalStatusChanged(status)
+            }
+        }
+
+        deliver(PowerManager.THERMAL_STATUS_MODERATE)
+        executor.runCurrentlyBlocked()
+        val span = blockingArgs.destination.createdSpans.single()
+        assertTrue(span.isRecording())
+
+        deliver(PowerManager.THERMAL_STATUS_SEVERE)
+        source.onDataCaptureDisabled()
+        executor.runCurrentlyBlocked()
+
+        assertEquals(listOf(span), blockingArgs.destination.createdSpans)
+        assertTrue(span.isRecording())
+    }
+
+    @Test
     fun `disable before queued registration runs prevents registration`() {
         val executor = BlockingScheduledExecutorService(blockingMode = true)
         val blockingArgs = FakeInstrumentationArgs(

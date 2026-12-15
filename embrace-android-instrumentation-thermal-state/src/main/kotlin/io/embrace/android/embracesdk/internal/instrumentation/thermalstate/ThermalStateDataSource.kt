@@ -35,6 +35,8 @@ class ThermalStateDataSource internal constructor(
 
     private var span: SpanToken? = null
 
+    private val lock = Any()
+
     @Volatile
     private var closed = false
 
@@ -44,8 +46,13 @@ class ThermalStateDataSource internal constructor(
         backgroundWorker.submit {
             EmbTrace.trace("thermal-service-registration") {
                 val notifier = notifierProvider() ?: return@trace
-                val listener = PowerManager.OnThermalStatusChangedListener {
-                    handleThermalStateChange(it)
+                val listener = PowerManager.OnThermalStatusChangedListener { status ->
+                    // a change queued on the worker before disable must not start a span after it
+                    synchronized(lock) {
+                        if (!closed) {
+                            handleThermalStateChange(status)
+                        }
+                    }
                 }
 
                 // Android API only accepts an executor. We don't want to directly expose those
@@ -65,7 +72,9 @@ class ThermalStateDataSource internal constructor(
     }
 
     override fun onDataCaptureDisabled() {
-        closed = true
+        synchronized(lock) {
+            closed = true
+        }
         backgroundWorker.submit {
             registration?.let { (notifier, listener) ->
                 registration = null

@@ -24,6 +24,7 @@ class FakePersistedSdkStateStore(
     }
 
     override fun updateImmediately(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState {
+        updateCount++
         immediateUpdateCount++
         state = state.edit(action)
         return state

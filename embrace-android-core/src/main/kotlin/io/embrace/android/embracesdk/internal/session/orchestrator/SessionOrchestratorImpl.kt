@@ -727,7 +727,8 @@ internal class SessionOrchestratorImpl(
         // Start new user session, make it active, and queue the event announcing it to listeners. The caller is
         // responsible for scheduling the new session's end timers (see scheduleSessionEndTimers).
         val newMetadata = createUnclassifiedUserSession(timestamp).classify(isBackgroundOnly = endProcessState == ProcessState.Background)
-        setActiveUserSession(newMetadata, replaced)
+        // compared with the ended session, which a process death would leave on disk until the batched writes land
+        adoptUserSession(newMetadata, writeImmediately = newMetadata.isReclassificationOf(replaced))
         userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
     }
 
@@ -748,22 +749,26 @@ internal class SessionOrchestratorImpl(
     }
 
     /**
-     * Persists [metadata] and adopts it as the active user session. An unclassified user session is persisted as background-only
-     * so that a process death inside the background-startup window reads as a background start, while remaining unclassified in memory
-     * until the foreground transition or the window resolves it.
+     * Makes [metadata] the active user session, whether it updates the current one or starts the first, writing it at
+     * once when it changes the current one's classification.
      */
     private fun setActiveUserSession(metadata: UserSessionMetadata) {
-        setActiveUserSession(metadata, currentUserSession())
+        adoptUserSession(metadata, writeImmediately = metadata.isReclassificationOf(currentUserSession()))
     }
 
     /**
-     * As [setActiveUserSession], where [replaced] is the active user session this one follows, if any.
+     * Persists [metadata] and adopts it as the active user session. An unclassified user session is persisted as background-only
+     * so that a process death inside the background-startup window reads as a background start, while remaining unclassified in memory
+     * until the foreground transition or the window resolves it. It is written at once when [writeImmediately]: a reclassification
+     * left stale on disk by a process death would mislabel this process's parts on the next launch, and a stale ended user
+     * session would be restored in place of the one that replaced it.
      */
-    private fun setActiveUserSession(metadata: UserSessionMetadata, replaced: UserSessionMetadata?) {
-        val persisted = metadata.toPersisted()
-        val replacedBackgroundOnly = replaced?.toPersisted()?.isBackgroundOnly
-        // a classification left stale on disk by a process death would mislabel this process's parts on the next launch
-        if (replacedBackgroundOnly != null && replacedBackgroundOnly != persisted.isBackgroundOnly) {
+    private fun adoptUserSession(metadata: UserSessionMetadata, writeImmediately: Boolean) {
+        val persisted = when (metadata) {
+            is UserSessionMetadata.Classified -> metadata
+            is UserSessionMetadata.Unclassified -> metadata.classify(isBackgroundOnly = true)
+        }
+        if (writeImmediately) {
             stateStore.updateImmediately { userSession = persisted }
         } else {
             stateStore.update { userSession = persisted }
@@ -771,10 +776,12 @@ internal class SessionOrchestratorImpl(
         userSessionState = Active(metadata)
     }
 
-    private fun UserSessionMetadata.toPersisted(): UserSessionMetadata.Classified = when (this) {
-        is UserSessionMetadata.Classified -> this
-        is UserSessionMetadata.Unclassified -> classify(isBackgroundOnly = true)
-    }
+    /**
+     * Whether this user session is persisted with a different background-only flag from [previous], or false if there is no
+     * [previous]. An unclassified user session is persisted as background-only.
+     */
+    private fun UserSessionMetadata.isReclassificationOf(previous: UserSessionMetadata?): Boolean =
+        previous != null && (previous.isBackgroundOnly ?: true) != (isBackgroundOnly ?: true)
 
     private fun currentUserSessionIfClassified(): UserSessionMetadata.Classified? =
         currentUserSession() as? UserSessionMetadata.Classified

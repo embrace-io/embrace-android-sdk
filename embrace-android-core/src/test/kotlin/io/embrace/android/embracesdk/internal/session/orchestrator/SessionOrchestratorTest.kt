@@ -1766,9 +1766,11 @@ internal class SessionOrchestratorTest(
 
     @Test
     fun `background-startup window elapsing resolves unclassified session to background-only`() {
+        val stateStore = FakePersistedSdkStateStore()
         createOrchestrator(
             startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
+            stateStoreOverride = stateStore,
         )
 
         val initialUserSession = activeUserSession()
@@ -1784,12 +1786,15 @@ internal class SessionOrchestratorTest(
             assertEquals(StartupType.Background, startupClassifier.startupType())
             assertEquals("1", destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
         }
+        // already persisted as background-only, so the classification is batched
+        assertEquals(0, stateStore.immediateUpdateCount)
 
         // foregrounding ends the background-only session and starts a regular one
         orchestrator.onForeground()
         val regular = activeUserSession()
         assertNotEquals(initialUserSession.userSessionId, regular.userSessionId)
         assertEquals(false, regular.isBackgroundOnly)
+        assertEquals(1, stateStore.immediateUpdateCount)
     }
 
     @Test

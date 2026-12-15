@@ -106,6 +106,7 @@ dependencies {
     androidTestImplementation(project(":embrace-android-core"))
     androidTestImplementation(project(":embrace-android-config-fakes"))
     androidTestImplementation(project(":embrace-android-otel-fakes"))
+    androidTestImplementation(project(":embrace-test-common"))
     // required because embrace-android-conventions sets execution = ANDROIDX_TEST_ORCHESTRATOR
     androidTestUtil(libs.androidx.test.orchestrator)
 }

@@ -143,8 +143,12 @@ class MmapOrdinalStore private constructor(
             onCorrupt: (CorruptOrdinalFileException) -> Unit,
         ): MappedByteBuffer = RandomAccessFile(file, "rw").use { raf ->
             val bytes = fileBytes(SLOT_COUNT)
-            if (raf.length() < bytes) {
-                raf.setLength(bytes)
+            // write zeros rather than setLength, as that approach could cause a SIGBUS
+            // whereas this throws IOException if there isn't enough space
+            val length = raf.length()
+            if (length < bytes) {
+                raf.seek(length)
+                raf.write(ByteArray((bytes - length).toInt()))
             }
             val buffer = raf.channel.map(FileChannel.MapMode.READ_WRITE, 0, bytes)
             val magic = buffer.getInt(MAGIC_OFFSET)

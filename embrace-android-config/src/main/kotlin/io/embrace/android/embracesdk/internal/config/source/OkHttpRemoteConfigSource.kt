@@ -107,6 +107,9 @@ class OkHttpRemoteConfigSource internal constructor(
                     serializer.fromJson(stream, RemoteConfig.serializer())
                 }
             }
+        } catch (exc: BoundedInputStream.LimitExceededException) {
+            errorHandler.trackSdkError(SdkErrorType.RemoteConfigParseFail, exc)
+            return null
         } catch (exc: IOException) {
             throw exc
         } catch (exc: Throwable) {

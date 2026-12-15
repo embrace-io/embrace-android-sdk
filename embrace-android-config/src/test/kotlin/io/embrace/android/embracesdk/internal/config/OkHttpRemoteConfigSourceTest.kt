@@ -154,7 +154,7 @@ class OkHttpRemoteConfigSourceTest {
     }
 
     @Test
-    fun `a config over the size limit is a failed fetch`() {
+    fun `a config over the size limit is tracked`() {
         val body = Buffer()
         GzipSink(body).buffer().use {
             it.writeUtf8("""{"threshold":1""")
@@ -168,7 +168,7 @@ class OkHttpRemoteConfigSourceTest {
         )
         assertConfigRequestReceived(request)
         assertConfigResponseNotDeserialized(cfg)
-        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+        assertErrorTracked(SdkErrorType.RemoteConfigParseFail)
     }
 
     @Test

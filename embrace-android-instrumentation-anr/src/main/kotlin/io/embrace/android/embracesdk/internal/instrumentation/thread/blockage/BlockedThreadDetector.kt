@@ -57,7 +57,6 @@ class BlockedThreadDetector(
                 return
             }
             if (!started.getAndSet(true)) {
-                blocked.set(false)
                 lastWatchdogThreadResponse.set(clock.now())
                 lastTargetThreadResponse.set(clock.now())
                 val runnable = Runnable(::checkHeartbeat)

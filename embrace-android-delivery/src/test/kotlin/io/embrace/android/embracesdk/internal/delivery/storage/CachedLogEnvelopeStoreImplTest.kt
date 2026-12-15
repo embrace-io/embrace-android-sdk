@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.worker.PriorityWorker
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -87,6 +88,30 @@ class CachedLogEnvelopeStoreImplTest {
         assertNull(cappedStore.get(fakeNativeCrashEnvelope))
         assertEquals(SdkErrorType.PayloadStorageFail.toString(), errorHandler.sdkErrorMessages.single().msg)
     }
+
+    @Test
+    fun `an envelope at exactly the maximum size loads and one byte over does not`() {
+        errorHandler.throwOnSdkError = false
+        store.create(
+            storedTelemetryMetadata = fakeNativeCrashEnvelope,
+            resource = fakeEnvelopeResource,
+            metadata = fakeEnvelopeMetadata,
+        )
+        val size = File(outputDir, fakeNativeCrashEnvelope.filename).length()
+
+        assertNotNull(cappedStore(size).get(fakeNativeCrashEnvelope))
+        assertNull(cappedStore(size - 1).get(fakeNativeCrashEnvelope))
+        assertEquals(SdkErrorType.PayloadStorageFail.toString(), errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    private fun cappedStore(maxEnvelopeBytes: Long) = CachedLogEnvelopeStoreImpl(
+        outputDir = lazy { outputDir },
+        worker = PriorityWorker(executor),
+        errorHandler = errorHandler,
+        serializer = serializer,
+        clock = FakeClock(),
+        maxEnvelopeBytes = maxEnvelopeBytes,
+    )
 
     companion object {
         val fakeNativeCrashEnvelope = createNativeCrashEnvelopeMetadata(

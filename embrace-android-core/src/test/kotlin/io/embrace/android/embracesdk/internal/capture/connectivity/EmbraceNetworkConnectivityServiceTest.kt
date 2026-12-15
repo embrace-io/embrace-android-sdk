@@ -12,7 +12,7 @@ import android.net.NetworkInfo
 import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.fakeBackgroundWorker
-import io.embrace.android.embracesdk.internal.logging.ErrorHandler
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,7 +27,7 @@ internal class EmbraceNetworkConnectivityServiceTest {
     private lateinit var testListener: NetworkConnectivityListener
     private var status: ConnectivityStatus? = null
     private lateinit var context: ReceiverRecordingContext
-    private lateinit var errorHandler: ErrorHandler
+    private lateinit var errorHandler: FakeErrorHandler
     private lateinit var worker: BackgroundWorker
     private var networkInfo: () -> NetworkInfo? = { null }
 
@@ -64,6 +64,34 @@ internal class EmbraceNetworkConnectivityServiceTest {
     fun `receiver is registered without flags below API 33`() {
         createService(versionAtLeast = false).register()
         assertNull(context.flags.single())
+    }
+
+    @Test
+    fun `registration failure from API 33 is tracked`() {
+        val failure = SecurityException("denied")
+        context.registerFailure = failure
+        createService(versionAtLeast = true).register()
+        val error = errorHandler.sdkErrorMessages.single()
+        assertEquals(SdkErrorType.ConnectivityUpdateFailure.toString(), error.msg)
+        assertEquals(failure, error.throwable)
+    }
+
+    @Test
+    fun `calling register twice registers only once`() {
+        service.register()
+        service.register()
+        assertEquals(listOf(service), context.registered)
+    }
+
+    @Test
+    fun `below API 33 the first status comes from the sticky broadcast`() {
+        assertEquals(OptimisticWifi, statusAfterStickyReplay(versionAtLeast = false))
+    }
+
+    @Test
+    fun `on Android 14 and later the first status comes from the sticky broadcast`() {
+        context.replayStickyToNotExported = true
+        assertEquals(OptimisticWifi, statusAfterStickyReplay(versionAtLeast = true))
     }
 
     @Test
@@ -197,6 +225,16 @@ internal class EmbraceNetworkConnectivityServiceTest {
             { versionAtLeast },
         )
 
+    private fun statusAfterStickyReplay(versionAtLeast: Boolean): ConnectivityStatus? {
+        context.replaySticky = true
+        networkInfo = { fakeNetworkInfo(true, ConnectivityManager.TYPE_WIFI) }
+        val service = createService(versionAtLeast = versionAtLeast)
+        service.register()
+        var observed: ConnectivityStatus? = null
+        service.addNetworkConnectivityListener { observed = it }
+        return observed
+    }
+
     private fun fakeNetworkInfo(connected: Boolean, type: Int): NetworkInfo = object : NetworkInfo(type, 0, null, null) {
         override fun isConnected(): Boolean = connected
         override fun getType(): Int = type
@@ -206,17 +244,25 @@ internal class EmbraceNetworkConnectivityServiceTest {
         val registered = mutableListOf<BroadcastReceiver?>()
         val unregistered = mutableListOf<BroadcastReceiver?>()
         val flags = mutableListOf<Int?>()
+        var registerFailure: RuntimeException? = null
+        var replaySticky = false
+        var replayStickyToNotExported = false
 
-        override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? {
-            registered.add(receiver)
-            flags.add(null)
-            return null
-        }
+        override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? =
+            record(receiver, null)
 
-        override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?, flags: Int): Intent? {
+        override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?, flags: Int): Intent? =
+            record(receiver, flags)
+
+        private fun record(receiver: BroadcastReceiver?, flags: Int?): Intent? {
+            registerFailure?.let { throw it }
             registered.add(receiver)
             this.flags.add(flags)
-            return null
+            val notExported = flags != null && flags and Context.RECEIVER_NOT_EXPORTED != 0
+            if (!replaySticky || (notExported && !replayStickyToNotExported)) {
+                return null
+            }
+            return Intent(ConnectivityManager.CONNECTIVITY_ACTION).also { receiver?.onReceive(this, it) }
         }
 
         override fun unregisterReceiver(receiver: BroadcastReceiver?) {

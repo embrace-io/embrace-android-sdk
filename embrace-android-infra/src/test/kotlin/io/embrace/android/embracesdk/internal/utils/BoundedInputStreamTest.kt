@@ -2,11 +2,14 @@ package io.embrace.android.embracesdk.internal.utils
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 
 internal class BoundedInputStreamTest {
 
@@ -99,6 +102,109 @@ internal class BoundedInputStreamTest {
         }
         BoundedInputStream(delegate, 1, MSG).close()
         assertTrue(closed)
+    }
+
+    @Test
+    fun `a zero length read at the cap returns 0 whether or not the delegate holds more`() {
+        val buffer = ByteArray(10)
+        val exact = bounded(ByteArray(10), 10)
+        assertEquals(10, exact.read(buffer))
+        assertEquals(0, exact.read(buffer, 0, 0))
+        assertEquals(-1, exact.read())
+
+        val over = bounded(ByteArray(11), 10)
+        assertEquals(10, over.read(buffer))
+        assertEquals(0, over.read(buffer, 0, 0))
+        assertThrows(IOException::class.java) { over.read(buffer) }
+    }
+
+    @Test
+    fun `a delegate that returns zero or one byte per read is counted byte by byte`() {
+        val stream = BoundedInputStream(TricklingStream(byteArrayOf(10, 20, 30, 40)), 3, MSG)
+        val out = ByteArray(4)
+        repeat(3) { index ->
+            assertEquals(0, stream.read(out, index, 4 - index))
+            assertEquals(1, stream.read(out, index, 4 - index))
+        }
+        assertArrayEquals(byteArrayOf(10, 20, 30, 0), out)
+        assertThrows(IOException::class.java) { stream.read(out, 3, 1) }
+
+        assertEquals(3, BoundedInputStream(TricklingStream(ByteArray(3)), 3, MSG).readBytes().size)
+    }
+
+    @Test
+    fun `a skip that crosses the cap stops at the cap and the next read throws`() {
+        val stream = bounded(ByteArray(20), 10)
+        assertEquals(10L, stream.skip(15))
+        assertEquals(0L, stream.skip(5))
+        assertThrows(IOException::class.java) { stream.read() }
+    }
+
+    @Test
+    fun `mark is not supported and reset throws`() {
+        val stream = bounded(ByteArray(20), 10)
+        assertFalse(stream.markSupported())
+        stream.mark(5)
+        assertThrows(IOException::class.java) { stream.reset() }
+    }
+
+    @Test
+    fun `available never reports more than the cap leaves`() {
+        val stream = bounded(ByteArray(100), 5)
+        assertEquals(5, stream.available())
+        stream.read()
+        assertEquals(4, stream.available())
+        stream.skip(4)
+        assertEquals(0, stream.available())
+    }
+
+    @Test
+    fun `a delegate failure is not reported as an oversized stream`() {
+        val midRead = FailingStream(failAt = 3)
+        val stream = BoundedInputStream(midRead, 10, MSG)
+        repeat(3) { stream.read() }
+        assertSame(midRead.readFailure, assertThrows(IOException::class.java) { stream.read() })
+        assertSame(midRead.closeFailure, assertThrows(IOException::class.java) { stream.close() })
+
+        val atCap = FailingStream(failAt = 2)
+        val probed = BoundedInputStream(atCap, 2, MSG)
+        repeat(2) { probed.read() }
+        assertSame(atCap.readFailure, assertThrows(IOException::class.java) { probed.read() })
+    }
+
+    /** Returns 0 on every other array read and 1 byte otherwise. */
+    private class TricklingStream(private val data: ByteArray) : InputStream() {
+        private var pos = 0
+        private var zeroNext = true
+
+        override fun read(): Int = if (pos < data.size) data[pos++].toInt() and 0xFF else -1
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (pos >= data.size) {
+                return -1
+            }
+            zeroNext = !zeroNext
+            if (!zeroNext) {
+                return 0
+            }
+            b[off] = data[pos++]
+            return 1
+        }
+    }
+
+    private class FailingStream(private val failAt: Int) : InputStream() {
+        val readFailure = IOException("read failed")
+        val closeFailure = IOException("close failed")
+        private var pos = 0
+
+        override fun read(): Int {
+            if (pos++ == failAt) {
+                throw readFailure
+            }
+            return 1
+        }
+
+        override fun close() = throw closeFailure
     }
 
     private fun bounded(bytes: ByteArray, maxBytes: Long) = BoundedInputStream(ByteArrayInputStream(bytes), maxBytes, MSG)

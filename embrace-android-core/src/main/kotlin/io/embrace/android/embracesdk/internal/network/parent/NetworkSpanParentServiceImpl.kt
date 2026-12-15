@@ -77,7 +77,7 @@ internal class NetworkSpanParentServiceImpl(
             return rejectParent()
         }
 
-        val trackedSpan = spanService.getSpan(spanContext.spanId)
+        val trackedSpan = spanService.getSpan(spanContext.spanId)?.takeIf { it.traceId == spanContext.traceId }
         if (trackedSpan?.isRecording == false) {
             return rejectParent()
         }

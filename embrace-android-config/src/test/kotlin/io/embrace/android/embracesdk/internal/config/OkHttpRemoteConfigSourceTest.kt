@@ -172,20 +172,18 @@ class OkHttpRemoteConfigSourceTest {
     }
 
     @Test
-    fun `a config just under the size limit parses`() {
-        val body = Buffer()
-        GzipSink(body).buffer().use {
-            val prefix = """{"threshold":1"""
-            it.writeUtf8(prefix)
-            it.writeUtf8(" ".repeat(3 * 1024 * 1024 - prefix.length - 1))
-            it.writeUtf8("""}""")
-        }
-
-        val (cfg, request) = executeRequest(
-            MockResponse().setResponseCode(200).setBody(body),
+    fun `a config of exactly 3 MiB decompressed parses and one byte more does not`() {
+        val (atLimit, request) = executeRequest(
+            MockResponse().setResponseCode(200).setBody(paddedConfig(MAX_CONFIG_BYTES)),
         )
         assertConfigRequestReceived(request)
-        assertEquals(1, cfg?.threshold)
+        assertEquals(1, atLimit?.threshold)
+
+        val (overLimit, _) = executeRequest(
+            MockResponse().setResponseCode(200).setBody(paddedConfig(MAX_CONFIG_BYTES + 1)),
+        )
+        assertConfigResponseNotDeserialized(overLimit)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test
@@ -243,6 +241,38 @@ class OkHttpRemoteConfigSourceTest {
         val (_, request) = executeRequest(MockResponse().setResponseCode(304))
         assertConfigRequestReceived(request)
         assertEquals("attempt_1", request?.getHeader("If-None-Match"))
+    }
+
+    @Test
+    fun `with two etag headers the last one is replayed without surrounding spaces`() {
+        executeRequest(
+            MockResponse().setResponseCode(200)
+                .setBody(configResponseBuffer)
+                .addHeader("etag", "first")
+                .addHeaderLenient("etag", "  second  "),
+        )
+        val (_, request) = executeRequest(MockResponse().setResponseCode(304))
+        assertEquals("second", request?.getHeader("If-None-Match"))
+    }
+
+    @Test
+    fun `a 304 with an invalid etag clears the stored etag`() {
+        executeRequest(
+            MockResponse().setResponseCode(200)
+                .setBody(configResponseBuffer.copy())
+                .setHeader("etag", "attempt_1"),
+        )
+        val (notModified, notModifiedRequest) = executeRequest(
+            MockResponse().setResponseCode(304).addHeaderLenient("etag", "café"),
+        )
+        assertConfigResponseNotDeserialized(notModified)
+        assertEquals("attempt_1", notModifiedRequest?.getHeader("If-None-Match"))
+
+        val (cfg, request) = executeRequest(
+            MockResponse().setResponseCode(200).setBody(configResponseBuffer.copy()),
+        )
+        assertNull(request?.getHeader("If-None-Match"))
+        assertConfigResponseDeserialized(cfg)
     }
 
     @Test
@@ -328,4 +358,19 @@ class OkHttpRemoteConfigSourceTest {
     )
 
     private fun pollRequest(): RecordedRequest? = server.takeRequest(1, TimeUnit.SECONDS)
+
+    private fun paddedConfig(decompressedBytes: Int): Buffer {
+        val body = Buffer()
+        GzipSink(body).buffer().use {
+            val prefix = """{"threshold":1"""
+            it.writeUtf8(prefix)
+            it.writeUtf8(" ".repeat(decompressedBytes - prefix.length - 1))
+            it.writeUtf8("""}""")
+        }
+        return body
+    }
+
+    private companion object {
+        const val MAX_CONFIG_BYTES = 3 * 1024 * 1024
+    }
 }

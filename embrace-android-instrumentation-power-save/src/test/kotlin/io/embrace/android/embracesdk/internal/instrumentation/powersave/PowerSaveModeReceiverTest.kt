@@ -6,11 +6,15 @@ import android.os.PowerManager
 import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.fakeBackgroundWorker
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 internal class PowerSaveModeReceiverTest {
 
@@ -57,13 +61,49 @@ internal class PowerSaveModeReceiverTest {
         assertEquals(listOf(true), results)
     }
 
-    private fun register(versionAtLeast: Boolean) {
+    @Test
+    fun `registration failure from API 33 is tracked`() {
+        val failure = SecurityException("denied")
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        context.registerFailure = failure
+        register(versionAtLeast = true, errorHandler = errorHandler)
+
+        val error = errorHandler.sdkErrorMessages.single()
+        assertEquals(SdkErrorType.RegistrationFail.toString(), error.msg)
+        assertEquals(failure, error.throwable)
+    }
+
+    @Test
+    fun `concurrent register and unregister leaves no registered receiver`() {
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            repeat(50) {
+                val ctx = FlagRecordingContext()
+                val receiver = createReceiver(versionAtLeast = false)
+                val start = CountDownLatch(1)
+                val tasks = listOf(
+                    pool.submit { start.await().also { receiver.register(ctx) } },
+                    pool.submit { start.await().also { receiver.unregister(ctx) } },
+                )
+                start.countDown()
+                tasks.forEach { it.get(5, TimeUnit.SECONDS) }
+                assertEquals(0, ctx.activeReceivers.get())
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun register(versionAtLeast: Boolean, errorHandler: FakeErrorHandler = FakeErrorHandler()) {
+        createReceiver(versionAtLeast, errorHandler).register(context)
+    }
+
+    private fun createReceiver(versionAtLeast: Boolean, errorHandler: FakeErrorHandler = FakeErrorHandler()) =
         PowerSaveModeReceiver(
-            FakeErrorHandler(),
+            errorHandler,
             { PowerSaveModeSource { false } },
             fakeBackgroundWorker(),
             {},
             { versionAtLeast },
-        ).register(context)
-    }
+        )
 }

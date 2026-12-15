@@ -21,12 +21,13 @@ internal class ThreadBlockageSpanCache(
     private val lock = Any()
     private var cache: Map<Long, Pair<ThreadBlockageInterval, Span>> = emptyMap()
 
-    fun map(intervals: List<ThreadBlockageInterval>): List<Span> = synchronized(lock) {
+    fun map(source: () -> List<ThreadBlockageInterval>): List<Pair<ThreadBlockageInterval, Span>> = synchronized(lock) {
+        val intervals = source()
         val next = HashMap<Long, Pair<ThreadBlockageInterval, Span>>(intervals.size)
-        val spans = intervals.map { interval ->
+        val results = intervals.map { interval ->
             val key = interval.startTime
             if (next.containsKey(key)) {
-                return@map mapper(interval, generateId(16, random), generateId(8, random))
+                return@map Pair(interval, mapper(interval, generateId(16, random), generateId(8, random)))
             }
             val prev = cache[key]
             val span = when {
@@ -38,15 +39,15 @@ internal class ThreadBlockageSpanCache(
                     prev.second.spanId ?: generateId(8, random),
                 )
             }
-            next[key] = Pair(interval, span)
-            span
+            Pair(interval, span).also { next[key] = it }
         }
         cache = next
-        spans
+        results
     }
 
-    fun clear() {
+    fun clear(resetSource: () -> Unit) {
         synchronized(lock) {
+            resetSource()
             cache = emptyMap()
         }
     }

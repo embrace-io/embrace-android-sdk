@@ -59,8 +59,7 @@ internal class ThreadBlockageServiceImpl(
     }
 
     override fun onPostSessionChange() {
-        stacktraceSampler.onPostSessionChange()
-        spanCache.clear()
+        spanCache.clear(stacktraceSampler::onPostSessionChange)
     }
 
     /**
@@ -87,16 +86,15 @@ internal class ThreadBlockageServiceImpl(
      * thread, so [record] at session-part end (often on the main thread) only has to map an in-progress interval.
      */
     fun onIntervalCompleted() {
-        spanCache.map(stacktraceSampler.getThreadBlockageIntervals())
+        spanCache.map(stacktraceSampler::getThreadBlockageIntervals)
     }
 
     override fun snapshotSpans(): List<Span> = EmbTrace.trace("anr-snapshot") {
-        spanCache.map(stacktraceSampler.getThreadBlockageIntervals())
+        spanCache.map(stacktraceSampler::getThreadBlockageIntervals).map { it.second }
     }
 
     override fun record() = EmbTrace.trace("anr-record") {
-        val intervals = stacktraceSampler.getThreadBlockageIntervals()
-        intervals.zip(spanCache.map(intervals)).forEach { (interval, span) ->
+        spanCache.map(stacktraceSampler::getThreadBlockageIntervals).forEach { (interval, span) ->
             telemetryDestination.recordCompletedSpan(
                 name = "thread-blockage",
                 startTimeMs = interval.startTime,

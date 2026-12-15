@@ -718,23 +718,14 @@ private class EmbraceSpanImpl(
 
     /**
      * Runs [action] before the OTel span starts and returns what must be passed at its creation so samplers can see it.
+     * If [action] throws, what it set before throwing is kept, as for every other span path.
      */
     private fun applyStartAction(action: SpanStartDsl.() -> Unit): (SpanCreationAction.() -> Unit)? {
         applyingStartAction = true
-        val applied = guard(false) {
+        guard(Unit) {
             deps.errorHandler.guardUserCode { SpanStartDslAdapter(this).action() }
-            true
         }
         applyingStartAction = false
-        if (!applied) {
-            // nothing else can add custom data before start, so this drops exactly what the failed action added
-            customAttributes.clear()
-            synchronized(collectionLock) {
-                customLinks = null
-                customLinkCount = 0
-            }
-            return null
-        }
         val attributes = customAttributes.redactIfSensitive()
         val links = withLinkCopies { _, custom -> redactCustomLinks(custom) }
         if (attributes.isEmpty() && links.isEmpty()) {

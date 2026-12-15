@@ -118,7 +118,7 @@ internal class SpanStartDslTest(
     }
 
     @Test
-    fun `throwing start action starts span without its data`() {
+    fun `throwing start action keeps what it set before throwing`() {
         val linked = spanService.startSpan(name = "linked", internal = false)
         val span = spanService.startSpan(name = "test", internal = false, startAction = {
             setAttribute("key", "value")
@@ -126,13 +126,13 @@ internal class SpanStartDslTest(
             error("boom")
         })
         assertTrue(span.isRecording)
-        assertTrue(sampledAttributes.last().keys.none { it == "key" })
-        assertTrue(sampledLinks.last().isEmpty())
+        assertEquals("value", sampledAttributes.last()["key"])
+        assertEquals(linked.spanId, sampledLinks.last().single().spanContext.spanId)
 
         assertTrue(span.end())
         val exported = endedSpans.single { it.name == "test" }
-        assertTrue(exported.attributes.keys.none { it == "key" })
-        assertTrue(exported.links.isEmpty())
+        assertEquals("value", exported.attributes["key"])
+        assertEquals(linked.spanId, exported.links.single().spanContext.spanId)
         assertEquals("boom", errorHandler.warningMessages.single().throwable?.message)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }

@@ -250,6 +250,89 @@ internal class ThreadBlockageServiceImplTest {
     }
 
     @Test
+    fun `spans have distinct ids and at most maxIntervalsPerSession keep their events`() {
+        with(rule) {
+            val count = config.maxIntervalsPerSession * 3
+            repeat(count) { createThreadBlockageInterval(duration = 1000L + it) }
+            val spans = service.snapshotSpans()
+            assertEquals(count, spans.size)
+            assertEquals(count, spans.map { it.spanId }.toSet().size)
+            assertEquals(config.maxIntervalsPerSession, spans.count { !it.events.isNullOrEmpty() })
+            assertEquals(
+                count - config.maxIntervalsPerSession,
+                spans.count { span ->
+                    span.attributes?.any {
+                        it.key == EmbAnrAttributes.INTERVAL_CODE && it.data == ThreadBlockageInterval.CODE_SAMPLES_CLEARED.toString()
+                    } == true
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `an in-progress blockage is recorded with the current end time in each part`() {
+        with(rule) {
+            clock.setCurrentTime(1000)
+            createThreadBlockageInterval(complete = false)
+            service.snapshotSpans()
+            clock.setCurrentTime(4000)
+            service.record()
+            service.onPostSessionChange()
+            clock.setCurrentTime(9000)
+            service.record()
+
+            val spans = args.destination.createdSpans
+            assertEquals(listOf(1000L, 1000L), spans.map { it.startTimeMs })
+            assertEquals(listOf(4000L, 9000L), spans.map { it.endTimeMs })
+            assertEquals(
+                listOf(4000L, 9000L),
+                spans.map { it.attributes[EmbAnrAttributes.LAST_KNOWN_TIME_UNIX_NANO]?.toLong()?.nanosToMillis() },
+            )
+        }
+    }
+
+    @Test
+    fun `record works before startCapture, after handleCrash and after close`() {
+        with(rule) {
+            assertTrue(service.snapshotSpans().isEmpty())
+            clock.setCurrentTime(1000)
+            repeat(2) { createThreadBlockageInterval() }
+            createThreadBlockageInterval(complete = false)
+            service.handleCrash("crash-id")
+            clock.tick(500)
+            service.record()
+            assertEquals(3, args.destination.createdSpans.size)
+            assertEquals(clock.now(), args.destination.createdSpans.last().endTimeMs)
+
+            watchdogExecutorService.submit { service.close() }.get(1L, TimeUnit.SECONDS)
+            service.record()
+            assertEquals(6, args.destination.createdSpans.size)
+        }
+    }
+
+    @Test
+    fun `a blockage in progress over background and foreground keeps its ids and current end time`() {
+        with(rule) {
+            clock.setCurrentTime(1000)
+            createThreadBlockageInterval(complete = false)
+            val before = service.snapshotSpans().single()
+
+            clock.setCurrentTime(7000)
+            watchdogExecutorService.submit {
+                service.onBackground()
+                service.onForeground()
+                service.onBackground()
+            }.get(1L, TimeUnit.SECONDS)
+
+            val after = service.snapshotSpans().single()
+            assertEquals(before.spanId, after.spanId)
+            assertEquals(1000L, after.startTimeNanos?.nanosToMillis())
+            assertEquals(7000L, after.endTimeNanos?.nanosToMillis())
+            assertEquals(7000L, after.lastKnownTime?.nanosToMillis())
+        }
+    }
+
+    @Test
     fun testGetIntervalsWhileThreadBlocked() {
         with(rule) {
             clock.setCurrentTime(500)

@@ -183,7 +183,7 @@ class OkHttpRemoteConfigSourceTest {
             MockResponse().setResponseCode(200).setBody(paddedConfig(MAX_CONFIG_BYTES + 1)),
         )
         assertConfigResponseNotDeserialized(overLimit)
-        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+        assertErrorTracked(SdkErrorType.RemoteConfigParseFail)
     }
 
     @Test

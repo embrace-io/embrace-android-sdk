@@ -485,6 +485,9 @@ private class EmbraceSpanImpl(
     }
 
     override fun addLink(linkedSpanContext: SpanContext, attributes: Map<String, Any>): Boolean = guard(false) {
+        if (!linkedSpanContext.isValid && attributes.isEmpty() && linkedSpanContext.traceState.asMap().isEmpty()) {
+            return@guard false
+        }
         recordLink(system = false, max = deps.dataValidator.otelLimitsConfig.getMaxCustomLinkCount()) {
             EmbraceLinkData(linkedSpanContext, deps.dataValidator.truncateAttributes(attributes, false))
         }

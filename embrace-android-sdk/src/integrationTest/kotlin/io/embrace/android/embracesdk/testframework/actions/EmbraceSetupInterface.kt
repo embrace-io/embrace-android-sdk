@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
+import android.os.Process
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.testing.TestLifecycleOwner
 import io.embrace.android.embracesdk.fakes.testSdkStorage
@@ -77,11 +78,13 @@ import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.embrace.android.embracesdk.testframework.CapturedServices
 import io.embrace.android.embracesdk.testframework.InMemoryPrefsContext
 import io.embrace.android.embracesdk.testframework.InMemorySharedPreferences
+import io.embrace.android.embracesdk.testframework.LifecycleTrackerMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import okio.FileSystem
 import org.robolectric.Shadows
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.time.Duration
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.atomic.AtomicLong
@@ -122,7 +125,19 @@ internal class EmbraceSetupInterface(
     val fakeSharedObjectLoader = FakeSharedObjectLoader().also {
         sharedObjectLoaderTestOverride = it
     }
+    /** Drives the androidx tracker in [LifecycleTrackerMode.ANDROIDX]. */
     val fakeLifecycleOwner: TestLifecycleOwner = TestLifecycleOwner(initialState = Lifecycle.State.INITIALIZED)
+
+    /**
+     * The process lifecycle tracker the SDK uses. Set by [SdkIntegrationTestRule].
+     */
+    var lifecycleTrackerMode: LifecycleTrackerMode = LifecycleTrackerMode.ACTIVITY
+
+    /**
+     * Whether ActivityManager reports the process as foreground when the activity tracker is created, as on a cold launch.
+     */
+    var foregroundProcessAtStart: Boolean = false
+
     // keyed to the SDK's process id, not previousProcessIdentifier, so resurrection never takes the SDK's own
     // snapshots for a previous launch's
     val fakePayloadStorageService = if (fakeStorageLayer) {
@@ -283,12 +298,14 @@ internal class EmbraceSetupInterface(
         payloadStorageService = { real -> (fakePayloadStorageService ?: real()).also { services.payloadStorageService = it } },
         cacheStorageService = fakeCacheStorageService?.let { fake -> { fake } },
         payloadStorageLimit = { payloadStorageLimit },
-        lifecycleTracker = {
-            @Suppress("DEPRECATION")
-            io.embrace.android.embracesdk.internal.session.lifecycle.AndroidxProcessLifecycleTracker(
-                fakeLifecycleOwner,
-                FakeErrorHandler(),
-            )
+        lifecycleTracker = { real ->
+            when (lifecycleTrackerMode) {
+                LifecycleTrackerMode.ACTIVITY -> {
+                    seedProcessImportance()
+                    real()
+                }
+                LifecycleTrackerMode.ANDROIDX -> androidxLifecycleTracker()
+            }.also { services.lifecycleTracker = it }
         },
         networkConnectivityService = { fakeNetworkConnectivityService },
         appContext = {
@@ -551,6 +568,37 @@ internal class EmbraceSetupInterface(
         }
     }
 
+    /**
+     * Runs the activity tracker's pending background transition, without advancing the SDK clock.
+     */
+    fun runBackgroundDebounce() {
+        check(unblockMainLooperOnNavigation) {
+            "Idling the main looper would answer the blocked thread's heartbeat: use LifecycleTrackerMode.ANDROIDX."
+        }
+        shadowMainLooper.idleFor(Duration.ofMillis(BACKGROUND_DEBOUNCE_MS))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun androidxLifecycleTracker() =
+        io.embrace.android.embracesdk.internal.session.lifecycle.AndroidxProcessLifecycleTracker(fakeLifecycleOwner, FakeErrorHandler())
+
+    private fun seedProcessImportance() {
+        val activityManager = fakeContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        Shadows.shadowOf(activityManager).setProcesses(
+            listOf(
+                ActivityManager.RunningAppProcessInfo().apply {
+                    pid = Process.myPid()
+                    processName = fakeContext.packageName
+                    importance = if (foregroundProcessAtStart) {
+                        ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                    } else {
+                        ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+                    }
+                },
+            ),
+        )
+    }
+
     private fun setupPlatformShadows() {
         val context = fakeContext
         Shadows.shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).apply {
@@ -600,6 +648,9 @@ internal class EmbraceSetupInterface(
         private const val INIT_RUN_DELAY_MS = 12L
         private const val INIT_DISK_READ_KB = 48L
         private const val INIT_GC_COUNT = 2L
+
+        /** Matches ActivityProcessLifecycleTracker.BACKGROUND_DEBOUNCE_MS. */
+        private const val BACKGROUND_DEBOUNCE_MS = 700L
         private const val FAKE_SCHEDSTAT_PATH = "/proc/self/task/123/schedstat"
 
         /**

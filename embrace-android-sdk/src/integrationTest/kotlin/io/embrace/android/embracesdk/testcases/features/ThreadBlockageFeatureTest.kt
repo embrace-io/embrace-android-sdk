@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbAnrAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
+import io.embrace.android.embracesdk.testframework.LifecycleTrackerMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import org.junit.Assert.assertEquals
@@ -34,7 +35,7 @@ internal class ThreadBlockageFeatureTest(
 
     @Rule
     @JvmField
-    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode) {
+    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode, lifecycleTrackerMode = LifecycleTrackerMode.ANDROIDX) {
         EmbraceSetupInterface(
             workersToFake = listOf(Worker.Background.ThreadBlockageWatchdogWorker),
             threadBlockageWatchdogThread = Thread.currentThread()

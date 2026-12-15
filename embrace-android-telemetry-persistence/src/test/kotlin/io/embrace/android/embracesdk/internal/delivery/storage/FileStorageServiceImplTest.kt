@@ -17,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -243,6 +244,21 @@ class FileStorageServiceImplTest {
         assertNoTempFile()
         assertNoStoredPayloads()
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `an interrupted write restores the interrupt status`() {
+        try {
+            val outcome = service.store(fakeSessionStoredTelemetryMetadata) {
+                throw InterruptedIOException()
+            }
+
+            assertEquals(StorageOutcome.Failed, outcome)
+            assertNoTempFile()
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
     }
 
     @Test

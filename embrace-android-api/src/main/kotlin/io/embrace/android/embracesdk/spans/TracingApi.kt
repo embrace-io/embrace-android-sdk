@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
  * A `parent` can be an [EmbraceSpan], which must have started, or the [SpanContext] of a span created elsewhere.
  *
  * Convert an OTel span context with `toEmbraceSpanContext()`. For a remote parent, extract it
- * from a `traceparent` header with OTel's W3C trace context propagator, or build it with `createSpanContext()`.
+ * from a `traceparent` header with OTel's W3C trace context propagator, or build it with `SpanContext.create()`.
  */
 @OptIn(ExperimentalSubclassOptIn::class)
 @SubclassOptInRequired(InternalApi::class)

@@ -29,6 +29,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
+import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.StatusCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -276,7 +277,7 @@ internal class TelemetryDestinationImplTest {
 
         val span = spanService.createdSpans.single()
         assertNull(span.parent)
-        with(span.parentContext.span.spanContext) {
+        with(SpanContext.fromContext(span.parentContext)) {
             assertEquals(REMOTE_TRACE_ID, traceId)
             assertEquals(REMOTE_SPAN_ID, spanId)
             assertTrue(isRemote)
@@ -299,7 +300,7 @@ internal class TelemetryDestinationImplTest {
 
         val span = spanService.createdSpans.single()
         assertNull(span.parent)
-        assertEquals(REMOTE_TRACE_ID, span.parentContext.span.spanContext.traceId)
+        assertEquals(REMOTE_TRACE_ID, SpanContext.fromContext(span.parentContext).traceId)
     }
 
     @Test
@@ -328,7 +329,7 @@ internal class TelemetryDestinationImplTest {
 
         val span = spanService.createdSpans.single()
         assertNull(span.parent)
-        assertFalse(span.parentContext.span.spanContext.isValid)
+        assertFalse(SpanContext.fromContext(span.parentContext).isValid)
     }
 
     @Test

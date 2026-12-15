@@ -2,8 +2,6 @@ package io.embrace.android.embracesdk.otel.kotlin
 
 import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
 import io.opentelemetry.kotlin.tracing.SpanContext
-import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
-import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,7 +11,7 @@ internal class SpanContextExtTest {
 
     @Test
     fun `remote span context adapts and converts back`() {
-        val otel = createSpanContext(TRACE_ID, SPAN_ID) {
+        val otel = SpanContext.create(TRACE_ID, SPAN_ID) {
             isSampled = true
             isRemote = true
             traceState { put("vendor", "value") }
@@ -31,12 +29,12 @@ internal class SpanContextExtTest {
 
     @Test
     fun `invalid span context adapts to an invalid context`() {
-        assertFalse(createInvalidSpanContext().toEmbraceSpanContext().isValid)
+        assertFalse(SpanContext.invalid.toEmbraceSpanContext().isValid)
     }
 
     @Test
     fun `adapted context does not change when a mutable source does`() {
-        val base = createSpanContext(TRACE_ID, SPAN_ID)
+        val base = SpanContext.create(TRACE_ID, SPAN_ID)
         val sharedBytes = base.traceIdBytes
         val source = object : SpanContext by base {
             override val traceIdBytes: ByteArray get() = sharedBytes

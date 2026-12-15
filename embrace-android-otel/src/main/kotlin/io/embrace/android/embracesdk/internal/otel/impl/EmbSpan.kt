@@ -16,7 +16,6 @@ import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.SpanCreationAction
 import io.opentelemetry.kotlin.tracing.SpanKind
 import io.opentelemetry.kotlin.tracing.StatusData
-import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
 
 /**
  * Span returned to callers of the OTel API. SDK code is guarded so it never throws into the caller, and list values
@@ -80,7 +79,7 @@ class EmbSpan(
     }
 
     override val spanContext: SpanContext
-        get() = guard(null) { impl.spanContext.toOtelSpanContext() } ?: createInvalidSpanContext()
+        get() = guard(null) { impl.spanContext.toOtelSpanContext() } ?: SpanContext.invalid
 
     override fun isRecording(): Boolean = guard(false) { impl.isRecording }
 
@@ -111,7 +110,7 @@ class EmbSpan(
     }
 
     override val parent: SpanContext
-        get() = guard(null) { impl.parent?.spanContext?.toOtelSpanContext() } ?: createInvalidSpanContext()
+        get() = guard(null) { impl.parent?.spanContext?.toOtelSpanContext() } ?: SpanContext.invalid
 
     val spanKind: SpanKind
         get() = guard(SpanKind.INTERNAL) { impl.spanKind }

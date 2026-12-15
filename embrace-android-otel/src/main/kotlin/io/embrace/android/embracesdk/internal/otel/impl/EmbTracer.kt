@@ -35,6 +35,7 @@ class EmbTracer(
         parentContext: Context?,
         spanKind: SpanKind,
         startTimestamp: Long,
+        spanType: String?,
         action: (SpanCreationAction.() -> Unit)?,
     ): Span {
         val span = errorHandler.guardSdkCode(SdkErrorType.SpanOperationFail, null) {
@@ -48,6 +49,7 @@ class EmbTracer(
                 openTelemetry = openTelemetry,
                 spanKind = spanKind,
                 startTimeMs = startTimestamp.takeIf { it > 0 }?.nanosToMillis(),
+                spanType = spanType,
             )
             val embraceSpan = spanService.createSpan(spanCreator)
             if (embraceSpan.start()) {

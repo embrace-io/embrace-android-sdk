@@ -44,8 +44,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.ErrorCode
-import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
-import io.opentelemetry.kotlin.tracing.createSpanContext
+import io.opentelemetry.kotlin.tracing.SpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -189,7 +188,7 @@ internal class SpanServiceImplTest(
 
     @Test
     fun `invalid span context parent starts a root span`() {
-        val invalidParent = createInvalidSpanContext().toEmbraceSpanContext()
+        val invalidParent = SpanContext.invalid.toEmbraceSpanContext()
         val span = spansService.startSpan(name = "root", parent = invalidParent)
         assertTrue(span.isRecording)
         assertNull(span.parent)
@@ -210,7 +209,7 @@ internal class SpanServiceImplTest(
             trackedParent,
             trackedParent.spanContext,
             remoteParent(),
-            createInvalidSpanContext().toEmbraceSpanContext(),
+            SpanContext.invalid.toEmbraceSpanContext(),
         )
         parents.forEach { parent ->
             assertEquals(NoopEmbraceSdkSpan, spansService.startSpan(name = "child", parent = parent))
@@ -838,7 +837,7 @@ internal class SpanServiceImplTest(
         )
     }
 
-    private fun remoteParent() = createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) {
+    private fun remoteParent() = SpanContext.create(REMOTE_TRACE_ID, REMOTE_SPAN_ID) {
         isRemote = true
         isSampled = true
     }.toEmbraceSpanContext()

@@ -19,11 +19,11 @@ import io.opentelemetry.kotlin.aliases.OtelJavaAttributes
 import io.opentelemetry.kotlin.aliases.OtelJavaContext
 import io.opentelemetry.kotlin.aliases.OtelJavaSpan
 import io.opentelemetry.kotlin.aliases.OtelJavaTextMapGetter
-import io.opentelemetry.kotlin.context.currentContext
-import io.opentelemetry.kotlin.context.rootContext
-import io.opentelemetry.kotlin.propagation.createMapTextMapGetter
-import io.opentelemetry.kotlin.propagation.createW3CTraceContextPropagator
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.propagation.TextMapGetter
+import io.opentelemetry.kotlin.propagation.TextMapPropagator
 import io.opentelemetry.kotlin.semconv.UrlAttributes
+import io.opentelemetry.kotlin.tracing.Span
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -80,8 +80,8 @@ internal class OtelApiInteropTest(
         assertAdaptedSpanContextsUsable(
             local = { embrace.getOpenTelemetry().tracerProvider.getTracer(TRACER_NAME).startSpan(SPAN).spanContext.toEmbraceSpanContext() },
             remote = {
-                val context = createW3CTraceContextPropagator().extract(rootContext(), TRACE_HEADERS, createMapTextMapGetter())
-                context.span.spanContext.toEmbraceSpanContext()
+                val context = TextMapPropagator.w3cTraceContext.extract(Context.root(), TRACE_HEADERS, TextMapGetter.forStringMap)
+                Span.fromContext(context).spanContext.toEmbraceSpanContext()
             },
         )
     }
@@ -107,7 +107,7 @@ internal class OtelApiInteropTest(
         span.addEvent(EVENT) {
             setStringAttribute(ATTR_KEY, ATTR_VALUE)
         }
-        val scope = currentContext().storeSpan(span).attach()
+        val scope = Span.storeInContext(Context.current(), span).attach()
         otel.loggerProvider.getLogger(LOGGER_NAME).emit(body = LOG) {
             setStringAttribute(ATTR_KEY, ATTR_VALUE)
         }

@@ -29,7 +29,7 @@
       "service.version": "UNKNOWN",
       "telemetry.distro.name": "io.embrace.android.embracesdk.core",
       "telemetry.distro.version": "__EMBRACE_TEST_IGNORE__",
-      "telemetry.sdk.mode": "__EMBRACE_TEST_IGNORE__"
+      "sdk.mode": "__EMBRACE_TEST_IGNORE__"
     }
   },
   {
@@ -64,7 +64,7 @@
       "service.version": "UNKNOWN",
       "telemetry.distro.name": "io.embrace.android.embracesdk.core",
       "telemetry.distro.version": "__EMBRACE_TEST_IGNORE__",
-      "telemetry.sdk.mode": "__EMBRACE_TEST_IGNORE__"
+      "sdk.mode": "__EMBRACE_TEST_IGNORE__"
     }
   },
   {
@@ -103,7 +103,7 @@
       "service.version": "UNKNOWN",
       "telemetry.distro.name": "io.embrace.android.embracesdk.core",
       "telemetry.distro.version": "__EMBRACE_TEST_IGNORE__",
-      "telemetry.sdk.mode": "__EMBRACE_TEST_IGNORE__"
+      "sdk.mode": "__EMBRACE_TEST_IGNORE__"
     }
   }
 ]

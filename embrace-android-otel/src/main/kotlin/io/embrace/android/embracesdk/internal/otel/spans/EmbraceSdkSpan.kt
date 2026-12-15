@@ -10,8 +10,6 @@ import io.embrace.android.embracesdk.internal.payload.SpanEvent
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.ContextKey
-import io.opentelemetry.kotlin.context.createContextKey
-import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.SpanKind
 import io.opentelemetry.kotlin.tracing.StatusData
@@ -140,11 +138,11 @@ interface EmbraceSdkSpan : EmbraceSpan {
     fun links(): List<Link>
 }
 
-private val embraceSpanContextKey: ContextKey<EmbraceSdkSpan> = createContextKey("embrace-span-key")
+private val embraceSpanContextKey: ContextKey<EmbraceSdkSpan> = ContextKey.create("embrace-span-key")
 
 fun Context.getEmbraceSpan(): EmbraceSdkSpan? = get(embraceSpanContextKey)
 
 fun EmbraceSdkSpan.createContext(): Context {
-    val newParentContext = asNewContext() ?: rootContext()
+    val newParentContext = asNewContext() ?: Context.root()
     return newParentContext.set(embraceSpanContextKey, this)
 }

@@ -16,9 +16,8 @@ import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatc
 import io.embrace.android.embracesdk.internal.otel.logs.LogSink
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
-import io.opentelemetry.kotlin.context.createContextKey
-import io.opentelemetry.kotlin.context.currentContext
-import io.opentelemetry.kotlin.context.rootContext
+import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.context.ContextKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -159,17 +158,17 @@ internal class OpenTelemetrySdkTest(
             sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             clock = FakeOtelKotlinClock(FakeClock()),
         )
-        val key = createContextKey<String>("test-key")
-        val root = rootContext()
+        val key = ContextKey.create<String>("test-key")
+        val root = Context.root()
         val attached = root.set(key, "value")
 
         val scope = attached.attach()
         try {
-            assertEquals("value", currentContext().get(key))
+            assertEquals("value", Context.current().get(key))
 
             val executor = Executors.newSingleThreadExecutor()
             try {
-                val otherThreadValue = executor.submit<String?> { currentContext().get(key) }
+                val otherThreadValue = executor.submit<String?> { Context.current().get(key) }
                 assertNull(otherThreadValue.get(1, TimeUnit.SECONDS))
             } finally {
                 executor.shutdown()
@@ -178,7 +177,7 @@ internal class OpenTelemetrySdkTest(
             scope.detach()
         }
 
-        assertNull(currentContext().get(key))
+        assertNull(Context.current().get(key))
     }
 
     private fun createOtelSdkConfig(): OtelSdkConfig {

@@ -3,7 +3,6 @@ package io.embrace.android.embracesdk.internal.otel.spans
 import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.context.TraceFlags
 import io.embrace.android.embracesdk.context.TraceState
-import io.opentelemetry.kotlin.tracing.createSpanContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,10 +10,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.opentelemetry.kotlin.tracing.SpanContext as OtelSpanContext
 
 internal class OtelBackedSpanContextTest {
 
-    private val otel = createSpanContext(TRACE_ID, SPAN_ID) {
+    private val otel = OtelSpanContext.create(TRACE_ID, SPAN_ID) {
         isSampled = true
         isRandom = true
         isRemote = true
@@ -52,9 +52,9 @@ internal class OtelBackedSpanContextTest {
 
     private class CustomSpanContext : SpanContext {
         override val traceId: String = TRACE_ID
-        override val traceIdBytes: ByteArray = createSpanContext(TRACE_ID, SPAN_ID).traceIdBytes
+        override val traceIdBytes: ByteArray = OtelSpanContext.create(TRACE_ID, SPAN_ID).traceIdBytes
         override val spanId: String = SPAN_ID
-        override val spanIdBytes: ByteArray = createSpanContext(TRACE_ID, SPAN_ID).spanIdBytes
+        override val spanIdBytes: ByteArray = OtelSpanContext.create(TRACE_ID, SPAN_ID).spanIdBytes
         override val traceFlags: TraceFlags = object : TraceFlags {
             override val isSampled: Boolean = true
             override val isRandom: Boolean = false

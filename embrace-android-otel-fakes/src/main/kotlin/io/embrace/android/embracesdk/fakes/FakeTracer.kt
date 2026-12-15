@@ -17,6 +17,7 @@ class FakeTracer : Tracer {
         parentContext: Context?,
         spanKind: SpanKind,
         startTimestamp: Long,
+        spanType: String?,
         action: (SpanCreationAction.() -> Unit)?,
     ): Span {
         actions.add(action)

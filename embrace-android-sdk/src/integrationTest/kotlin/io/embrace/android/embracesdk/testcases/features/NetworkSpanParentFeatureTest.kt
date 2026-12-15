@@ -11,7 +11,7 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.opentelemetry.kotlin.semconv.UrlAttributes
-import io.opentelemetry.kotlin.tracing.createSpanContext
+import io.opentelemetry.kotlin.tracing.SpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -57,7 +57,7 @@ internal class NetworkSpanParentFeatureTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    embrace.setNetworkSpanParent(createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = false }.toEmbraceSpanContext())
+                    embrace.setNetworkSpanParent(SpanContext.create(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = false }.toEmbraceSpanContext())
                     runRequest(CHILD_URL)
                 }
             },
@@ -74,7 +74,7 @@ internal class NetworkSpanParentFeatureTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    embrace.setNetworkSpanParent(createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = true }.toEmbraceSpanContext())
+                    embrace.setNetworkSpanParent(SpanContext.create(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = true }.toEmbraceSpanContext())
                 }
                 recordSession {
                     runRequest(CHILD_URL)
@@ -96,7 +96,7 @@ internal class NetworkSpanParentFeatureTest(
         testRule.runTest(
             testCaseAction = {
                 recordSession {
-                    embrace.setNetworkSpanParent(createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = true }.toEmbraceSpanContext())
+                    embrace.setNetworkSpanParent(SpanContext.create(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = true }.toEmbraceSpanContext())
                     val checkout = checkNotNull(embrace.startSpan("checkout"))
                     embrace.setNetworkSpanParentProvider { info ->
                         when (info.request.url) {

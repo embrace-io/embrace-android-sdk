@@ -13,7 +13,7 @@ import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
-import io.opentelemetry.kotlin.context.rootContext
+import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.Tracer
 
 /**
@@ -201,6 +201,6 @@ class SpanServiceImpl(
     private fun SpanContext?.toParentContext(): Context? = when (this) {
         null -> null
         is EmbraceSdkSpan -> createContext()
-        else -> rootContext().storeSpanContext(toOtelSpanContext())
+        else -> Span.storeInContext(Context.root(), Span.nonRecording(toOtelSpanContext()))
     }
 }

@@ -15,7 +15,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.createContext
-import io.opentelemetry.kotlin.context.rootContext
+import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.tracing.SpanKind
 import io.opentelemetry.kotlin.tracing.StatusData
 import org.junit.Assert.assertEquals
@@ -75,7 +75,7 @@ internal class EmbTracerTest(
 
     @Test
     fun `check span generated with non default parameters`() {
-        val parentCtx = rootContext()
+        val parentCtx = Context.root()
         tracer.startSpan(
             "foo",
             parentContext = parentCtx,

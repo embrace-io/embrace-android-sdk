@@ -7,7 +7,7 @@ data class ExportedSpan(
     val name: String,
 
     /**
-     * The resource's `telemetry.sdk.mode`.
+     * The resource's `sdk.mode`.
      */
     val sdkMode: String?,
 )

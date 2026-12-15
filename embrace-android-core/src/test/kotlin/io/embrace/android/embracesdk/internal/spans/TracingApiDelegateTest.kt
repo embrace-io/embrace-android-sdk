@@ -23,7 +23,7 @@ import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.spans.EmbraceSpanEvent
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.embrace.android.embracesdk.spans.TracingApi
-import io.opentelemetry.kotlin.tracing.createSpanContext
+import io.opentelemetry.kotlin.tracing.SpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -122,7 +122,7 @@ internal class TracingApiDelegateTest(
 
     @Test
     fun `remote span context can be the parent of new spans`() {
-        val remote = createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = true }.toEmbraceSpanContext()
+        val remote = SpanContext.create(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isSampled = true }.toEmbraceSpanContext()
         spanRepository.flushOtelSpans()
 
         assertTrue(tracer.startSpan(name = "started", parent = remote).end())

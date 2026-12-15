@@ -17,7 +17,7 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.opentelemetry.kotlin.OpenTelemetry
-import io.opentelemetry.kotlin.context.rootContext
+import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.getTracer
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import io.opentelemetry.kotlin.semconv.UserAttributes
@@ -35,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import io.opentelemetry.kotlin.tracing.Span as OtelSpan
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 internal class ExternalTracerTest(
@@ -90,7 +91,7 @@ internal class ExternalTracerTest(
                     embrace.trackExperiment(id = "checkout-flow", variant = "variant-a", startedAtMs = trackStartMs)
                     val span = embTracer.startSpan("external-span")
                     startTimeMs = clock.now()
-                    val parentContext = rootContext().storeSpan(span)
+                    val parentContext = OtelSpan.storeInContext(Context.root(), span)
                     val childSpan = embTracer.startSpan("child-span", parentContext)
                     childSpan.setStatus(StatusData.Error("oh no"))
                     val exception = RuntimeException("bah")
@@ -190,7 +191,7 @@ internal class ExternalTracerTest(
                 embOpenTelemetry = embrace.getOpenTelemetry()
                 recordSession {
                     val parentSpan = embTracer.startSpan("external-span")
-                    val parentContext = rootContext().storeSpan(parentSpan)
+                    val parentContext = OtelSpan.storeInContext(Context.root(), parentSpan)
                     embTracer.startSpan("set-parent-explicitly", parentContext).end()
                     parentSpan.end()
                 }

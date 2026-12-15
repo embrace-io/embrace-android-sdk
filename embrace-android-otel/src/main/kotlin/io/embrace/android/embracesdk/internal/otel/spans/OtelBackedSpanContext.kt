@@ -4,8 +4,6 @@ import io.embrace.android.embracesdk.context.TraceFlags
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.TraceState
-import io.opentelemetry.kotlin.tracing.createInvalidSpanContext
-import io.opentelemetry.kotlin.tracing.createSpanContext
 
 /**
  * Embrace [io.embrace.android.embracesdk.context.SpanContext] backed by an OTel [SpanContext].
@@ -53,7 +51,7 @@ internal fun traceFlagsOf(isSampled: Boolean, isRandom: Boolean): TraceFlags =
  * The [io.embrace.android.embracesdk.context.SpanContext] of a span that has not started.
  */
 val invalidEmbraceSpanContext: io.embrace.android.embracesdk.context.SpanContext =
-    OtelBackedSpanContext(createInvalidSpanContext())
+    OtelBackedSpanContext(SpanContext.invalid)
 
 fun SpanContext.toEmbraceSpanContext(): io.embrace.android.embracesdk.context.SpanContext = OtelBackedSpanContext(this)
 
@@ -70,7 +68,7 @@ fun io.embrace.android.embracesdk.context.SpanContext.toOtelSpanContext(): SpanC
 
 private fun io.embrace.android.embracesdk.context.SpanContext.copyToOtelSpanContext(): SpanContext {
     val source = this
-    return createSpanContext(traceIdBytes, spanIdBytes) {
+    return SpanContext.create(traceIdBytes, spanIdBytes) {
         isSampled = source.traceFlags.isSampled
         isRandom = source.traceFlags.isRandom
         isRemote = source.isRemote

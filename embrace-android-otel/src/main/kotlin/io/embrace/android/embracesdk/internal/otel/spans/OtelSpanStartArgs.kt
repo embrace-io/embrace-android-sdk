@@ -9,7 +9,6 @@ import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.SpanStartDsl
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.context.Context
-import io.opentelemetry.kotlin.context.rootContext
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanCreationAction
 import io.opentelemetry.kotlin.tracing.SpanKind
@@ -28,10 +27,11 @@ class OtelSpanStartArgs(
     parentCtx: Context? = null,
     val startTimeMs: Long? = null,
     val spanKind: SpanKind? = null,
+    val spanType: String? = null,
     val openTelemetry: OpenTelemetry,
     val startAction: (SpanStartDsl.() -> Unit)? = null,
 ) {
-    val parentContext: Context = parentCtx ?: rootContext()
+    val parentContext: Context = parentCtx ?: Context.root()
     val initialSpanName: String = name.prependEmbracePrefix(internal)
 
     val embraceAttributes = mutableListOf<EmbraceAttribute>(type)
@@ -68,6 +68,7 @@ class OtelSpanStartArgs(
             parentContext = parentContext,
             spanKind = spanKind ?: SpanKind.INTERNAL,
             startTimestamp = startTimeMs.millisToNanos(),
+            spanType = spanType,
             action = action,
         )
     }

@@ -264,6 +264,25 @@ internal class SpanServiceImplTest(
     }
 
     @Test
+    fun `no-op span is refused as parent and as link`() {
+        assertEquals(NoopEmbraceSdkSpan, spansService.startSpan(name = "child", parent = NoopEmbraceSdkSpan))
+        val span = spansService.startSpan(name = "linker")
+        assertFalse(span.addLink(NoopEmbraceSdkSpan))
+        assertTrue(checkNotNull(span.snapshot()).links.isNullOrEmpty())
+    }
+
+    @Test
+    fun `stopped span and unsampled remote context are accepted as links`() {
+        val stopped = spansService.startSpan(name = "stopped").apply { end() }
+        val unsampled = createSpanContext(REMOTE_TRACE_ID, REMOTE_SPAN_ID) { isRemote = true }.toEmbraceSpanContext()
+        val span = spansService.startSpan(name = "linker")
+        assertTrue(span.addLink(stopped))
+        assertTrue(span.addLink(unsampled))
+        val links = checkNotNull(checkNotNull(span.snapshot()).links)
+        assertEquals(setOf(stopped.spanId, REMOTE_SPAN_ID), links.map { it.spanId }.toSet())
+    }
+
+    @Test
     fun `child created via span context is auto-terminated with its parent`() {
         val parentSpan = spansService.startSpan(name = "parent", autoTerminationMode = AutoTerminationMode.OnBackground)
         val childSpan = spansService.startSpan(name = "child", parent = parentSpan.spanContext)

@@ -72,6 +72,40 @@ internal class FilePersistedSdkStateStoreTest {
     }
 
     @Test
+    fun `an immediate update is written without waiting for a pending batched write`() {
+        val store = createStore()
+        store.update { userId = "a" }
+        executor.runCurrentlyBlocked()
+
+        store.update { sessionProperties = mapOf("k" to "v") }
+        store.updateImmediately { userId = "b" }
+        executor.runCurrentlyBlocked()
+        assertEquals(2, writes)
+        assertEquals(store.snapshot(), createStore(uuid = "other").snapshot())
+
+        // the batched write scheduled before it finds nothing left to write
+        runWrites()
+        assertEquals(2, writes)
+
+        store.update { userId = "c" }
+        executor.moveForwardAndRunBlocked(WRITE_DELAY_MS - 1)
+        assertEquals(2, writes)
+        executor.moveForwardAndRunBlocked(1)
+        assertEquals(3, writes)
+
+        // an immediate update that is a store's first write leaves later updates batched
+        val reopened = createStore()
+        reopened.updateImmediately { userId = "d" }
+        executor.runCurrentlyBlocked()
+        assertEquals(4, writes)
+        reopened.update { userId = "e" }
+        executor.moveForwardAndRunBlocked(WRITE_DELAY_MS - 1)
+        assertEquals(4, writes)
+        executor.moveForwardAndRunBlocked(1)
+        assertEquals(5, writes)
+    }
+
+    @Test
     fun `corrupt file reads as empty state and is replaced`() {
         fsRule.fileSystem.write(path) { writeUtf8("garbage") }
         val state = createStore().snapshot()
@@ -222,6 +256,7 @@ internal class FilePersistedSdkStateStoreTest {
         val store = createStore(initial = PersistedSdkState("seeded", 2L), barrier = barrier)
         assertEquals("seeded", store.snapshot().deviceId)
         store.update { userId = "held" }
+        store.updateImmediately { sessionProperties = mapOf("k" to "held") }
         store.flush()
         runWrites()
         assertEquals(0, writes)
@@ -230,6 +265,19 @@ internal class FilePersistedSdkStateStoreTest {
         runWrites()
         assertEquals(1, writes)
         assertEquals("held", createStore().snapshot().userId)
+        assertEquals(mapOf("k" to "held"), createStore().snapshot().sessionProperties)
+
+        // an immediate update alone is written as soon as the barrier opens, without waiting for the batch
+        val immediateBarrier = WriteBarrier()
+        val immediateStore = createStore(initial = PersistedSdkState("seeded", 2L), barrier = immediateBarrier)
+        immediateStore.updateImmediately { userId = "immediate" }
+        executor.runCurrentlyBlocked()
+        assertEquals(1, writes)
+
+        immediateBarrier.open()
+        executor.runCurrentlyBlocked()
+        assertEquals(2, writes)
+        assertEquals("immediate", createStore().snapshot().userId)
     }
 
     private fun runWrites() = executor.moveForwardAndRunBlocked(WRITE_DELAY_MS)

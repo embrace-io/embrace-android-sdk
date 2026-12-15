@@ -251,7 +251,9 @@ internal class SessionOrchestratorTest(
 
     @Test
     fun `end session with manual in foreground`() {
-        createOrchestrator(ProcessState.Foreground)
+        val stateStore = FakePersistedSdkStateStore()
+        createOrchestrator(ProcessState.Foreground, stateStoreOverride = stateStore)
+        val firstUserSession = activeUserSession()
         clock.tick(10000)
         val endTimeMs = clock.now()
         val sessionPartSpan = currentSessionPartSpan.sessionPartSpan
@@ -262,6 +264,10 @@ internal class SessionOrchestratorTest(
             endType = LifeEventType.Manual,
         )
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
+
+        // a new user session with the same classification is batched like any other update
+        assertNotEquals(firstUserSession.userSessionId, activeUserSession().userSessionId)
+        assertEquals(0, stateStore.immediateUpdateCount)
     }
 
     @Test
@@ -874,9 +880,11 @@ internal class SessionOrchestratorTest(
 
     @Test
     fun `exceeding inactivity timeout creates a background-only user session that ends on foreground`() {
+        val stateStore = FakePersistedSdkStateStore()
         createOrchestrator(
             startingProcessState = ProcessState.Foreground,
             configService = backgroundEnabledConfigService(),
+            stateStoreOverride = stateStore,
         )
 
         val firstSession = activeUserSession()
@@ -884,10 +892,13 @@ internal class SessionOrchestratorTest(
         assertEquals(false, firstSession.isBackgroundOnly)
 
         orchestrator.onBackground()
+        assertEquals(0, stateStore.immediateUpdateCount)
 
         // exceeds inactivity timeout. the user session ends and a background-only user session is created
         runTimerThread(inactivityMs)
 
+        // a change of classification is written at once
+        assertEquals(1, stateStore.immediateUpdateCount)
         val backgroundOnlySession = activeUserSession()
         assertNotEquals(firstSession.userSessionId, backgroundOnlySession.userSessionId)
         assertEquals(2L, backgroundOnlySession.userSessionNumber)
@@ -904,12 +915,14 @@ internal class SessionOrchestratorTest(
         assertNotEquals(backgroundOnlySession.userSessionId, sessionAfterFg.userSessionId)
         assertEquals(3L, sessionAfterFg.userSessionNumber)
         assertEquals(false, sessionAfterFg.isBackgroundOnly)
+        assertEquals(2, stateStore.immediateUpdateCount)
 
         // a regular user session will survive a foregrounding if it's within the inactivity grace period
         orchestrator.onBackground()
         clock.tick(1000)
         orchestrator.onForeground()
         assertEquals(sessionAfterFg.userSessionId, activeUserSession().userSessionId)
+        assertEquals(2, stateStore.immediateUpdateCount)
     }
 
     @Test
@@ -1812,6 +1825,7 @@ internal class SessionOrchestratorTest(
 
         val initialUserSession = activeUserSession()
         assertNull(initialUserSession.isBackgroundOnly)
+        assertEquals(0, store.immediateUpdateCount)
 
         // persisted user session will presume it's background-only because it will only be read in this state if the process dies with
         // it being further classified
@@ -1819,10 +1833,11 @@ internal class SessionOrchestratorTest(
         assertEquals(initialUserSession.userSessionId, persisted.userSessionId)
         assertEquals(true, persisted.isBackgroundOnly)
 
-        // foregrounding within the window rewrites the persisted copy as a regular session
+        // foregrounding within the window rewrites the persisted copy as a regular session, at once
         clock.tick(1000)
         orchestrator.onForeground()
         assertEquals(false, checkNotNull(store.state.userSession).isBackgroundOnly)
+        assertEquals(1, store.immediateUpdateCount)
     }
 
     @Test

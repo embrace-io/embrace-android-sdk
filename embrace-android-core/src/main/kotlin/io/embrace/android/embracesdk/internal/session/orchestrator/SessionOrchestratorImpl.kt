@@ -719,13 +719,15 @@ internal class SessionOrchestratorImpl(
      * the post transition [ProcessState]
      */
     private fun transitionToNewUserSession(timestamp: Long, endProcessState: ProcessState) {
+        val replaced = currentUserSession()
+
         // End current user session if it exists
         terminateActiveUserSession()
 
         // Start new user session, make it active, and queue the event announcing it to listeners. The caller is
         // responsible for scheduling the new session's end timers (see scheduleSessionEndTimers).
         val newMetadata = createUnclassifiedUserSession(timestamp).classify(isBackgroundOnly = endProcessState == ProcessState.Background)
-        setActiveUserSession(newMetadata)
+        setActiveUserSession(newMetadata, replaced)
         userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
     }
 
@@ -751,12 +753,27 @@ internal class SessionOrchestratorImpl(
      * until the foreground transition or the window resolves it.
      */
     private fun setActiveUserSession(metadata: UserSessionMetadata) {
-        val persisted = when (metadata) {
-            is UserSessionMetadata.Classified -> metadata
-            is UserSessionMetadata.Unclassified -> metadata.classify(isBackgroundOnly = true)
+        setActiveUserSession(metadata, currentUserSession())
+    }
+
+    /**
+     * As [setActiveUserSession], where [replaced] is the active user session this one follows, if any.
+     */
+    private fun setActiveUserSession(metadata: UserSessionMetadata, replaced: UserSessionMetadata?) {
+        val persisted = metadata.toPersisted()
+        val replacedBackgroundOnly = replaced?.toPersisted()?.isBackgroundOnly
+        // a classification left stale on disk by a process death would mislabel this process's parts on the next launch
+        if (replacedBackgroundOnly != null && replacedBackgroundOnly != persisted.isBackgroundOnly) {
+            stateStore.updateImmediately { userSession = persisted }
+        } else {
+            stateStore.update { userSession = persisted }
         }
-        stateStore.update { userSession = persisted }
         userSessionState = Active(metadata)
+    }
+
+    private fun UserSessionMetadata.toPersisted(): UserSessionMetadata.Classified = when (this) {
+        is UserSessionMetadata.Classified -> this
+        is UserSessionMetadata.Unclassified -> classify(isBackgroundOnly = true)
     }
 
     private fun currentUserSessionIfClassified(): UserSessionMetadata.Classified? =

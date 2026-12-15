@@ -19,8 +19,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A [PersistedSdkStateStore] backed by the file at [path], whose parent directory must exist. The file is read on
- * first access. Updates made before the next background write are written together. A missing or unreadable file
- * reads as empty state with a new device ID and install timestamp.
+ * first access. Updates made before the next background write are written together, apart from those made through
+ * [updateImmediately], whose write is scheduled at once. A missing or unreadable file reads as empty state with a new
+ * device ID and install timestamp.
  *
  * Writes aren't fsynced, so they survive the process dying but a power cut can lose the file, device ID included.
  *
@@ -59,7 +60,13 @@ class FilePersistedSdkStateStore(
     }
 
     override fun update(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState =
-        synchronized(lock) { snapshot().edit(action).also { current = it } }.also { scheduleWrite() }
+        applyEdit(action).also { scheduleWrite() }
+
+    override fun updateImmediately(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState =
+        applyEdit(action).also { writeNow() }
+
+    private fun applyEdit(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState =
+        synchronized(lock) { snapshot().edit(action).also { current = it } }
 
     private fun load(): PersistedSdkState = SystemTrace.trace("persisted-sdk-state-load") {
         base = errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateLoadFail, null) {
@@ -74,6 +81,15 @@ class FilePersistedSdkStateStore(
             val delayMs = if (firstWrite.getAndSet(false)) 0L else WRITE_DELAY_MS
             writes.runWhenOpen { worker.schedule<Unit>(::writeScheduled, delayMs, TimeUnit.MILLISECONDS) }
         }
+    }
+
+    /**
+     * Writes alongside any batched write already scheduled, which then finds nothing left to write.
+     */
+    private fun writeNow() {
+        unwritten.set(true)
+        firstWrite.set(false)
+        writes.runWhenOpen { worker.submit(::write) }
     }
 
     override fun flush() {

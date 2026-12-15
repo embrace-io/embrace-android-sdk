@@ -11,7 +11,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Delivers user session events on [worker] in the order they were queued, to the listeners registered at delivery.
- * Held until [startDelivering]; nothing is delivered once [close] is called.
+ * Queued events wait for [submitPending], so a transition can queue them partway and hand them over once it has finished.
+ * Nothing is handed over before [startDelivering], and nothing is delivered once [close] is called.
  */
 internal class UserSessionEventDispatcher(
     private val errorHandler: ErrorHandler,
@@ -20,8 +21,9 @@ internal class UserSessionEventDispatcher(
     private val listeners = CopyOnWriteArrayList<UserSessionListener>()
     private val lock = Any()
 
-    // null once delivery has started. Read and written under lock
-    private var heldEvents: MutableList<UserSessionEvent>? = mutableListOf()
+    // read and written under lock
+    private val pendingEvents = mutableListOf<UserSessionEvent>()
+    private var delivering = false
 
     @Volatile
     private var closed = false
@@ -36,29 +38,33 @@ internal class UserSessionEventDispatcher(
 
     fun enqueue(event: UserSessionEvent) {
         synchronized(lock) {
-            val held = heldEvents
-            if (held != null) {
-                held.add(event)
-            } else if (!closed) {
-                submit(event)
+            if (!closed) {
+                pendingEvents.add(event)
+            }
+        }
+    }
+
+    fun submitPending() {
+        synchronized(lock) {
+            if (delivering && !closed) {
+                val events = pendingEvents.toList()
+                pendingEvents.clear()
+                events.forEach(::submit)
             }
         }
     }
 
     fun startDelivering() {
         synchronized(lock) {
-            val held = heldEvents ?: return
-            heldEvents = null
-            if (!closed) {
-                held.forEach(::submit)
-            }
+            delivering = true
         }
+        submitPending()
     }
 
     fun close() {
         synchronized(lock) {
             closed = true
-            heldEvents?.clear()
+            pendingEvents.clear()
         }
     }
 

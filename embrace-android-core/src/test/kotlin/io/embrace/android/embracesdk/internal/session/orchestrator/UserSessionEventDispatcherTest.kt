@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.session.orchestrator
 
 import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.fakeBackgroundWorker
 import io.embrace.android.embracesdk.internal.session.UserSessionListener
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.session.UserSessionEvent
@@ -27,14 +28,49 @@ internal class UserSessionEventDispatcherTest {
     fun `events are held until delivery starts, then delivered in order`() {
         dispatcher.enqueue(active("a"))
         dispatcher.enqueue(active("b"))
+        dispatcher.submitPending()
         executor.runCurrentlyBlocked()
         assertEquals(0, executor.submitCount)
         assertEquals(emptyList<String>(), events)
 
         dispatcher.startDelivering()
         dispatcher.enqueue(active("c"))
+        dispatcher.submitPending()
         executor.runCurrentlyBlocked()
         assertEquals(listOf("a", "b", "c"), events)
+    }
+
+    @Test
+    fun `queued events wait to be submitted once delivery has started`() {
+        dispatcher.startDelivering()
+        dispatcher.enqueue(active("a"))
+        executor.runCurrentlyBlocked()
+        assertEquals(0, executor.submitCount)
+        assertEquals(emptyList<String>(), events)
+
+        dispatcher.submitPending()
+        dispatcher.submitPending()
+        executor.runCurrentlyBlocked()
+        assertEquals(listOf("a"), events)
+    }
+
+    @Test
+    fun `a listener run inline that queues and submits events gets each event once`() {
+        val inline = UserSessionEventDispatcher(FakeErrorHandler(), fakeBackgroundWorker())
+        val seen = mutableListOf<String>()
+        inline.addListener { event ->
+            seen += event.userSessionId
+            if (event.userSessionId == "a") {
+                inline.enqueue(active("c"))
+                inline.submitPending()
+            }
+        }
+        inline.startDelivering()
+        inline.enqueue(active("a"))
+        inline.enqueue(active("b"))
+        inline.submitPending()
+
+        assertEquals(listOf("a", "c", "b"), seen)
     }
 
     @Test
@@ -51,6 +87,7 @@ internal class UserSessionEventDispatcherTest {
         val late = mutableListOf<String>()
         dispatcher.startDelivering()
         dispatcher.enqueue(active("a"))
+        dispatcher.submitPending()
         dispatcher.removeListener(listener)
         dispatcher.addListener { late += it.userSessionId }
         executor.runCurrentlyBlocked()
@@ -63,6 +100,7 @@ internal class UserSessionEventDispatcherTest {
         val late = mutableListOf<String>()
         dispatcher.startDelivering()
         dispatcher.enqueue(active("a"))
+        dispatcher.submitPending()
         executor.runCurrentlyBlocked()
         dispatcher.addListener { late += it.userSessionId }
         executor.runCurrentlyBlocked()
@@ -75,6 +113,7 @@ internal class UserSessionEventDispatcherTest {
         dispatcher.addListener(listener)
         dispatcher.startDelivering()
         dispatcher.enqueue(active("a"))
+        dispatcher.submitPending()
         executor.runCurrentlyBlocked()
         assertEquals(listOf("a"), events)
     }
@@ -84,8 +123,11 @@ internal class UserSessionEventDispatcherTest {
         dispatcher.enqueue(active("held"))
         dispatcher.startDelivering()
         dispatcher.enqueue(active("queued"))
+        dispatcher.submitPending()
+        dispatcher.enqueue(active("pending"))
         dispatcher.close()
         dispatcher.enqueue(active("late"))
+        dispatcher.submitPending()
         executor.runCurrentlyBlocked()
         assertEquals(emptyList<String>(), events)
     }

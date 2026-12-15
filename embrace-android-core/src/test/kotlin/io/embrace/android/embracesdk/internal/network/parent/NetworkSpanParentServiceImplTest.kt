@@ -87,6 +87,18 @@ internal class NetworkSpanParentServiceImplTest {
     }
 
     @Test
+    fun `a context in another trace is not treated as a tracked span with the same span id`() {
+        val span = trackedSpan()
+        val context = createSpanContext(untrackedContext().traceId, checkNotNull(span.spanId)).toEmbraceSpanContext()
+        span.end()
+
+        service.set(context)
+        assertEquals(context.spanId, currentParentSpanId())
+        service.onSpanStopped(context.spanId)
+        assertEquals(context.spanId, currentParentSpanId())
+    }
+
+    @Test
     fun `the parent is cleared when the user session it was set in ends`() {
         service.set(untrackedContext())
         service.onUserSessionEnded("session-2")

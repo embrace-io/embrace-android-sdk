@@ -188,7 +188,7 @@ class SpanServiceImpl(
      */
     private fun SpanContext?.resolveParent(): SpanContext? = when {
         this == null || this is EmbraceSpan -> this
-        else -> spanRepository.getEmbraceSpan(spanId) ?: takeIf { it.isValid }
+        else -> spanRepository.getEmbraceSpan(spanId)?.takeIf { it.traceId == traceId } ?: takeIf { it.isValid }
     }
 
     /**

@@ -247,6 +247,22 @@ internal class SpanServiceImplTest(
     }
 
     @Test
+    fun `span context in another trace is not resolved to a tracked span with the same span id`() {
+        val trackedSpan = spansService.startSpan(name = "tracked")
+        val parent = createSpanContext(REMOTE_TRACE_ID, checkNotNull(trackedSpan.spanId)) {
+            isRemote = true
+            isSampled = true
+        }.toEmbraceSpanContext()
+        val childSpan = spansService.startSpan(name = "child", parent = parent)
+        assertNull(childSpan.parent)
+        assertEquals(REMOTE_TRACE_ID, childSpan.traceId)
+        assertEquals(trackedSpan.spanId, checkNotNull(childSpan.snapshot()).parentSpanId)
+
+        assertTrue(spansService.recordCompletedSpan(name = "completed", startTimeMs = 10, endTimeMs = 20, parent = parent))
+        assertEquals(REMOTE_TRACE_ID, spanRepository.completedOtelSpans().single { it.name == "emb-completed" }.traceId)
+    }
+
+    @Test
     fun `untracked remote span context is used as the parent context without an embrace parent`() {
         val trackedSpan = spansService.startSpan(name = "tracked")
         val childSpan = spansService.startSpan(name = "child", parent = remoteParent())

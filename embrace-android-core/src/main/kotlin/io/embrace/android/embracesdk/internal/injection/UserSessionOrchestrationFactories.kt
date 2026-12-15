@@ -148,6 +148,7 @@ fun createSessionOrchestrator(
         metadataService,
         processIdentifier,
         experimentRecordsProvider,
+        userService::userIdentifier,
     )
 
     val sessionPartWriter: SessionPartWriterImpl? = sessionPartReader?.let { reader ->

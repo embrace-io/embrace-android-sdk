@@ -295,6 +295,30 @@ internal class ExternalTracerTest(
     }
 
     @Test
+    fun `persisted user id is on the initial session span`() {
+        testRule.runTest(
+            setupAction = {
+                seedPersistedSdkState {
+                    userId = "persisted-user"
+                }
+            },
+            sdkConfig = {
+                setupExporter()
+            },
+            testCaseAction = {
+                recordSession()
+            },
+            assertAction = {
+                val sessionSpans = spanExporter.exportedSpans.filter { it.name == "emb-session" }
+                assertTrue(sessionSpans.isNotEmpty())
+                sessionSpans.forEach {
+                    assertEquals("persisted-user", it.attributes[UserAttributes.USER_ID])
+                }
+            }
+        )
+    }
+
+    @Test
     fun `event and link attributes can be read back from the span`() {
         var span: EmbSpan? = null
         var linkedSpanId: String? = null

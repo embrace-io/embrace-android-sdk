@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
+import io.embrace.android.embracesdk.internal.store.updateAndWriteSoon
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 
@@ -26,7 +27,7 @@ internal class EmbraceUserSessionProperties(
     }
 
     private fun persistPermanentProperties() {
-        stateStore.update {
+        stateStore.updateAndWriteSoon {
             sessionProperties = properties.entries
                 .filter { it.value.scope == PropertyScope.Permanent }
                 .associate { it.key to it.value.value }
@@ -43,9 +44,11 @@ internal class EmbraceUserSessionProperties(
                 telemetryService.trackAppliedLimit("session_property", AppliedLimitType.Drop)
                 return false
             }
-            val previousScope = properties[sanitizedKey]?.scope
-            properties[sanitizedKey] = PropertyEntry(sanitizedValue, scope)
-            if (scope == PropertyScope.Permanent || previousScope == PropertyScope.Permanent) {
+            val previous = properties[sanitizedKey]
+            val entry = PropertyEntry(sanitizedValue, scope)
+            properties[sanitizedKey] = entry
+            // re-adding a stored permanent property unchanged, as apps do on every launch, writes nothing
+            if (entry != previous && (scope == PropertyScope.Permanent || previous?.scope == PropertyScope.Permanent)) {
                 persistPermanentProperties()
             }
             destination.addSessionPartAttribute(

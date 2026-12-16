@@ -173,6 +173,8 @@ internal class EnvelopeResourceSourceImplTest {
             add("key", "value")
         }
         assertEquals(1, stateStore.updateCount)
+        assertEquals(1, stateStore.writeSoonCount)
+        assertEquals(0, stateStore.updatesSinceWriteSoon)
         assertEquals(HostedBuildId(HostedBuildId.KEY_UNITY_BUILD_ID, "build-guid"), stateStore.state.hostedBuildId)
 
         val nextLaunch = createSource(FakeDevice(), stateStore = stateStore)

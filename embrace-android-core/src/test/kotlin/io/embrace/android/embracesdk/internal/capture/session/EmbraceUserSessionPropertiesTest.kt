@@ -79,6 +79,13 @@ internal class EmbraceUserSessionPropertiesTest {
         assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.Permanent))
         assertEquals(1, props.get().size.toLong())
         assertEquals(VALUE_VALID, props.get()[KEY_VALID])
+        assertEquals(1, store.writeSoonCount)
+        assertEquals(0, store.updatesSinceWriteSoon)
+
+        // re-adding it unchanged writes nothing
+        assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.Permanent))
+        assertEquals(1, store.updateCount)
+        assertEquals(1, store.writeSoonCount)
 
         // permanent property should have been persisted
         val sessionProperties2 =
@@ -110,6 +117,7 @@ internal class EmbraceUserSessionPropertiesTest {
     fun `process property is not persisted to disk`() {
         assertTrue(props.add(KEY_VALID, VALUE_VALID, PropertyScope.Process))
         assertEquals(1, props.get().size.toLong())
+        assertEquals(0, store.writeSoonCount)
 
         // fresh instance with same store — process prop must be absent
         val props2 =

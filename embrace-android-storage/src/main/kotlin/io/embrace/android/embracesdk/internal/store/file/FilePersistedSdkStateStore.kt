@@ -41,6 +41,7 @@ class FilePersistedSdkStateStore(
     private val lock = Any()
     private val writeLock = Any()
     private val scheduled = AtomicBoolean(false)
+    private val soonQueued = AtomicBoolean(false)
     private val unwritten = AtomicBoolean(false)
     private val firstWrite = AtomicBoolean(true)
 
@@ -76,9 +77,12 @@ class FilePersistedSdkStateStore(
         }
     }
 
-    // runs beside any batched write already scheduled, which then finds nothing left to write unless a later update came
+    // runs beside any batched write already scheduled, which then finds nothing left to write unless a later update came. A soon
+    // write still queued picks up every update before it runs, so a burst of calls makes one write
     override fun writeSoon() {
-        writes.runWhenOpen { worker.submit(::write) }
+        if (soonQueued.compareAndSet(false, true)) {
+            writes.runWhenOpen { worker.submit(::writeQueued) }
+        }
     }
 
     override fun flush() {
@@ -89,6 +93,11 @@ class FilePersistedSdkStateStore(
 
     private fun writeScheduled() {
         scheduled.set(false)
+        write()
+    }
+
+    private fun writeQueued() {
+        soonQueued.set(false)
         write()
     }
 

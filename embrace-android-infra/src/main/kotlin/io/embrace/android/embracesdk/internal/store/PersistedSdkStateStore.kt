@@ -18,8 +18,9 @@ interface PersistedSdkStateStore {
 
     /**
      * Writes any update not yet written as soon as the store may write, rather than letting it wait to be batched with later
-     * updates. Use it after a change that, if lost to a process death, would make the next launch misreport the dead
-     * process's telemetry. Unlike [flush], it writes in the background and does not block the calling thread.
+     * updates. Use it after a change that, if lost to a process death, would make the next launch misreport its own or the
+     * dead process's telemetry. Calls made while a write is still queued share that write. Unlike [flush], it writes in the
+     * background and does not block the calling thread.
      */
     fun writeSoon()
 

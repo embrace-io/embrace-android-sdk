@@ -42,6 +42,8 @@ internal class ScopedOrdinalStoreTest {
         assertEquals("1.0", state.state.appVersionStartupScope)
         assertEquals(6, increment("1.0") { 50 })
         assertEquals(1, state.updateCount)
+        assertEquals(1, state.writeSoonCount)
+        assertEquals(0, state.updatesSinceWriteSoon)
     }
 
     @Test
@@ -73,6 +75,7 @@ internal class ScopedOrdinalStoreTest {
         store = reopen()
         assertEquals(3, increment("1.0"))
         assertEquals(0, state.updateCount)
+        assertEquals(0, state.writeSoonCount)
     }
 
     @Test

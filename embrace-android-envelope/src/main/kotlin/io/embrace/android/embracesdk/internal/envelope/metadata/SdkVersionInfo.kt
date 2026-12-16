@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateEditor
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.store.edit
+import io.embrace.android.embracesdk.internal.store.updateAndWriteSoon
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -30,7 +31,7 @@ class SdkVersionInfo(
     override fun update(action: HostedSdkVersionEditor.() -> Unit) {
         val current = stateStore.snapshot()
         if (current.edit { applyHosted(action) } != current) {
-            stateStore.update { applyHosted(action) }
+            stateStore.updateAndWriteSoon { applyHosted(action) }
             errorHandler.guardSdkCodeEach(SdkErrorType.SessionPartListenerFail, listeners) { it() }
         }
     }

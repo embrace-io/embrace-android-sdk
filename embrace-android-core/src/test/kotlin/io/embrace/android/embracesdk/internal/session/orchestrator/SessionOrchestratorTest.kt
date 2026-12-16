@@ -258,6 +258,7 @@ internal class SessionOrchestratorTest(
         clock.tick(10000)
         val endTimeMs = clock.now()
         val sessionPartSpan = currentSessionPartSpan.sessionPartSpan
+        val writesBeforeEnd = stateStore.writeSoonCount
         orchestrator.endSessionWithManual()
         validateSession(
             sessionPartSpan = sessionPartSpan,
@@ -266,9 +267,10 @@ internal class SessionOrchestratorTest(
         )
         assertTrue(store.cachedEmptyCrashPayloads.isEmpty())
 
-        // a new user session with the same classification is batched like any other update
+        // the user session that replaces the ended one is written soon, so that the next launch doesn't continue the ended one
         assertNotEquals(firstUserSession.userSessionId, activeUserSession().userSessionId)
-        assertEquals(0, stateStore.writeSoonCount)
+        assertEquals(writesBeforeEnd + 1, stateStore.writeSoonCount)
+        assertEquals(0, stateStore.updatesSinceWriteSoon)
     }
 
     @Test
@@ -314,7 +316,8 @@ internal class SessionOrchestratorTest(
         assertEquals(1, store.cachedEmptyCrashPayloads.size)
         assertNotEquals(foregroundSession.userSessionId, activeUserSession().userSessionId)
         assertEquals(true, checkNotNull(stateStore.state.userSession).isBackgroundOnly)
-        assertEquals(1, stateStore.writeSoonCount)
+        // one for the user session the SDK started with, one for its replacement
+        assertEquals(2, stateStore.writeSoonCount)
     }
 
     @Test
@@ -476,8 +479,10 @@ internal class SessionOrchestratorTest(
 
     @Test
     fun `user session last activity time is updated every minute for default inactivity timeout`() {
-        createOrchestrator(startingProcessState = ProcessState.Foreground)
+        val stateStore = FakePersistedSdkStateStore()
+        createOrchestrator(startingProcessState = ProcessState.Foreground, stateStoreOverride = stateStore)
         val initial = activeUserSession().lastActivityMs
+        val writesSoon = stateStore.writeSoonCount
 
         clock.tick(59_000)
         inactivityWorkerExecutor.runCurrentlyBlocked()
@@ -486,6 +491,11 @@ internal class SessionOrchestratorTest(
         clock.tick(2_000)
         inactivityWorkerExecutor.runCurrentlyBlocked()
         assertEquals(clock.now(), activeUserSession().lastActivityMs)
+
+        // the next launch restores the same user session either way, so the activity update is left to the batch
+        assertEquals(clock.now(), checkNotNull(stateStore.state.userSession).lastActivityMs)
+        assertEquals(writesSoon, stateStore.writeSoonCount)
+        assertEquals(1, stateStore.updatesSinceWriteSoon)
     }
 
     @Test
@@ -901,14 +911,16 @@ internal class SessionOrchestratorTest(
         assertEquals(1L, firstSession.userSessionNumber)
         assertEquals(false, firstSession.isBackgroundOnly)
 
+        // the user session the SDK started with is written soon, and so is the background part's index
+        assertEquals(1, stateStore.writeSoonCount)
         orchestrator.onBackground()
-        assertEquals(0, stateStore.writeSoonCount)
+        assertEquals(2, stateStore.writeSoonCount)
 
         // exceeds inactivity timeout. the user session ends and a background-only user session is created
         runTimerThread(inactivityMs)
 
-        // a change of classification is written soon, without waiting for the batch
-        assertEquals(1, stateStore.writeSoonCount)
+        // the replacement user session is written soon, without waiting for the batch
+        assertEquals(3, stateStore.writeSoonCount)
         val backgroundOnlySession = activeUserSession()
         assertNotEquals(firstSession.userSessionId, backgroundOnlySession.userSessionId)
         assertEquals(2L, backgroundOnlySession.userSessionNumber)
@@ -925,14 +937,15 @@ internal class SessionOrchestratorTest(
         assertNotEquals(backgroundOnlySession.userSessionId, sessionAfterFg.userSessionId)
         assertEquals(3L, sessionAfterFg.userSessionNumber)
         assertEquals(false, sessionAfterFg.isBackgroundOnly)
-        assertEquals(2, stateStore.writeSoonCount)
+        assertEquals(4, stateStore.writeSoonCount)
 
-        // a regular user session will survive a foregrounding if it's within the inactivity grace period
+        // a regular user session will survive a foregrounding if it's within the inactivity grace period, and each new part's
+        // index is written soon
         orchestrator.onBackground()
         clock.tick(1000)
         orchestrator.onForeground()
         assertEquals(sessionAfterFg.userSessionId, activeUserSession().userSessionId)
-        assertEquals(2, stateStore.writeSoonCount)
+        assertEquals(6, stateStore.writeSoonCount)
     }
 
     @Test
@@ -1410,19 +1423,27 @@ internal class SessionOrchestratorTest(
 
     @Test
     fun `inactivity timer fires in background with capture disabled terminates without a phantom user session`() {
+        val stateStore = FakePersistedSdkStateStore()
         createOrchestrator(
             startingProcessState = ProcessState.Foreground,
             configService = backgroundDisabledConfigService(),
+            stateStoreOverride = stateStore,
         )
         val first = activeUserSession()
 
         clock.tick(1_000)
         orchestrator.onBackground()
+        val writesBeforeTimeout = stateStore.writeSoonCount
 
         runTimerThread(inactivityMs)
 
         assertNull(orchestrator.currentUserSession())
         assertNull(sessionTracker.getActiveSessionPart())
+
+        // the cleared user session is written soon, though no part starts to write it with
+        assertNull(stateStore.state.userSession)
+        assertEquals(writesBeforeTimeout + 1, stateStore.writeSoonCount)
+        assertEquals(0, stateStore.updatesSinceWriteSoon)
 
         orchestrator.onForeground()
         val second = activeUserSession()
@@ -1796,15 +1817,16 @@ internal class SessionOrchestratorTest(
             assertEquals(StartupType.Background, startupClassifier.startupType())
             assertEquals("1", destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
         }
-        // already persisted as background-only, so the classification is batched
-        assertEquals(0, stateStore.writeSoonCount)
+        // only the user session the SDK started with is written soon: it was already persisted as background-only, so the
+        // classification is batched
+        assertEquals(1, stateStore.writeSoonCount)
 
         // foregrounding ends the background-only session and starts a regular one
         orchestrator.onForeground()
         val regular = activeUserSession()
         assertNotEquals(initialUserSession.userSessionId, regular.userSessionId)
         assertEquals(false, regular.isBackgroundOnly)
-        assertEquals(1, stateStore.writeSoonCount)
+        assertEquals(2, stateStore.writeSoonCount)
     }
 
     @Test
@@ -1840,7 +1862,8 @@ internal class SessionOrchestratorTest(
 
         val initialUserSession = activeUserSession()
         assertNull(initialUserSession.isBackgroundOnly)
-        assertEquals(0, store.writeSoonCount)
+        // a new user session is written soon
+        assertEquals(1, store.writeSoonCount)
 
         // persisted user session will presume it's background-only because it will only be read in this state if the process dies with
         // it being further classified
@@ -1852,14 +1875,15 @@ internal class SessionOrchestratorTest(
         clock.tick(1000)
         orchestrator.onForeground()
         assertEquals(false, checkNotNull(store.state.userSession).isBackgroundOnly)
-        assertEquals(1, store.writeSoonCount)
+        assertEquals(2, store.writeSoonCount)
 
-        // later updates of the classified session are batched
+        // each later part of the classified session writes its index soon
         clock.tick(1000)
         orchestrator.onBackground()
         clock.tick(1000)
         orchestrator.onForeground()
-        assertEquals(1, store.writeSoonCount)
+        assertEquals(4, store.writeSoonCount)
+        assertEquals(0, store.updatesSinceWriteSoon)
     }
 
     @Test
@@ -1916,7 +1940,8 @@ internal class SessionOrchestratorTest(
         clock.tick(1000)
         assertThrows(IllegalStateException::class.java) { orchestrator.onForeground() }
         assertEquals(false, checkNotNull(backing.state.userSession).isBackgroundOnly)
-        assertEquals(1, backing.writeSoonCount)
+        // one for the user session the SDK started with, one from the transition that threw
+        assertEquals(2, backing.writeSoonCount)
     }
 
     @Test

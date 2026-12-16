@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.serialization.envelopeResourceFieldKeys
 import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
+import io.embrace.android.embracesdk.internal.store.updateAndWriteSoon
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -101,7 +102,7 @@ class EnvelopeResourceSourceImpl(
             }
             val buildId = HostedBuildId(key, value)
             if (stateStore.snapshot().hostedBuildId != buildId) {
-                stateStore.update { hostedBuildId = buildId }
+                stateStore.updateAndWriteSoon { hostedBuildId = buildId }
             }
         }
         extras[key] = value

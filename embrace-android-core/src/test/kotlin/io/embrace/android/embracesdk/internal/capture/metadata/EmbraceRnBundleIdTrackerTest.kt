@@ -120,6 +120,9 @@ internal class EmbraceRnBundleIdTrackerTest {
         assertNotEquals(buildInfo.rnBundleId, metadataService.getReactNativeBundleId())
         assertEquals("D41D8CD98F00B204E9800998ECF8427E", metadataService.getReactNativeBundleId())
         assertEquals("D41D8CD98F00B204E9800998ECF8427E", stateStore.snapshot().rnBundleId)
+        // the bundle URL and the bundle ID are each written soon
+        assertEquals(2, stateStore.writeSoonCount)
+        assertEquals(0, stateStore.updatesSinceWriteSoon)
     }
 
     @Test

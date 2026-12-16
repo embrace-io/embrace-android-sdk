@@ -49,6 +49,7 @@ sealed class SdkErrorType(private val severity: Severity) {
     object DuplicateSpanIds : SdkErrorType(Severity.Error)
     object CompletedSpansWriteFail : SdkErrorType(Severity.Error)
     object SpanSnapshotsWriteFail : SdkErrorType(Severity.Error)
+    object SpanRollupFail : SdkErrorType(Severity.Error)
     object InternalInterfaceFail : SdkErrorType(Severity.Error)
     object PublicApiFail : SdkErrorType(Severity.Error)
     object NativeReadFail : SdkErrorType(Severity.Warning)

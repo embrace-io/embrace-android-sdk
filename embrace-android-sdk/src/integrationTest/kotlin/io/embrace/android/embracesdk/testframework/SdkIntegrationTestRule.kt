@@ -270,7 +270,10 @@ internal class SdkIntegrationTestRule(
         otelExportAssertion(otelAssertion)
     }
 
-    private fun drainExternalExports() {
+    /**
+     * Waits for telemetry already queued for external exporters to be exported.
+     */
+    fun drainExternalExports() {
         val otelSdkConfig = services.otelSdkConfigOrNull ?: return
         runBlocking {
             otelSdkConfig.spanProcessor.forceFlush()

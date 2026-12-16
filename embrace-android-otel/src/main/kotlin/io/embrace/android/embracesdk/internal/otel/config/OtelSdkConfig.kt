@@ -81,10 +81,18 @@ class OtelSdkConfig(
     private var exportEnabled: Boolean = true
     private val exportCheck: () -> Boolean = { exportEnabled }
 
+    /**
+     * Stops telemetry from reaching external exporters and processors, including exports that are queued but haven't started.
+     */
     fun disableDataExport() {
         exportEnabled = false
     }
 
+    /**
+     * Shuts down the external exporters and processors. A batching processor flushes what it has already buffered when it's
+     * shut down, as the OTel specification requires. Not shutting it down wouldn't prevent that export, as it would still
+     * happen on the processor's own schedule.
+     */
     override fun close() {
         val components = with(externalConfig) {
             getSpanExporters() + getLogExporters() + getSpanProcessors() + getLogRecordProcessors()

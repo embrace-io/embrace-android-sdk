@@ -56,9 +56,9 @@ internal class ThreadBlockageRollupRuleTest {
             spans = listOf(completed[0].cleared()) + completed.drop(1),
             spanSnapshots = listOf(noSamples.cleared(), long, short.cleared()),
         )
-        val result = rollup.rollup(payload)
+        val result = rollup.rollup(payload, complete = true)
         assertEquals(expected, result)
-        assertSame(result, rollup.rollup(result))
+        assertSame(result, rollup.rollup(result, complete = true))
     }
 
     @Test
@@ -67,7 +67,7 @@ internal class ThreadBlockageRollupRuleTest {
         val withoutEvents = blockage(3, 10).cleared().copy(events = null)
         val full = List(5) { blockage(it + 4, 20) }
         val payload = SessionPartPayload(spans = stripped + withoutEvents + full)
-        assertSame(payload, rollup.rollup(payload))
+        assertSame(payload, rollup.rollup(payload, complete = true))
     }
 
     @Test
@@ -76,7 +76,7 @@ internal class ThreadBlockageRollupRuleTest {
             spans = List(4) { blockage(it, 10) },
             spanSnapshots = listOf(blockage(4, 10).copy(endTimeNanos = null)),
         )
-        assertSame(payload, rollup.rollup(payload))
+        assertSame(payload, rollup.rollup(payload, complete = true))
     }
 
     @Test

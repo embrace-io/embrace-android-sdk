@@ -5,12 +5,14 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.FakeSchedulingService
+import io.embrace.android.embracesdk.fakes.FakeSpanRollupRule
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.Attachment
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.Log
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageService
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageServiceImpl
 import io.embrace.android.embracesdk.internal.delivery.storage.SerializationAction
@@ -18,6 +20,8 @@ import io.embrace.android.embracesdk.internal.delivery.storage.StorageOutcome
 import io.embrace.android.embracesdk.internal.delivery.storedTelemetryRunnableComparator
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.Envelope
+import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
+import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.payload.Log
 import io.embrace.android.embracesdk.internal.payload.LogPayload
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
@@ -57,6 +61,8 @@ class IntakeServiceImplTest {
     private lateinit var schedulingService: FakeSchedulingService
     private lateinit var executorService: BlockableExecutorService
     private lateinit var errorHandler: FakeErrorHandler
+    private lateinit var rollupRule: FakeSpanRollupRule
+    private lateinit var spanRollup: SpanRollup
 
     private val serializer = TestPlatformSerializer()
     private val sessionEnvelope = Envelope(
@@ -110,6 +116,8 @@ class IntakeServiceImplTest {
         schedulingService = FakeSchedulingService()
         executorService = BlockableExecutorService(blockingMode = true)
         errorHandler = FakeErrorHandler(false)
+        rollupRule = FakeSpanRollupRule("rollup-span") { spans -> spans.map { it.copy(name = "rolled-up-span") } }
+        spanRollup = SpanRollup(listOf(rollupRule), errorHandler)
         intakeService = IntakeServiceImpl(
             schedulingService,
             payloadStorageService,
@@ -117,6 +125,7 @@ class IntakeServiceImplTest {
             errorHandler,
             serializer,
             PriorityWorker(executorService),
+            spanRollup,
         )
     }
 
@@ -258,6 +267,7 @@ class IntakeServiceImplTest {
             errorHandler,
             serializer,
             PriorityWorker(executorService),
+            spanRollup,
         )
         val future = service.take(logEnvelope, logMetadata)
         executorService.runCurrentlyBlocked()
@@ -318,6 +328,7 @@ class IntakeServiceImplTest {
             errorHandler,
             TestPlatformSerializer(),
             worker,
+            spanRollup,
         )
         with(intakeService) {
             take(sessionEnvelope, sessionMetadata)
@@ -382,6 +393,7 @@ class IntakeServiceImplTest {
             errorHandler,
             TestPlatformSerializer(),
             worker,
+            spanRollup,
         )
 
         val f1 = intakeService.take(sessionEnvelope, sessionMetadata.copy(complete = false))
@@ -760,6 +772,7 @@ class IntakeServiceImplTest {
             errorHandler,
             TestPlatformSerializer(),
             PriorityWorker(executor),
+            spanRollup,
         )
         val queuedSnapshot = intakeService.take(sessionEnvelope, sessionMetadata.copy(uuid = "queued-snapshot", complete = false))
 
@@ -1012,6 +1025,7 @@ class IntakeServiceImplTest {
             errorHandler,
             serializer,
             PriorityWorker(executorService),
+            spanRollup,
         )
         var storedCount = 0
         intakeService.take(
@@ -1081,6 +1095,7 @@ class IntakeServiceImplTest {
             errorHandler,
             serializer,
             PriorityWorker(executorService),
+            spanRollup,
         )
 
         var storedCount = 0
@@ -1098,6 +1113,77 @@ class IntakeServiceImplTest {
         assertEquals(2, schedulingService.payloadIntakeCount)
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
     }
+
+    @Test
+    fun `complete, cached and crash-time session payloads are rolled up before they are stored`() {
+        val envelope = Envelope(
+            resource = EnvelopeResource(appVersion = "1.0"),
+            metadata = EnvelopeMetadata(userId = "user"),
+            version = "0.1.0",
+            type = "spans",
+            data = SessionPartPayload(
+                spans = listOf(Span(name = "rollup-span"), Span(name = "other-span")),
+                spanSnapshots = listOf(Span(name = "rollup-span")),
+            ),
+        )
+        val expected = envelope.copy(
+            data = SessionPartPayload(
+                spans = listOf(Span(name = "rolled-up-span"), Span(name = "other-span")),
+                spanSnapshots = listOf(Span(name = "rolled-up-span")),
+            ),
+        )
+
+        intakeService.take(envelope, sessionMetadata.copy(complete = false))
+        executorService.runCurrentlyBlocked()
+        assertEquals(listOf(expected), cacheStorageService.storedSessions())
+
+        intakeService.take(envelope, sessionMetadata)
+        executorService.runCurrentlyBlocked()
+        assertEquals(listOf(expected), payloadStorageService.storedSessions())
+        assertEquals("complete payload should reuse the cached payload's result", 1, rollupRule.received.size)
+
+        intakeService.take(logEnvelope, crashMetadata.copy(payloadType = PayloadType.JvmCrash))
+        intakeService.take(envelope, sessionMetadata2)
+        assertEquals(listOf(expected, expected), payloadStorageService.storedSessions())
+        assertEquals("complete payload should clear the result", 2, rollupRule.received.size)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `payloads that are not sessions are never rolled up`() {
+        intakeService.take(logEnvelope, logMetadata)
+        intakeService.take(logEnvelope, crashMetadata)
+        intakeService.take(attachmentEnvelope, attachmentMetadata)
+        executorService.runCurrentlyBlocked()
+        assertEquals(3, payloadStorageService.storedPayloadCount())
+        assertEquals(0, rollupRule.received.size)
+        assertTrue(errorHandler.sdkErrorMessages.isEmpty())
+    }
+
+    @Test
+    fun `original session payload is stored when the rollup fails`() {
+        spanRollup = SpanRollup(listOf(FakeSpanRollupRule("session-span") { error("failed") }), errorHandler)
+        intakeService = IntakeServiceImpl(
+            schedulingService,
+            payloadStorageService,
+            cacheStorageService,
+            errorHandler,
+            serializer,
+            PriorityWorker(executorService),
+            spanRollup,
+        )
+        val future = intakeService.take(sessionEnvelope, sessionMetadata)
+        executorService.runCurrentlyBlocked()
+
+        assertEquals(IntakeResult.Stored, future.get())
+        assertEquals(listOf(sessionEnvelope), payloadStorageService.storedSessions())
+        assertEquals(SdkErrorType.SpanRollupFail.toString(), errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    private fun FakePayloadStorageService.storedSessions(): List<Envelope<SessionPartPayload>> =
+        storedPayloadMetadata().filter { it.envelopeType == SupportedEnvelopeType.Session }.map {
+            serializer.fromJson(GZIPInputStream(checkNotNull(loadPayloadAsStream(it))), Envelope.sessionEnvelopeSerializer)
+        }
 
     private fun assertIntakeRejected(envelope: Envelope<*>, metadata: StoredTelemetryMetadata) {
         val service = when {

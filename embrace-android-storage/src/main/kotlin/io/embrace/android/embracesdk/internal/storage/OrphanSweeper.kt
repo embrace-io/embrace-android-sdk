@@ -54,7 +54,8 @@ class OrphanSweeper(
         }
         // a failed write leaves the stored version at or below this one
         errorHandler.guardSdkCode(SdkErrorType.OrphanSweepFail) {
-            fileSystem.writeAtomically(marker) { it.writeUtf8(layoutVersion.toString()) }
+            // fsynced, as a power cut could otherwise leave it empty, which reads as unparseable and skips every later sweep
+            fileSystem.writeAtomically(marker, sync = true) { it.writeUtf8(layoutVersion.toString()) }
         }
         return true
     }

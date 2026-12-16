@@ -31,16 +31,23 @@ internal class AtomicWriteTest {
     }
 
     @Test
-    fun `write creates the target`() {
-        fsRule.fileSystem.writeAtomically(target) { it.writeUtf8("hello") }
-        assertEquals("hello", read(target))
-        assertEquals(listOf(target), fsRule.fileSystem.list(dir))
+    fun `write creates the target and fsyncs only when asked`() {
+        val counting = FlushCountingFileSystem(fsRule.fileSystem)
+        counting.writeAtomically(target, sync = true) { it.writeUtf8("synced") }
+        assertEquals("synced", read(target))
+        assertEquals(1, counting.flushes)
+
+        val unsynced = dir / "unsynced.bin"
+        counting.writeAtomically(unsynced, sync = false) { it.writeUtf8("unsynced") }
+        assertEquals("unsynced", read(unsynced))
+        assertEquals(1, counting.flushes)
+        assertEquals(listOf(target, unsynced).sorted(), fsRule.fileSystem.list(dir).sorted())
     }
 
     @Test
     fun `write replaces existing content`() {
         fsRule.fileSystem.write(target) { writeUtf8("a much longer original value") }
-        fsRule.fileSystem.writeAtomically(target) { it.writeUtf8("new") }
+        fsRule.fileSystem.writeAtomically(target, sync = false) { it.writeUtf8("new") }
         assertEquals("new", read(target))
         assertEquals(listOf(target), fsRule.fileSystem.list(dir))
     }
@@ -56,8 +63,8 @@ internal class AtomicWriteTest {
             }
         }
         val random = Random(SEED)
-        recording.writeAtomically(target, random) { it.writeUtf8("a") }
-        recording.writeAtomically(target, random) { it.writeUtf8("b") }
+        recording.writeAtomically(target, sync = false, random = random) { it.writeUtf8("a") }
+        recording.writeAtomically(target, sync = false, random = random) { it.writeUtf8("b") }
 
         val expected = Random(SEED).let { seeded ->
             List(2) { dir / "file.bin.${seeded.nextLong().toULong().toString(16)}$ATOMIC_WRITE_TMP_SUFFIX" }
@@ -70,7 +77,7 @@ internal class AtomicWriteTest {
     @Test
     fun `stale temp file is not reused`() {
         fsRule.fileSystem.write(staleTmp) { writeUtf8("leftover from a previous crash") }
-        fsRule.fileSystem.writeAtomically(target) {
+        fsRule.fileSystem.writeAtomically(target, sync = false) {
             // a sweep deleting the stale temp file mid-write must not affect this write
             fsRule.fileSystem.delete(staleTmp)
             it.writeUtf8("new")
@@ -83,7 +90,7 @@ internal class AtomicWriteTest {
     fun `missing parent dir throws and leaves nothing behind`() {
         val missing = "/missing/file.bin".toPath()
         assertThrows(IOException::class.java) {
-            fsRule.fileSystem.writeAtomically(missing) { it.writeUtf8("x") }
+            fsRule.fileSystem.writeAtomically(missing, sync = false) { it.writeUtf8("x") }
         }
         assertFalse(fsRule.fileSystem.exists("/missing".toPath()))
     }
@@ -95,7 +102,7 @@ internal class AtomicWriteTest {
             override fun atomicMove(source: Path, target: Path) = throw IOException("rename failed")
         }
         assertThrows(IOException::class.java) {
-            failingMove.writeAtomically(target) { it.writeUtf8("new") }
+            failingMove.writeAtomically(target, sync = false) { it.writeUtf8("new") }
         }
         assertEquals("original", read(target))
         assertEquals(listOf(target), fsRule.fileSystem.list(dir))
@@ -105,7 +112,7 @@ internal class AtomicWriteTest {
     fun `failing block keeps the original and removes the temp file`() {
         fsRule.fileSystem.write(target) { writeUtf8("original") }
         assertThrows(IllegalStateException::class.java) {
-            fsRule.fileSystem.writeAtomically(target) {
+            fsRule.fileSystem.writeAtomically(target, sync = false) {
                 it.writeUtf8("partial")
                 error("encode failed")
             }

@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fs.FakeFileSystemRule
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
+import io.embrace.android.embracesdk.internal.storage.FlushCountingFileSystem
 import io.embrace.android.embracesdk.internal.store.PersistedSdkState
 import io.embrace.android.embracesdk.internal.store.file.FilePersistedSdkStateStore.Companion.WRITE_DELAY_MS
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
@@ -29,6 +30,7 @@ internal class FilePersistedSdkStateStoreTest {
     private val executor = BlockingScheduledExecutorService(blockingMode = true)
     private val errorHandler = FakeErrorHandler(throwOnSdkError = false)
     private var writes = 0
+    private val flushCounting by lazy { FlushCountingFileSystem(fsRule.fileSystem) }
     private var failWrites = false
 
     @Before
@@ -69,6 +71,7 @@ internal class FilePersistedSdkStateStoreTest {
         executor.moveForwardAndRunBlocked(1)
         assertEquals(2, writes)
         assertEquals(store.snapshot(), createStore(uuid = "other").snapshot())
+        assertEquals(0, flushCounting.flushes)
     }
 
     @Test
@@ -239,7 +242,7 @@ internal class FilePersistedSdkStateStoreTest {
         initial: PersistedSdkState? = null,
         barrier: WriteBarrier = WriteBarrier(open = true),
     ) = FilePersistedSdkStateStore(
-        fileSystem = object : ForwardingFileSystem(fsRule.fileSystem) {
+        fileSystem = object : ForwardingFileSystem(flushCounting) {
             override fun atomicMove(source: Path, target: Path) {
                 if (failWrites) throw IOException("rename failed")
                 writes++

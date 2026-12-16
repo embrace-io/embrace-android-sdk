@@ -20,7 +20,7 @@ const val ATOMIC_WRITE_TMP_SUFFIX: String = ".tmp"
 fun FileSystem.writeAtomically(
     target: Path,
     random: Random = Random.Default,
-    sync: Boolean = true,
+    sync: Boolean,
     block: (BufferedSink) -> Unit,
 ) {
     val parent = target.parent ?: throw IOException("No parent directory: $target")

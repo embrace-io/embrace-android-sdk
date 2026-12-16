@@ -148,7 +148,29 @@ class HucLiteDataSourceTest {
         with(fakeTelemetryDestination.createdSpans.single()) {
             assertEquals("https://redacted.burger/api", attributes["url.full"])
             assertEquals("POST", attributes[HttpAttributes.HTTP_REQUEST_METHOD])
-            assertTrue(name.startsWith("POST "))
+            assertEquals("POST /api", name)
+        }
+    }
+
+    @Test
+    fun `a registered modifier alters the reported url and name of a request that errors`() {
+        val ds = createHucLiteDataSource(
+            configureModifiers = { chain ->
+                chain.add { it.url = "https://redacted.burger/users/{id}?token=abc" }
+            },
+        )
+
+        ds.createRequestData(
+            wrappedConnection = wrappedConnection,
+            clock = fakeClock,
+        )?.apply {
+            startRequest()
+            clientError(IOException("Nope"))
+        }
+
+        with(fakeTelemetryDestination.createdSpans.single()) {
+            assertEquals("https://redacted.burger/users/{id}", attributes["url.full"])
+            assertEquals("GET /users/{id}", name)
         }
     }
 
@@ -162,7 +184,10 @@ class HucLiteDataSourceTest {
             startRequest()
             completeRequest(200)
         }
-        assertEquals("https://fakeurl.pizza/path", fakeTelemetryDestination.createdSpans.single().attributes["url.full"])
+        with(fakeTelemetryDestination.createdSpans.single()) {
+            assertEquals("https://fakeurl.pizza/path", attributes["url.full"])
+            assertEquals("GET /path", name)
+        }
     }
 
     @Test
@@ -175,7 +200,10 @@ class HucLiteDataSourceTest {
             startRequest()
             clientError(IOException("Nope"))
         }
-        assertEquals("https://fakeurl.pizza/path", fakeTelemetryDestination.createdSpans.single().attributes["url.full"])
+        with(fakeTelemetryDestination.createdSpans.single()) {
+            assertEquals("https://fakeurl.pizza/path", attributes["url.full"])
+            assertEquals("GET /path", name)
+        }
     }
 
     @Test
@@ -189,10 +217,10 @@ class HucLiteDataSourceTest {
             startRequest()
             completeRequest(200)
         }
-        assertEquals(
-            "https://fakeurl.pizza/override/path",
-            fakeTelemetryDestination.createdSpans.single().attributes["url.full"],
-        )
+        with(fakeTelemetryDestination.createdSpans.single()) {
+            assertEquals("https://fakeurl.pizza/override/path", attributes["url.full"])
+            assertEquals("GET /override/path", name)
+        }
     }
 
     @Test
@@ -210,6 +238,24 @@ class HucLiteDataSourceTest {
             completeRequest(200)
         }
         assertEquals("https://redacted.burger/api", fakeTelemetryDestination.createdSpans.single().attributes["url.full"])
+    }
+
+    @Test
+    fun `a modifier url that cannot be parsed names the span with no path`() {
+        val ds = createHucLiteDataSource(
+            configureModifiers = { chain ->
+                chain.add { it.url = "redacted.burger/api" }
+            },
+        )
+        ds.createRequestData(
+            wrappedConnection = wrappedConnection,
+            clock = fakeClock,
+        )?.apply {
+            startRequest()
+            completeRequest(200)
+        }
+        assertEquals("GET ", fakeTelemetryDestination.createdSpans.single().name)
+        assertTrue(fakeErrorHandler.sdkErrorMessages.isEmpty())
     }
 
     @Test

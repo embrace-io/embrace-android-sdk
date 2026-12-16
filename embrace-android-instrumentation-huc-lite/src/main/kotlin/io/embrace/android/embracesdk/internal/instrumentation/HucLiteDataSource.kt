@@ -157,7 +157,6 @@ class HucLiteDataSource(
         }
 
         private val methodProvider = { connection.requestMethod }
-        private val pathProvider = { connection.url.path }
         private val startTimeMs = AtomicLong(INVALID_START_TIME)
         private val recordOnce = OneShot()
 
@@ -184,7 +183,7 @@ class HucLiteDataSource(
                     ),
                 )
                 telemetryDestination.recordCompletedSpan(
-                    name = "${info.httpMethod} ${pathProvider()}",
+                    name = spanName(info),
                     startTimeMs = getValidStartTime(),
                     endTimeMs = endTimeMs,
                     errorCode = errorCode,
@@ -206,7 +205,7 @@ class HucLiteDataSource(
                     ),
                 )
                 telemetryDestination.recordCompletedSpan(
-                    name = "${info.httpMethod} ${pathProvider()}",
+                    name = spanName(info),
                     startTimeMs = getValidStartTime(),
                     endTimeMs = errorTimeMs,
                     errorCode = ErrorCodeAttribute.Failure,
@@ -241,6 +240,10 @@ class HucLiteDataSource(
             put(UserAgentAttributes.USER_AGENT_NAME, HUC_USER_AGENT_NAME)
             put(UserAgentAttributes.USER_AGENT_VERSION, apiLevel)
         }
+
+        // Named from the reported url so the path override and any modifier's changes apply to the name too
+        private fun spanName(info: HttpRequestInfo): String =
+            "${info.httpMethod} ${NetworkUtils.getUrlPath(NetworkUtils.stripUrl(info.url))}"
 
         private fun getValidStartTime(): Long =
             if (startTimeMs.get() == INVALID_START_TIME) {

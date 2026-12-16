@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       rc_version:
-        description: 'Version to release. Specify <major.minor>.0, e.g. 7.1.0, or a prerelease of it, e.g. 10.0.0-beta01 (use the Upload Artifacts workflow for later prereleases, the final release after a prerelease, and hotfixes). A new branch called "release/<major.minor>.0" will be created where the release-specific changes will be committed.'
+        description: 'Version to release. Specify <major.minor>.0, e.g. 7.1.0, or a prerelease of it, e.g. 10.0.0-beta01 (use the Upload Artifacts workflow for later prereleases and the final release after a prerelease, and the Release from staging branch workflow for hotfixes). A new branch called "release/<major.minor>.0" will be created where the release-specific changes will be committed.'
         required: true
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
         run: |
           # Only <major.minor>.0 or its prereleases can be cut here; create-release-branch validates the suffix.
           if [[ ! "${RC_VERSION%%-*}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.0$ ]]; then
-            echo "::error::rc_version must be <major.minor>.0 or a prerelease of it, got '$RC_VERSION'. Use the Upload Artifacts workflow for hotfixes."
+            echo "::error::rc_version must be <major.minor>.0 or a prerelease of it, got '$RC_VERSION'. Release hotfixes with the Release from staging branch workflow."
             exit 1
           fi
           NEXT_VERSION="${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + 1)).0"

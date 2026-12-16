@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    # A pushed staging/<version> branch is tested here before release-from-staging.yml publishes it.
+    branches: [ main, 'staging/**' ]
   pull_request:
 
 concurrency:

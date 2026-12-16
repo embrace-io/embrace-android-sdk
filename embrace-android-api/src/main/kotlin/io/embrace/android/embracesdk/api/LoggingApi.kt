@@ -108,7 +108,9 @@ public interface LoggingApi {
         properties: Map<String, Any> = emptyMap(),
         message: String? = null,
     ) {
-        logMessage(message ?: throwable.message.orEmpty(), severity, properties) {
+        // an app-defined Throwable can override getMessage() with code that throws
+        val resolvedMessage = message ?: runCatching { throwable.message }.getOrNull().orEmpty()
+        logMessage(resolvedMessage, severity, properties) {
             setException(throwable)
         }
     }

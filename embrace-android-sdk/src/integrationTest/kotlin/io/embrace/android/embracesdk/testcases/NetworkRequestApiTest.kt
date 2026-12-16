@@ -219,6 +219,25 @@ internal class NetworkRequestApiTest(
         }
     }
 
+    @Test
+    fun `a request whose action throws after completed is still recorded`() {
+        testRule.runTest(
+            testCaseAction = {
+                recordSession {
+                    clock.tick(5)
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
+                        completed(200)
+                        error("app code threw")
+                    }
+                }
+            },
+            assertAction = {
+                val span = validateAndReturnExpectedNetworkSpan()
+                assertEquals("200", span.attributes?.findAttributeValue(HttpAttributes.HTTP_RESPONSE_STATUS_CODE))
+            }
+        )
+    }
+
     /**
      * This reproduces the bug that will be fixed. Uncomment when ready.
      */

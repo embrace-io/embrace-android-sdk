@@ -100,11 +100,13 @@ internal class LogsApiDelegate(
     }
 
     private fun EmbraceLogDsl.toExceptionData(message: String): ExceptionData? {
-        throwable?.let {
+        throwable?.let { exc ->
+            // app-defined Throwables can override getMessage() and getStackTrace() with code that throws:
+            // leave out what cannot be read and keep the rest
             return ExceptionData(
-                name = it.javaClass.simpleName,
-                message = it.message.orEmpty(),
-                stacktrace = it.getSafeStackTrace()?.let(::serializeStacktrace),
+                name = exc.javaClass.simpleName,
+                message = runCatching { exc.message.orEmpty() }.getOrNull(),
+                stacktrace = exc.getSafeStackTrace()?.let(::serializeStacktrace),
                 logExceptionType = LogExceptionType.Handled,
             )
         }

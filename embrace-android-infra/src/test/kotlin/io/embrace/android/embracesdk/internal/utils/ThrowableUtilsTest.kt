@@ -11,6 +11,7 @@ internal class ThrowableUtilsTest {
     @Test
     fun `test safe stacktrace`() {
         assertNull(DangerousException().getSafeStackTrace())
+        assertNull(ErrorThrowingException().getSafeStackTrace())
     }
 
     @Test
@@ -30,6 +31,10 @@ internal class ThrowableUtilsTest {
 
     class DangerousException : Exception("DangerousException") {
         override fun getStackTrace(): Array<StackTraceElement> = error("lol")
+    }
+
+    private class ErrorThrowingException : Exception("ErrorThrowingException") {
+        override fun getStackTrace(): Array<StackTraceElement> = throw AssertionError("lol")
     }
 
     private class BigStackException(private val customStacktrace: Array<StackTraceElement>) : RuntimeException() {

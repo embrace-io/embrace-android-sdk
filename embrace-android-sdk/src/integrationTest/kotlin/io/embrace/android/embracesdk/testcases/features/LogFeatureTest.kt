@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.internal.arch.attrs.isEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.Log
 import io.embrace.android.embracesdk.internal.payload.LogPayload
@@ -20,9 +21,11 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.opentelemetry.kotlin.aliases.OtelJavaSeverity
 import io.opentelemetry.kotlin.logging.SeverityNumber
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import java.util.LinkedList
 import java.util.Queue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -201,6 +204,65 @@ internal class LogFeatureTest(
                     expectedStacktrace = testException.getSafeStackTrace()?.toList(),
                     expectedEmbType = "sys.exception",
                 )
+            }
+        )
+    }
+
+    @Test
+    fun `log whose action throws after setting an exception is still sent`() {
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            testCaseAction = {
+                logTimestamps.add(clock.now())
+                embrace.logMessage("payment failed", Severity.Error) {
+                    setException(testException)
+                    error("app code threw")
+                }
+                clock.tick(2000L)
+            },
+            assertAction = {
+                val log = getSingleLogEnvelope().getLogOfType(EmbType.System.Exception)
+                assertOtelLogReceived(
+                    log,
+                    expectedMessage = "payment failed",
+                    expectedSeverityNumber = SeverityNumber.ERROR,
+                    expectedSeverityText = getSeverityText(Severity.Error),
+                    expectedTimeMs = logTimestamps.remove(),
+                    expectedType = LogExceptionType.Handled.value,
+                    expectedExceptionName = testException.javaClass.simpleName,
+                    expectedExceptionMessage = checkNotNull(testException.message),
+                    expectedStacktrace = testException.getSafeStackTrace()?.toList(),
+                    expectedEmbType = "sys.exception",
+                )
+            }
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun `deprecated logException whose exception message cannot be read is still sent`() {
+        val exception = UnreadableMessageException()
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            testCaseAction = {
+                logTimestamps.add(clock.now())
+                embrace.logException(exception)
+                clock.tick(2000L)
+            },
+            assertAction = {
+                val log = getSingleLogEnvelope().getLogOfType(EmbType.System.Exception)
+                assertOtelLogReceived(
+                    log,
+                    expectedMessage = "",
+                    expectedSeverityNumber = SeverityNumber.ERROR,
+                    expectedSeverityText = getSeverityText(Severity.Error),
+                    expectedTimeMs = logTimestamps.remove(),
+                    expectedType = LogExceptionType.Handled.value,
+                    expectedExceptionName = "UnreadableMessageException",
+                    expectedStacktrace = exception.stackTrace.toList(),
+                    expectedEmbType = "sys.exception",
+                )
+                assertNull(log.attributes?.findAttributeValue(ExceptionAttributes.EXCEPTION_MESSAGE))
             }
         )
     }
@@ -497,6 +559,11 @@ internal class LogFeatureTest(
         envelopes.flatMap { it.data.logs.orEmpty() }.associateBy {
             getEmbraceSeverity(checkNotNull(it.severityNumber))
         }
+
+    private class UnreadableMessageException : RuntimeException() {
+        override val message: String
+            get() = error("message getter threw")
+    }
 
     internal companion object {
         @JvmStatic

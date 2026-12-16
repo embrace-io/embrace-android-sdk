@@ -5,15 +5,9 @@ package io.embrace.android.embracesdk.internal.utils
  */
 
 /**
- * Extension function that returns null for the stacktrace of a [Throwable] if an exception is thrown while trying to get it
+ * Extension function that returns null for the stacktrace of a [Throwable] if anything is thrown while trying to get it
  */
-fun Throwable.getSafeStackTrace(): Array<StackTraceElement>? {
-    return try {
-        this.stackTrace
-    } catch (ex: Exception) {
-        null
-    }
-}
+fun Throwable.getSafeStackTrace(): Array<StackTraceElement>? = runCatching { stackTrace }.getOrNull()
 
 /**
  * Returns a string representing the first 200 elements of the stacktrace of this [Throwable], stringified and with a line break in between

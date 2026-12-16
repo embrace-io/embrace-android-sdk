@@ -235,14 +235,17 @@ internal class SdkApiDispatcher(
         parent: SpanContext?,
         action: (SpanDsl.() -> Unit)?,
     ): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
-        target.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, action?.let(::guardSpanAction))
+        target.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, action?.let(::guardUserAction))
     }
 
-    private fun guardSpanAction(action: SpanDsl.() -> Unit): SpanDsl.() -> Unit = {
+    /**
+     * Wraps an app-supplied DSL action so a throw from it is logged as app code and stops inside the action. The call
+     * then goes on, so the span, log or network request is recorded with what the action set before it threw (a network
+     * request only if `completed` or `incomplete` had already run).
+     */
+    private fun <R> guardUserAction(action: R.() -> Unit): R.() -> Unit = {
         errorHandler.guardSdkCode(SdkErrorType.PublicApiFail) { errorHandler.guardUserCode { action() } }
     }
-
-    private fun <R> guardUserAction(action: R.() -> Unit): R.() -> Unit = { errorHandler.guardUserCode { action() } }
 
     @Deprecated(
         "Retain the EmbraceSpan returned when starting a span, or use a SpanProcessor instead. " +
@@ -319,7 +322,7 @@ internal class SdkApiDispatcher(
         errorCode: ErrorCode?,
         action: (SpanDsl.() -> Unit)?,
     ) = record("add_load_trace_child_span") {
-        target.addLoadTraceChildSpan(activity, name, startTimeMs, endTimeMs, errorCode, action?.let(::guardSpanAction))
+        target.addLoadTraceChildSpan(activity, name, startTimeMs, endTimeMs, errorCode, action?.let(::guardUserAction))
     }
 
     override fun addStartupTraceAttribute(key: String, value: Any) =
@@ -332,7 +335,7 @@ internal class SdkApiDispatcher(
         errorCode: ErrorCode?,
         action: (SpanDsl.() -> Unit)?,
     ) = record("add_startup_trace_child_span") {
-        target.addStartupTraceChildSpan(name, startTimeMs, endTimeMs, errorCode, action?.let(::guardSpanAction))
+        target.addStartupTraceChildSpan(name, startTimeMs, endTimeMs, errorCode, action?.let(::guardUserAction))
     }
 
     override fun observeNavigation(activity: Activity, navigationController: Any) =

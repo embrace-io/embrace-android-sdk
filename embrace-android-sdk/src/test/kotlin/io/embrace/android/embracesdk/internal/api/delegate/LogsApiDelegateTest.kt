@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.fakes.FakeLogService
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.fakes.injection.TestInitServices
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
+import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentService
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
@@ -59,6 +60,24 @@ internal class LogsApiDelegateTest {
         assertEquals("test", log.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
         assertNotNull(log.attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
         assertEquals("bar", log.attributes["foo"])
+    }
+
+    @Test
+    fun `logMessage leaves out exception fields that cannot be read and sends a null message as empty`() {
+        delegate.logMessage("custom_message", Severity.Error) { setException(ThrowingMessageException()) }
+        delegate.logMessage("no_stacktrace", Severity.Error) { setException(ThrowingStackTraceException()) }
+        delegate.logMessage("no_message", Severity.Error) { setException(IllegalStateException()) }
+        val (unreadableMessage, unreadableStacktrace, noMessage) = logService.loggedMessages
+        assertEquals("custom_message", unreadableMessage.message)
+        assertEquals(LogSeverity.Error, unreadableMessage.severity)
+        assertTrue(unreadableMessage.schemaType is SchemaType.Exception)
+        assertEquals("handled", unreadableMessage.attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
+        assertEquals("ThrowingMessageException", unreadableMessage.attributes[ExceptionAttributes.EXCEPTION_TYPE])
+        assertNull(unreadableMessage.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertNotNull(unreadableMessage.attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
+        assertEquals("boom", unreadableStacktrace.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertNull(unreadableStacktrace.attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
+        assertEquals("", noMessage.attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
     }
 
     @Test
@@ -190,5 +209,14 @@ internal class LogsApiDelegateTest {
         delegate.logMessage("test", Severity.Info, emptyMap(), attachment)
 
         assertTrue(telemetryService.appliedLimits.isEmpty())
+    }
+
+    private class ThrowingMessageException : RuntimeException() {
+        override val message: String
+            get() = error("message getter threw")
+    }
+
+    private class ThrowingStackTraceException : RuntimeException("boom") {
+        override fun getStackTrace(): Array<StackTraceElement> = throw AssertionError("stacktrace getter threw")
     }
 }

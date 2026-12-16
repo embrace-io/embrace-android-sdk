@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
@@ -93,6 +94,7 @@ internal class SessionPartWriterBoundaryTest {
             currentSessionPartSpan,
             ::activeSpans,
             FakeInternalTelemetryService(),
+            SpanRollup(emptyList(), errorHandler),
         )
     }
 

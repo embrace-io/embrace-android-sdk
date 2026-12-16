@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.session.persistence
 
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
@@ -11,8 +12,9 @@ import java.io.IOException
 /**
  * Appends ended spans to the log a session part directory holds.
  *
- * The log is only ever added to, so the cost of a write is proportional to the spans being written
- * rather than to everything logged for the session part so far. Each record is self contained,
+ * A write only adds to the log, so its cost is proportional to the spans being written rather than
+ * to everything logged for the session part so far. The exception is a rollup, which can replace the
+ * log once it has grown large and when the session part ends. Each record is self contained,
  * which lets [readCompletedSpans] recover every span logged before a process died mid-append. Each
  * append ends with the time it was written.
  *
@@ -21,6 +23,7 @@ import java.io.IOException
 class CompletedSpansWriter(
     private val target: SessionPartWriteTarget,
     private val errorHandler: ErrorHandler,
+    private val rollup: SpanRollup,
     private val maxBytes: Long = MAX_PART_FILE_BYTES,
     private val maxRecordBytes: Long = MAX_RECORD_BYTES,
     private val maxRecords: Int = MAX_PERSISTED_SPANS,
@@ -36,6 +39,13 @@ class CompletedSpansWriter(
      */
     private var records = 0
     private var countedDirectory: SessionPartDirectory? = null
+
+    private var rollupGuard = RollupGuard()
+
+    /**
+     * Size of the log after the last rollup attempt. Until it grows past this there is nothing new to roll up.
+     */
+    private var attemptedBytes = 0L
 
     /**
      * Appends [spans] to the log for the active session part, leaving the spans already logged in
@@ -53,6 +63,15 @@ class CompletedSpansWriter(
     }
 
     /**
+     * Rolls up the log whatever its size. This is for a session part that has ended, once every write for it has run.
+     */
+    fun rollUp() {
+        errorHandler.guardSdkCode(SdkErrorType.CompletedSpansWriteFail) {
+            openFile()?.let(::rollUpFile)
+        }
+    }
+
+    /**
      * Releases the file held open for the session part written to so far.
      */
     fun close() {
@@ -63,11 +82,18 @@ class CompletedSpansWriter(
         if (spans.isEmpty()) {
             return true
         }
+        val accepted = spanRecords(spans, Long.MAX_VALUE, maxRecordBytes, ::reportDrop)
+        val incoming = accepted.sumOf(::recordSize)
+        openFile()?.let { open ->
+            if (rollupGuard.allows(open.size + incoming)) {
+                rollUpFile(open)
+            }
+        }
         val file = openFile() ?: return false
         val header = if (file.size == 0L) VERSION_HEADER else ByteArray(0)
         val writtenAt = target.currentTimeMs()
         val budget = maxBytes - file.size - header.size - writtenAtSize(writtenAt)
-        val written = spanRecords(spans, budget, maxRecordBytes, ::reportDrop).capped()
+        val written = (if (incoming <= budget) accepted else accepted.takeWithin(budget)).capped()
         if (written.isEmpty()) {
             return false
         }
@@ -75,6 +101,48 @@ class CompletedSpansWriter(
         file.append(header + SpanCollection.ADAPTER.encode(appended))
         records += written.size
         return true
+    }
+
+    /**
+     * Rolls up [open], unless nothing was added to it since the last attempt.
+     */
+    private fun rollUpFile(open: SpanCollectionFile) {
+        if (open.size <= attemptedBytes) {
+            return
+        }
+        onRollupAttempt(open.size)
+        SystemTrace.trace("mf-roll-up-completed-spans") {
+            errorHandler.guardSdkCode(SdkErrorType.CompletedSpansWriteFail) {
+                val partDir = target.partDir(open.directory, ::trackFailure) ?: return@guardSdkCode
+                closeFile()
+                rollUpSpanFile(partDir, COMPLETED_SPANS_FILE_NAME, maxBytes, target.counters, rollup) { source ->
+                    readCompletedSpans(source, maxBytes, maxRecordBytes, maxRecords)
+                }?.let { remaining ->
+                    records = remaining
+                    onRollupAttempt(File(partDir, COMPLETED_SPANS_FILE_NAME).length())
+                }
+            }
+        }
+    }
+
+    private fun onRollupAttempt(sizeBytes: Long) {
+        attemptedBytes = sizeBytes
+        rollupGuard.onAttempt(sizeBytes)
+    }
+
+    /**
+     * The records up to the first that would take the log past [budget].
+     */
+    private fun List<SpanProto>.takeWithin(budget: Long): List<SpanProto> {
+        var remaining = budget
+        val kept = takeWhile { record ->
+            remaining -= recordSize(record)
+            remaining >= 0
+        }
+        if (kept.size < size) {
+            reportDrop()
+        }
+        return kept
     }
 
     /**
@@ -115,6 +183,8 @@ class CompletedSpansWriter(
             closeFile()
             countedDirectory = directory
             records = 0
+            rollupGuard = RollupGuard()
+            attemptedBytes = 0L
         }
         file?.let { return it }
         val partDir = target.partDir(directory, ::trackFailure) ?: return null

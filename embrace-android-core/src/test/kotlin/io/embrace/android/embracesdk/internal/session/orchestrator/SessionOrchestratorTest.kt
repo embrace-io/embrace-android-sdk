@@ -42,6 +42,7 @@ import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
 import io.embrace.android.embracesdk.internal.delivery.caching.PayloadCachingService
 import io.embrace.android.embracesdk.internal.delivery.caching.PayloadCachingServiceImpl
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.session.LifeEventType
@@ -1199,6 +1200,7 @@ internal class SessionOrchestratorTest(
             currentSessionPartSpan,
             { emptyList() },
             FakeInternalTelemetryService(),
+            SpanRollup(emptyList(), errorHandler),
         )
         currentSessionPartSpan.onSessionSpanCompleted = { sessionPartWriter.onSpanCompleted(it) }
 

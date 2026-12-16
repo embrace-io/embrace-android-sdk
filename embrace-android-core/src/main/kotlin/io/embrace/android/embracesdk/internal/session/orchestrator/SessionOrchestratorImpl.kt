@@ -443,16 +443,21 @@ internal class SessionOrchestratorImpl(
         }
     }
 
+    /**
+     * Schedules the user session to end once its inactivity timeout has elapsed since its last activity.
+     */
     private fun scheduleInactivityTimeout(metadata: UserSessionMetadata.Classified?) {
         inactivityTimerState?.cancel()
         if (metadata != null && !metadata.isBackgroundOnly) {
+            val timeoutMs = metadata.inactivityTimeoutSecs * 1_000L
+            val remainingMs = timeoutMs - (clock.now() - metadata.lastActivityMs)
             inactivityTimerState = SessionTimerState(
                 backgroundWorker.schedule<Unit>(
                     command = {
                         errorHandler.guardSdkCode(SdkErrorType.UserSessionTimerFail, ::onInactivityTimeout)
                     },
-                    delay = metadata.inactivityTimeoutSecs,
-                    unit = TimeUnit.SECONDS,
+                    delay = remainingMs.coerceIn(0, timeoutMs),
+                    unit = TimeUnit.MILLISECONDS,
                 ),
             )
         }
@@ -628,6 +633,9 @@ internal class SessionOrchestratorImpl(
                             TimeUnit.MILLISECONDS,
                         ),
                     )
+                } else {
+                    // a restored user session still ends at its inactivity deadline
+                    scheduleSessionEndTimers(endProcessState)
                 }
             }
 

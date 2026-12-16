@@ -48,6 +48,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
+import io.embrace.android.embracesdk.internal.otel.sdk.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
@@ -1002,6 +1003,38 @@ internal class EmbraceSpanImplTest(
     }
 
     @Test
+    fun `custom attributes of every type are recorded and exported as expected`() {
+        assertConversionCases { key, value -> assertTrue(setAttribute(key, value)) }
+    }
+
+    @Test
+    fun `system attributes of every type are recorded and exported as expected`() {
+        assertConversionCases { key, value -> addSystemAttribute(key, value) }
+    }
+
+    @Test
+    fun `an attribute that always throws does not lose the others`() {
+        errorHandler.throwOnSdkError = false
+        val broken = object {
+            override fun toString(): String = error("broken toString")
+        }
+        with(embraceSpan) {
+            assertTrue(start())
+            assertTrue(setAttribute("custom-before", 1L))
+            assertFalse(setAttribute("custom-broken", broken))
+            assertTrue(setAttribute("custom-after", 2L))
+            addSystemAttribute("system-before", 3L)
+            addSystemAttribute("system-broken", broken)
+            addSystemAttribute("system-after", 4L)
+            assertTrue(end())
+        }
+        assertEquals(
+            mapOf("custom-before" to 1L, "custom-after" to 2L, "system-before" to 3L, "system-after" to 4L),
+            exportedSpanAttributes.single().filterKeys { it.startsWith("custom-") || it.startsWith("system-") },
+        )
+    }
+
+    @Test
     fun `link attributes are unaffected by the caller mutating the map afterwards`() {
         embraceSpan.start()
         val attributes = mutableMapOf("key" to "value")
@@ -1387,6 +1420,25 @@ internal class EmbraceSpanImplTest(
         startTimeMs = startTimeMs,
         openTelemetry = fakeOpenTelemetry(otelSdkMode),
     )
+
+    private fun assertConversionCases(setter: EmbraceSdkSpan.(key: String, value: Any) -> Unit) {
+        embraceSpan.start()
+        attributeConversionCases.forEach { embraceSpan.setter(it.name, it.value) }
+
+        val snapshot = checkNotNull(embraceSpan.snapshot())
+        assertTrue(embraceSpan.end())
+        val exportedSpan = spanExporter.exportedSpans.single()
+        val finished = exportedSpan.toEmbracePayload()
+
+        attributeConversionCases.forEach { case ->
+            assertEquals("${case.name} in snapshot", listOf(case.embrace), snapshot.attributeData(case.name))
+            assertEquals("${case.name} in finished span", listOf(case.embrace), finished.attributeData(case.name))
+            assertEquals("${case.name} in exporter", case.otlp, exportedSpan.attributes[case.name])
+        }
+    }
+
+    private fun Span.attributeData(key: String): List<String?> =
+        checkNotNull(attributes).filter { it.key == key }.map { it.data }
 
     private fun EmbraceSdkSpan.assertSnapshot(
         expectedStartTimeMs: Long,

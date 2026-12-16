@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       rc_version:
-        description: 'SDK version these docs are for. Specify <major.minor.patch> e.g. 7.1.2, or <major.minor>.0-(alpha|beta|rc)NN, e.g. 10.0.0-beta01. Stable versions publish docs from release/<major.minor>.0; prereleases are only recorded in the SDK version history.'
+        description: 'SDK version these docs are for. Specify <major.minor.patch> e.g. 7.1.2, or <major.minor>.0-(alpha|beta|rc)NN, e.g. 10.0.0-beta01. Only the newest stable version publishes docs: <major.minor>.0 from release/<major.minor>.0, a patch from its own release/<major.minor.patch>. Prereleases and older lines are only recorded in the SDK version history.'
         required: true
 
 permissions:
@@ -42,38 +42,53 @@ jobs:
         run: |
           base_version=$(echo "${RC_VERSION%%-*}" | cut -d. -f1,2).0
           echo "base_version=$base_version" >> $GITHUB_OUTPUT
+          # <major.minor>.0 and its prereleases are published from release/<major.minor>.0; a patch from
+          # its own release/<major.minor.patch>, which release-from-staging.yml creates.
+          if [[ "${RC_VERSION%%-*}" == "$base_version" ]]; then
+            echo "branch=release/$base_version" >> $GITHUB_OUTPUT
+          else
+            echo "branch=release/$RC_VERSION" >> $GITHUB_OUTPUT
+          fi
+          stable_re='^[0-9]+\.[0-9]+\.[0-9]+$'
+          # gh-pages holds one set of docs, so a patch to an older line must not replace the newer line's.
+          # Listed on its own line so a failed listing fails the step instead of reading as no newer tag.
+          tags=$(git ls-remote --tags --refs "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git")
+          newest=$(sed 's#.*refs/tags/##' <<< "$tags" | grep -E "$stable_re" | sort -V | tail -n 1)
           if [[ "$RC_VERSION" == *-* ]]; then
             echo "Skipping API docs for prerelease ${RC_VERSION}; only stable versions replace them."
-            echo "stable=false" >> $GITHUB_OUTPUT
+            echo "publish_docs=false" >> $GITHUB_OUTPUT
+          elif [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$RC_VERSION" | sort -V | tail -n 1)" != "$RC_VERSION" ]]; then
+            echo "Skipping API docs for ${RC_VERSION}; ${newest} is newer and keeps them."
+            echo "publish_docs=false" >> $GITHUB_OUTPUT
           else
-            echo "stable=true" >> $GITHUB_OUTPUT
+            echo "publish_docs=true" >> $GITHUB_OUTPUT
           fi
 
       - name: Checkout SDK
-        if: steps.base_version.outputs.stable == 'true'
+        if: steps.base_version.outputs.publish_docs == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: release/${{ steps.base_version.outputs.base_version }}
+          ref: ${{ steps.base_version.outputs.branch }}
           fetch-depth: 0
           persist-credentials: true
 
       - name: Setup Java
-        if: steps.base_version.outputs.stable == 'true'
+        if: steps.base_version.outputs.publish_docs == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: 21
 
       - name: Setup Gradle
-        if: steps.base_version.outputs.stable == 'true'
+        if: steps.base_version.outputs.publish_docs == 'true'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Generate Documentation
-        if: steps.base_version.outputs.stable == 'true'
+        if: steps.base_version.outputs.publish_docs == 'true'
         run: ./gradlew dokkaGenerate --warn
 
       - name: Publish GitHub Pages
-        if: steps.base_version.outputs.stable == 'true'
+        if: steps.base_version.outputs.publish_docs == 'true'
         env:
           RC_VERSION: ${{ inputs.rc_version }}
         run: |

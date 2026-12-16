@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       rc_version:
-        description: 'Version to publish from release/<major.minor>.0. Specify <major.minor.patch>, e.g. 7.1.2, or <major.minor>.0-(alpha|beta|rc)NN, e.g. 10.0.0-beta02. Also records the SDK version and, for stable versions, publishes the API docs.'
+        description: 'Version to publish. <major.minor>.0 or a prerelease of it, e.g. 10.0.0-beta02, publishes release/<major.minor>.0 at that version. A patch, e.g. 9.5.1, publishes release/<major.minor.patch>, which release-from-staging.yml creates at that version. Also records the SDK version and, for the newest stable version, publishes the API docs.'
         required: true
 
 permissions: {}
@@ -42,7 +42,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - name: Extract base version (major.minor.0)
+      - name: Resolve release branch
         id: base_version
         env:
           RC_VERSION: ${{ inputs.rc_version }}
@@ -53,22 +53,46 @@ jobs:
           rm -rf release-tooling
           "$RUNNER_TEMP/release-version.sh" validate "$RC_VERSION"
           base_version=$("$RUNNER_TEMP/release-version.sh" base "$RC_VERSION")
+          if [[ "${RC_VERSION%%-*}" == "$base_version" ]]; then
+            branch=release/$base_version
+            own_branch=false
+          else
+            # release/X.Y.0 is protected, so a patch's fixes can't be added to it. A patch is published
+            # from its own branch instead, already at its version.
+            branch=release/$RC_VERSION
+            own_branch=true
+            # Listed on its own line so a failed listing fails the step instead of reading as no branch.
+            heads=$(git ls-remote --heads "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "refs/heads/${branch}")
+            if [[ -z "$heads" ]]; then
+              echo "::error::${branch} doesn't exist. Push staging/${RC_VERSION} and run release-from-staging.yml, which creates it."
+              exit 1
+            fi
+          fi
           echo "base_version=$base_version" >> $GITHUB_OUTPUT
+          echo "branch=$branch" >> $GITHUB_OUTPUT
+          echo "own_branch=$own_branch" >> $GITHUB_OUTPUT
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: release/${{ steps.base_version.outputs.base_version }}
+          ref: ${{ steps.base_version.outputs.branch }}
           persist-credentials: true
 
       - name: Set version in gradle.properties
         env:
           RC_VERSION: ${{ inputs.rc_version }}
           BASE_VERSION: ${{ steps.base_version.outputs.base_version }}
-          RELEASE_BRANCH: release/${{ steps.base_version.outputs.base_version }}
+          RELEASE_BRANCH: ${{ steps.base_version.outputs.branch }}
+          OWN_BRANCH: ${{ steps.base_version.outputs.own_branch }}
         run: |
           current_version=$(sed -n -r "s#^version=(.*)#\1#p" gradle.properties)
-          if ! current_base=$("$RUNNER_TEMP/release-version.sh" base "$current_version" 2>/dev/null) ||
+          if [[ "$OWN_BRANCH" == true ]]; then
+            # A branch of its own already carries its version, and is protected, so nothing is committed.
+            if [[ "$current_version" != "$RC_VERSION" ]]; then
+              echo "::error::gradle.properties on ${RELEASE_BRANCH} is at '${current_version}', expected '${RC_VERSION}'"
+              exit 1
+            fi
+          elif ! current_base=$("$RUNNER_TEMP/release-version.sh" base "$current_version" 2>/dev/null) ||
             [[ "$current_base" != "$BASE_VERSION" ]]; then
             echo "::error::Unexpected version '${current_version}' in gradle.properties on ${RELEASE_BRANCH}"
             exit 1

@@ -137,6 +137,10 @@ class SpanServiceImpl(
         errorCode: ErrorCodeAttribute?,
         action: (SpanDsl.() -> Unit)?,
     ): Boolean {
+        if (name.isBlank()) {
+            return false
+        }
+
         // callers may supply nanosecond timestamps - normalize before validating so that the check below compares like with like
         val validStartTimeMs = startTimeMs.normalizeTimestampAsMillis()
         val validEndTimeMs = endTimeMs.normalizeTimestampAsMillis()

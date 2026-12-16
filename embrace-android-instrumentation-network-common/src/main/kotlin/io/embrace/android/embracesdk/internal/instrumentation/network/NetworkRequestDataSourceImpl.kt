@@ -54,6 +54,10 @@ class NetworkRequestDataSourceImpl(
     }
 
     override fun recordNetworkRequest(request: HttpNetworkRequest) {
+        if (!request.isValid()) {
+            return
+        }
+
         // Apply any registered modifiers so the reported url/method reflect the consumer's changes.
         // The underlying HTTP request is not affected.
         val info = httpRequestInfoModifierChain.apply(MutableHttpRequestInfoImpl(request.httpMethod, request.url))

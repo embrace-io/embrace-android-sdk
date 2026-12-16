@@ -8,6 +8,7 @@ import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.instrumentation.network.HttpNetworkRequest
 import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkCaptureDataSource
 import io.embrace.android.embracesdk.internal.instrumentation.network.NetworkRequestDataSource
+import io.embrace.android.embracesdk.internal.instrumentation.network.isValid
 import io.embrace.android.embracesdk.internal.network.EmbraceNetworkRequest
 import io.embrace.android.embracesdk.internal.network.EmbraceNetworkRequestDsl
 import io.embrace.android.embracesdk.internal.network.http.HttpRequestInfoModifierChain
@@ -91,6 +92,9 @@ internal class NetworkRequestApiDelegate(
 
     private fun logNetworkRequest(request: EmbraceNetworkRequest) {
         val req = request.toHttpNetworkRequest()
+        if (!req.isValid()) {
+            return
+        }
         val networkRequestDataSource = registry.findByType(NetworkRequestDataSource::class)
         val networkCaptureDataSource = registry.findByType(NetworkCaptureDataSource::class)
         networkRequestDataSource?.recordNetworkRequest(req)

@@ -44,7 +44,8 @@ object NetworkUtils {
      */
     fun getDomain(originalUrl: String): String? {
         // This is necessary for the "new URL(url)" logic.
-        val url = if (!originalUrl.startsWith("http")) "http://$originalUrl" else originalUrl
+        val httpUrl = withHttpScheme(originalUrl)
+        val url = if (!httpUrl.startsWith("http")) "http://$httpUrl" else httpUrl
 
         val matcher = try {
             DomainPattern.matcher(URL(url).host)
@@ -138,8 +139,17 @@ object NetworkUtils {
     }
 
     fun getUrlPath(url: String?): String? = try {
-        URL(url).path
+        URL(url?.let(::withHttpScheme)).path
     } catch (exception: Exception) {
         ""
+    }
+
+    /**
+     * Replaces any scheme with http, as [URL] can only parse schemes it has a handler for.
+     */
+    private fun withHttpScheme(url: String): String {
+        val separator = url.indexOf(SCHEME_SEPARATOR)
+        val hasScheme = separator > 0 && (0 until separator).all { isSchemeChar(url[it]) }
+        return if (hasScheme) "http" + url.substring(separator) else url
     }
 }

@@ -45,7 +45,7 @@ public class EmbraceNetworkRequest private constructor(
     public val bytesReceived: Long?,
 
     /**
-     * The response status of the request. Must be in the range 100 to 599.
+     * The response status of the request.
      */
     public val responseCode: Int?,
 

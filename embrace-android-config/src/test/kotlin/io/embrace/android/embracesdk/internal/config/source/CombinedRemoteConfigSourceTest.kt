@@ -57,6 +57,25 @@ class CombinedRemoteConfigSourceTest {
     }
 
     @Test
+    fun `persisted etag does not overwrite a later etag on subsequent requests`() {
+        val intervalMs = 1000L
+        remoteConfigSource.onCall = { remoteConfigSource.etag = null }
+        createSource(
+            response = StoredConfigResponse(RemoteConfig(), "etag", null),
+            intervalMs = intervalMs,
+        ).scheduleConfigRequests()
+        assertEquals("etag", remoteConfigSource.etag)
+        executorService.runCurrentlyBlocked()
+        assertNull(remoteConfigSource.etag)
+
+        var etagOnSecondCall: String? = "unset"
+        remoteConfigSource.onCall = { etagOnSecondCall = remoteConfigSource.etag }
+        executorService.moveForwardAndRunBlocked(intervalMs)
+        assertEquals(2, remoteConfigSource.callCount)
+        assertNull(etagOnSecondCall)
+    }
+
+    @Test
     fun `a failed fetch leaves the stored config unchanged`() {
         remoteConfigSource.cfg = null
         val source = createSource(response = null)

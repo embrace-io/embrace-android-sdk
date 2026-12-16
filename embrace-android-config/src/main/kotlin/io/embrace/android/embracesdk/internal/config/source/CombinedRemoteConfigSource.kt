@@ -18,6 +18,7 @@ internal class CombinedRemoteConfigSource(
 ) {
 
     fun scheduleConfigRequests() {
+        response?.etag?.let(httpSource::setInitialEtag)
         worker.scheduleWithFixedDelay(
             ::attemptConfigRequest,
             0,
@@ -28,9 +29,6 @@ internal class CombinedRemoteConfigSource(
 
     private fun attemptConfigRequest() {
         errorHandler.guardSdkCode(SdkErrorType.RemoteConfigFetchFail) {
-            response?.etag?.let {
-                httpSource.setInitialEtag(it)
-            }
             httpSource.getConfig()?.let {
                 store.saveResponse(it)
             }

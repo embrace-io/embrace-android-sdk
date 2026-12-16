@@ -229,6 +229,29 @@ class OkHttpRemoteConfigSourceTest {
     }
 
     @Test
+    fun `a 200 without an etag clears the stored etag but a 304 without one keeps it`() {
+        fun configResponse() = MockResponse().setResponseCode(200).setBody(configResponseBuffer.copy())
+
+        server.enqueue(configResponse().setHeader("etag", "attempt_1"))
+        assertEquals("attempt_1", source.getConfig()?.etag)
+        assertNull(pollRequest()?.getHeader("If-None-Match"))
+
+        server.enqueue(MockResponse().setResponseCode(304))
+        assertNull(source.getConfig())
+        assertEquals("attempt_1", pollRequest()?.getHeader("If-None-Match"))
+
+        server.enqueue(configResponse())
+        val response = checkNotNull(source.getConfig())
+        assertConfigResponseDeserialized(response.cfg)
+        assertNull(response.etag)
+        assertEquals("attempt_1", pollRequest()?.getHeader("If-None-Match"))
+
+        server.enqueue(configResponse())
+        assertConfigResponseDeserialized(source.getConfig()?.cfg)
+        assertNull(pollRequest()?.getHeader("If-None-Match"))
+    }
+
+    @Test
     fun `an etag on an error response does not replace the stored etag`() {
         executeRequest(
             MockResponse().setResponseCode(200)

@@ -23,7 +23,7 @@ object EmbAnrAttributes {
     const val INTERVAL_CODE: String = "interval_code"
 
     /**
-     * The last known time the thread was responsive (nanoseconds since epoch).
+     * The last time the thread was known to be blocked, or the end time if the blockage has ended (nanoseconds since epoch).
      */
     @ExperimentalSemconv
     const val LAST_KNOWN_TIME_UNIX_NANO: String = "last_known_time_unix_nano"

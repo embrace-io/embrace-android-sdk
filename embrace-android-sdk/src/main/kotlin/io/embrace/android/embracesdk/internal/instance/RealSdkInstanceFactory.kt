@@ -690,7 +690,6 @@ internal fun createRealSdkInstance(
             symbolMap = configService.nativeSymbolMap,
             currentSessionPartSpan = currentSessionPartSpan,
             spanRepository = spanRepository,
-            otelPayloadMapper = threadBlockageService,
             processStateTracker = processStateTracker,
             clock = clock,
             errorHandler = errorHandler,

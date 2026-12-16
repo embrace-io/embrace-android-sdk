@@ -2,7 +2,7 @@ package io.embrace.android.embracesdk.internal.spans
 
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollupRule
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageInterval
+import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageIntervalCode
 import io.embrace.android.embracesdk.internal.otel.spans.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Span
@@ -10,6 +10,9 @@ import io.embrace.android.embracesdk.semconv.EmbAnrAttributes
 
 /**
  * Keeps samples on only the [maxIntervals] longest thread blockages. If durations are equal, the later blockage ranks higher.
+ *
+ * A blockage already marked as having no samples ranks below all others, so it never displaces one that has them. It can be
+ * among the longest if the process died before its samples were written, as it then ends when it was last persisted.
  */
 internal class ThreadBlockageRollupRule(
     private val maxIntervals: Int,
@@ -17,10 +20,11 @@ internal class ThreadBlockageRollupRule(
 
     private val samplesCleared = Attribute(
         EmbAnrAttributes.INTERVAL_CODE,
-        ThreadBlockageInterval.CODE_SAMPLES_CLEARED.toString(),
+        ThreadBlockageIntervalCode.SAMPLES_CLEARED.toString(),
     )
 
-    private val longestFirst = compareByDescending<Span> { it.durationNanos() }
+    private val longestFirst = compareBy<Span> { samplesCleared in it.attributes.orEmpty() }
+        .thenByDescending { it.durationNanos() }
         .thenByDescending { it.startTimeNanos }
         .thenByDescending { it.spanId }
 
@@ -39,8 +43,7 @@ internal class ThreadBlockageRollupRule(
     }
 
     /**
-     * An unfinished blockage is known to have lasted at least until its last sample. Clearing its samples makes this zero,
-     * which can only lower its rank, so a cleared blockage never displaces another.
+     * An unfinished blockage is known to have lasted at least until its last sample.
      */
     private fun Span.durationNanos(): Long {
         val start = startTimeNanos ?: return 0

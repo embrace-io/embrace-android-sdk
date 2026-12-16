@@ -21,7 +21,7 @@ attributes:
     examples: ["1", "2"]
   - key: last_known_time_unix_nano
     type: string
-    brief: "The last known time the thread was responsive (nanoseconds since epoch)."
+    brief: "The last time the thread was known to be blocked, or the end time if the blockage has ended (nanoseconds since epoch)."
     stability: development
     examples: ["1617983000000000000"]
   - key: sample_overhead

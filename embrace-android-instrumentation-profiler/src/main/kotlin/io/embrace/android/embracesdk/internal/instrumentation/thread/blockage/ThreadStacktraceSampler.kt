@@ -2,8 +2,10 @@ package io.embrace.android.embracesdk.internal.instrumentation.thread.blockage
 
 import io.embrace.android.embracesdk.internal.arch.stacktrace.truncateStacktrace
 import io.embrace.android.embracesdk.internal.clock.Clock
-import java.util.concurrent.CopyOnWriteArrayList
 
+/**
+ * Samples the stacktrace of a thread, up to limits that apply to each instance. Not thread-safe.
+ */
 class ThreadStacktraceSampler(
     private val clock: Clock,
     private val targetThread: Thread,
@@ -11,32 +13,32 @@ class ThreadStacktraceSampler(
     private val stacktraceFrameLimit: Int,
 ) {
 
-    private val samples: MutableList<ThreadSampleMetadata> = CopyOnWriteArrayList()
+    private var sampleCount = 0
 
-    fun captureSample() {
-        if (samples.size < MAX_SAMPLE_COUNT) {
-            val sampleTimeMs = clock.now()
-            val withinSampleLimit = samples.size < sampleLimit
-            val trace = if (withinSampleLimit) {
-                truncateStacktrace(
-                    targetThread,
-                    targetThread.stackTrace,
-                    stacktraceFrameLimit,
-                )
-            } else {
-                null
-            }
-            samples.add(
-                ThreadSampleMetadata(
-                    sample = trace,
-                    sampleTimeMs = sampleTimeMs,
-                    sampleOverheadMs = clock.now() - sampleTimeMs,
-                ),
-            )
+    /**
+     * Captures a sample, which has no stacktrace once [sampleLimit] is reached. Returns null once the hard limit is reached.
+     */
+    fun captureSample(): ThreadSampleMetadata? {
+        if (sampleCount >= MAX_SAMPLE_COUNT) {
+            return null
         }
+        val sampleTimeMs = clock.now()
+        val trace = if (sampleCount < sampleLimit) {
+            truncateStacktrace(
+                targetThread,
+                targetThread.stackTrace,
+                stacktraceFrameLimit,
+            )
+        } else {
+            null
+        }
+        sampleCount++
+        return ThreadSampleMetadata(
+            sample = trace,
+            sampleTimeMs = sampleTimeMs,
+            sampleOverheadMs = clock.now() - sampleTimeMs,
+        )
     }
-
-    fun retrieveSampleMetadata() = samples.toList()
 
     private companion object {
 

@@ -8,7 +8,6 @@ import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogEnvelopeSource
 import io.embrace.android.embracesdk.fakes.FakeMetadataService
-import io.embrace.android.embracesdk.fakes.FakeOtelPayloadMapper
 import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
 import io.embrace.android.embracesdk.fakes.FakeSessionIdsProvider
 import io.embrace.android.embracesdk.fakes.FakeSessionPartTracker
@@ -94,7 +93,6 @@ internal class UserSessionHandlerTest(
             null,
             currentSessionPartSpan,
             spanRepository,
-            FakeOtelPayloadMapper(),
             FakeProcessStateTracker(),
             FakeClock(),
             errorHandler,

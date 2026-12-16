@@ -15,7 +15,8 @@ import java.io.IOException
  * A later record for a span ID supersedes an earlier one, and a rollup ([write]) discards
  * everything written before it, so a change to one span costs one append rather than a rewrite of
  * every span in flight. An append past [maxRecords] or [maxBytes] rolls the file up instead, which
- * bounds both its size and the work of reading it back.
+ * bounds both its size and the work of reading it back. [RollupGuard] rolls up a large file sooner,
+ * but only once it has grown enough since the last rollup.
  *
  * A rollup is written atomically, so a process that dies during one leaves the previous file
  * intact, and one that dies mid-append leaves a torn tail that the reader tolerates.
@@ -37,6 +38,7 @@ class SpanSnapshotsWriter(
     private var reportedDrop = false
     private var file: SpanCollectionFile? = null
     private var records = 0
+    private val rollupGuard = RollupGuard()
 
     /**
      * Writes the state of all in-flight spans, discarding any previous persisted info.
@@ -78,8 +80,10 @@ class SpanSnapshotsWriter(
                 SpanCollection(format_version = FORMAT_VERSION, spans = written, written_at_ms = writtenAt),
             )
         }
-        file = SpanCollectionFile(directory, File(partDir, SPAN_SNAPSHOTS_FILE_NAME), target.counters)
+        val rolledUp = SpanCollectionFile(directory, File(partDir, SPAN_SNAPSHOTS_FILE_NAME), target.counters)
+        file = rolledUp
         records = written.size
+        rollupGuard.onAttempt(rolledUp.size)
         return true
     }
 
@@ -97,7 +101,7 @@ class SpanSnapshotsWriter(
         }
         // a record with no version field is an update rather than a rollup
         val bytes = SpanCollection.ADAPTER.encode(SpanCollection(spans = appended, written_at_ms = target.currentTimeMs()))
-        if (exceedsLimits(file, bytes.size, appended.size)) {
+        if (shouldRollUp(file, bytes.size, appended.size)) {
             return write(liveSpans())
         }
         file.append(bytes)
@@ -110,8 +114,10 @@ class SpanSnapshotsWriter(
      * append to it. Capping records bounds the reader's work at the spans a session part can
      * deliver, and bounds write amplification at the appends made between one rollup and the next.
      */
-    private fun exceedsLimits(file: SpanCollectionFile, incoming: Int, count: Int): Boolean =
-        records + count > maxRecords || file.size + incoming > maxBytes
+    private fun shouldRollUp(file: SpanCollectionFile, incoming: Int, count: Int): Boolean {
+        val size = file.size + incoming
+        return records + count > maxRecords || size > maxBytes || rollupGuard.allows(size)
+    }
 
     /** The file to append to, or null if there is none yet for the session part written to. */
     private fun openFile(): SpanCollectionFile? {

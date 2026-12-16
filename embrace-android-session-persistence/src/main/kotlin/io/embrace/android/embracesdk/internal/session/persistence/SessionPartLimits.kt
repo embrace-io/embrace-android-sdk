@@ -12,6 +12,18 @@ package io.embrace.android.embracesdk.internal.session.persistence
 internal const val MAX_PART_FILE_BYTES: Long = 12L * 1024 * 1024
 
 /**
+ * Size past which a session part file is rolled up, which leaves room below [MAX_PART_FILE_BYTES]
+ * for the spans still to come.
+ */
+internal const val ROLLUP_THRESHOLD_BYTES: Long = 8L * 1024 * 1024
+
+/**
+ * How much a session part file must grow between one rollup and the next, so that a file with
+ * nothing to remove is not rewritten on every change.
+ */
+internal const val MIN_ROLLUP_GROWTH_BYTES: Long = 1024L * 1024
+
+/**
  * Upper bound on the size of a single span record, for both the completed spans file and the span
  * snapshots file.
  *

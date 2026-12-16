@@ -41,19 +41,24 @@ import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType.Cra
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeResult
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeServiceImpl
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageService
 import io.embrace.android.embracesdk.internal.instrumentation.crash.ndk.NativeCrashService
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
+import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.payload.SpanEvent
 import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
+import io.embrace.android.embracesdk.internal.spans.ThreadBlockageRollupRule
 import io.embrace.android.embracesdk.internal.toEmbracePayload
 import io.embrace.android.embracesdk.internal.worker.PriorityWorker
+import io.embrace.android.embracesdk.semconv.EmbAnrAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues
 import io.embrace.android.embracesdk.spans.ErrorCode
@@ -82,6 +87,7 @@ class PayloadResurrectionServiceImplTest {
     private lateinit var cachedLogEnvelopeStore: FakeCachedLogEnvelopeStore
     private lateinit var nativeCrashService: FakeNativeCrashService
     private lateinit var errorHandler: FakeErrorHandler
+    private lateinit var spanRollup: SpanRollup
     private lateinit var serializer: TestPlatformSerializer
     private lateinit var intakeService: IntakeServiceImpl
     private lateinit var resurrectionService: PayloadResurrectionServiceImpl
@@ -95,6 +101,7 @@ class PayloadResurrectionServiceImplTest {
         cachedLogEnvelopeStore = FakeCachedLogEnvelopeStore()
         nativeCrashService = FakeNativeCrashService()
         errorHandler = FakeErrorHandler(false)
+        spanRollup = SpanRollup(listOf(ThreadBlockageRollupRule(5)), errorHandler)
         serializer = TestPlatformSerializer()
         intakeService = IntakeServiceImpl(
             schedulingService,
@@ -103,6 +110,7 @@ class PayloadResurrectionServiceImplTest {
             errorHandler,
             serializer,
             PriorityWorker(intakeExecutor),
+            spanRollup,
         )
         resurrectionService = PayloadResurrectionServiceImpl(
             intakeService = intakeService,
@@ -295,6 +303,37 @@ class PayloadResurrectionServiceImplTest {
                 EmbType.Performance.Default.asPair(),
             ),
         )
+    }
+
+    @Test
+    fun `only the longest thread blockages in a dead session are delivered with samples`() {
+        val startNanos = deadSessionEnvelope.getStartTime().millisToNanos()
+        val (typeKey, typeValue) = EmbType.Performance.ThreadBlockage.asPair()
+        val blockages = List(8) { index ->
+            val blockageStart = startNanos + index * 1000L
+            val blockageEnd = blockageStart + index + 1
+            Span(
+                spanId = "blockage-$index",
+                name = "emb-thread-blockage",
+                startTimeNanos = blockageStart,
+                endTimeNanos = blockageEnd,
+                events = listOf(SpanEvent("perf.thread_blockage_sample", blockageEnd)),
+                attributes = listOf(Attribute(typeKey, typeValue), Attribute(EmbAnrAttributes.INTERVAL_CODE, "0")),
+            )
+        }
+        deadSessionEnvelope.copy(data = deadSessionEnvelope.data.copy(spans = blockages)).resurrectPayload()
+
+        val delivered = getStoredParts().single().findSpansByName("emb-thread-blockage")
+        val expected = blockages.mapIndexed { index, span ->
+            when {
+                index >= 3 -> span
+                else -> span.copy(
+                    events = emptyList(),
+                    attributes = listOf(Attribute(typeKey, typeValue), Attribute(EmbAnrAttributes.INTERVAL_CODE, "1")),
+                )
+            }
+        }
+        assertEquals(expected, delivered)
     }
 
     @Test
@@ -1014,6 +1053,7 @@ class PayloadResurrectionServiceImplTest {
                 errorHandler,
                 serializer,
                 PriorityWorker(intakeExecutor),
+                spanRollup,
             ),
             payloadStorageService = payloadStorageService,
             cacheStorageService = cacheStorageService,
@@ -1037,6 +1077,7 @@ class PayloadResurrectionServiceImplTest {
                 errorHandler,
                 serializer,
                 PriorityWorker(intakeExecutor),
+                spanRollup,
             ),
             payloadStorageService = payloadStorageService,
             cacheStorageService = nullStreamCacheStorage,

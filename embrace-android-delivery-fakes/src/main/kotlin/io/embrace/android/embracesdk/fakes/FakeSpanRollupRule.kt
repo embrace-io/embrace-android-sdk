@@ -1,8 +1,9 @@
-package io.embrace.android.embracesdk.internal.delivery.rollup
+package io.embrace.android.embracesdk.fakes
 
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollupRule
 import io.embrace.android.embracesdk.internal.payload.Span
 
-internal class FakeSpanRollupRule(
+class FakeSpanRollupRule(
     private val spanName: String,
     private val action: (List<Span>) -> List<Span?>,
 ) : SpanRollupRule {

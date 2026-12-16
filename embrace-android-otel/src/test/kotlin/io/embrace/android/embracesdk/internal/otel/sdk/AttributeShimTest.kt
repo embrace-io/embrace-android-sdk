@@ -5,7 +5,7 @@ import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-internal class TypedAttributesTest {
+internal class AttributeShimTest {
 
     @Test
     fun `float is widened to a double that stringifies the same`() {

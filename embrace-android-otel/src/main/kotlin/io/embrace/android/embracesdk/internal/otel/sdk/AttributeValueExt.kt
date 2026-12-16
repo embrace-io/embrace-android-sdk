@@ -3,22 +3,29 @@ package io.embrace.android.embracesdk.internal.otel.sdk
 import io.embrace.android.embracesdk.internal.otel.payload.arrayAsListOrNull
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.opentelemetry.kotlin.attributes.AnyValue
+import java.math.BigDecimal
+import java.math.BigInteger
 
 /**
  * Converts an attribute value into one that is safe to retain until export, so that holding the attribute neither
  * keeps the caller's object alive nor exports changes the caller makes after setting it.
  *
- * Immutable scalars are kept as they are. A [ByteArray] is copied. A list of values [setTypedAttribute] exports
- * typed is copied, as is an [AnyValue] tree. Any other array is treated as a list. A value of any other type is
- * converted to its [toPayloadString].
+ * Immutable scalars are kept as they are. A [ByteArray] is copied, as is an [AnyValue] tree and a list whose items share
+ * a type. Any other array is treated as a list. Everything else is converted by [toStringAttributeValue].
  */
 fun Any.toAttributeValue(): Any = when (this) {
-    is String, is Boolean, is Int, is Long, is Float, is Double -> this
+    is String, is Boolean -> this
+    is Byte, is Short, is Int, is Long, is Float, is Double, is BigDecimal, is BigInteger -> this
     is ByteArray -> copyOf()
     is AnyValue -> toRetainedAnyValue(emptyList())
     is List<*> -> toAttributeListValue(this)
-    else -> arrayAsListOrNull()?.toAttributeListValue(this) ?: toPayloadString().orEmpty()
+    else -> arrayAsListOrNull()?.toAttributeListValue(this) ?: toStringAttributeValue()
 }
+
+/**
+ * Embrace's own rule, rather than a gap in opentelemetry-kotlin: maps, sets and lists of mixed types are sent as strings.
+ */
+private fun Any.toStringAttributeValue(): String = toPayloadString().orEmpty()
 
 /**
  * Applies [toAttributeValue] to every value, skipping entries with a null key or value that Java callers might
@@ -42,11 +49,11 @@ fun Map<String, Any>.toAttributeValues(): Map<String, Any> {
 private fun List<*>.toAttributeListValue(source: Any): Any = when {
     all { it is String } -> toList()
     all { it is Boolean } -> toList()
-    all { it is Long || it is Int } -> toList()
+    all { it is Long || it is Int || it is Short || it is Byte } -> toList()
     all { it is Double || it is Float } -> toList()
     all { it is ByteArray } -> map { (it as ByteArray).copyOf() }
     all { it is AnyValue } -> map { (it as AnyValue).toRetainedAnyValue(listOf(source)) }
-    else -> source.toPayloadString().orEmpty()
+    else -> source.toStringAttributeValue()
 }
 
 /**

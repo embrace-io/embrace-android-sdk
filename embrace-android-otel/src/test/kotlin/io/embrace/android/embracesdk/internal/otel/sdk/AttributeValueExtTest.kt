@@ -6,12 +6,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Test
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.util.concurrent.atomic.AtomicInteger
 
 internal class AttributeValueExtTest {
 
     @Test
     fun `immutable scalars are kept as they are`() {
-        listOf<Any>("value", true, 1, 2L, 1.5f, 2.5).forEach {
+        listOf<Any>("value", true, 1, 2L, 3.toShort(), 4.toByte(), 1.5f, 2.5, BigDecimal("42.00"), BigInteger.TEN).forEach {
             assertSame(it, it.toAttributeValue())
         }
     }
@@ -30,7 +33,7 @@ internal class AttributeValueExtTest {
         listOf<MutableList<Any>>(
             mutableListOf("a", "b"),
             mutableListOf(true),
-            mutableListOf(1, 2L),
+            mutableListOf(1, 2L, 3.toShort(), 4.toByte()),
             mutableListOf(1.5f, 2.5),
             mutableListOf(),
         ).forEach { list ->
@@ -68,6 +71,11 @@ internal class AttributeValueExtTest {
             override fun toString(): String = "custom"
         }
         assertEquals("custom", obj.toAttributeValue())
+    }
+
+    @Test
+    fun `mutable numbers are stringified`() {
+        assertEquals("1", AtomicInteger(1).toAttributeValue())
     }
 
     @Test

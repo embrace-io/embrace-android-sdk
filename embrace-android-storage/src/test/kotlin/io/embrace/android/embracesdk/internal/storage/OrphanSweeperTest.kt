@@ -29,11 +29,13 @@ internal class OrphanSweeperTest {
     private var wallClockMs = PROCESS_START_MS + OrphanSweeper.MIN_STALE_AGE_MS
     private val errorHandler = FakeErrorHandler(throwOnSdkError = false)
     private lateinit var fileSystem: FileSystem
+    private lateinit var flushCounting: FlushCountingFileSystem
     private lateinit var storage: SdkStorageImpl
 
     @Before
     fun setUp() {
-        fileSystem = object : ForwardingFileSystem(fsRule.fileSystem) {
+        flushCounting = FlushCountingFileSystem(fsRule.fileSystem)
+        fileSystem = object : ForwardingFileSystem(flushCounting) {
             override fun metadataOrNull(path: Path): FileMetadata? = super.metadataOrNull(path)?.let {
                 if (path in mtimes) it.copy(lastModifiedAtMillis = mtimes[path]) else it
             }
@@ -166,6 +168,8 @@ internal class OrphanSweeperTest {
         assertEquals(1, sweep())
         assertFalse(fileSystem.exists(orphan))
         assertEquals("1", fileSystem.read(marker) { readUtf8() })
+        // fsynced, so a power cut can't leave an empty marker that skips every later sweep
+        assertEquals(1, flushCounting.flushes)
     }
 
     @Test

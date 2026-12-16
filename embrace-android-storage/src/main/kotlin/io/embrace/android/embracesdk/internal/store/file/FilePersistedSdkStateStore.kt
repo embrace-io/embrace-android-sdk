@@ -109,7 +109,7 @@ class FilePersistedSdkStateStore(
         }
 
         private fun writeFile(fileSystem: FileSystem, path: Path, proto: PersistedSdkStateProto) {
-            fileSystem.writeAtomically(path) { PersistedSdkStateCodec.encode(proto, it) }
+            fileSystem.writeAtomically(path, sync = false) { PersistedSdkStateCodec.encode(proto, it) }
         }
     }
 }

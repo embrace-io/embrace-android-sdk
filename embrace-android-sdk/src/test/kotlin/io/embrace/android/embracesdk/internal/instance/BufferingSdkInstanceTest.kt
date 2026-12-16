@@ -431,6 +431,15 @@ internal class BufferingSdkInstanceTest {
         assertEquals("value", attributes["key"])
         assertEquals("java.lang.IllegalStateException", attributes[ExceptionAttributes.EXCEPTION_TYPE])
         assertEquals("boom", attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertEquals(
+            listOf(
+                ExceptionAttributes.EXCEPTION_TYPE,
+                ExceptionAttributes.EXCEPTION_MESSAGE,
+                ExceptionAttributes.EXCEPTION_STACKTRACE,
+                "key",
+            ),
+            attributes.keys.toList(),
+        )
     }
 
     @Test

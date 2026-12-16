@@ -51,5 +51,9 @@ internal class ChildSpanDataCollectorTest {
         assertEquals("java.lang.IllegalStateException", event.attributes["exception.type"])
         assertEquals("boom", event.attributes["exception.message"])
         assertEquals("value", event.attributes["key"])
+        assertEquals(
+            listOf("exception.type", "exception.message", "exception.stacktrace", "key"),
+            event.attributes.keys.toList(),
+        )
     }
 }

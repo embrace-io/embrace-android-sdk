@@ -35,5 +35,5 @@ internal class ChildSpanDataCollector(
     }
 
     override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean =
-        addEvent(exceptionEventName, null, attributes + exception.toExceptionEventAttributes())
+        addEvent(exceptionEventName, null, exception.toExceptionEventAttributes(attributes))
 }

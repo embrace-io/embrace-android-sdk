@@ -368,7 +368,12 @@ internal class EmbraceSpanImplTest(
             assertTrue(start())
             assertTrue(recordException(exception = firstException))
             assertTrue(recordException(exception = secondException, attributes = mapOf("myKey" to "myValue")))
-            assertTrue(recordException(exception = RuntimeException(), attributes = tooBigEventAttributes))
+            assertTrue(
+                recordException(
+                    exception = RuntimeException("full"),
+                    attributes = tooBigEventAttributes + (ExceptionAttributes.EXCEPTION_MESSAGE to "custom"),
+                ),
+            )
             assertEquals(3, events().size)
             assertTrue(updateNotified)
         }
@@ -404,6 +409,19 @@ internal class EmbraceSpanImplTest(
                     secondExceptionStackTrace,
                     attrs.single { it.key == ExceptionAttributes.EXCEPTION_STACKTRACE }.data,
                 )
+            }
+            with(sanitizedEvents[2]) {
+                val expectedKeys = listOf(
+                    ExceptionAttributes.EXCEPTION_TYPE,
+                    ExceptionAttributes.EXCEPTION_MESSAGE,
+                    ExceptionAttributes.EXCEPTION_STACKTRACE,
+                ) + tooBigEventAttributes.keys
+                val attrs = checkNotNull(attributes)
+                assertEquals(
+                    expectedKeys.take(dataValidator.otelLimitsConfig.getMaxEventAttributeCount()),
+                    attrs.map { it.key },
+                )
+                assertEquals("full", attrs.single { it.key == ExceptionAttributes.EXCEPTION_MESSAGE }.data)
             }
         }
 

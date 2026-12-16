@@ -62,6 +62,26 @@ internal class PowerSaveModeReceiverTest {
     }
 
     @Test
+    fun `a power save change queued before unregister is not delivered`() {
+        val executor = BlockingScheduledExecutorService()
+        val results = mutableListOf<Boolean>()
+        val receiver = PowerSaveModeReceiver(
+            FakeErrorHandler(),
+            { PowerSaveModeSource { true } },
+            BackgroundWorker(executor),
+            { results.add(it) },
+        )
+        val intent = object : Intent() {
+            override fun getAction(): String = PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
+        }
+
+        receiver.onReceive(context, intent)
+        receiver.unregister(context)
+        executor.runCurrentlyBlocked()
+        assertTrue(results.isEmpty())
+    }
+
+    @Test
     fun `registration failure from API 33 is tracked`() {
         val failure = SecurityException("denied")
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)

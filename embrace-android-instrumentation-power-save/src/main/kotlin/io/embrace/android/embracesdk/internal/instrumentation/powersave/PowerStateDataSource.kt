@@ -5,17 +5,17 @@ import io.embrace.android.embracesdk.internal.arch.datasource.StateDataSource
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.PowerState
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.PowerState.PowerMode
 import io.embrace.android.embracesdk.internal.utils.Provider
-import io.embrace.android.embracesdk.internal.worker.Worker
+import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 
-class PowerStateDataSource(
+class PowerStateDataSource internal constructor(
     private val args: InstrumentationArgs,
+    backgroundWorker: BackgroundWorker,
+    powerSaveModeSourceProvider: Provider<PowerSaveModeSource?>,
 ) : StateDataSource<PowerMode>(
     args = args,
     stateTypeFactory = ::PowerState,
     defaultValue = PowerMode.Unknown,
 ) {
-    private val powerSaveModeSourceProvider: Provider<PowerSaveModeSource?> = { args.powerSaveModeSource() }
-    private val backgroundWorker = args.backgroundWorker(Worker.Background.NonIoRegWorker)
     private val receiver = PowerSaveModeReceiver(
         args.errorHandler,
         powerSaveModeSourceProvider,
@@ -28,11 +28,7 @@ class PowerStateDataSource(
     override fun onDataCaptureEnabled() {
         super.onDataCaptureEnabled()
         receiver.register(args.context)
-        backgroundWorker.submit {
-            powerSaveModeSourceProvider()?.let {
-                onPowerSaveModeChanged(it.isPowerSaveMode())
-            }
-        }
+        receiver.readPowerSaveMode()
     }
 
     override fun onDataCaptureDisabled() {

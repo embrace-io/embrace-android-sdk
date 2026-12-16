@@ -38,6 +38,8 @@ class EmbTracer(
         spanType: String?,
         action: (SpanCreationAction.() -> Unit)?,
     ): Span {
+        val creation = action?.let { EmbSpanCreationAction(errorHandler) }
+        val failure = creation?.let { runAction(it, action) }
         val span = errorHandler.guardSdkCode(SdkErrorType.SpanOperationFail, null) {
             val spanCreator = OtelSpanStartArgs(
                 name = name,
@@ -50,6 +52,7 @@ class EmbTracer(
                 spanKind = spanKind,
                 startTimeMs = startTimestamp.takeIf { it > 0 }?.nanosToMillis(),
                 spanType = spanType,
+                startAction = creation?.let { it::applyTo },
             )
             val embraceSpan = spanService.createSpan(spanCreator)
             if (embraceSpan.start()) {
@@ -63,16 +66,20 @@ class EmbTracer(
             }
         }
         val ref = span ?: EmbInvalidSpan()
-        if (action != null) {
-            try {
-                action(ref as SpanCreationAction)
-            } catch (exc: Throwable) {
-                // the span is never returned to the caller, so end it here or it would leak
-                ref.setStatus(StatusData.Error(null))
-                ref.end()
-                throw exc
-            }
+        if (failure != null) {
+            // the span is never returned to the caller, so end it here or it would leak
+            ref.setStatus(StatusData.Error(null))
+            ref.end()
+            throw failure
         }
         return ref
     }
+
+    private fun runAction(creation: SpanCreationAction, action: SpanCreationAction.() -> Unit): Throwable? =
+        try {
+            creation.action()
+            null
+        } catch (exc: Throwable) {
+            exc
+        }
 }

@@ -73,6 +73,7 @@ class FakeEmbraceSdkSpan(
 
     override fun start(startTimeMs: Long?): Boolean {
         if (!started()) {
+            otelSpanStartArgs?.startAction?.invoke(this)
             val timestampMs = startTimeMs ?: fakeClock.now()
             sdkSpan = createFakeKotlinSdkSpan(timestampMs)
             spanStartTimeMs = timestampMs

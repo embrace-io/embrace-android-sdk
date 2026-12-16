@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.fakes.FakeOtelKotlinClock
 import io.embrace.android.embracesdk.fakes.FakeSpanProcessor
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.internal.otel.createSdkOtelInstance
+import io.embrace.android.embracesdk.internal.otel.impl.EmbTracer
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.internal.otel.sdk.loadOtelSdkFactories
 import io.embrace.android.embracesdk.spans.SpanStartDsl
@@ -41,6 +42,8 @@ internal class SpanStartDslTest(
     private val clock = FakeClock()
     private val sampledAttributes = mutableListOf<Map<String, Any>>()
     private val sampledLinks = mutableListOf<List<SpanLinkData>>()
+    private val attributesOnStart = mutableListOf<Map<String, Any>>()
+    private val linksOnStart = mutableListOf<List<SpanLinkData>>()
     private val endedSpans = mutableListOf<ReadableSpan>()
     private val errorHandler = FakeErrorHandler(throwOnSdkError = false)
     private lateinit var openTelemetry: OpenTelemetry
@@ -55,7 +58,15 @@ internal class SpanStartDslTest(
             sdkFactories = loadOtelSdkFactories(FakeErrorHandler()),
             tracerProvider = {
                 sampler { CapturingSampler(alwaysOn()) }
-                export { FakeSpanProcessor(onEndAction = { endedSpans.add(it) }) }
+                export {
+                    FakeSpanProcessor(
+                        onStartAction = {
+                            attributesOnStart.add(it.attributes.toMap())
+                            linksOnStart.add(it.links.toList())
+                        },
+                        onEndAction = { endedSpans.add(it) },
+                    )
+                }
             },
         )
         val spanRepository = SpanRepository(FakeErrorHandler())
@@ -107,6 +118,41 @@ internal class SpanStartDslTest(
         assertEquals("value", exported.attributes["key"])
         assertEquals(3L, exported.attributes["count"])
         assertEquals(true, exported.attributes["flag"])
+        assertEquals(1, exported.links.size)
+    }
+
+    @Test
+    fun `sampler and onStart see attributes and links set when the OTel tracer creates a span`() {
+        val tracer = EmbTracer(
+            impl = openTelemetry.getTracer("test"),
+            openTelemetry = openTelemetry,
+            spanService = spanService,
+            clock = FakeOtelKotlinClock(clock),
+            errorHandler = errorHandler,
+        )
+        val linked = tracer.startSpan("linked")
+        val span = tracer.startSpan("test") {
+            setStringAttribute("key", "value")
+            setLongListAttribute("counts", listOf(1L, 2L))
+            setStringAttribute("password", "hunter2")
+            addLink(linked.spanContext) { setBooleanAttribute("link-flag", true) }
+        }
+        assertTrue(span.isRecording())
+
+        listOf(sampledAttributes.last(), attributesOnStart.last()).forEach { attrs ->
+            assertEquals("value", attrs["key"])
+            assertEquals(listOf(1L, 2L), attrs["counts"])
+            assertEquals("****", attrs["password"])
+        }
+        listOf(sampledLinks.last(), linksOnStart.last()).forEach { links ->
+            val link = links.single()
+            assertEquals(linked.spanContext.spanId, link.spanContext.spanId)
+            assertEquals(true, link.attributes["link-flag"])
+        }
+
+        span.end()
+        val exported = endedSpans.single { it.name == "test" }
+        assertEquals("value", exported.attributes["key"])
         assertEquals(1, exported.links.size)
     }
 

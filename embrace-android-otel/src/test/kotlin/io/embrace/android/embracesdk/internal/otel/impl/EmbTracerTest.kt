@@ -124,6 +124,7 @@ internal class EmbTracerTest(
         val exc = IllegalStateException("boom")
         val thrown = assertThrows(IllegalStateException::class.java) {
             tracer.startSpan("foo") {
+                setStringAttribute("key", "value")
                 throw exc
             }
         }
@@ -131,6 +132,7 @@ internal class EmbTracerTest(
         with(spanService.createdSpans.single()) {
             assertFalse(isRecording)
             assertTrue(status is StatusData.Error)
+            assertEquals("value", attributes["key"])
         }
     }
 

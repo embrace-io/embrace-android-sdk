@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeResult
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_TYPE
 import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_VERSION
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
@@ -699,7 +700,7 @@ internal class SessionPartReaderTest {
             sharedLibSymbolMappingSource = { null },
             errorHandler = errorHandler,
         ).write()
-        CompletedSpansWriter(target, errorHandler).write(listOf(span))
+        CompletedSpansWriter(target, errorHandler, SpanRollup(emptyList(), errorHandler)).write(listOf(span))
         if (snapshots.isNotEmpty()) {
             SpanSnapshotsWriter(target, errorHandler).write(snapshots)
         }

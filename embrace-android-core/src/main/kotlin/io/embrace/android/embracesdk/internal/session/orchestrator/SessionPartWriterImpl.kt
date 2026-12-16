@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.session.orchestrator
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.config.ConfigService
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.envelope.metadata.EnvelopeMetadataSource
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
 import io.embrace.android.embracesdk.internal.envelope.session.SESSION_ENVELOPE_TYPE
@@ -49,6 +50,7 @@ class SessionPartWriterImpl(
     private val currentSessionPartSpan: CurrentSessionPartSpan,
     private val inFlightSpanSource: () -> List<EmbraceSdkSpan>,
     private val telemetryService: InternalTelemetryService,
+    private val spanRollup: SpanRollup,
     private val directoryStore: SessionPartDirectoryStore =
         SessionPartDirectoryStore(sessionsDir, worker, clock, errorHandler),
     private val writeTracker: SessionPartWriteTracker = SessionPartWriteTracker(),
@@ -453,7 +455,7 @@ class SessionPartWriterImpl(
             errorHandler = errorHandler,
         )
 
-        val completedSpans = CompletedSpansWriter(target, errorHandler)
+        val completedSpans = CompletedSpansWriter(target, errorHandler, spanRollup)
         val spanSnapshots = SpanSnapshotsWriter(target, errorHandler)
 
         val metadataWrites = TelemetryWriteScheduler(
@@ -511,11 +513,13 @@ class SessionPartWriterImpl(
         }
 
         /**
-         * Marks this part as fully written and releases the files held open for it.
+         * Marks this part as fully written, then rolls up its spans and releases the files held open for it.
          * This must run on the [worker] so that it cannot overlap a write still queued for the part.
          */
         fun seal() {
             sealed = true
+            completedSpans.rollUp()
+            spanSnapshots.rollUp(spanRollup)
             completedSpans.close()
             spanSnapshots.close()
         }

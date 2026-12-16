@@ -4,6 +4,7 @@ import com.squareup.wire.ProtoAdapter
 import com.squareup.wire.ProtoWriter
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.payload.Span
 import okio.Buffer
 import okio.ByteString.Companion.toByteString
@@ -161,7 +162,8 @@ internal class SessionReconstructionServiceFileSizeTest {
             paddedSpan(paddedSpanId(2), padding = 1),
         )
 
-        val writer = CompletedSpansWriter(target(), errorHandler, MAX_PART_FILE_BYTES, bound)
+        val writer =
+            CompletedSpansWriter(target(), errorHandler, SpanRollup(emptyList(), errorHandler), MAX_PART_FILE_BYTES, bound)
         assertTrue(writer.write(logged))
         writer.close()
 

@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.session.persistence
 
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -58,7 +59,7 @@ internal class SessionReconstructionServiceLastWrittenTest {
             sharedLibSymbolMappingSource = { null },
             errorHandler = errorHandler,
         )
-        completedWriter = CompletedSpansWriter(target, errorHandler)
+        completedWriter = CompletedSpansWriter(target, errorHandler, SpanRollup(emptyList(), errorHandler))
         snapshotsWriter = SpanSnapshotsWriter(target, errorHandler)
         service = SessionReconstructionService(lazy { sessionsDir }, errorHandler)
         File(sessionsDir, partDirectory.dirName).mkdirs()

@@ -8,11 +8,14 @@ import io.embrace.android.embracesdk.fakes.FakeEmbraceSdkSpan
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeSectionRecorder
+import io.embrace.android.embracesdk.fakes.FakeSpanRollupRule
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollupRule
 import io.embrace.android.embracesdk.internal.envelope.metadata.EnvelopeMetadataSource
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
@@ -766,6 +769,33 @@ internal class SessionPartWriterImplTest {
         drain()
 
         assertEquals(expectedEndTimeNanos, endTimeAtCompletion)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `the spans of an ended part are rolled up after its last write and before its writes are announced`() {
+        var completedAtAnnouncement: List<String?>? = null
+        var snapshotsAtAnnouncement: List<String?>? = null
+        val rule = FakeSpanRollupRule("blockage") { spans -> spans.map { it.copy(name = "rolled-up") } }
+        val writer = createWriter(
+            rollupRules = listOf(rule),
+            onWritesComplete = {
+                completedAtAnnouncement = completedSpanNamesOnDisk(SESSION_PART_ID)
+                snapshotsAtAnnouncement = inFlightSpanNamesOnDisk(SESSION_PART_ID)
+            },
+        )
+        writer.onSessionPartStarted(clock.now(), USER_SESSION_ID, SESSION_PART_ID)
+        drain()
+
+        val span = inFlightSpan("blockage")
+        writer.onSpanSnapshotChanged(span)
+        writer.onSpanCompleted(listOf(completedSpan("blockage")))
+        writer.endPart()
+        writer.onSessionPartEnded(SESSION_PART_ID)
+        drain()
+
+        assertEquals(listOf("rolled-up", "span0"), completedAtAnnouncement)
+        assertEquals(listOf("rolled-up"), snapshotsAtAnnouncement)
         assertNoSdkErrors()
     }
 
@@ -1834,6 +1864,7 @@ internal class SessionPartWriterImplTest {
         configService: FakeConfigService = configService(enabled),
         sessionsDir: File = this.sessionsDir,
         worker: BackgroundWorker = BackgroundWorker(executor),
+        rollupRules: List<SpanRollupRule> = emptyList(),
         onWritesComplete: () -> Unit = {},
     ) = SessionPartWriterImpl(
         lazy { sessionsDir },
@@ -1850,6 +1881,7 @@ internal class SessionPartWriterImplTest {
             activeSpans()
         },
         telemetryService,
+        SpanRollup(rollupRules, errorHandler),
         onWritesComplete = onWritesComplete,
     )
 

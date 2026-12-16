@@ -3,7 +3,7 @@
 Conventions and rules for AI coding agents and human contributors. Distilled from `CONTRIBUTING.md`, `build-logic/`,
 `config/detekt/`, `.editorconfig`, module READMEs and build scripts; update this file when those change.
 
-> **Last update**: December 1 2026.
+> **Last update**: December 16 2026.
 
 ## Project Overview
 
@@ -156,6 +156,33 @@ Check for these when a test is flaky, and avoid them in new tests. A golden-file
    clock, so a `FakeClock` jump while the main looper is paused can produce a spurious `emb-thread-blockage` span. It is
    off unless a test passes `threadBlockageWatchdogThread`. For optional services with a supplier seam, a supplier
    returning `null` means "disabled", not "use the real implementation".
+
+## Ignored Issues
+
+A module may keep an `IGNORED_ISSUES.md` at its root: issues that are known and deliberately left unfixed, because
+they are too minor, the fix costs more than the issue, or the behavior is intended.
+
+- **When reviewing or auditing**, read the `IGNORED_ISSUES.md` of each module the change or audit touches, and no
+  others. Do not raise an issue listed there unless something its reason rests on has changed: the code it names, how
+  severe it is or what reaches it (a new caller, a new configuration, a public API), or the circumstance its entry
+  says would reopen it. When you do raise one, name the entry and say what changed.
+- **A variant is a new issue.** Another trigger, a wider impact or a deeper cause of a listed issue is reported as
+  usual, naming the entry it is related to.
+- **When an issue is decided not to be fixed**, add it to its module's `IGNORED_ISSUES.md`, creating the file if
+  there is none. An issue whose code spans modules is listed in each of them. Remove an entry when the issue is
+  fixed or the code it names is gone.
+- **Each entry is short**, so a review can read the file whole: a heading naming the issue in one line, then where it
+  is (file and class or function, never a line number alone), why it is left, and what would reopen it.
+- **Not for security issues.** Report those privately to the maintainers. This repository is public, so write each
+  entry to stand on its own, with no links to internal tools or documents.
+
+```markdown
+## `Foo.bar` drops updates that race a listener being added
+
+- **Where:** `src/main/kotlin/.../Foo.kt`, `Foo.addListener`
+- **Why ignored:** Only reachable when a listener is added after start, which nothing in the SDK does.
+- **Reopen if:** anything adds a listener after the SDK has started.
+```
 
 ## PR Guidelines
 

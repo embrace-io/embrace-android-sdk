@@ -18,6 +18,7 @@ import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentApiCa
 import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentKind
 import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.clock.normalizeTimestampAsMillis
 import io.embrace.android.embracesdk.internal.config.instrumented.InstrumentedConfigImpl
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
@@ -211,6 +212,9 @@ internal class BufferingSdkInstance(
         parent: io.embrace.android.embracesdk.context.SpanContext?,
         action: (SpanDsl.() -> Unit)?,
     ): Boolean {
+        if (!canRecordSpan(startTimeMs, endTimeMs, parent)) {
+            return false
+        }
         if (completedSpanCalls.target == null && bufferedSpanCount >= MAX_BUFFERED_SPAN_CALLS) {
             return false
         }
@@ -236,6 +240,16 @@ internal class BufferingSdkInstance(
             forward = { it.recordCompletedSpan(name, startTimeMs, endTimeMs, errorCode, parent, recorded) },
         ) ?: false
     }
+
+    /**
+     * False if the started SDK would reject the span: it ends before it starts, or its Embrace parent has not started.
+     */
+    private fun canRecordSpan(
+        startTimeMs: Long,
+        endTimeMs: Long,
+        parent: io.embrace.android.embracesdk.context.SpanContext?,
+    ): Boolean = startTimeMs.normalizeTimestampAsMillis() <= endTimeMs.normalizeTimestampAsMillis() &&
+        (parent !is EmbraceSpan || parent.isValid)
 
     override fun applicationInitStart() {
         if (!closed && applicationInitStartMs == null) {

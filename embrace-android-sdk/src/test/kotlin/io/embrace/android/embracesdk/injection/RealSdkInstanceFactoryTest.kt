@@ -33,6 +33,8 @@ import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.config.PersistedConfig
 import io.embrace.android.embracesdk.internal.config.remote.OtelKotlinSdkConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.config.resolved.AutoDataCaptureConfig
+import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
 import io.embrace.android.embracesdk.internal.injection.ConfigLoadServices
 import io.embrace.android.embracesdk.internal.injection.PreStartServices
@@ -241,12 +243,17 @@ internal class RealSdkInstanceFactoryTest {
 
     /**
      * The integration tests replace the platform's lifecycle tracking, so this checks that a real tracker reaches an enabled
-     * instance.
+     * instance. It uses the tracker driven by activity callbacks, as androidx's process lifecycle is not initialized here.
      */
     @Test
     fun `real lifecycle tracking reports a foreground to the enabled instance`() {
+        val configService = FakeConfigService(
+            config = EmbraceConfig(
+                autoDataCapture = { AutoDataCaptureConfig(activityProcessLifecycleTrackerEnabled = { true }) },
+            ),
+        )
         startProcessInBackground()
-        createInstance().runInit()
+        createInstance(configService = configService).runInit()
         assertEquals(ProcessState.Background.description, emittedLogState())
 
         Robolectric.buildActivity(Activity::class.java).setup()

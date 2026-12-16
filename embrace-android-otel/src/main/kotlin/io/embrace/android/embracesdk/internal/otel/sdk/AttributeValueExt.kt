@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.otel.sdk
 
+import io.embrace.android.embracesdk.internal.otel.payload.arrayAsListOrNull
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.opentelemetry.kotlin.attributes.AnyValue
 
@@ -8,14 +9,15 @@ import io.opentelemetry.kotlin.attributes.AnyValue
  * keeps the caller's object alive nor exports changes the caller makes after setting it.
  *
  * Immutable scalars are kept as they are. A [ByteArray] is copied. A list of values [setTypedAttribute] exports
- * typed is copied, as is an [AnyValue] tree. A value of any other type is converted to its [toPayloadString].
+ * typed is copied, as is an [AnyValue] tree. Any other array is treated as a list. A value of any other type is
+ * converted to its [toPayloadString].
  */
 fun Any.toAttributeValue(): Any = when (this) {
     is String, is Boolean, is Int, is Long, is Float, is Double -> this
     is ByteArray -> copyOf()
-    is AnyValue -> toRetainedAnyValue()
-    is List<*> -> toAttributeListValue()
-    else -> toPayloadString().orEmpty()
+    is AnyValue -> toRetainedAnyValue(emptyList())
+    is List<*> -> toAttributeListValue(this)
+    else -> arrayAsListOrNull()?.toAttributeListValue(this) ?: toPayloadString().orEmpty()
 }
 
 /**
@@ -34,19 +36,33 @@ fun Map<String, Any>.toAttributeValues(): Map<String, Any> {
     return result
 }
 
-private fun List<*>.toAttributeListValue(): Any = when {
+/**
+ * Converts the elements of [source], which is either this list or the array it is a view of.
+ */
+private fun List<*>.toAttributeListValue(source: Any): Any = when {
     all { it is String } -> toList()
     all { it is Boolean } -> toList()
     all { it is Long || it is Int } -> toList()
     all { it is Double || it is Float } -> toList()
     all { it is ByteArray } -> map { (it as ByteArray).copyOf() }
-    all { it is AnyValue } -> map { (it as AnyValue).toRetainedAnyValue() }
-    else -> toPayloadString().orEmpty()
+    all { it is AnyValue } -> map { (it as AnyValue).toRetainedAnyValue(listOf(source)) }
+    else -> source.toPayloadString().orEmpty()
 }
 
-private fun AnyValue.toRetainedAnyValue(): AnyValue = when (this) {
+/**
+ * Copies an [AnyValue] tree, replacing a list or map that is already one of its own [ancestors] with
+ * [AnyValue.NullValue].
+ */
+private fun AnyValue.toRetainedAnyValue(ancestors: List<Any>): AnyValue = when (this) {
     is AnyValue.BytesValue -> AnyValue.BytesValue(value.copyOf())
-    is AnyValue.ListValue -> AnyValue.ListValue(value.map { it.toRetainedAnyValue() })
-    is AnyValue.MapValue -> AnyValue.MapValue(value.mapValues { it.value.toRetainedAnyValue() })
+    is AnyValue.ListValue -> retainUnlessRepeated(value, ancestors) { path ->
+        AnyValue.ListValue(value.map { it.toRetainedAnyValue(path) })
+    }
+    is AnyValue.MapValue -> retainUnlessRepeated(value, ancestors) { path ->
+        AnyValue.MapValue(value.mapValues { it.value.toRetainedAnyValue(path) })
+    }
     else -> this
 }
+
+private inline fun retainUnlessRepeated(contents: Any, ancestors: List<Any>, copy: (path: List<Any>) -> AnyValue): AnyValue =
+    if (ancestors.any { it === contents }) AnyValue.NullValue else copy(ancestors.plusElement(contents))

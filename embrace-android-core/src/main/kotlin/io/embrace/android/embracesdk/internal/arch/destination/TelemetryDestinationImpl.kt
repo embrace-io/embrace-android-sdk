@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
@@ -71,7 +72,7 @@ class TelemetryDestinationImpl(
             with(schemaType) {
                 setStringAttribute(telemetryType.key, telemetryType.value)
                 errorHandler.guardSdkCodeEach(SdkErrorType.SafeDataCaptureFail, attributes().entries) {
-                    setTypedAttribute(it.key, it.value)
+                    setTypedAttribute(it.key, it.value.toAttributeValue())
                 }
             }
         }

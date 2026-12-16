@@ -99,7 +99,12 @@ internal class TelemetryDestinationImplTest {
         impl.addLog(
             schemaType = Log(
                 TelemetryAttributes(
-                    customAttributes = mapOf("long" to 5L, "list" to listOf("a", "b"), "bytes" to byteArrayOf(1, 2)),
+                    customAttributes = mapOf(
+                        "long" to 5L,
+                        "list" to listOf("a", "b"),
+                        "array" to arrayOf("a", "b"),
+                        "bytes" to byteArrayOf(1, 2),
+                    ),
                 ),
             ),
             severity = LogSeverity.Info,
@@ -108,6 +113,7 @@ internal class TelemetryDestinationImplTest {
         val attributes = logger.logs.single().attributes
         assertEquals(5L, attributes["long"])
         assertEquals(listOf("a", "b"), attributes["list"])
+        assertEquals(listOf("a", "b"), attributes["array"])
         assertEquals(listOf<Byte>(1, 2), (attributes["bytes"] as ByteArray).toList())
     }
 

@@ -42,6 +42,14 @@ internal class AttributeValueExtTest {
     }
 
     @Test
+    fun `arrays are copied to a list`() {
+        val array = arrayOf("a", "b")
+        val retained = array.toAttributeValue()
+        array[0] = "mutated"
+        assertEquals(listOf("a", "b"), retained)
+    }
+
+    @Test
     fun `lists of byte arrays copy each array`() {
         val bytes = byteArrayOf(1)
         val retained = mutableListOf(bytes).toAttributeValue() as List<*>

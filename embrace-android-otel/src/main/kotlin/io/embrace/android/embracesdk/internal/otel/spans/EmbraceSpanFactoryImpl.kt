@@ -21,6 +21,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttributes
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Link
@@ -531,12 +532,13 @@ private class EmbraceSpanImpl(
 
     override fun addSystemAttribute(key: String, value: Any) {
         val max = deps.dataValidator.otelLimitsConfig.getMaxSystemAttributeCount()
-        if (systemAttributes.containsKey(key) || systemAttributes.size < max) {
+        val retained = deps.errorHandler.guardSdkCode(SdkErrorType.SpanOperationFail, null) { value.toAttributeValue() }
+        if (retained != null && (systemAttributes.containsKey(key) || systemAttributes.size < max)) {
             var written = false
             var changed = false
             synchronized(systemAttributes) {
                 if ((systemAttributes.containsKey(key) || systemAttributes.size < max) && mutable()) {
-                    changed = systemAttributes.put(key, value) != value
+                    changed = systemAttributes.put(key, retained) != retained
                     written = true
                 }
             }

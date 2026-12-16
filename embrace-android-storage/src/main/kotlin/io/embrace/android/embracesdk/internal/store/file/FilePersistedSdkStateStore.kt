@@ -19,9 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A [PersistedSdkStateStore] backed by the file at [path], whose parent directory must exist. The file is read on
- * first access. Updates made before the next background write are written together, apart from those made through
- * [updateImmediately], whose write is scheduled at once. A missing or unreadable file reads as empty state with a new
- * device ID and install timestamp.
+ * first access. Updates made before the next background write are written together, unless [writeSoon] writes them
+ * first. A missing or unreadable file reads as empty state with a new device ID and install timestamp.
  *
  * Writes aren't fsynced, so they survive the process dying but a power cut can lose the file, device ID included.
  *
@@ -60,13 +59,7 @@ class FilePersistedSdkStateStore(
     }
 
     override fun update(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState =
-        applyEdit(action).also { scheduleWrite() }
-
-    override fun updateImmediately(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState =
-        applyEdit(action).also { writeNow() }
-
-    private fun applyEdit(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState =
-        synchronized(lock) { snapshot().edit(action).also { current = it } }
+        synchronized(lock) { snapshot().edit(action).also { current = it } }.also { scheduleWrite() }
 
     private fun load(): PersistedSdkState = SystemTrace.trace("persisted-sdk-state-load") {
         base = errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateLoadFail, null) {
@@ -83,12 +76,8 @@ class FilePersistedSdkStateStore(
         }
     }
 
-    /**
-     * Writes alongside any batched write already scheduled, which then finds nothing left to write.
-     */
-    private fun writeNow() {
-        unwritten.set(true)
-        firstWrite.set(false)
+    // runs beside any batched write already scheduled, which then finds nothing left to write unless a later update came
+    override fun writeSoon() {
         writes.runWhenOpen { worker.submit(::write) }
     }
 

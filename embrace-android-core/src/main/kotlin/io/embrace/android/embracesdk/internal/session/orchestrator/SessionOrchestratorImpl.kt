@@ -26,7 +26,9 @@ import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.UserSessionState
 import io.embrace.android.embracesdk.internal.session.UserSessionState.Active
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
+import io.embrace.android.embracesdk.internal.session.isReclassificationOf
 import io.embrace.android.embracesdk.internal.session.message.PayloadFactory
+import io.embrace.android.embracesdk.internal.session.toPersisted
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
@@ -340,6 +342,12 @@ internal class SessionOrchestratorImpl(
                 return
             }
 
+            // the user session the transition starts with. If the one it ends with is persisted with a different background-only flag,
+            // the state is written soon rather than with the batch, so that a process death shortly after doesn't leave the old flag
+            // on disk
+            val sessionBefore = currentUserSession()
+            var reclassificationWritten = false
+
             // the user session events this transition queues are handed to the delivery worker once it has finished, so that
             // listeners see the session part and process state it set. The finally hands them over even if it throws, so
             // they aren't held until the next transition
@@ -402,6 +410,15 @@ internal class SessionOrchestratorImpl(
                                 sessionTracker.setProcessStateSummary(newSessionPart.sessionPartId, userSession.userSessionId)
                             }
                         }
+
+                        // written with the new part's index, so that the next launch neither sees a stale classification nor
+                        // reuses the part index; a batched write already due can still land between the two updates, for the
+                        // instant before this one runs. In the multi-file mode it is queued ahead of the part's own files, which
+                        // share the worker; the single-file mode's first snapshot runs on another worker, so it only narrows the window
+                        if (currentUserSession()?.isReclassificationOf(sessionBefore) == true) {
+                            reclassificationWritten = true
+                            stateStore.writeSoon()
+                        }
                         boundaryDelegate.prepareForNewSessionPart()
                         sessionPartSpanAttrPopulator.populateSessionPartSpanStartAttrs(newSessionPart, userSession)
                         if (transitionType != TransitionType.Crash) {
@@ -438,6 +455,14 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                // a transition that made no part, or threw before the write above, still writes the reclassification soon
+                if (!reclassificationWritten) {
+                    errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateWriteFail) {
+                        if (currentUserSession()?.isReclassificationOf(sessionBefore) == true) {
+                            stateStore.writeSoon()
+                        }
+                    }
+                }
                 userSessionEvents.submitPending()
             }
         }
@@ -719,16 +744,13 @@ internal class SessionOrchestratorImpl(
      * the post transition [ProcessState]
      */
     private fun transitionToNewUserSession(timestamp: Long, endProcessState: ProcessState) {
-        val replaced = currentUserSession()
-
         // End current user session if it exists
         terminateActiveUserSession()
 
         // Start new user session, make it active, and queue the event announcing it to listeners. The caller is
         // responsible for scheduling the new session's end timers (see scheduleSessionEndTimers).
         val newMetadata = createUnclassifiedUserSession(timestamp).classify(isBackgroundOnly = endProcessState == ProcessState.Background)
-        // compared with the ended session, which a process death would leave on disk until the batched writes land
-        adoptUserSession(newMetadata, writeImmediately = newMetadata.isReclassificationOf(replaced))
+        setActiveUserSession(newMetadata)
         userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
     }
 
@@ -749,39 +771,15 @@ internal class SessionOrchestratorImpl(
     }
 
     /**
-     * Makes [metadata] the active user session, whether it updates the current one or starts the first, writing it at
-     * once when it changes the current one's classification.
-     */
-    private fun setActiveUserSession(metadata: UserSessionMetadata) {
-        adoptUserSession(metadata, writeImmediately = metadata.isReclassificationOf(currentUserSession()))
-    }
-
-    /**
      * Persists [metadata] and adopts it as the active user session. An unclassified user session is persisted as background-only
      * so that a process death inside the background-startup window reads as a background start, while remaining unclassified in memory
-     * until the foreground transition or the window resolves it. It is written at once when [writeImmediately]: a reclassification
-     * left stale on disk by a process death would mislabel this process's parts on the next launch, and a stale ended user
-     * session would be restored in place of the one that replaced it.
+     * until the foreground transition or the window resolves it.
      */
-    private fun adoptUserSession(metadata: UserSessionMetadata, writeImmediately: Boolean) {
-        val persisted = when (metadata) {
-            is UserSessionMetadata.Classified -> metadata
-            is UserSessionMetadata.Unclassified -> metadata.classify(isBackgroundOnly = true)
-        }
-        if (writeImmediately) {
-            stateStore.updateImmediately { userSession = persisted }
-        } else {
-            stateStore.update { userSession = persisted }
-        }
+    private fun setActiveUserSession(metadata: UserSessionMetadata) {
+        val persisted = metadata.toPersisted()
+        stateStore.update { userSession = persisted }
         userSessionState = Active(metadata)
     }
-
-    /**
-     * Whether this user session is persisted with a different background-only flag from [previous], or false if there is no
-     * [previous]. An unclassified user session is persisted as background-only.
-     */
-    private fun UserSessionMetadata.isReclassificationOf(previous: UserSessionMetadata?): Boolean =
-        previous != null && (previous.isBackgroundOnly ?: true) != (isBackgroundOnly ?: true)
 
     private fun currentUserSessionIfClassified(): UserSessionMetadata.Classified? =
         currentUserSession() as? UserSessionMetadata.Classified

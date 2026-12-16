@@ -12,7 +12,7 @@ class FakePersistedSdkStateStore(
     var updateCount: Int = 0
         private set
 
-    var immediateUpdateCount: Int = 0
+    var writeSoonCount: Int = 0
         private set
 
     override fun snapshot(): PersistedSdkState = state
@@ -23,11 +23,8 @@ class FakePersistedSdkStateStore(
         return state
     }
 
-    override fun updateImmediately(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState {
-        updateCount++
-        immediateUpdateCount++
-        state = state.edit(action)
-        return state
+    override fun writeSoon() {
+        writeSoonCount++
     }
 
     override fun flush() {

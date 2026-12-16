@@ -276,9 +276,10 @@ internal class MultiFilePersistenceLifecycleParityTest(
     }
 
     /**
-     * The persisted SDK state batches most changes behind a short delay but writes the user session's classification at
-     * once, so a process that dies as the app comes to the foreground has already recorded that its user session is no
-     * longer background-only, and the next launch delivers the dead foreground part as a foreground part.
+     * The persisted SDK state batches most changes behind a short delay but writes a change of the user session's
+     * classification without waiting for the batch, so a process that dies as the app comes to the foreground has already
+     * recorded that its user session is no longer background-only, and the next launch delivers the dead foreground part as a
+     * foreground part.
      */
     @Test
     fun `a foreground part whose process dies as the app comes to the foreground is not delivered as background-only`() {

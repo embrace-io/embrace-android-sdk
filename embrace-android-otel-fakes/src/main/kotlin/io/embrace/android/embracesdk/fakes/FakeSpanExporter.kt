@@ -8,12 +8,15 @@ import io.opentelemetry.kotlin.tracing.export.SpanExporter
 class FakeSpanExporter : SpanExporter, InlineExporter<SpanData> {
 
     val exportedSpans: MutableList<SpanData> = mutableListOf()
+    var exportCount: Int = 0
+        private set
     var forceFlushCount: Int = 0
         private set
     var shutdownCount: Int = 0
         private set
 
     override fun exportInline(telemetry: List<SpanData>): OperationResultCode {
+        exportCount++
         exportedSpans += telemetry
         return OperationResultCode.Success
     }

@@ -503,6 +503,44 @@ internal class SharedPrefsMigratorTest {
     }
 
     @Test
+    fun `a dead launch's state files are deleted before handing off`() {
+        val stale = seedStaleStateFiles()
+        var remaining: List<Path>? = null
+        assertTrue(migrate(onDecoded = { remaining = stale.filter(fileSystem::exists) }))
+        assertEquals(emptyList<Path>(), remaining)
+        assertFreshInstall()
+    }
+
+    @Test
+    fun `failing to delete a dead launch's state files starts fresh without handing off`() {
+        val stale = seedStaleStateFiles()
+        var failed = false
+        val undeletable = object : ForwardingFileSystem(fileSystem) {
+            override fun delete(path: Path, mustExist: Boolean) {
+                if (path == stale.first() && !failed) {
+                    failed = true
+                    throw IOException("delete failed")
+                }
+                super.delete(path, mustExist)
+            }
+        }
+        var decoded = false
+        assertTrue(migrate(fs = undeletable, onDecoded = { decoded = true }))
+        assertTrue(failed)
+        assertFalse(decoded)
+        assertEquals(SdkErrorType.PrefsMigrationFail.toString(), errorHandler.sdkErrorMessages.single().msg)
+        assertFreshInstall()
+    }
+
+    private fun seedStaleStateFiles(): List<Path> = listOf(
+        SdkStorageLayout.PERSISTED_SDK_STATE_FILE_NAME,
+        SdkStorageLayout.NETWORK_CAPTURE_FILE_NAME,
+        SdkStorageLayout.AEI_DELIVERED_FILE_NAME,
+    ).map { installStateDir / it }.onEach { path ->
+        fileSystem.write(path) { writeUtf8("dead launch") }
+    }
+
+    @Test
     fun `a failed commit of staged ordinals the stores adopted keeps their writes held`() {
         val gate = PrefsMigrationGate()
         migrate(fs = failingWritesTo(ordinalsPath()), createPrefsFile = false, gate = gate, onDecoded = { gate.settle() })

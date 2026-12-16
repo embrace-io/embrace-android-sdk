@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.injection
 
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.injection.FakeWorkerThreadPool
 import io.embrace.android.embracesdk.internal.worker.Worker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -94,6 +96,39 @@ internal class WorkerThreadPoolImplTest {
         assertTrue(delayed.isCancelled)
         assertTrue(periodic.isCancelled)
         assertTrue(queued.isDone && !queued.isCancelled)
+    }
+
+    @Test
+    fun `closing the fake pool runs faked workers' due tasks and drops the rest, as the real pool does`() {
+        val module = FakeWorkerThreadPool(
+            testWorkers = listOf(Worker.Background.IoRegWorker, Worker.Background.NonIoRegWorker, Worker.Background.PersistenceWorker),
+        )
+        module.executorFor(Worker.Background.IoRegWorker).blockingMode = false
+        module.executorFor(Worker.Background.NonIoRegWorker).blockingMode = false
+        val ioWorker = module.backgroundWorker(Worker.Background.IoRegWorker)
+        val nonIoWorker = module.backgroundWorker(Worker.Background.NonIoRegWorker)
+        val dueRan = AtomicBoolean(false)
+        val laterRan = AtomicBoolean(false)
+        val periodicRan = AtomicBoolean(false)
+        var crossWorker: Future<*>? = null
+        ioWorker.schedule<Unit>({ dueRan.set(true) }, 1, TimeUnit.SECONDS)
+        val later = ioWorker.schedule<Unit>({ laterRan.set(true) }, 1, TimeUnit.HOURS)
+        val periodic = ioWorker.scheduleAtFixedRate({ periodicRan.set(true) }, 1, 1, TimeUnit.HOURS)
+        // a due task on a worker closed after this one schedules delayed work back on it
+        nonIoWorker.schedule<Unit>({ crossWorker = ioWorker.schedule<Unit>({}, 1, TimeUnit.HOURS) }, 1, TimeUnit.SECONDS)
+        // a worker a test already shut down is left as it is
+        module.executorFor(Worker.Background.PersistenceWorker).shutdown()
+        module.executorClock.tick(TimeUnit.SECONDS.toMillis(1))
+
+        module.close()
+
+        assertTrue(dueRan.get())
+        assertFalse(laterRan.get())
+        assertFalse(periodicRan.get())
+        assertTrue(later.isCancelled)
+        assertTrue(periodic.isCancelled)
+        assertTrue(checkNotNull(crossWorker).isCancelled)
+        assertEquals(0, module.executorFor(Worker.Background.IoRegWorker).scheduledTasksCount())
     }
 
     @Test

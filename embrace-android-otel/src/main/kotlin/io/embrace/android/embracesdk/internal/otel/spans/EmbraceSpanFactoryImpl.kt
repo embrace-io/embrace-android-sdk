@@ -418,12 +418,11 @@ private class EmbraceSpanImpl(
             return@guard false
         }
 
-        val maxAttributeCount = deps.dataValidator.otelLimitsConfig.getMaxCustomAttributeCount()
-        if (customAttributes.size < maxAttributeCount && key.isNotBlank()) {
+        if (key.isNotBlank() && deps.dataValidator.hasCapacityForCustomAttribute(customAttributes, key, internal)) {
             var added = false
             var changed = false
             synchronized(customAttributes) {
-                if (customAttributes.size < maxAttributeCount && canAddCustomData()) {
+                if (deps.dataValidator.hasCapacityForCustomAttribute(customAttributes, key, internal) && canAddCustomData()) {
                     val attribute = deps.dataValidator.truncateAttribute(
                         key = key,
                         value = value,

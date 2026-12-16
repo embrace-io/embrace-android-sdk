@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.limits.SpanLimits
 import io.embrace.android.embracesdk.internal.limits.TelemetryLimitEnforcer
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
+import io.embrace.android.embracesdk.internal.utils.PropertyUtils
 
 /**
  * Used to validate limits and restrictions at instrumentation time imposed by Embrace before telemetry is recorded
@@ -56,6 +57,14 @@ class DataValidator(
             maxValueLength = limits.maxAttributeValueLength,
         )
     }
+
+    /**
+     * Whether [key] can be written to [attributes] without exceeding the custom attribute limit. Replacing an existing value
+     * is always allowed, and as keys are stored truncated, the truncated form is what identifies an existing value.
+     */
+    fun hasCapacityForCustomAttribute(attributes: Map<String, Any>, key: String, internal: Boolean): Boolean =
+        attributes.size < otelLimitsConfig.getMaxCustomAttributeCount() ||
+            attributes.containsKey(PropertyUtils.truncate(key, SpanLimits.of(internal).maxAttributeKeyLength))
 
     fun createTruncatedSpanEvent(
         name: String,

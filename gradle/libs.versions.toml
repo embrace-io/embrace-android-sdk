@@ -2,7 +2,7 @@
 
 agp = "9.5.3"
 junit = "4.13.2"
-dokka = "2.3.0"
+dokka = "2.3.1"
 kotlinGradlePlugin = "2.5.0"
 koverGradlePlugin = "0.9.11"
 lint = "32.3.1"

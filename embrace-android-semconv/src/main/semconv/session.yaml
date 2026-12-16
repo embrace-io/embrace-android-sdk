@@ -28,7 +28,7 @@ attribute_groups:
       - ref: emb.session_part_number
       - ref: emb.user_session_part_index
       - ref: emb.is_final_session_part
-      - ref: emb.is_background_only_part
+      - ref: emb.in_background_only_session
       - ref: emb.user_session_termination_reason
       - ref: emb.user_session_max_duration_seconds
       - ref: emb.user_session_inactivity_timeout_seconds
@@ -188,7 +188,7 @@ attributes:
     brief: "Set to 1 when the SDK knows for certain this is the final part of a session (max duration reached, inactivity timeout, or manual termination). Omitted when the value would be 0."
     stability: development
     examples: ["1"]
-  - key: emb.is_background_only_part
+  - key: emb.in_background_only_session
     type: string
     brief: "Set to 1 when the session part belongs to a background user session, i.e. a user session covering a period when the app process is alive but the user is not active. Omitted for regular user sessions."
     stability: development

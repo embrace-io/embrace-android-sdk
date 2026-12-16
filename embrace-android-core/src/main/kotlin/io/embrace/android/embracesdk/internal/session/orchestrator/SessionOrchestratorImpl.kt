@@ -694,7 +694,7 @@ internal class SessionOrchestratorImpl(
                 if (startupClassifier.startupType() == StartupType.Background) {
                     setActiveUserSession(userSession.classify(isBackgroundOnly = true))
                     destination.addSessionPartAttribute(
-                        EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART,
+                        EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION,
                         BACKGROUND_ONLY_MARKER,
                     )
                 }

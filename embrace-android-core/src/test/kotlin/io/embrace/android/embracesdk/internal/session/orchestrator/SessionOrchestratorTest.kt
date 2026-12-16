@@ -1526,14 +1526,14 @@ internal class SessionOrchestratorTest(
         )
 
         val regular = activeUserSession()
-        assertFalse(regular.attributes.containsKey(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
+        assertFalse(regular.attributes.containsKey(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
 
         orchestrator.onBackground()
         runTimerThread(inactivityMs)
 
         val backgroundOnlySession = activeUserSession()
         assertEquals(true, backgroundOnlySession.isBackgroundOnly)
-        assertEquals("1", backgroundOnlySession.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
+        assertEquals("1", backgroundOnlySession.attributes[EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION])
     }
 
     @Test
@@ -1761,7 +1761,7 @@ internal class SessionOrchestratorTest(
         val initialUserSession = activeUserSession()
         assertNull(initialUserSession.isBackgroundOnly)
         assertNull(startupClassifier.startupType())
-        assertNull(destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
+        assertNull(destination.attributes[EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION])
 
         runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
 
@@ -1769,7 +1769,7 @@ internal class SessionOrchestratorTest(
             assertEquals(initialUserSession.userSessionId, userSessionId)
             assertEquals(true, isBackgroundOnly)
             assertEquals(StartupType.Background, startupClassifier.startupType())
-            assertEquals("1", destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
+            assertEquals("1", destination.attributes[EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION])
         }
 
         // foregrounding ends the background-only session and starts a regular one
@@ -1934,7 +1934,7 @@ internal class SessionOrchestratorTest(
         // The timer fires but doesn't reclassify the startup or classify the user session
         runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
         assertNull(activeUserSession().isBackgroundOnly)
-        assertNull(destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
+        assertNull(destination.attributes[EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION])
 
         // the imminent foregrounding that occurs after startup classification will classify the session
         orchestrator.onForeground()

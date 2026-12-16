@@ -184,8 +184,8 @@ class SessionPartResurrector(
      * Attribute marking this session part as belonging to a background-only user session.
      */
     private fun Span.backgroundOnlyAttributes(): List<Attribute> =
-        if (attributes?.hasEmbraceAttributeKey(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART) == false) {
-            listOf(Attribute(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART, "1"))
+        if (attributes?.hasEmbraceAttributeKey(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION) == false) {
+            listOf(Attribute(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION, "1"))
         } else {
             emptyList()
         }

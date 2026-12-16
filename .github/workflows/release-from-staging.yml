@@ -1,0 +1,210 @@
+name: Release from staging branch
+
+# Publishes a patch release from staging/<version>: a branch you push with the release's fixes
+# cherry-picked onto the newest <major.minor>.* tag. CI runs on that push. Once it passes, run:
+#
+#   gh workflow run release-from-staging.yml -f version=9.5.1
+#
+# It sets the version on staging/<version> if the branch isn't at it yet, creates release/<version>
+# from it, then publishes that branch to Maven Central, tags it, records the SDK version and, for
+# the newest stable version, publishes the API docs. release/* branches are protected, so
+# release/<version> is created once and never pushed to again. Run with dry_run first to check
+# everything without changing anything.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Patch version to release, <major.minor.patch> with a patch above 0, e.g. 9.5.1. Publishes staging/<version>.'
+        required: true
+      dry_run:
+        description: 'Only check that staging/<version> can be released; change nothing.'
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-from-staging-${{ inputs.version }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  cut:
+    name: Create release/${{ inputs.version }}
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure git
+        run: |
+          git config --global user.name 'embrace-ci[bot]'
+          git config --global user.email 'embrace-ci@users.noreply.github.com'
+
+      - name: Checkout release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: release-tooling
+          sparse-checkout: scripts/release-version.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Validate version
+        id: validate
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run this workflow from main, not ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+          # Moved out of the workspace because the next checkout clears it.
+          mv release-tooling/scripts/release-version.sh "$RUNNER_TEMP/release-version.sh"
+          rm -rf release-tooling
+          "$RUNNER_TEMP/release-version.sh" validate "$VERSION"
+          if [[ "$VERSION" == *-* || "${VERSION##*.}" == 0 ]]; then
+            echo "::error::version must be a patch release with a patch above 0, e.g. 9.5.1, got '${VERSION}'. Release <major.minor>.0 with the Prepare New Release workflow."
+            exit 1
+          fi
+          repo="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          # Each listing is assigned on its own line, so a failed one fails the step instead of
+          # reading as "no such branch" or "no such tag".
+          staging=$(git ls-remote --heads "$repo" "refs/heads/staging/${VERSION}")
+          if [[ -z "$staging" ]]; then
+            echo "::error::staging/${VERSION} doesn't exist. Push it first: the newest ${VERSION%.*}.* tag with the release's fixes cherry-picked onto it."
+            exit 1
+          fi
+          tags=$(git ls-remote --tags --refs "$repo")
+          tags=$(sed 's#.*refs/tags/##' <<< "$tags")
+          if grep -qxF "$VERSION" <<< "$tags"; then
+            echo "::error::${VERSION} has already been released: tag ${VERSION} exists."
+            exit 1
+          fi
+          latest=""
+          while read -r tag; do
+            [[ "$tag" == "${VERSION%.*}".* ]] || continue
+            "$RUNNER_TEMP/release-version.sh" validate "$tag" 2>/dev/null || continue
+            if [[ -z "$latest" || $("$RUNNER_TEMP/release-version.sh" compare "$tag" "$latest") == 1 ]]; then
+              latest=$tag
+            fi
+          done <<< "$tags"
+          if [[ -z "$latest" ]]; then
+            echo "::error::No ${VERSION%.*}.* release is tagged, so there is nothing to patch."
+            exit 1
+          fi
+          if [[ $("$RUNNER_TEMP/release-version.sh" compare "$latest" "$VERSION") == 1 ]]; then
+            echo "::error::Refusing to release ${VERSION}: ${latest} has already been released. Versions only go forward."
+            exit 1
+          fi
+          echo "latest=$latest" >> $GITHUB_OUTPUT
+
+      - name: Checkout staging/${{ inputs.version }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: staging/${{ inputs.version }}
+          # The full history, so the next step can check the branch contains the newest tag on its line.
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Check staging/${{ inputs.version }} contains ${{ steps.validate.outputs.latest }}
+        env:
+          VERSION: ${{ inputs.version }}
+          LATEST: ${{ steps.validate.outputs.latest }}
+        run: |
+          # A branch cut from an older tag would publish without the fixes released since.
+          git fetch --no-tags origin "refs/tags/${LATEST}:refs/tags/${LATEST}"
+          if ! git merge-base --is-ancestor "refs/tags/${LATEST}" HEAD; then
+            echo "::error::staging/${VERSION} doesn't contain ${LATEST}, the newest ${VERSION%.*}.* release. Cut it from tag ${LATEST} so the release keeps that release's fixes."
+            exit 1
+          fi
+
+      - name: Check CI passed
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tested=$(git rev-parse HEAD)
+          # A rerun finds this workflow's own version commit on top. CI never runs on it, because pushes
+          # made with the workflow token start no workflows, so check the commit below it instead.
+          if [[ "$(git log -1 --format=%ae HEAD)" == embrace-ci@users.noreply.github.com &&
+                "$(git log -1 --format=%s HEAD)" == "CI/CD: change version to be released: ${VERSION}" ]]; then
+            changed=$(git diff -U0 HEAD^ HEAD -- gradle.properties | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' || true)
+            if [[ "$(git diff --name-only HEAD^ HEAD)" != gradle.properties ]] || grep -qvE '^[-+]version=' <<< "$changed"; then
+              echo "::error::The version commit on top of staging/${VERSION} changes more than the version in gradle.properties."
+              exit 1
+            fi
+            tested=$(git rev-parse HEAD^)
+          fi
+          run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-gradle.yml/runs?head_sha=${tested}&event=push&per_page=1" \
+            --jq '.workflow_runs[0] // empty | "\(.status) \(.conclusion) \(.html_url)"')
+          if [[ -z "$run" ]]; then
+            echo "::error::CI hasn't run on ${tested:0:9}, the tip of staging/${VERSION}. It runs on pushes to staging/** only once the branch's own ci-gradle.yml lists 'staging/**' under push branches: add it and push again."
+            exit 1
+          fi
+          read -r status conclusion url <<< "$run"
+          if [[ "$status" != completed ]]; then
+            echo "::error::CI is still running on ${tested:0:9}: ${url}. Run this again once it passes."
+            exit 1
+          fi
+          if [[ "$conclusion" != success ]]; then
+            echo "::error::CI didn't pass on ${tested:0:9} (${conclusion}): ${url}"
+            exit 1
+          fi
+          echo "CI passed on ${tested}: ${url}"
+
+      - name: Set version on staging/${{ inputs.version }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          current=$(sed -n -r "s#^version=(.*)#\1#p" gradle.properties)
+          if [[ "$current" == "$VERSION" ]]; then
+            echo "gradle.properties is already at ${VERSION}"
+            exit 0
+          fi
+          base=$("$RUNNER_TEMP/release-version.sh" base "$VERSION")
+          if ! current_base=$("$RUNNER_TEMP/release-version.sh" base "$current" 2>/dev/null) ||
+            [[ "$current_base" != "$base" ]]; then
+            echo "::error::gradle.properties on staging/${VERSION} is at '${current}'. Cut staging/${VERSION} from the newest ${VERSION%.*}.* tag."
+            exit 1
+          fi
+          sed -i -r "s#^version=.*#version=${VERSION}#" gradle.properties
+          if ! grep -qx "version=${VERSION}" gradle.properties; then
+            echo "::error::Failed to set version=${VERSION} in gradle.properties"
+            exit 1
+          fi
+          git add gradle.properties
+          git commit -m "CI/CD: change version to be released: ${VERSION}"
+
+      # The version commit goes to staging/<version> in the same push, so a run that can't create
+      # the release branch leaves staging/<version> as it was.
+      - name: Create release/${{ inputs.version }}
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          head=$(git rev-parse HEAD)
+          existing=$(git ls-remote --heads origin "refs/heads/release/${VERSION}")
+          if [[ -n "$existing" ]]; then
+            existing=${existing%%[[:space:]]*}
+            if [[ "$existing" != "$head" ]]; then
+              echo "::error::release/${VERSION} already exists at ${existing:0:9}, not at ${head:0:9} from staging/${VERSION}. It's protected, so it can't be moved: release the next patch version instead, or ask an admin to delete it if nothing was published from it."
+              exit 1
+            fi
+            echo "release/${VERSION} already exists at ${head:0:9}; publishing it."
+          elif [[ "$DRY_RUN" == true ]]; then
+            echo "Dry run: would push ${head:0:9} to staging/${VERSION}, create release/${VERSION} there and publish it."
+          else
+            git push --atomic origin "HEAD:refs/heads/staging/${VERSION}" "HEAD:refs/heads/release/${VERSION}"
+          fi
+
+  publish:
+    name: Publish ${{ inputs.version }}
+    needs: cut
+    if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: write
+    uses: $/.github/workflows/upload-artifacts-to-maven-central.yml # zizmor: ignore[secrets-inherit]
+    with:
+      rc_version: ${{ inputs.version }}
+    secrets: inherit

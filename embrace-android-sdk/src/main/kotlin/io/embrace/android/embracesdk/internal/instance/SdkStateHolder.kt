@@ -89,7 +89,7 @@ internal class SdkStateHolder(
                     api.target.takeIf { state == SdkState.Enabled }
                 } else {
                     if (config != null) {
-                        Log.w("Embrace", IGNORED_CONFIG_WARNING)
+                        Log.w("Embrace", "The SDK has already started, so the configuration was ignored. See Embrace.start().")
                     }
                     null
                 }
@@ -248,12 +248,6 @@ internal class SdkStateHolder(
     private fun reportStartFailure(exc: Throwable) {
         Log.w("Embrace", "Failed to start the Embrace SDK", exc)
         errorHandler.trackSdkError(SdkErrorType.PublicApiFail, exc)
-    }
-
-    private companion object {
-        const val IGNORED_CONFIG_WARNING =
-            "Embrace.start() was ignored, along with its configuration, because the SDK was already started or disabled. If it " +
-                "started automatically, remove SdkStartInitializer from your app's manifest to configure it yourself."
     }
 
     /**

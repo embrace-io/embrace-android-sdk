@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.session.lifecycle
 
+import android.app.Application
 import androidx.lifecycle.ProcessLifecycleOwner
 import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
@@ -13,11 +14,11 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 fun createLifecycleTracker(
     configService: ConfigService,
     errorHandler: ErrorHandler,
-    processLifecycleMonitor: () -> ProcessLifecycleMonitor,
+    application: Application,
 ): LifecycleTracker {
     return when {
         configService.config.autoDataCapture.activityProcessLifecycleTrackerEnabled -> {
-            ActivityProcessLifecycleTracker(processLifecycleMonitor())
+            ActivityProcessLifecycleTracker.attach(application)
         }
         else -> {
             @Suppress("DEPRECATION")

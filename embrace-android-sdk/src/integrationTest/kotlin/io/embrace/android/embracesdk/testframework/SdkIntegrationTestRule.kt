@@ -21,7 +21,6 @@ import io.embrace.android.embracesdk.internal.instance.SdkState
 import io.embrace.android.embracesdk.internal.instance.SdkStateHolder
 import io.embrace.android.embracesdk.internal.instance.createSdkStateHolder
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityProcessLifecycleTracker
-import io.embrace.android.embracesdk.internal.session.lifecycle.ProcessLifecycle
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
@@ -164,11 +163,6 @@ internal class SdkIntegrationTestRule(
         otelExportAssertion: EmbraceOtelExportAssertionInterface.() -> Unit = {},
     ) {
         Thread.setDefaultUncaughtExceptionHandler(null)
-
-        // each run simulates a new process, where the initializer attaches this before anything else happens
-        ProcessLifecycle.detach()
-        ProcessLifecycle.attach(ApplicationProvider.getApplicationContext())
-
         val localConfig = otelSdkMode.applyTo(instrumentedConfig)
         val persistedConfig = persistenceMode.applyTo(otelSdkMode.applyTo(persistedRemoteConfig))
         val serverConfig = persistenceMode.applyTo(otelSdkMode.applyTo(serverResponseConfig))

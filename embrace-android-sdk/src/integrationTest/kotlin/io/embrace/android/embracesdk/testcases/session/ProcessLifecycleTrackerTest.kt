@@ -56,12 +56,15 @@ internal class ProcessLifecycleTrackerTest(
     }
 
     @Test
-    fun `cold start foregrounds when the launch activity starts and its stop backgrounds`() {
+    fun `cold start foregrounds at sdk start and the launch activity's stop backgrounds`() {
         assumeActivityTracker()
         var endTimeMs = 0L
         testRule.runTest(
+            setupAction = {
+                foregroundProcessAtStart = true
+            },
             testCaseAction = {
-                assertProcessState(ProcessState.Background)
+                assertProcessState(ProcessState.Foreground)
                 clock.tick(LAUNCH_DELAY_MS)
                 val launch = Robolectric.buildActivity(Activity::class.java)
                 runActivityStep { launch.create().start().resume() }
@@ -131,12 +134,29 @@ internal class ProcessLifecycleTrackerTest(
     }
 
     @Test
-    fun `an sdk started after an activity is in the foreground until that activity stops`() {
+    fun `a foreground process where no activity starts keeps the unknown-activity placeholder`() {
+        assumeActivityTracker()
+        testRule.runTest(
+            setupAction = {
+                foregroundProcessAtStart = true
+            },
+            testCaseAction = {
+                clock.tick(SESSION_DURATION_MS)
+                runBackgroundDebounce()
+                assertProcessState(ProcessState.Foreground)
+            },
+        )
+    }
+
+    @Test
+    fun `an activity whose start was never observed releases the unknown-activity placeholder when it stops`() {
         assumeActivityTracker()
         lateinit var launch: ActivityController<Activity>
         var endTimeMs = 0L
         testRule.runTest(
             setupAction = {
+                foregroundProcessAtStart = true
+                // started before the SDK registers for activity callbacks
                 launch = Robolectric.buildActivity(Activity::class.java).create().start().resume()
             },
             testCaseAction = {

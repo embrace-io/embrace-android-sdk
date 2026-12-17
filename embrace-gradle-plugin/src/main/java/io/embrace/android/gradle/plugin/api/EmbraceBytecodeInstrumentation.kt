@@ -38,7 +38,7 @@ abstract class EmbraceBytecodeInstrumentation @Inject internal constructor(objec
 
     /**
      * Whether Embrace should start the SDK at the top of Application.onCreate(). Defaults to false, as the SDK already starts itself
-     * using androidx.startup. Enable this if your app disables that.
+     * before that unless your app removes its SdkStartProvider.
      */
     val autoSdkInitializationEnabled: Property<Boolean> = objectFactory.property(Boolean::class.java)
 

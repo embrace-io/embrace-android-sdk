@@ -12,9 +12,11 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeLogRecord
 import io.embrace.android.embracesdk.fakes.FakeOpenTelemetryLogger
 import io.embrace.android.embracesdk.fakes.FakeSpanService
+import io.embrace.android.embracesdk.fakes.OtelSdkMode
 import io.embrace.android.embracesdk.fakes.TestState
 import io.embrace.android.embracesdk.fakes.TestStateValue
 import io.embrace.android.embracesdk.fakes.getTraceIdFromTraceparent
+import io.embrace.android.embracesdk.fakes.injection.TestInitServices
 import io.embrace.android.embracesdk.internal.arch.attrs.asPair
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEventImpl
@@ -30,6 +32,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
+import io.embrace.android.embracesdk.semconv.EmbViewAttributes
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.StatusCode
 import org.junit.Assert.assertEquals
@@ -69,6 +72,34 @@ internal class TelemetryDestinationImplTest {
         ).also {
             it.sessionUpdateAction = { sessionDataUpdated = true }
         }
+
+    @Test
+    fun `a data source span counts its schema attributes in the 100-attribute cap and cuts keys and values at 1000 and 2000`() {
+        val otelStack = TestInitServices(clock = clock, otelSdkMode = OtelSdkMode.REGULAR).otelStack
+        otelStack.currentSessionPartSpan.initializeService(clock.now())
+        impl = TelemetryDestinationImpl(
+            clock = clock,
+            spanService = otelStack.spanService,
+            loggerSupplier = { logger },
+            currentSessionPartSpan = otelStack.currentSessionPartSpan,
+            errorHandler = errorHandler,
+        )
+
+        val token = impl.startSpanCapture(SchemaType.View("v".repeat(2001)), clock.now())
+        token.addAttribute("k".repeat(1001), "long-key")
+        token.addAttribute("at-limit-value", "a".repeat(2000))
+        repeat(98) { token.addAttribute("key$it", "value") }
+        token.stop()
+
+        val span = otelStack.spanRepository.completedOtelSpans().single { it.name == "emb-screen-view" }
+        val expected = mapOf(
+            EmbViewAttributes.VIEW_NAME to "v".repeat(1997) + "...",
+            "k".repeat(997) + "..." to "long-key",
+            "at-limit-value" to "a".repeat(2000),
+        ) + (0 until 97).associate { "key$it" to "value" }
+        val attributes = checkNotNull(span.attributes).associate { it.key to it.data }
+        assertEquals(expected, attributes.filterKeys { it?.startsWith("emb.") == false })
+    }
 
     @Test
     fun `check expected values added to every OTel log`() {

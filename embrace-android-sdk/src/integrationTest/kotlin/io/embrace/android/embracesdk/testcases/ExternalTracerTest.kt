@@ -368,6 +368,67 @@ internal class ExternalTracerTest(
     }
 
     @Test
+    fun `spans from the OpenTelemetry API take the custom limits, keep a long stacktrace whole and keep 10 event attributes in hash order`() {
+        val exception = RuntimeException("m".repeat(1025)).apply {
+            stackTrace = Array(200) { StackTraceElement("c".repeat(200), "method", "File.kt", it) }
+        }
+        val stacktrace = exception.stackTraceToString()
+        val expectedName = "n".repeat(125) + "..."
+        val expectedAttributes = mapOf("o".repeat(125) + "..." to "long-key", "long-value" to "w".repeat(1021) + "...") +
+            (0 until 98).associate { "key$it" to "value" }
+        val allEventKeys = (0 until 15).map { "event-key$it" }
+        val expectedEvents = mapOf(
+            "exception" to mapOf(
+                ExceptionAttributes.EXCEPTION_STACKTRACE to stacktrace,
+                ExceptionAttributes.EXCEPTION_MESSAGE to "m".repeat(1021) + "...",
+                ExceptionAttributes.EXCEPTION_TYPE to "java.lang.RuntimeException",
+            ) + (0 until 7).associate { "caller$it" to "value" },
+        )
+        testRule.runTest(
+            sdkConfig = {
+                setupExporter()
+            },
+            testCaseAction = {
+                initializeTracer()
+                recordSession {
+                    val span = embTracer.startSpan("n".repeat(129))
+                    span.setStringAttribute("o".repeat(129), "long-key")
+                    span.setStringAttribute("long-value", "w".repeat(1025))
+                    repeat(99) { span.setStringAttribute("key$it", "value") }
+                    span.addEvent("event") {
+                        allEventKeys.forEach { setStringAttribute(it, "value") }
+                    }
+                    span.recordException(exception) {
+                        repeat(7) { setStringAttribute("caller$it", "value") }
+                    }
+                    span.end()
+                }
+            },
+            assertAction = {
+                assertTrue(stacktrace.length > 32768)
+                val recorded = checkNotNull(getSingleSessionEnvelope().data.spans).single { it.name == expectedName }
+                val attributes = checkNotNull(recorded.attributes).associate { it.key to it.data }
+                assertEquals(expectedAttributes, attributes.filterKeys { checkNotNull(it).startsWith("emb.").not() })
+                val events = checkNotNull(recorded.events).associate { event ->
+                    event.name to checkNotNull(event.attributes).associate { it.key to it.data }
+                }
+                assertEquals(expectedEvents, events.filterKeys { it == "exception" })
+                // 10 of the 15 are kept, but not the first 10 set: the attribute container hands them over in hash order
+                val eventKeys = checkNotNull(events["event"]).keys
+                assertEquals(10, eventKeys.size)
+                assertTrue(allEventKeys.containsAll(eventKeys))
+                assertNotEquals(allEventKeys.take(10).toSet(), eventKeys)
+
+                val exported = spanExporter.exportedSpans.single { it.name == expectedName }
+                assertEquals(expectedAttributes, exported.attributes.filterKeys { !it.startsWith("emb.") })
+                val exportedEvents = exported.events.associate { it.name to it.attributes }
+                assertEquals(expectedEvents, exportedEvents.filterKeys { it == "exception" })
+                assertEquals(eventKeys, checkNotNull(exportedEvents["event"]).keys)
+            }
+        )
+    }
+
+    @Test
     fun `tracer obtained before SDK start binds to SDK once started`() {
         testRule.runTest(
             preSdkStartAction = {

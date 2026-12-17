@@ -75,6 +75,38 @@ internal class FilePersistedSdkStateStoreTest {
     }
 
     @Test
+    fun `write soon writes pending updates without the delay and later updates are still coalesced`() {
+        val store = createStore()
+        store.update { userId = "a" }
+        executor.runCurrentlyBlocked()
+        assertEquals(1, writes)
+
+        // nothing pending, so nothing to write
+        store.writeSoon()
+        executor.runCurrentlyBlocked()
+        assertEquals(1, writes)
+
+        // written in the background, without waiting for the batch
+        store.update { userId = "b" }
+        store.writeSoon()
+        assertEquals(1, writes)
+        executor.runCurrentlyBlocked()
+        assertEquals(2, writes)
+        assertEquals("b", createStore(uuid = "other").snapshot().userId)
+
+        // the write the update scheduled finds nothing left to write
+        executor.moveForwardAndRunBlocked(WRITE_DELAY_MS)
+        assertEquals(2, writes)
+
+        store.update { userId = "c" }
+        executor.moveForwardAndRunBlocked(WRITE_DELAY_MS - 1)
+        assertEquals(2, writes)
+        executor.moveForwardAndRunBlocked(1)
+        assertEquals(3, writes)
+        assertEquals("c", createStore(uuid = "other").snapshot().userId)
+    }
+
+    @Test
     fun `corrupt file reads as empty state and is replaced`() {
         fsRule.fileSystem.write(path) { writeUtf8("garbage") }
         val state = createStore().snapshot()
@@ -225,6 +257,8 @@ internal class FilePersistedSdkStateStoreTest {
         val store = createStore(initial = PersistedSdkState("seeded", 2L), barrier = barrier)
         assertEquals("seeded", store.snapshot().deviceId)
         store.update { userId = "held" }
+        store.update { sessionProperties = mapOf("k" to "held") }
+        store.writeSoon()
         store.flush()
         runWrites()
         assertEquals(0, writes)
@@ -233,6 +267,7 @@ internal class FilePersistedSdkStateStoreTest {
         runWrites()
         assertEquals(1, writes)
         assertEquals("held", createStore().snapshot().userId)
+        assertEquals(mapOf("k" to "held"), createStore().snapshot().sessionProperties)
     }
 
     private fun runWrites() = executor.moveForwardAndRunBlocked(WRITE_DELAY_MS)

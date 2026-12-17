@@ -26,7 +26,9 @@ import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.UserSessionState
 import io.embrace.android.embracesdk.internal.session.UserSessionState.Active
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
+import io.embrace.android.embracesdk.internal.session.isReclassificationOf
 import io.embrace.android.embracesdk.internal.session.message.PayloadFactory
+import io.embrace.android.embracesdk.internal.session.toPersisted
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
@@ -340,6 +342,12 @@ internal class SessionOrchestratorImpl(
                 return
             }
 
+            // the user session the transition starts with. If the one it ends with is persisted with a different background-only flag,
+            // the state is written soon rather than with the batch, so that a process death shortly after doesn't leave the old flag
+            // on disk
+            val sessionBefore = currentUserSession()
+            var reclassificationWritten = false
+
             // the user session events this transition queues are handed to the delivery worker once it has finished, so that
             // listeners see the session part and process state it set. The finally hands them over even if it throws, so
             // they aren't held until the next transition
@@ -402,6 +410,15 @@ internal class SessionOrchestratorImpl(
                                 sessionTracker.setProcessStateSummary(newSessionPart.sessionPartId, userSession.userSessionId)
                             }
                         }
+
+                        // written with the new part's index, so that the next launch neither sees a stale classification nor
+                        // reuses the part index; a batched write already due can still land between the two updates, for the
+                        // instant before this one runs. In the multi-file mode it is queued ahead of the part's own files, which
+                        // share the worker; the single-file mode's first snapshot runs on another worker, so it only narrows the window
+                        if (currentUserSession()?.isReclassificationOf(sessionBefore) == true) {
+                            reclassificationWritten = true
+                            stateStore.writeSoon()
+                        }
                         boundaryDelegate.prepareForNewSessionPart()
                         sessionPartSpanAttrPopulator.populateSessionPartSpanStartAttrs(newSessionPart, userSession)
                         if (transitionType != TransitionType.Crash) {
@@ -438,6 +455,14 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
+                // a transition that made no part, or threw before the write above, still writes the reclassification soon
+                if (!reclassificationWritten) {
+                    errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateWriteFail) {
+                        if (currentUserSession()?.isReclassificationOf(sessionBefore) == true) {
+                            stateStore.writeSoon()
+                        }
+                    }
+                }
                 userSessionEvents.submitPending()
             }
         }
@@ -751,10 +776,7 @@ internal class SessionOrchestratorImpl(
      * until the foreground transition or the window resolves it.
      */
     private fun setActiveUserSession(metadata: UserSessionMetadata) {
-        val persisted = when (metadata) {
-            is UserSessionMetadata.Classified -> metadata
-            is UserSessionMetadata.Unclassified -> metadata.classify(isBackgroundOnly = true)
-        }
+        val persisted = metadata.toPersisted()
         stateStore.update { userSession = persisted }
         userSessionState = Active(metadata)
     }

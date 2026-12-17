@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.testcases.persistence
 
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.getSessionPartId
+import io.embrace.android.embracesdk.assertions.isBackgroundOnlyPart
 import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.PersistenceMode
@@ -13,6 +14,7 @@ import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRe
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.storage.SdkDir
+import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.spans.hasEmbraceAttribute
@@ -27,6 +29,7 @@ import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
+import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -272,6 +275,39 @@ internal class MultiFilePersistenceLifecycleParityTest(
         )
     }
 
+    /**
+     * The persisted SDK state batches most changes behind a short delay but writes a change of the user session's
+     * classification without waiting for the batch, so a process that dies as the app comes to the foreground has already
+     * recorded that its user session is no longer background-only, and the next launch delivers the dead foreground part as a
+     * foreground part.
+     */
+    @Test
+    fun `a foreground part whose process dies as the app comes to the foreground is not delivered as background-only`() {
+        killMidPart(
+            // an install that has launched before, whose persisted state and ordinals are already on disk, as
+            // a first launch's state writes race the prefs migration
+            setupAction = {
+                seedPersistedSdkState {}
+                val installState = sdkStorage().path(SdkDir.InstallState)
+                sdkStorage().fileSystem.write(installState / SdkStorageLayout.ORDINALS_FILE_NAME) {}
+            },
+        ) {}
+
+        testRule.services.networkConnectivityService.close()
+        testRule.services.otelSdkConfig.close()
+        testRule.services.workerThreadPool.close()
+        testRule.runTest(
+            persistedRemoteConfig = remoteConfig(),
+            testCaseAction = {},
+            assertAction = {
+                assertFalse(
+                    "the dead foreground part was delivered as background-only",
+                    deliveredParts().single().isBackgroundOnlyPart(),
+                )
+            },
+        )
+    }
+
     @Test
     fun `a session part whose process died after it ended is delivered unchanged by the next launch`() {
         // Verify the state of the payloads after process termination
@@ -497,10 +533,14 @@ internal class MultiFilePersistenceLifecycleParityTest(
     /**
      * Records a foreground part that the process dies in the middle of. Both modes persist the part as it starts.
      */
-    private fun killMidPart(action: EmbraceActionInterface.() -> Unit) {
+    private fun killMidPart(
+        setupAction: EmbraceSetupInterface.() -> Unit = {},
+        action: EmbraceActionInterface.() -> Unit,
+    ) {
         testRule.runTest(
             instrumentedConfig = hostedSdkConfig,
             persistedRemoteConfig = remoteConfig(),
+            setupAction = setupAction,
             testCaseAction = {
                 changeEnvelopeMetadata(BEFORE)
                 recordSession(endInBackground = false) {

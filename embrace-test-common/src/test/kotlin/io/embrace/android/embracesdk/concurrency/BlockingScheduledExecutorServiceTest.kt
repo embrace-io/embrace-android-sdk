@@ -83,11 +83,13 @@ internal class BlockingScheduledExecutorServiceTest {
     }
 
     @Test
-    fun `delayed work scheduled by a due task while it is queued is cancelled, not run`() {
+    fun `due periodic tasks and delayed work scheduled by a due task while it is queued are cancelled, not run`() {
         val clock = FakeClock()
         val executor = BlockingScheduledExecutorService(fakeClock = clock, blockingMode = false)
         var dueRuns = 0
         var scheduledRuns = 0
+        var periodicRuns = 0
+        val duePeriodic = executor.scheduleAtFixedRate({ periodicRuns++ }, 1, 1, TimeUnit.SECONDS)
         lateinit var retry: Runnable
         retry = Runnable {
             dueRuns++
@@ -99,12 +101,15 @@ internal class BlockingScheduledExecutorServiceTest {
 
         executor.queueDueTasks()
         assertEquals(1, dueRuns)
+        assertEquals(0, periodicRuns)
+        assertTrue(duePeriodic.isCancelled)
         executor.cancelPendingTasks()
 
         assertEquals(0, executor.scheduledTasksCount())
         executor.moveForwardAndRunBlocked(TimeUnit.HOURS.toMillis(2))
         assertEquals(1, dueRuns)
         assertEquals(0, scheduledRuns)
+        assertEquals(0, periodicRuns)
         assertFalse(executor.isShutdown)
     }
 }

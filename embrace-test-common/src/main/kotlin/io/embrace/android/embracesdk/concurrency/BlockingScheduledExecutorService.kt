@@ -66,13 +66,13 @@ class BlockingScheduledExecutorService(
 
     /**
      * Moves the delayed one-shot tasks already due into the queue, to run as queued tasks do, as a real worker pool's close lets
-     * them run. What they schedule is left for [cancelPendingTasks].
+     * them run, and cancels the periodic tasks already due, which it drops. What the one-shot tasks schedule is left for
+     * [cancelPendingTasks].
      */
     fun queueDueTasks() {
         rejectIfShutdown()
         val (periodic, oneShot) = pollDueTasks().partition { it.isPeriodic }
-        // due periodic tasks wait in the queue for cancelPendingTasks, as a real pool's close drops them unrun
-        periodic.filterNot { it.isCancelled }.forEach { scheduledTasks.add(it) }
+        periodic.forEach { it.cancel(false) }
         oneShot.forEach { submit(it) }
     }
 
@@ -81,9 +81,10 @@ class BlockingScheduledExecutorService(
      * waiting. Unlike [shutdown], the executor still accepts and runs work.
      */
     fun cancelPendingTasks() {
-        // each task leaves the set as it is cancelled, so one scheduled meanwhile stays tracked for the next call
-        periodicTasks.toList().forEach { it.cancel(false) }
-        scheduledTasks.toList().forEach { it.cancel(false) }
+        // each task leaves the set as it is cancelled, so one scheduled meanwhile stays tracked for the next call. Arrays, as
+        // toList() reads the size first and throws when another thread empties the collection before it takes the element
+        periodicTasks.toTypedArray().forEach { it.cancel(false) }
+        scheduledTasks.toTypedArray().forEach { it.cancel(false) }
     }
 
     fun scheduledTasksCount(): Int = scheduledTasks.size
@@ -176,7 +177,7 @@ class BlockingScheduledExecutorService(
         if (initialDelay <= 0L) {
             submit(futureTask)
         } else {
-            scheduledTasks.add(futureTask)
+            addDelayed(futureTask)
         }
 
         return futureTask
@@ -204,7 +205,7 @@ class BlockingScheduledExecutorService(
         if (initialDelay <= 0L) {
             submit(futureTask)
         } else {
-            scheduledTasks.add(futureTask)
+            addDelayed(futureTask)
         }
 
         return futureTask
@@ -239,9 +240,9 @@ class BlockingScheduledExecutorService(
         var nextTask = scheduledTasks.peek()
         while (nextTask != null) {
             nextTask = if (nextTask.executionTimeMs <= fakeClock.now()) {
-                val task = scheduledTasks.poll()
-                if (task != null) {
-                    dueTasks.add(task)
+                // removes the task just checked, not whatever heads the queue now, which another thread may have changed
+                if (scheduledTasks.remove(nextTask)) {
+                    dueTasks.add(nextTask)
                 }
                 scheduledTasks.peek()
             } else {
@@ -255,7 +256,15 @@ class BlockingScheduledExecutorService(
         if (delay <= 0L) {
             submit(futureTask)
         } else {
-            scheduledTasks.add(futureTask)
+            addDelayed(futureTask)
+        }
+    }
+
+    private fun addDelayed(task: BlockedFutureScheduledTask<*>) {
+        scheduledTasks.add(task)
+        // a task cancelled before it was added found nothing to remove, so it is removed here instead
+        if (task.isCancelled) {
+            scheduledTasks.remove(task)
         }
     }
 
@@ -325,7 +334,7 @@ class BlockingScheduledExecutorService(
                     submit(this)
                     runCurrentlyBlocked()
                 } else {
-                    scheduledTasks.add(this)
+                    addDelayed(this)
                 }
             }
         }

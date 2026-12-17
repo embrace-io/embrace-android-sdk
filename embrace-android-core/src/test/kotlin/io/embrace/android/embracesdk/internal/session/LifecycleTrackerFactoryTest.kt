@@ -2,15 +2,14 @@
 
 package io.embrace.android.embracesdk.internal.session
 
-import android.app.Application
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.internal.config.resolved.AutoDataCaptureConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityProcessLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.AndroidxProcessLifecycleTracker
+import io.embrace.android.embracesdk.internal.session.lifecycle.ProcessLifecycleMonitor
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
-import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,8 +18,6 @@ import org.junit.Test
  * implementation is used.
  */
 internal class LifecycleTrackerFactoryTest {
-
-    private val application = Application()
 
     @Test
     fun `activity implementation used by default`() {
@@ -42,8 +39,7 @@ internal class LifecycleTrackerFactoryTest {
                 },
             ),
         ),
-        eventBus = EventBus(FakeErrorHandler()),
-        startupContext = application,
         errorHandler = FakeErrorHandler(),
+        processLifecycleMonitor = { ProcessLifecycleMonitor() },
     )
 }

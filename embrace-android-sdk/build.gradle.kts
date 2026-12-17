@@ -62,6 +62,7 @@ dependencies {
     implementation(libs.lifecycle.process)
     testImplementation(libs.lifecycle.testing)
 
+    implementation(libs.androidx.startup)
     implementation(libs.profileinstaller)
 
     implementation(libs.opentelemetry.kotlin.api)

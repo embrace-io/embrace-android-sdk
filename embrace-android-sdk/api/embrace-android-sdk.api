@@ -78,6 +78,7 @@ public final class io/embrace/android/embracesdk/internal/instrumentation/byteco
 	public static final field INSTANCE Lio/embrace/android/embracesdk/internal/instrumentation/bytecode/ApplicationInitTimeBytecodeEntrypoint;
 	public static final fun applicationInitEnd ()V
 	public static final fun applicationInitStart ()V
+	public static final fun applicationInitStart (Landroid/app/Application;)V
 }
 
 public final class io/embrace/android/embracesdk/internal/instrumentation/bytecode/AutoSdkInitializationBytecodeEntrypoint {

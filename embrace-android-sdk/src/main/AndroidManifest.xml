@@ -9,5 +9,19 @@
         <meta-data
             android:name="hostAppId"
             android:value="${applicationId}" />
+
+        <!-- See STARTUP.md for how apps opt out of either initializer. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="io.embrace.android.embracesdk.internal.startup.ProcessLifecycleInitializer"
+                android:value="androidx.startup" />
+            <meta-data
+                android:name="io.embrace.android.embracesdk.internal.startup.SdkStartInitializer"
+                android:value="androidx.startup" />
+        </provider>
     </application>
 </manifest>

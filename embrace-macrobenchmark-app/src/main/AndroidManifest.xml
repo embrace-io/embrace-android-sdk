@@ -15,6 +15,17 @@
         <!-- required so macrobenchmark can attach a perfetto trace to a non-debuggable build -->
         <profileable android:shell="true" />
 
+        <!-- BenchmarkApplication starts the SDK, so that results stay comparable with earlier ones -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="io.embrace.android.embracesdk.internal.startup.SdkStartInitializer"
+                tools:node="remove" />
+        </provider>
+
         <activity
             android:name=".BenchmarkActivity"
             android:exported="true">

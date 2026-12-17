@@ -29,7 +29,6 @@ import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
-import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.instance.SdkState
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
@@ -348,10 +347,8 @@ internal class SdkStateIntegrationTest(
                 assertFalse(embrace.isStarted)
                 assertInternalApiIsNoop()
                 recordSession {
-                    when (testRule.lifecycleTrackerMode) {
-                        LifecycleTrackerMode.ACTIVITY ->
-                            assertEquals(ProcessState.Background, testRule.services.lifecycleTracker.getProcessState())
-                        LifecycleTrackerMode.ANDROIDX -> assertEquals(0, testRule.setup.fakeLifecycleOwner.observerCount)
+                    if (testRule.lifecycleTrackerMode == LifecycleTrackerMode.ANDROIDX) {
+                        assertEquals(0, testRule.setup.fakeLifecycleOwner.observerCount)
                     }
                     embrace.logMessage(LOG_1)
                 }
@@ -508,7 +505,7 @@ internal class SdkStateIntegrationTest(
     }
 
     @Test
-    fun `ENABLED to DISABLED - the activity lifecycle relay is the only Embrace callback on the application`() {
+    fun `ENABLED to DISABLED - only the process lifecycle monitor stays registered on the application`() {
         // P completes startup on resume rather than on a first draw, and is new enough for vitals
         simulatedSdkInt = Build.VERSION_CODES.P
         testRule.runTest(
@@ -521,16 +518,16 @@ internal class SdkStateIntegrationTest(
                 pctActivityLeakDetectionEnabled = 100.0f,
             ),
             testCaseAction = {
-                assertEquals(listOf("ActivityLifecycleRelay"), embraceActivityLifecycleCallbacks())
+                assertEquals(listOf("ProcessLifecycleMonitor", "ActivityLifecycleRelay"), embraceActivityLifecycleCallbacks())
 
                 simulateOpeningActivities()
                 assertEquals(
-                    listOf("ActivityLifecycleRelay", "LegacyActivityLoadEventEmitter"),
+                    listOf("ProcessLifecycleMonitor", "ActivityLifecycleRelay", "LegacyActivityLoadEventEmitter"),
                     embraceActivityLifecycleCallbacks(),
                 )
 
                 embrace.disable()
-                assertEquals(emptyList<String>(), embraceActivityLifecycleCallbacks())
+                assertEquals(listOf("ProcessLifecycleMonitor"), embraceActivityLifecycleCallbacks())
             },
         )
     }

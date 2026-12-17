@@ -1,11 +1,8 @@
 package io.embrace.android.embracesdk.injection
 
 import android.app.Activity
-import android.app.ActivityManager
-import android.app.ActivityManager.RunningAppProcessInfo
 import android.content.Context
 import android.os.Looper
-import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.fakes.FakeClock
@@ -245,7 +242,6 @@ internal class RealSdkInstanceFactoryTest {
      */
     @Test
     fun `real lifecycle tracking reports a foreground to the enabled instance`() {
-        startProcessInBackground()
         createInstance().runInit()
         assertEquals(ProcessState.Background.description, emittedLogState())
 
@@ -265,7 +261,6 @@ internal class RealSdkInstanceFactoryTest {
                 limitResets++
             }
         }
-        startProcessInBackground()
         createInstance(countingErrorHandler).runInit()
         val resetsAtStart = limitResets
 
@@ -456,19 +451,6 @@ internal class RealSdkInstanceFactoryTest {
     private fun RealSdkInstance.runInit() {
         enable(context)
         onEnabled()
-    }
-
-    // Robolectric reports the process as foreground by default
-    private fun startProcessInBackground() {
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        shadowOf(activityManager).setProcesses(
-            listOf(
-                RunningAppProcessInfo().apply {
-                    pid = Process.myPid()
-                    importance = RunningAppProcessInfo.IMPORTANCE_CACHED
-                },
-            ),
-        )
     }
 
     private fun storageDirs(): List<File> = TELEMETRY_DIRS.map {

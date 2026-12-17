@@ -17,6 +17,9 @@ public interface SdkLifecycleApi {
      * Starts instrumentation of the Android application using the Embrace SDK. This should be
      * called during creation of the application, as early as possible.
      *
+     * The SDK starts itself before `Application.onCreate()` unless you remove its `SdkStartInitializer` from your app's manifest, which
+     * you must do to supply [config]. Calling this once the SDK has started has no effect.
+     *
      * See [Embrace Docs](https://embrace.io/docs/android/) for
      * integration instructions. For compatibility with other networking SDKs such as Akamai,
      * the Embrace SDK must be initialized after any other SDK.

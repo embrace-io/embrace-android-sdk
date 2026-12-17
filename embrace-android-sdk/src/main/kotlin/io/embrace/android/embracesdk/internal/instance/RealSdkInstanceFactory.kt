@@ -97,6 +97,7 @@ import io.embrace.android.embracesdk.internal.session.UserSessionListener
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityLifecycleRelay
+import io.embrace.android.embracesdk.internal.session.lifecycle.ProcessLifecycle
 import io.embrace.android.embracesdk.internal.session.lifecycle.createLifecycleTracker
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
@@ -331,7 +332,9 @@ internal fun createRealSdkInstance(
         createProcessStateTracker(
             errorHandler = errorHandler,
             lifecycleTracker = overrides?.lifecycleTracker.resolve {
-                createLifecycleTracker(configService, eventBus, context, errorHandler)
+                createLifecycleTracker(configService, errorHandler) {
+                    ProcessLifecycle.attachAtSdkStart(appContext as Application, context)
+                }
             },
         )
     }

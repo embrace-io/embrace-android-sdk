@@ -313,9 +313,14 @@ internal class SpanServiceImplTest(
     }
 
     @Test
-    fun `cannot create span with blank name`() {
-        assertEquals(NoopEmbraceSdkSpan, spansService.createSpan(name = ""))
-        assertEquals(NoopEmbraceSdkSpan, spansService.createSpan(name = " "))
+    fun `cannot create or record span with blank name`() {
+        listOf("", " ").forEach { name ->
+            assertEquals(NoopEmbraceSdkSpan, spansService.createSpan(name = name))
+            listOf(true, false).forEach { internal ->
+                assertFalse(spansService.recordCompletedSpan(name = name, startTimeMs = 10, endTimeMs = 20, internal = internal))
+            }
+        }
+        assertEquals(0, spanRepository.completedOtelSpans().size)
     }
 
     @Test

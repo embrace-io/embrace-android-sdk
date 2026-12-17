@@ -27,6 +27,7 @@ import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionProperty
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
+import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.store.file.FilePersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -227,6 +228,12 @@ internal class DeadSessionPartParityTest(
                     testRule.setup.getFakedWorkerExecutor(Worker.Background.PeriodicCacheWorker).runCurrentlyBlocked()
                 }
                 killProcess()
+            },
+            assertAction = {
+                // delivery runs on real workers that the relaunch races, and the next launch delivers again any part still stored
+                getSessionEnvelopes(1)
+                getSessionEnvelopes(2, ProcessState.Background)
+                awaitStoredPayloadsDeleted()
             },
         )
         relaunch(testCaseAction = { recordSession() }) {
@@ -451,6 +458,19 @@ internal class DeadSessionPartParityTest(
                 runCatching { testRule.setup.readPersistedSdkStateProto().user_session }.getOrNull()
             },
             condition = { it != null },
+        )
+    }
+
+    /**
+     * Waits until every payload stored for delivery has been deleted, which delivery does once the server has taken it.
+     */
+    private fun awaitStoredPayloadsDeleted() {
+        val readyDir = testRule.setup.sdkStorage().dir(SdkDir.TelemetryReady).toFile()
+        waitUntilConditionMet(
+            waitTimeMs = 5_000,
+            dataProvider = { readyDir.list().orEmpty().toList() },
+            condition = { it.isEmpty() },
+            errorMessageSupplier = { "Stored payloads were not deleted: ${readyDir.list().orEmpty().toList()}" },
         )
     }
 

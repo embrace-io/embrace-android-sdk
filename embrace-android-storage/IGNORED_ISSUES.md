@@ -17,3 +17,15 @@ repository's `AGENTS.md` describes.
 - **Why ignored:** Parsing the 8.x file names was removed on purpose, and tests pin that such files are treated as
   orphans.
 - **Reopen if:** direct upgrades from 8.x need to keep their undelivered data.
+
+## Batched persisted SDK state from the last second before a native crash or kill is lost
+
+- **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/store/file/FilePersistedSdkStateStore.kt`,
+  `FilePersistedSdkStateStore.scheduleWrite` (`WRITE_DELAY_MS`)
+- **Why ignored:** Batching keeps writes off startup. Only state that is re-derived or superseded, such as the user
+  session's last activity, is left to the batch; state that identifies or attributes telemetry, and state the app sets
+  once, is written at once with `writeSoon`. A JVM crash and SDK shutdown flush the batch; a native crash or a kill has
+  no hook, so up to the batch delay of the batched state is lost, as part telemetry loses up to its own write delay.
+- **Reopen if:** a batched field becomes one the next launch relies on to identify or attribute telemetry, or one the
+  app sets once.
+

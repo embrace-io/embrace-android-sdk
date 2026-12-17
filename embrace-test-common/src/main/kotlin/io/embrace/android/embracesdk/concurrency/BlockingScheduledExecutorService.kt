@@ -51,21 +51,7 @@ class BlockingScheduledExecutorService(
      */
     fun runCurrentlyBlocked() {
         rejectIfShutdown()
-        val tasksToRun = LinkedList<Runnable>()
-        var nextTask = scheduledTasks.peek()
-        while (nextTask != null) {
-            nextTask = if (nextTask.executionTimeMs <= fakeClock.now()) {
-                val task = scheduledTasks.poll()
-                if (task != null) {
-                    tasksToRun.add(task)
-                }
-                scheduledTasks.peek()
-            } else {
-                null
-            }
-        }
-
-        tasksToRun.forEach { submit(it) }
+        pollDueTasks().forEach { submit(it) }
         delegateExecutorService.runCurrentlyBlocked()
     }
 
@@ -84,10 +70,10 @@ class BlockingScheduledExecutorService(
      */
     fun queueDueTasks() {
         rejectIfShutdown()
-        val now = fakeClock.now()
-        val due = scheduledTasks.filter { !it.isPeriodic && it.executionTimeMs <= now }.sortedBy { it.executionTimeMs }
-        // a task another thread ran or cancelled since the filter is no longer in the queue, and isn't submitted again
-        due.filter { scheduledTasks.remove(it) }.forEach { submit(it) }
+        val (periodic, oneShot) = pollDueTasks().partition { it.isPeriodic }
+        // due periodic tasks wait in the queue for cancelPendingTasks, as a real pool's close drops them unrun
+        periodic.filterNot { it.isCancelled }.forEach { scheduledTasks.add(it) }
+        oneShot.forEach { submit(it) }
     }
 
     /**
@@ -243,6 +229,26 @@ class BlockingScheduledExecutorService(
      */
     fun awaitExecutionCompletion(waitTimeMs: Long = 1000L) {
         queueCompletionTask().assertCountedDown(waitTimeMs)
+    }
+
+    /**
+     * Takes the tasks due by now out of the queue, in the order they are due.
+     */
+    private fun pollDueTasks(): List<BlockedFutureScheduledTask<*>> {
+        val dueTasks = LinkedList<BlockedFutureScheduledTask<*>>()
+        var nextTask = scheduledTasks.peek()
+        while (nextTask != null) {
+            nextTask = if (nextTask.executionTimeMs <= fakeClock.now()) {
+                val task = scheduledTasks.poll()
+                if (task != null) {
+                    dueTasks.add(task)
+                }
+                scheduledTasks.peek()
+            } else {
+                null
+            }
+        }
+        return dueTasks
     }
 
     private fun <V> submitOrQueue(delay: Long, futureTask: BlockedFutureScheduledTask<V>) {

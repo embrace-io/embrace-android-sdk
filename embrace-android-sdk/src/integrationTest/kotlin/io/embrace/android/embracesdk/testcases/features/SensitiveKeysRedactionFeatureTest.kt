@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.testcases.features
 
+import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.assertions.findSpanByName
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.config.FakeRedactionConfig
@@ -7,6 +8,7 @@ import io.embrace.android.embracesdk.internal.config.behavior.REDACTED_LABEL
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.assertions.assertMatches
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,6 +47,27 @@ internal class SensitiveKeysRedactionFeatureTest(
                     "password" to REDACTED_LABEL,
                     "not a password" to "1234"
                 ))
+            }
+        )
+    }
+
+    @Test
+    fun `log attribute keys over 128 characters are cut before they are matched against sensitive keys`() {
+        val longSensitiveKey = "p".repeat(200)
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(
+                redaction = FakeRedactionConfig(sensitiveKeys = listOf("p".repeat(128), longSensitiveKey)),
+            ),
+            testCaseAction = {
+                recordSession {
+                    embrace.logMessage("log", Severity.Info, mapOf("p".repeat(128) to "secret", longSensitiveKey to "secret"))
+                }
+            },
+            assertAction = {
+                val attributes = checkNotNull(getSingleLogEnvelope().data.logs?.single()?.attributes)
+                    .associate { it.key to it.data }
+                assertEquals(REDACTED_LABEL, attributes["p".repeat(128)])
+                assertEquals("secret", attributes["p".repeat(125) + "..."])
             }
         )
     }

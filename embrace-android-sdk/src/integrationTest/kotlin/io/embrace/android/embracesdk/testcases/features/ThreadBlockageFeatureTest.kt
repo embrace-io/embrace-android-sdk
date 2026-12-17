@@ -3,7 +3,10 @@ package io.embrace.android.embracesdk.testcases.features
 import io.embrace.android.embracesdk.assertions.assertMatches
 import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
+import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRemoteConfig
+import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
@@ -13,7 +16,9 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.LifecycleTrackerMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
+import io.embrace.android.embracesdk.testframework.blockMainThread
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,6 +136,9 @@ internal class ThreadBlockageFeatureTest(
                     }
                     assertThreadBlockageReceived(span, startTimes[index], expectedSamples, intervalCode)
                 }
+            },
+            otelExportAssertion = {
+                awaitSpansWithType(intervalCount, EmbType.Performance.ThreadBlockage)
             }
         )
     }
@@ -160,6 +168,36 @@ internal class ThreadBlockageFeatureTest(
         )
     }
 
+    @Test
+    fun `thread blockage across a session part boundary is added to both payloads`() {
+        val sampleCount = 10
+        var endTime: Long = -1
+        var unblockedTime: Long = -1
+
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(100f)),
+            testCaseAction = {
+                recordSession {
+                    triggerThreadBlockage(sampleCount, incomplete = true)
+                }.let {
+                    startTimeMs = it.actionTimeMs
+                    endTime = it.endTimeMs
+                }
+                clock.tick(50)
+                unblockedTime = clock.now()
+                testRule.services.threadBlockageService?.simulateTargetThreadResponse()
+                recordSession()
+            },
+            assertAction = {
+                val foreground = getSessionEnvelopes(2).flatMap { it.findThreadBlockageSpans() }.single()
+                val background = getSessionEnvelopes(2, ProcessState.Background).flatMap { it.findThreadBlockageSpans() }.single()
+                assertThreadBlockageReceived(foreground, startTimeMs, sampleCount, endTime = endTime)
+                assertThreadBlockageReceived(background, startTimeMs, sampleCount, endTime = unblockedTime)
+                assertNotEquals(foreground.spanId, background.spanId)
+            }
+        )
+    }
+
     private fun assertThreadBlockageReceived(
         span: Span,
         startTime: Long,
@@ -180,6 +218,7 @@ internal class ThreadBlockageFeatureTest(
         )
 
         val events = checkNotNull(span.events)
+        assertEquals(if (expectedIntervalCode == "0") sampleCount else 0, events.size)
 
         events.forEachIndexed { index, event ->
             assertEquals("perf.thread_blockage_sample", event.name)
@@ -206,32 +245,15 @@ internal class ThreadBlockageFeatureTest(
      * Triggers a thread blockage by simulating the main thread getting blocked & unblocked. Time is controlled
      * with a fake Clock instance & a blockable executor that runs the blockage checks.
      */
-    private fun triggerThreadBlockage(
-        sampleCount: Int,
-        intervalMs: Long = INTERVAL_MS,
-        incomplete: Boolean = false,
-    ) {
-        testRule.services.threadBlockageService?.simulateTargetThreadResponse()
-        with(watchdogExecutor) {
-            blockingMode = true
-
-            // increase time by initial delay, and kick off check that marks thread as blocked
-            moveForwardAndRunBlocked(0)
-            moveForwardAndRunBlocked(THREAD_BLOCKAGE_THRESHOLD_MS)
-
-            // run the thread block check & create a sample
-            repeat(sampleCount) {
-                moveForwardAndRunBlocked(intervalMs)
-            }
-
-            if (!incomplete) {
-                // simulate the main thread becoming responsive again, ending the interval
-                testRule.services.threadBlockageService?.simulateTargetThreadResponse()
-            }
-
-            blockingMode = false
-            runCurrentlyBlocked()
+    private fun triggerThreadBlockage(sampleCount: Int, incomplete: Boolean = false) {
+        watchdogExecutor.blockingMode = true
+        testRule.blockMainThread(sampleCount)
+        if (!incomplete) {
+            // simulate the main thread becoming responsive again, ending the interval
+            testRule.services.threadBlockageService?.simulateTargetThreadResponse()
         }
+        watchdogExecutor.blockingMode = false
+        watchdogExecutor.runCurrentlyBlocked()
     }
 
     private fun Envelope<SessionPartPayload>.findThreadBlockageSpans() = checkNotNull(data.spans?.filter { it.name == SPAN_NAME })

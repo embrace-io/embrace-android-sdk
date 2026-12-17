@@ -185,6 +185,7 @@ internal class SdkApiDispatcherTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `public api usage is recorded`() {
         sdk.logMessage("message")
         sdk.logMessage("message") { setException(RuntimeException()) }
@@ -198,6 +199,21 @@ internal class SdkApiDispatcherTest {
         sdk.setNetworkSpanParent(invalidEmbraceSpanContext)
         sdk.clearNetworkSpanParent(NoopNetworkSpanParentToken)
         sdk.setNetworkSpanParentProvider { NetworkSpanParent.UseDefault }
+        sdk.lastRunEndState
+        sdk.applicationInitStart()
+        sdk.createSpan("span")
+        sdk.startSpan("span")
+        sdk.recordSpan("span") {}
+        sdk.recordCompletedSpan("span", 1, 2)
+        sdk.getSpan("id")
+        sdk.createExperiment("exp")
+        sdk.createFeatureFlag("flag")
+        sdk.getOpenTelemetry()
+        sdk.addSpanExporter(FakeSpanExporter())
+        sdk.addSpanProcessor(FakeSpanProcessor())
+        sdk.addLogRecordExporter(FakeLogRecordExporter())
+        sdk.addLogRecordProcessor(FakeLogRecordProcessor())
+        sdk.setResourceAttribute("key", "value")
         assertEquals(
             listOf(
                 "log_message",
@@ -212,6 +228,21 @@ internal class SdkApiDispatcherTest {
                 "set_network_span_parent",
                 "clear_network_span_parent",
                 "set_network_span_parent_provider",
+                "get_last_run_end_state",
+                "application_init_start",
+                "create_span",
+                "start_span",
+                "record_span",
+                "record_completed_span",
+                "get_span",
+                "create_experiment",
+                "create_feature_flag",
+                "get_opentelemetry",
+                "add_span_exporter",
+                "add_span_processor",
+                "add_log_record_exporter",
+                "add_log_record_processor",
+                "set_resource_attribute",
             ),
             telemetryService.apiCalls,
         )
@@ -220,11 +251,9 @@ internal class SdkApiDispatcherTest {
     @Test
     @Suppress("DEPRECATION")
     fun `untracked apis do not record usage`() {
+        sdk.start(Activity())
         sdk.isStarted
-        sdk.createSpan("span")
-        sdk.getSpan("id")
-        sdk.createExperiment("exp")
-        sdk.applicationInitStart()
+        sdk.getSdkCurrentTimeMs()
         sdk.disable()
         assertEquals(emptyList<String>(), telemetryService.apiCalls)
     }

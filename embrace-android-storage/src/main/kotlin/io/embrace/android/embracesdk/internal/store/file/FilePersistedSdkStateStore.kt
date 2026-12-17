@@ -40,6 +40,7 @@ class FilePersistedSdkStateStore(
 
     private val lock = Any()
     private val writeLock = Any()
+    private val soonLock = Any()
     private val scheduled = AtomicBoolean(false)
     private val soonQueued = AtomicBoolean(false)
     private val unwritten = AtomicBoolean(false)
@@ -78,10 +79,15 @@ class FilePersistedSdkStateStore(
     }
 
     // runs beside any batched write already scheduled, which then finds nothing left to write unless a later update came. A soon
-    // write still queued picks up every update before it runs, so a burst of calls makes one write
+    // write still queued picks up every update before it runs, so a burst of calls makes one write. The flag and the submit move
+    // under one lock, so a call that finds a write queued knows it is already on the worker, ahead of what the caller queues next
     override fun writeSoon() {
-        if (soonQueued.compareAndSet(false, true)) {
-            writes.runWhenOpen { worker.submit(::writeQueued) }
+        writes.runWhenOpen {
+            synchronized(soonLock) {
+                if (soonQueued.compareAndSet(false, true)) {
+                    worker.submit(::writeQueued)
+                }
+            }
         }
     }
 

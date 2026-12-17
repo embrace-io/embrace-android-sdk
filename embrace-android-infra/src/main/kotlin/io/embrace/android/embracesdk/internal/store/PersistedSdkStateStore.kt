@@ -18,8 +18,8 @@ interface PersistedSdkStateStore {
 
     /**
      * Writes any update not yet written as soon as the store may write, rather than letting it wait to be batched with later
-     * updates. Calls made while a write is still queued share that write. Unlike [flush], it writes in the background and does
-     * not block the calling thread.
+     * updates. Calls made while an earlier call's write is still queued share that write. Unlike [flush], it writes in the
+     * background and does not block the calling thread.
      *
      * Call it after updating state that identifies or attributes telemetry, such as the user session and its part index, the
      * app-version scope, the hosted SDK's version and build ID, or the React Native bundle, ahead of any write that depends on

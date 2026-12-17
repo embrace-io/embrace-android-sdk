@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.assertions.isBackgroundOnlyPart
 import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.PersistenceMode
+import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.capture.connectivity.ConnectivityStatus
@@ -55,38 +56,59 @@ internal class MultiFilePersistenceLifecycleParityTest(
 ) : MultiFilePersistenceParityTestBase(persistenceMode, otelSdkMode) {
 
     /**
-     * A change made just before the process dies is lost in both modes: the multi-file mode's
-     * debounced metadata write and the single-file mode's next periodic cache tick are both still
-     * pending, so the part is resurrected with the metadata it started with.
+     * A user info change made just before the process dies is lost in both modes: the multi-file
+     * mode's debounced metadata write and the single-file mode's next periodic cache tick are both
+     * still pending, so the part is resurrected with the metadata it started with.
      */
     @Test
-    fun `envelope metadata changed just before the process dies is lost in both modes`() {
+    fun `user info changed just before the process dies is lost in both modes`() {
         killMidPart {
-            changeEnvelopeMetadata(AFTER)
+            embrace.userIdentifier = "$AFTER-id"
             clock.tick(METADATA_WRITE_DELAY_MS - 1)
             persistDueWrites()
         }
-        relaunchAndAssertDeliveredMetadata(BEFORE)
+        relaunchAndAssertDeliveredMetadata(userToken = BEFORE, hostedSdkToken = BEFORE)
     }
 
     /**
-     * The modes differ here. The single-file mode caches on a fixed cadence, so a change made just after
-     * a tick waits a whole interval for the next one; the multi-file mode writes metadata a short
-     * delay after the change itself. A process that dies between the two keeps the change under the
-     * multi-file mode and loses it under the single-file mode.
+     * The multi-file mode writes a resource change at once, so a hosted SDK version set just before
+     * the process dies is kept, while the single-file mode loses it until its next periodic cache
+     * tick.
      */
     @Test
-    fun `envelope metadata changed just after a single-file cache tick is kept only by the multi-file mode`() {
+    fun `a hosted sdk version changed just before the process dies is kept only by the multi-file mode`() {
         killMidPart {
-            changeEnvelopeMetadata(AFTER)
+            EmbraceInternalApi.internalInterface.setHostedSdkVersion("$AFTER-sdk")
+            persistDueWrites()
+        }
+        relaunchAndAssertDeliveredMetadata(
+            userToken = BEFORE,
+            hostedSdkToken = when (persistenceMode) {
+                PersistenceMode.SingleFile -> BEFORE
+                PersistenceMode.MultiFile -> AFTER
+            },
+        )
+    }
+
+    /**
+     * The modes differ here. The single-file mode caches on a fixed cadence, so a user info change made
+     * just after a tick waits a whole interval for the next one; the multi-file mode writes metadata a
+     * short delay after the change itself. A process that dies between the two keeps the change under
+     * the multi-file mode and loses it under the single-file mode.
+     */
+    @Test
+    fun `user info changed just after a single-file cache tick is kept only by the multi-file mode`() {
+        killMidPart {
+            embrace.userIdentifier = "$AFTER-id"
             clock.tick(METADATA_WRITE_DELAY_MS)
             persistDueWrites()
         }
         relaunchAndAssertDeliveredMetadata(
-            when (persistenceMode) {
+            userToken = when (persistenceMode) {
                 PersistenceMode.SingleFile -> BEFORE
                 PersistenceMode.MultiFile -> AFTER
             },
+            hostedSdkToken = BEFORE,
         )
     }
 
@@ -96,15 +118,15 @@ internal class MultiFilePersistenceLifecycleParityTest(
      * single-file mode's next periodic cache tick.
      */
     @Test
-    fun `the last envelope metadata change inside one write interval is what the next launch delivers`() {
+    fun `the last user info change inside one write interval is what the next launch delivers`() {
         killMidPart {
-            changeEnvelopeMetadata(AFTER)
+            embrace.userIdentifier = "$AFTER-id"
             clock.tick(METADATA_WRITE_DELAY_MS / 2)
-            changeEnvelopeMetadata(LAST)
+            embrace.userIdentifier = "$LAST-id"
             clock.tick(WRITE_INTERVAL_MS - METADATA_WRITE_DELAY_MS / 2)
             persistDueWrites()
         }
-        relaunchAndAssertDeliveredMetadata(LAST)
+        relaunchAndAssertDeliveredMetadata(userToken = LAST, hostedSdkToken = BEFORE)
     }
 
     @Test
@@ -588,9 +610,9 @@ internal class MultiFilePersistenceLifecycleParityTest(
 
     /**
      * Starts the next process, which delivers the part the previous one died in, and asserts it
-     * carries the expected set of metadata prefixed by [token].
+     * carries the user info prefixed by [userToken] and the hosted SDK version prefixed by [hostedSdkToken].
      */
-    private fun relaunchAndAssertDeliveredMetadata(token: String) {
+    private fun relaunchAndAssertDeliveredMetadata(userToken: String, hostedSdkToken: String) {
         testRule.services.networkConnectivityService.close()
         testRule.services.otelSdkConfig.close()
         testRule.services.workerThreadPool.close()
@@ -599,14 +621,15 @@ internal class MultiFilePersistenceLifecycleParityTest(
             persistedRemoteConfig = remoteConfig(),
             testCaseAction = {},
             assertAction = {
-                deliveredParts().single().assertEnvelopeMetadata(token)
+                deliveredParts().single().assertEnvelopeMetadata(userToken, hostedSdkToken)
             },
         )
     }
 
     /**
-     * Runs every persistence write that is due by now: the multi-file mode's debounced writes, and
-     * the single-file mode's periodic cache tick.
+     * Runs every persistence write that is due by now: the multi-file mode's debounced writes whose
+     * delay has passed (its immediate writes run as they are queued), and the single-file mode's
+     * periodic cache tick.
      */
     private fun persistDueWrites() {
         persistenceWorkers.forEach { worker ->

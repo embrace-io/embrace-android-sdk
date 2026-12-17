@@ -152,11 +152,11 @@ internal class MultiFilePersistencePayloadParityTest(
             testCaseAction = {
                 changeEnvelopeMetadata(BEFORE)
                 recordSession {
-                    changeEnvelopeMetadata(AFTER)
+                    embrace.userIdentifier = "$AFTER-id"
                 }
             },
             assertAction = {
-                deliveredParts().single().assertEnvelopeMetadata(AFTER)
+                deliveredParts().single().assertEnvelopeMetadata(userToken = AFTER, hostedSdkToken = BEFORE)
             },
         )
     }

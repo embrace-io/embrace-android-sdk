@@ -27,7 +27,8 @@ import java.io.File
 /**
  * Covers rewriting the metadata when the envelope resource changes. Most of the resource is fixed
  * for the lifetime of the process, but values such as the React Native bundle id can mutate, and
- * each rewrite persists the whole resource again.
+ * each rewrite persists the whole resource again. A resource change is written at once, not
+ * debounced.
  */
 internal class SessionPartWriterResourceChangeTest {
 
@@ -39,6 +40,8 @@ internal class SessionPartWriterResourceChangeTest {
         private const val APP_VERSION = "1.0.0"
         private const val INITIAL_BUNDLE_ID = "bundle-1"
         private const val CHANGED_BUNDLE_ID = "bundle-2"
+        private const val USER_ID = "my-user-id"
+        private const val USER_ID_AFTER_END = "user-after-end"
     }
 
     @get:Rule
@@ -53,6 +56,8 @@ internal class SessionPartWriterResourceChangeTest {
     private var bundleId = INITIAL_BUNDLE_ID
     private var resourceReads = 0
     private var afterFirstRead: (() -> Unit)? = null
+    private var userId = USER_ID
+    private var beforeNextMetadataRead: (() -> Unit)? = null
     private val resourceListeners = mutableListOf<(EnvelopeResource) -> Unit>()
 
     private val resourceSource = object : EnvelopeResourceSource {
@@ -83,6 +88,8 @@ internal class SessionPartWriterResourceChangeTest {
         bundleId = INITIAL_BUNDLE_ID
         resourceReads = 0
         afterFirstRead = null
+        userId = USER_ID
+        beforeNextMetadataRead = null
         resourceListeners.clear()
         currentSessionPartSpan = FakeCurrentSessionPartSpan(clock).apply {
             sessionPartSpan = FakeEmbraceSdkSpan().apply { start(clock.now()) }
@@ -90,16 +97,17 @@ internal class SessionPartWriterResourceChangeTest {
     }
 
     @Test
-    fun `a resource change rewrites the metadata for the active session part`() {
+    fun `a resource change rewrites the metadata for the active session part without waiting out a delay`() {
         val writer = createWriter()
         startPart(writer, FIRST_PART_ID)
         drain()
         assertEquals(INITIAL_BUNDLE_ID, bundleIdOnDisk(FIRST_PART_ID))
 
         changeResource(CHANGED_BUNDLE_ID)
-        drain()
+        executor.runCurrentlyBlocked()
 
         assertEquals(CHANGED_BUNDLE_ID, bundleIdOnDisk(FIRST_PART_ID))
+        assertEquals(0, executor.scheduledTasksCount())
         with(checkNotNull(metadataOnDisk(FIRST_PART_ID))) {
             assertEquals(USER_SESSION_ID, user_session_id)
             assertEquals(FIRST_PART_ID, session_part_id)
@@ -118,6 +126,26 @@ internal class SessionPartWriterResourceChangeTest {
         drain()
 
         assertEquals(CHANGED_BUNDLE_ID, bundleIdOnDisk(FIRST_PART_ID))
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `a part keeps the user info it ended with when a write already on the worker reads a later change`() {
+        val writer = createWriter()
+        startPart(writer, FIRST_PART_ID)
+        drain()
+
+        changeResource(CHANGED_BUNDLE_ID)
+        beforeNextMetadataRead = {
+            endPart(writer, FIRST_PART_ID)
+            userId = USER_ID_AFTER_END
+        }
+        drain()
+
+        with(checkNotNull(metadataOnDisk(FIRST_PART_ID))) {
+            assertEquals(USER_ID, user_id)
+            assertEquals(CHANGED_BUNDLE_ID, resource?.react_native_bundle_id)
+        }
         assertNoSdkErrors()
     }
 
@@ -249,7 +277,13 @@ internal class SessionPartWriterResourceChangeTest {
         clock,
         errorHandler,
         resourceSource,
-        { EnvelopeMetadata(userId = "my-user-id") },
+        {
+            beforeNextMetadataRead?.let {
+                beforeNextMetadataRead = null
+                it()
+            }
+            EnvelopeMetadata(userId = userId)
+        },
         currentSessionPartSpan,
         { emptyList() },
         FakeInternalTelemetryService(),

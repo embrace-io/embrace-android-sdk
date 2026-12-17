@@ -277,6 +277,38 @@ internal class CompactingTelemetryQueueTest {
     }
 
     @Test
+    fun `a record added while a drain takes another that is still being added is counted`() {
+        var onAdd: (() -> Unit)? = null
+        val deque = object : ConcurrentLinkedDeque<Record>() {
+            override fun add(element: Record): Boolean {
+                val added = super.add(element)
+                onAdd?.let {
+                    onAdd = null
+                    it()
+                }
+                return added
+            }
+        }
+        val queue = CompactingTelemetryQueue(compactThreshold = THRESHOLD, queue = deque, identityOf = Record::key)
+        var sizeAfterOtherAdd = -1
+
+        onAdd = {
+            val other = thread {
+                assertEquals(listOf(record("a")), queue.drain())
+                queue.add(record("b"))
+                sizeAfterOtherAdd = queue.size
+            }
+            other.join()
+        }
+        queue.add(record("a"))
+
+        assertEquals(1, sizeAfterOtherAdd)
+        assertEquals(1, queue.size)
+        assertEquals(listOf(record("b")), queue.drain())
+        assertEquals(0, queue.size)
+    }
+
+    @Test
     fun `records added from several threads are all drained exactly once`() {
         val queue = telemetryQueue()
         val threads = 4

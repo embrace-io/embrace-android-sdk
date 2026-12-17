@@ -37,7 +37,6 @@ internal class AutoDataCaptureConfigTest {
             assertFalse(smoothnessCaptureEnabled)
             assertFalse(screenLoadCaptureEnabled)
             assertFalse(interactionResponsivenessCaptureEnabled)
-            assertTrue(activityProcessLifecycleTrackerEnabled)
             assertFalse(activityLeakDetectionEnabled)
             assertFalse(fragmentLeakDetectionEnabled)
             assertFalse(webViewLeakDetectionEnabled)
@@ -94,14 +93,6 @@ internal class AutoDataCaptureConfigTest {
     }
 
     @Test
-    fun `activity process lifecycle tracker falls back to local flag`() {
-        val local = FakeEnabledFeatureConfig(activityProcessLifecycleTracker = false)
-        assertFalse(resolve(local, RemoteConfig()).activityProcessLifecycleTrackerEnabled)
-        val remote = RemoteConfig(pctActivityProcessLifecycleTrackerEnabled = 100f)
-        assertTrue(resolve(local, remote).activityProcessLifecycleTrackerEnabled)
-    }
-
-    @Test
     fun `remote pct of 100 enables all rollouts`() {
         assertEquals(List(ROLLOUT_COUNT) { true }, resolveRollouts(100f, unreadBucket))
     }
@@ -133,7 +124,6 @@ internal class AutoDataCaptureConfigTest {
               "pct_smoothness_enabled": $pct,
               "pct_screen_load_enabled": $pct,
               "pct_interaction_responsiveness_enabled": $pct,
-              "pct_activity_process_lifecycle_tracker_enabled": $pct,
               "pct_activity_leak_detection_enabled": $pct,
               "pct_fragment_leak_detection_enabled": $pct,
               "pct_web_view_leak_detection_enabled": $pct
@@ -149,7 +139,6 @@ internal class AutoDataCaptureConfigTest {
                 smoothnessCaptureEnabled,
                 screenLoadCaptureEnabled,
                 interactionResponsivenessCaptureEnabled,
-                activityProcessLifecycleTrackerEnabled,
                 activityLeakDetectionEnabled,
                 fragmentLeakDetectionEnabled,
                 webViewLeakDetectionEnabled,
@@ -177,13 +166,12 @@ internal class AutoDataCaptureConfigTest {
         smoothnessCaptureEnabled,
         screenLoadCaptureEnabled,
         interactionResponsivenessCaptureEnabled,
-        activityProcessLifecycleTrackerEnabled,
         activityLeakDetectionEnabled,
         fragmentLeakDetectionEnabled,
         webViewLeakDetectionEnabled,
     )
 
     private companion object {
-        const val ROLLOUT_COUNT = 11
+        const val ROLLOUT_COUNT = 10
     }
 }

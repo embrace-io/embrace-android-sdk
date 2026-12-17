@@ -9,8 +9,7 @@
       "anr_info": true,
       "ui_load_tracing_disabled": false,
       "ui_load_tracing_selected_only": true,
-      "end_startup_with_app_ready": false,
-      "activity_process_lifecycle_tracker_enabled": true
+      "end_startup_with_app_ready": false
     },
     "taps": {
       "capture_coordinates": false

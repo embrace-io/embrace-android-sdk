@@ -23,9 +23,6 @@ data class AutomaticDataCaptureLocalConfig(
 
     @SerialName("end_startup_with_app_ready")
     val endStartupWithAppReadyEnabled: Boolean? = null,
-
-    @SerialName("activity_process_lifecycle_tracker_enabled")
-    val activityProcessLifecycleTrackerEnabled: Boolean? = null,
 ) : java.io.Serializable {
 
     companion object {

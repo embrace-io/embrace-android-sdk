@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.hasEmbraceAttribute
+import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionPartWriterImpl.Companion.MAX_CARRIED_OVER_SPANS
 import io.embrace.android.embracesdk.internal.session.orchestrator.TelemetryWriteScheduler.WriteStrategy
@@ -23,6 +24,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWriteTracker
 import io.embrace.android.embracesdk.internal.session.persistence.SpanSnapshotsWriter
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
@@ -61,7 +63,8 @@ class SessionPartWriterImpl(
         /**
          * Shorter than the span write delays: user info changes are rare, so a change is persisted
          * sooner at little cost, while a burst of them still coalesces into one write of the metadata
-         * file, which also holds the native symbol map. Resource changes are not delayed at all.
+         * file, which also holds the native symbol map. A change to the build's identity in the
+         * resource is not delayed at all.
          */
         const val METADATA_WRITE_DELAY_MS: Long = 500
         const val SPAN_SNAPSHOT_WRITE_DELAY_MS: Long = 2000
@@ -85,6 +88,11 @@ class SessionPartWriterImpl(
     private var resourceListenerRegistered = false
 
     private val bufferLock = Any()
+
+    /**
+     * The build identity of the last resource seen, guarded by [bufferLock].
+     */
+    private var lastBuildIdentity: BuildIdentity? = null
     private val carriedOverSpans = ArrayDeque<Span>()
 
     override fun onSessionPartStarted(timestamp: Long, userSessionId: String, sessionPartId: String) {
@@ -237,20 +245,25 @@ class SessionPartWriterImpl(
     }
 
     /**
-     * Written at once rather than debounced: the resource identifies the build a native crash is
-     * symbolicated and attributed with, such as a hosted SDK's version and build id, and a native
-     * crash or a kill takes the resource from what is on disk for the part.
+     * A change to the build's identity, a hosted SDK's version or build id or the React Native
+     * bundle, is written at once rather than debounced: a native crash or a kill takes the resource
+     * from what is on disk for the part, and the crash is symbolicated and attributed with it. Other
+     * resource changes, such as device values read in the background, are debounced like user info,
+     * since each write also carries the native symbol map.
      *
      * Queued under [bufferLock] so that a change racing the end of the part is either queued before
      * the part ends, which then takes it as pending, or finds no current part. A write already on
      * the [worker] when the part ends is followed by the part's final metadata write.
      */
-    private fun onResourceChanged() {
+    private fun onResourceChanged(resource: EnvelopeResource) {
         if (!acceptingWrites()) {
             return
         }
+        val identity = resource.buildIdentity()
         synchronized(bufferLock) {
-            queueMetadataWrite(current ?: return, WriteStrategy.Immediate)
+            val timing = if (identity != lastBuildIdentity) WriteStrategy.Immediate else WriteStrategy.Debounced
+            lastBuildIdentity = identity
+            queueMetadataWrite(current ?: return, timing)
         }
     }
 
@@ -281,8 +294,8 @@ class SessionPartWriterImpl(
      * happens at most once as the listener outlives any one session part, and is deferred to the
      * [worker] because building a resource can touch the filesystem.
      *
-     * The resource handed to the listener is discarded: each write rebuilds it, so the newest
-     * resource wins even if two changes are delivered out of order.
+     * The resource handed to the listener only decides how soon the write happens: each write
+     * rebuilds it, so the newest resource wins even if two changes are delivered out of order.
      */
     private fun registerResourceChangeListener() {
         if (resourceListenerRegistered) {
@@ -290,7 +303,7 @@ class SessionPartWriterImpl(
         }
         resourceListenerRegistered = true
         execute(null, SdkErrorType.SessionMetadataWriteFail, { worker.submit(it) }) {
-            resourceSource.addChangeListener { _ -> onResourceChanged() }
+            resourceSource.addChangeListener(::onResourceChanged)
         }
     }
 
@@ -396,6 +409,23 @@ class SessionPartWriterImpl(
      * die, so anything that happens afterwards is dropped rather than queued onto a dead worker.
      */
     private fun acceptingWrites(): Boolean = persistenceEnabled() && !processTerminating
+
+    /**
+     * The fields of a resource that identify the build a crash is symbolicated and attributed with.
+     */
+    private data class BuildIdentity(
+        val hostedSdkVersion: String?,
+        val hostedPlatformVersion: String?,
+        val reactNativeBundleId: String?,
+        val hostedBuildIds: Map<String, String>,
+    )
+
+    private fun EnvelopeResource.buildIdentity() = BuildIdentity(
+        hostedSdkVersion = hostedSdkVersion,
+        hostedPlatformVersion = hostedPlatformVersion,
+        reactNativeBundleId = reactNativeBundleId,
+        hostedBuildIds = extras.filterKeys { it in HostedBuildId.KEYS },
+    )
 
     private inner class PartWriters(val directory: SessionPartDirectory) {
 

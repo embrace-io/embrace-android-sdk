@@ -15,8 +15,10 @@ import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
 import io.embrace.android.embracesdk.internal.session.persistence.SessionMetadata
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
+import io.embrace.android.embracesdk.internal.store.HostedBuildId
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -27,8 +29,8 @@ import java.io.File
 /**
  * Covers rewriting the metadata when the envelope resource changes. Most of the resource is fixed
  * for the lifetime of the process, but values such as the React Native bundle id can mutate, and
- * each rewrite persists the whole resource again. A resource change is written at once, not
- * debounced.
+ * each rewrite persists the whole resource again. A change to the build's identity is written at
+ * once; other resource changes are debounced.
  */
 internal class SessionPartWriterResourceChangeTest {
 
@@ -42,6 +44,8 @@ internal class SessionPartWriterResourceChangeTest {
         private const val CHANGED_BUNDLE_ID = "bundle-2"
         private const val USER_ID = "my-user-id"
         private const val USER_ID_AFTER_END = "user-after-end"
+        private const val SCREEN_RESOLUTION = "1080x1920"
+        private const val HOSTED_BUILD_ID = "build-guid"
     }
 
     @get:Rule
@@ -54,6 +58,8 @@ internal class SessionPartWriterResourceChangeTest {
     private lateinit var currentSessionPartSpan: FakeCurrentSessionPartSpan
 
     private var bundleId = INITIAL_BUNDLE_ID
+    private var screenResolution: String? = null
+    private var extras = emptyMap<String, String>()
     private var resourceReads = 0
     private var afterFirstRead: (() -> Unit)? = null
     private var userId = USER_ID
@@ -63,7 +69,7 @@ internal class SessionPartWriterResourceChangeTest {
     private val resourceSource = object : EnvelopeResourceSource {
         override fun getEnvelopeResource(): EnvelopeResource {
             resourceReads++
-            val resource = EnvelopeResource(appVersion = APP_VERSION, reactNativeBundleId = bundleId)
+            val resource = currentResource()
             afterFirstRead?.let {
                 afterFirstRead = null
                 it()
@@ -86,6 +92,8 @@ internal class SessionPartWriterResourceChangeTest {
         executor = BlockingScheduledExecutorService(clock, true)
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
         bundleId = INITIAL_BUNDLE_ID
+        screenResolution = null
+        extras = emptyMap()
         resourceReads = 0
         afterFirstRead = null
         userId = USER_ID
@@ -112,6 +120,27 @@ internal class SessionPartWriterResourceChangeTest {
             assertEquals(USER_SESSION_ID, user_session_id)
             assertEquals(FIRST_PART_ID, session_part_id)
         }
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `only a change to the build's identity skips the metadata write delay`() {
+        val writer = createWriter()
+        startPart(writer, FIRST_PART_ID)
+        drain()
+
+        screenResolution = SCREEN_RESOLUTION
+        notifyResourceListeners()
+        executor.runCurrentlyBlocked()
+        assertNull(metadataOnDisk(FIRST_PART_ID)?.resource?.screen_resolution)
+        executor.moveForwardAndRunBlocked(SessionPartWriterImpl.METADATA_WRITE_DELAY_MS)
+        assertEquals(SCREEN_RESOLUTION, metadataOnDisk(FIRST_PART_ID)?.resource?.screen_resolution)
+
+        extras = mapOf(HostedBuildId.KEY_UNITY_BUILD_ID to HOSTED_BUILD_ID)
+        notifyResourceListeners()
+        executor.runCurrentlyBlocked()
+        assertEquals(HOSTED_BUILD_ID, metadataOnDisk(FIRST_PART_ID)?.resource?.extras?.get(HostedBuildId.KEY_UNITY_BUILD_ID))
+        assertEquals(0, executor.scheduledTasksCount())
         assertNoSdkErrors()
     }
 
@@ -300,9 +329,20 @@ internal class SessionPartWriterResourceChangeTest {
 
     private fun changeResource(newBundleId: String) {
         bundleId = newBundleId
-        val resource = EnvelopeResource(appVersion = APP_VERSION, reactNativeBundleId = newBundleId)
+        notifyResourceListeners()
+    }
+
+    private fun notifyResourceListeners() {
+        val resource = currentResource()
         resourceListeners.forEach { listener -> listener(resource) }
     }
+
+    private fun currentResource() = EnvelopeResource(
+        appVersion = APP_VERSION,
+        reactNativeBundleId = bundleId,
+        screenResolution = screenResolution,
+        extras = extras,
+    )
 
     private fun drain() = executor.drainWrites()
 

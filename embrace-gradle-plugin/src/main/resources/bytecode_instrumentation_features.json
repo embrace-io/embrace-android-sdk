@@ -131,10 +131,8 @@
       "insert": {
         "owner": "io/embrace/android/embracesdk/internal/instrumentation/bytecode/ApplicationInitTimeBytecodeEntrypoint",
         "name": "applicationInitStart",
-        "descriptor": "(Landroid/app/Application;)V",
-        "operandStackIndices": [
-          0
-        ]
+        "descriptor": "()V",
+        "operandStackIndices": []
       },
       "addOverride": {
         "owner": "android/app/Application",

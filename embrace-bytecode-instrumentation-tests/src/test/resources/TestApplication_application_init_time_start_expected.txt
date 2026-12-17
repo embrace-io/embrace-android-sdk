@@ -20,8 +20,7 @@ public final class io/embrace/test/fixtures/TestApplication extends android/app/
 
   // access flags 0x1
   public onCreate()V
-    ALOAD 0
-    INVOKESTATIC io/embrace/android/embracesdk/internal/instrumentation/bytecode/ApplicationInitTimeBytecodeEntrypoint.applicationInitStart (Landroid/app/Application;)V
+    INVOKESTATIC io/embrace/android/embracesdk/internal/instrumentation/bytecode/ApplicationInitTimeBytecodeEntrypoint.applicationInitStart ()V
    L0
     LINENUMBER 7 L0
     ALOAD 0

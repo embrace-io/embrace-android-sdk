@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
+import android.os.Process
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.testing.TestLifecycleOwner
 import io.embrace.android.embracesdk.fakes.testSdkStorage
@@ -60,7 +61,6 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartWri
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.fakes.fakeBackgroundWorker
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
-import io.embrace.android.embracesdk.internal.session.lifecycle.ProcessLifecycleMonitor
 import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateEditor
@@ -132,6 +132,11 @@ internal class EmbraceSetupInterface(
      * The process lifecycle tracker the SDK uses. Set by [SdkIntegrationTestRule].
      */
     var lifecycleTrackerMode: LifecycleTrackerMode = LifecycleTrackerMode.ACTIVITY
+
+    /**
+     * Whether ActivityManager reports the process as foreground when the activity tracker is created, as on a cold launch.
+     */
+    var foregroundProcessAtStart: Boolean = false
 
     // keyed to the SDK's process id, not previousProcessIdentifier, so resurrection never takes the SDK's own
     // snapshots for a previous launch's
@@ -295,7 +300,10 @@ internal class EmbraceSetupInterface(
         payloadStorageLimit = { payloadStorageLimit },
         lifecycleTracker = { real ->
             when (lifecycleTrackerMode) {
-                LifecycleTrackerMode.ACTIVITY -> real()
+                LifecycleTrackerMode.ACTIVITY -> {
+                    seedProcessImportance()
+                    real()
+                }
                 LifecycleTrackerMode.ANDROIDX -> androidxLifecycleTracker()
             }.also { services.lifecycleTracker = it }
         },
@@ -567,12 +575,29 @@ internal class EmbraceSetupInterface(
         check(unblockMainLooperOnNavigation) {
             "Idling the main looper would answer the blocked thread's heartbeat: use LifecycleTrackerMode.ANDROIDX."
         }
-        shadowMainLooper.idleFor(Duration.ofMillis(ProcessLifecycleMonitor.BACKGROUND_DEBOUNCE_MS))
+        shadowMainLooper.idleFor(Duration.ofMillis(BACKGROUND_DEBOUNCE_MS))
     }
 
     @Suppress("DEPRECATION")
     private fun androidxLifecycleTracker() =
         io.embrace.android.embracesdk.internal.session.lifecycle.AndroidxProcessLifecycleTracker(fakeLifecycleOwner, FakeErrorHandler())
+
+    private fun seedProcessImportance() {
+        val activityManager = fakeContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        Shadows.shadowOf(activityManager).setProcesses(
+            listOf(
+                ActivityManager.RunningAppProcessInfo().apply {
+                    pid = Process.myPid()
+                    processName = fakeContext.packageName
+                    importance = if (foregroundProcessAtStart) {
+                        ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                    } else {
+                        ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+                    }
+                },
+            ),
+        )
+    }
 
     private fun setupPlatformShadows() {
         val context = fakeContext
@@ -624,6 +649,8 @@ internal class EmbraceSetupInterface(
         private const val INIT_DISK_READ_KB = 48L
         private const val INIT_GC_COUNT = 2L
 
+        /** Matches ActivityProcessLifecycleTracker.BACKGROUND_DEBOUNCE_MS. */
+        private const val BACKGROUND_DEBOUNCE_MS = 700L
         private const val FAKE_SCHEDSTAT_PATH = "/proc/self/task/123/schedstat"
 
         /**

@@ -12,16 +12,5 @@
         android:debuggable="false"
         tools:ignore="HardcodedDebugMode"
         tools:replace="android:debuggable">
-
-        <!-- the benchmarks don't need a running SDK -->
-        <provider
-            android:name="androidx.startup.InitializationProvider"
-            android:authorities="${applicationId}.androidx-startup"
-            android:exported="false"
-            tools:node="merge">
-            <meta-data
-                android:name="io.embrace.android.embracesdk.internal.startup.SdkStartInitializer"
-                tools:node="remove" />
-        </provider>
     </application>
 </manifest>

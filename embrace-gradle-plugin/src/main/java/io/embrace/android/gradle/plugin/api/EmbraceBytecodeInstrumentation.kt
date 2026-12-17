@@ -37,8 +37,7 @@ abstract class EmbraceBytecodeInstrumentation @Inject internal constructor(objec
     val webviewOnPageStartedEnabled: Property<Boolean> = objectFactory.property(Boolean::class.java)
 
     /**
-     * Whether Embrace should start the SDK at the top of Application.onCreate(). Defaults to false, as the SDK already starts itself
-     * using androidx.startup. Enable this if your app disables that.
+     * Whether Embrace should automatically instrument its initialization. Defaults to false.
      */
     val autoSdkInitializationEnabled: Property<Boolean> = objectFactory.property(Boolean::class.java)
 

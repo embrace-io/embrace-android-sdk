@@ -15,6 +15,7 @@ import io.embrace.android.embracesdk.internal.config.resolved.SensitiveKeysConfi
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -233,6 +234,20 @@ internal class EmbraceLogServiceTest {
         assertTrue(
             fakeTelemetryService.appliedLimits.contains("log_attribute_value" to AppliedLimitType.TruncateString),
         )
+    }
+
+    @Test
+    fun `a caller's exception stacktrace is not truncated`() {
+        val stacktrace = "a".repeat(5000)
+        logService.log(
+            message = "message",
+            severity = LogSeverity.Error,
+            attributes = mapOf(ExceptionAttributes.EXCEPTION_STACKTRACE to stacktrace),
+            schemaProvider = ::Log,
+        )
+
+        assertEquals(stacktrace, destination.logEvents.single().schemaType.attributes()[ExceptionAttributes.EXCEPTION_STACKTRACE])
+        assertTrue(fakeTelemetryService.appliedLimits.isEmpty())
     }
 
     @Test

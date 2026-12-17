@@ -17,6 +17,7 @@ import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.Log
 import io.embrace.android.embracesdk.internal.payload.LogPayload
 import io.embrace.android.embracesdk.internal.utils.getSafeStackTrace
+import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.opentelemetry.kotlin.aliases.OtelJavaSeverity
@@ -25,6 +26,7 @@ import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import java.util.LinkedList
 import java.util.Queue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -204,6 +206,14 @@ internal class LogFeatureTest(
                     expectedStacktrace = testException.getSafeStackTrace()?.toList(),
                     expectedEmbType = "sys.exception",
                 )
+            },
+            otelExportAssertion = {
+                val logData = awaitLogs(1) { it.severity == io.opentelemetry.api.logs.Severity.ERROR }.single()
+                val attributes = logData.attributes.asMap().mapKeys { it.key.key }
+                assertEquals(testException.javaClass.simpleName, attributes[ExceptionAttributes.EXCEPTION_TYPE])
+                assertEquals(testException.message, attributes[ExceptionAttributes.EXCEPTION_MESSAGE])
+                assertNotNull(attributes[ExceptionAttributes.EXCEPTION_STACKTRACE])
+                assertEquals(LogExceptionType.Handled.value, attributes[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
             }
         )
     }

@@ -9,6 +9,7 @@ class FakeInternalTelemetryService : InternalTelemetryService {
     val apiCalls: MutableList<String> = mutableListOf()
     val appliedLimits: MutableList<Pair<String, AppliedLimitType>> = mutableListOf()
     val slowCallbacks: MutableList<Pair<String, Long>> = mutableListOf()
+    var telemetryAttributes: Map<String, String> = emptyMap()
 
     override fun onPublicApiCalled(name: String) {
         apiCalls.add(name)
@@ -27,6 +28,6 @@ class FakeInternalTelemetryService : InternalTelemetryService {
     }
 
     override fun getAndClearTelemetryAttributes(): Map<String, String> {
-        return emptyMap()
+        return telemetryAttributes.also { telemetryAttributes = emptyMap() }
     }
 }

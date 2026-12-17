@@ -42,6 +42,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkWrapper
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.ErrorCode
 import io.opentelemetry.kotlin.tracing.SpanContext
@@ -68,11 +69,12 @@ internal class SpanServiceImplTest(
     private val otelClock = FakeOtelKotlinClock(clock)
     private var spanCreationAllowed: Boolean = true
     private var canStartNewSpanCalls = 0
+    private val telemetryService = FakeInternalTelemetryService()
 
     @Before
     fun setup() {
         spanRepository = SpanRepository(FakeErrorHandler())
-        dataValidator = DataValidator(telemetryService = FakeInternalTelemetryService())
+        dataValidator = DataValidator(telemetryService = telemetryService)
         spansService = createSpanService(dataValidator)
     }
 
@@ -653,6 +655,66 @@ internal class SpanServiceImplTest(
     }
 
     @Test
+    fun `completed spans keep their first 100 attributes and 10 events, and internal ones drop all past 100 attributes`() {
+        val customEvents = (0 until 11).map { SpanEventImpl("event$it", 100L, emptyMap()) }
+        assertTrue(
+            spansService.recordCompletedSpan(
+                name = "custom",
+                startTimeMs = 100L,
+                endTimeMs = 200L,
+                internal = false,
+                attributes = (0 until 101).associate { "key$it" to "value" },
+                events = customEvents,
+            ),
+        )
+        assertEquals(
+            listOf("span_event" to AppliedLimitType.Drop, "span_attribute" to AppliedLimitType.TruncateAttributes),
+            telemetryService.appliedLimits,
+        )
+        telemetryService.appliedLimits.clear()
+        assertTrue(
+            spansService.recordCompletedSpan(
+                name = "internal",
+                startTimeMs = 100L,
+                endTimeMs = 200L,
+                internal = true,
+                attributes = (0 until 301).associate { "key$it" to "value" },
+            ),
+        )
+        assertEquals(
+            listOf("span_attribute" to AppliedLimitType.TruncateAttributes) + List(200) {
+                "span_attribute" to AppliedLimitType.Drop
+            },
+            telemetryService.appliedLimits,
+        )
+
+        val spans = spanRepository.completedOtelSpans()
+        val custom = spans.single { it.name == "custom" }
+        assertEquals((0 until 100).map { "key$it" }.toSet(), custom.customAttributeKeys())
+        assertEquals((0 until 10).map { "event$it" }, custom.events?.map { it.name })
+        assertEquals(100, spans.single { it.name == "emb-internal" }.customAttributeKeys().size)
+    }
+
+    @Test
+    fun `a span at its system and custom attribute caps loses attributes to the OpenTelemetry limit of 400 without tracking it`() {
+        val span = checkNotNull(spansService.createSpan(name = "full", internal = false))
+        assertTrue(span.start())
+        repeat(300 - span.attributes().size) { span.addSystemAttribute("system$it", "value") }
+        repeat(100) { assertTrue(span.setAttribute("key$it", "value")) }
+        assertEquals(400, span.attributes().size)
+        assertTrue(span.end())
+
+        val exported = checkNotNull(spanRepository.completedOtelSpans().single().attributes).mapNotNull { it.key }.toSet()
+        assertEquals(400, exported.size)
+        // the span processor adds the process identifier and both session ids outside Embrace's count, after the system
+        // attributes and before the custom ones are copied onto the span
+        assertEquals(3, span.attributes().keys.count { it !in exported })
+        assertTrue(span.attributes().keys.filter { it !in exported }.all { it.startsWith("key") })
+        assertEquals(3, exported.count { it !in span.attributes() })
+        assertTrue(telemetryService.appliedLimits.isEmpty())
+    }
+
+    @Test
     fun `check events limit`() {
         val maxEventAttrCount = dataValidator.otelLimitsConfig.getMaxEventAttributeCount()
         assertTrue(
@@ -870,7 +932,7 @@ internal class SpanServiceImplTest(
             openTelemetryClock = otelClock,
             spanRepository = spanRepository,
             dataValidator = dataValidator,
-            telemetryService = FakeInternalTelemetryService(),
+            telemetryService = telemetryService,
             errorHandler = FakeErrorHandler(),
         )
 
@@ -883,6 +945,9 @@ internal class SpanServiceImplTest(
             openTelemetry = otelSdkWrapper.openTelemetryKotlin,
         )
     }
+
+    private fun Span.customAttributeKeys(): Set<String> =
+        checkNotNull(attributes).mapNotNull { it.key }.filterNot { it.startsWith("emb.") }.toSet()
 
     private fun remoteParent() = SpanContext.create(REMOTE_TRACE_ID, REMOTE_SPAN_ID) {
         isRemote = true

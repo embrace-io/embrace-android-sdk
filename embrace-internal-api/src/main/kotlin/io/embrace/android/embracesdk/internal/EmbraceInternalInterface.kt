@@ -17,7 +17,8 @@ interface EmbraceInternalInterface {
      * This can be used to add arbitrary values such as the hybrid SDK's versioning for example.
      * It should be used sparingly and a schema must be agreed with the backend before
      * setting values here. The Unity SDK reports its build GUID under the key `unity_build_id`, and the React
-     * Native SDK its JavaScript patch number under `javascript_patch_number`. Only these two persist across launches.
+     * Native SDK its JavaScript patch number under `javascript_patch_number`. Only these two persist across launches,
+     * and an empty value for either of them is ignored.
      */
     fun addEnvelopeResource(key: String, value: String)
 

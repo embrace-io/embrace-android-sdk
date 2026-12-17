@@ -95,6 +95,10 @@ class EnvelopeResourceSourceImpl(
             )
         }
         if (key in HostedBuildId.KEYS) {
+            // An empty build id would replace the one already reported or persisted, which symbolicates the hosted SDK's crashes.
+            if (value.isEmpty()) {
+                return
+            }
             val buildId = HostedBuildId(key, value)
             if (stateStore.snapshot().hostedBuildId != buildId) {
                 stateStore.update { hostedBuildId = buildId }

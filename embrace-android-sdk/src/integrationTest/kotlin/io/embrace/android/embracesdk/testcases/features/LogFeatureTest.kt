@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.testcases.features
 
+import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.internal.logs.LogExceptionType
 import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.PropertyScope
@@ -522,6 +523,57 @@ internal class LogFeatureTest(
                 }.size
 
                 assertEquals(200, totalPropsCount)
+            }
+        )
+    }
+
+    @Test
+    fun `log message, attribute keys, values and count are cut at 128, 128, 1024 and 100 as delivered, exported and tracked`() {
+        val props = linkedMapOf<String, Any>(
+            "test." + "k".repeat(123) to "at-limit-key",
+            "test." + "o".repeat(124) to "over-limit-key",
+            "test.at-limit-value" to "v".repeat(1024),
+            "test.over-limit-value" to "w".repeat(1025),
+            ExceptionAttributes.EXCEPTION_STACKTRACE to "s".repeat(5000),
+        )
+        repeat(145) { props["test.prop$it"] = "val" }
+        val expected = mapOf(
+            "test." + "k".repeat(123) to "at-limit-key",
+            "test." + "o".repeat(120) + "..." to "over-limit-key",
+            "test.at-limit-value" to "v".repeat(1024),
+            "test.over-limit-value" to "w".repeat(1021) + "...",
+            ExceptionAttributes.EXCEPTION_STACKTRACE to "s".repeat(5000),
+        ) + (0 until 95).associate { "test.prop$it" to "val" }
+        val callerKeys = { key: String -> key.startsWith("test.") || key == ExceptionAttributes.EXCEPTION_STACKTRACE }
+        testRule.runTest(
+            testCaseAction = {
+                recordSession {
+                    embrace.logMessage("m".repeat(129), Severity.Info, props)
+                }
+            },
+            assertAction = {
+                val log = getSingleLogEnvelope().getLogOfType(EmbType.System.Log)
+                assertEquals("m".repeat(125) + "...", log.body)
+                assertEquals(expected, checkNotNull(log.attributes).associate { checkNotNull(it.key) to it.data }.filterKeys(callerKeys))
+
+                val sessionPartSpan = getSingleSessionEnvelope().findSessionPartSpan()
+                val appliedLimits = checkNotNull(sessionPartSpan.attributes)
+                    .filter { it.key?.startsWith("emb.private.applied_limit.") == true }
+                    .associate { checkNotNull(it.key).removePrefix("emb.private.applied_limit.") to it.data }
+                assertEquals(
+                    mapOf(
+                        "info_log.truncate_attributes" to "1",
+                        "info_log.truncate_string" to "1",
+                        "log_attribute_key.truncate_string" to "1",
+                        "log_attribute_value.truncate_string" to "1",
+                    ),
+                    appliedLimits,
+                )
+            },
+            otelExportAssertion = {
+                val logData = awaitLogs(1) { it.severity == io.opentelemetry.api.logs.Severity.INFO }.single()
+                assertEquals("m".repeat(125) + "...", logData.bodyValue?.asString())
+                assertEquals(expected, logData.attributes.asMap().mapKeys { it.key.key }.filterKeys(callerKeys))
             }
         )
     }

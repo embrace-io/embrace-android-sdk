@@ -3,6 +3,7 @@
 package io.embrace.android.embracesdk.testcases
 
 import io.embrace.android.embracesdk.PropertyScope
+import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.getLastLog
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
@@ -273,6 +274,47 @@ internal class ExternalLoggerTest(
                     assertEquals("kaboom", get(ExceptionAttributes.EXCEPTION_MESSAGE))
                     assertNotNull(get(ExceptionAttributes.EXCEPTION_STACKTRACE))
                 }
+            }
+        )
+    }
+
+    @Test
+    fun `logs from the OpenTelemetry API carry no Embrace limits and lose attributes past 400 untracked`() {
+        val longBody = "b".repeat(10_000)
+        val expected = mapOf("o".repeat(500) to "long-key", "long-value" to "w".repeat(5000)) +
+            (0 until 148).associate { "key$it" to "value" }
+        val callerKeys = { key: String -> key in expected }
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            sdkConfig = {
+                setupExporter()
+            },
+            testCaseAction = {
+                initializeOTel()
+                recordSession {
+                    embLogger.emit(body = longBody) {
+                        setStringAttribute("o".repeat(500), "long-key")
+                        setStringAttribute("long-value", "w".repeat(5000))
+                        repeat(148) { setStringAttribute("key$it", "value") }
+                    }
+                    embLogger.emit(body = "full") {
+                        repeat(401) { setStringAttribute("full$it", "value") }
+                    }
+                }
+            },
+            assertAction = {
+                val delivered = getSingleLogEnvelope().data.logs.orEmpty().associateBy { it.body }
+                val deliveredAttributes = checkNotNull(delivered[longBody]?.attributes).associate { checkNotNull(it.key) to it.data }
+                assertEquals(expected, deliveredAttributes.filterKeys(callerKeys))
+
+                val exported = logExporter.exportedLogs.associateBy { it.body }
+                assertEquals(expected, checkNotNull(exported[longBody]).attributes.filterKeys(callerKeys))
+                // the processor adds the log's metadata after the caller's attributes, so OpenTelemetry drops all of it
+                val fullLogKeys = checkNotNull(exported["full"]).attributes.keys
+                assertEquals(400, fullLogKeys.size)
+                assertTrue(fullLogKeys.all { it.startsWith("full") })
+                val sessionPartSpan = getSingleSessionEnvelope().findSessionPartSpan()
+                assertTrue(checkNotNull(sessionPartSpan.attributes).none { it.key?.startsWith("emb.private.applied_limit.") == true })
             }
         )
     }

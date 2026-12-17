@@ -61,10 +61,10 @@ class SessionPartWriterImpl(
         private const val CARRIED_OVER_SPAN_LIMIT_TYPE: String = "carried_over_span"
 
         /**
-         * Shorter than the span write delays: user info changes are rare, so a change is persisted
-         * sooner at little cost, while a burst of them still coalesces into one write of the metadata
-         * file, which also holds the native symbol map. A change to the build's identity in the
-         * resource is not delayed at all.
+         * Shorter than the span write delays: user info changes, and resource changes that leave the
+         * build's identity as it was, are rare, so a change is persisted sooner at little cost, while a
+         * burst of them still coalesces into one write of the metadata file, which also holds the
+         * native symbol map. A change to the build's identity is not delayed at all.
          */
         const val METADATA_WRITE_DELAY_MS: Long = 500
         const val SPAN_SNAPSHOT_WRITE_DELAY_MS: Long = 2000

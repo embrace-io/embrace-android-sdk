@@ -71,7 +71,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
     }
 
     /**
-     * The multi-file mode writes a resource change at once, so a hosted SDK version set just before
+     * The multi-file mode writes a change to the build's identity at once, so a hosted SDK version set just before
      * the process dies is kept, while the single-file mode loses it until its next periodic cache
      * tick.
      */

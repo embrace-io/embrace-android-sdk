@@ -76,7 +76,7 @@ repository's `AGENTS.md` describes.
   or build id set just after a cache can be missing from a session resurrected after a native crash or kill. A
   background part is cached on a tick only after another update marks its state changed
   (`PayloadCachingServiceImpl.startCaching`), so there it can wait longer. The single-file mode is deprecated, and
-  the multi-file mode, the default, writes a part's metadata at once on a resource change.
+  the multi-file mode, the default, writes a part's metadata at once when the build's identity changes.
 - **Reopen if:** the single-file mode becomes the default again, or a missing hosted SDK version or build id is seen
   from it.
 

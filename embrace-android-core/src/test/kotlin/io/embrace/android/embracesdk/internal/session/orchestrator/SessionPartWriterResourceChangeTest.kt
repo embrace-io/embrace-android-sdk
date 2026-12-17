@@ -46,6 +46,10 @@ internal class SessionPartWriterResourceChangeTest {
         private const val USER_ID_AFTER_END = "user-after-end"
         private const val SCREEN_RESOLUTION = "1080x1920"
         private const val HOSTED_BUILD_ID = "build-guid"
+        private const val HOSTED_SDK_VERSION = "1.2.0"
+        private const val HOSTED_PLATFORM_VERSION = "2022.3"
+        private const val OTHER_EXTRA_KEY = "custom_key"
+        private const val OTHER_EXTRA_VALUE = "custom-value"
     }
 
     @get:Rule
@@ -59,6 +63,8 @@ internal class SessionPartWriterResourceChangeTest {
 
     private var bundleId = INITIAL_BUNDLE_ID
     private var screenResolution: String? = null
+    private var hostedSdkVersion: String? = null
+    private var hostedPlatformVersion: String? = null
     private var extras = emptyMap<String, String>()
     private var resourceReads = 0
     private var afterFirstRead: (() -> Unit)? = null
@@ -93,6 +99,8 @@ internal class SessionPartWriterResourceChangeTest {
         errorHandler = FakeErrorHandler(throwOnSdkError = false)
         bundleId = INITIAL_BUNDLE_ID
         screenResolution = null
+        hostedSdkVersion = null
+        hostedPlatformVersion = null
         extras = emptyMap()
         resourceReads = 0
         afterFirstRead = null
@@ -105,7 +113,7 @@ internal class SessionPartWriterResourceChangeTest {
     }
 
     @Test
-    fun `a resource change rewrites the metadata for the active session part without waiting out a delay`() {
+    fun `a bundle id change rewrites the metadata for the active session part without waiting out a delay`() {
         val writer = createWriter()
         startPart(writer, FIRST_PART_ID)
         drain()
@@ -136,10 +144,27 @@ internal class SessionPartWriterResourceChangeTest {
         executor.moveForwardAndRunBlocked(SessionPartWriterImpl.METADATA_WRITE_DELAY_MS)
         assertEquals(SCREEN_RESOLUTION, metadataOnDisk(FIRST_PART_ID)?.resource?.screen_resolution)
 
-        extras = mapOf(HostedBuildId.KEY_UNITY_BUILD_ID to HOSTED_BUILD_ID)
+        extras = mapOf(OTHER_EXTRA_KEY to OTHER_EXTRA_VALUE)
+        notifyResourceListeners()
+        executor.runCurrentlyBlocked()
+        assertNull(metadataOnDisk(FIRST_PART_ID)?.resource?.extras?.get(OTHER_EXTRA_KEY))
+        executor.moveForwardAndRunBlocked(SessionPartWriterImpl.METADATA_WRITE_DELAY_MS)
+        assertEquals(OTHER_EXTRA_VALUE, metadataOnDisk(FIRST_PART_ID)?.resource?.extras?.get(OTHER_EXTRA_KEY))
+
+        extras = extras + (HostedBuildId.KEY_UNITY_BUILD_ID to HOSTED_BUILD_ID)
         notifyResourceListeners()
         executor.runCurrentlyBlocked()
         assertEquals(HOSTED_BUILD_ID, metadataOnDisk(FIRST_PART_ID)?.resource?.extras?.get(HostedBuildId.KEY_UNITY_BUILD_ID))
+
+        hostedSdkVersion = HOSTED_SDK_VERSION
+        notifyResourceListeners()
+        executor.runCurrentlyBlocked()
+        assertEquals(HOSTED_SDK_VERSION, metadataOnDisk(FIRST_PART_ID)?.resource?.hosted_sdk_version)
+
+        hostedPlatformVersion = HOSTED_PLATFORM_VERSION
+        notifyResourceListeners()
+        executor.runCurrentlyBlocked()
+        assertEquals(HOSTED_PLATFORM_VERSION, metadataOnDisk(FIRST_PART_ID)?.resource?.hosted_platform_version)
         assertEquals(0, executor.scheduledTasksCount())
         assertNoSdkErrors()
     }
@@ -341,6 +366,8 @@ internal class SessionPartWriterResourceChangeTest {
         appVersion = APP_VERSION,
         reactNativeBundleId = bundleId,
         screenResolution = screenResolution,
+        hostedSdkVersion = hostedSdkVersion,
+        hostedPlatformVersion = hostedPlatformVersion,
         extras = extras,
     )
 

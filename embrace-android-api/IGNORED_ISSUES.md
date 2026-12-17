@@ -28,3 +28,14 @@ repository's `AGENTS.md` describes.
   arguments
 - **Why ignored:** The IDE imports the replacement or suggests importing it.
 - **Reopen if:** a quick-fix produces code that does not compile even after the IDE's import suggestion.
+
+## `getOpenTelemetry().propagator` is a no-op and cannot be configured
+
+- **Where:** `src/main/kotlin/io/embrace/android/embracesdk/config/OTelConfig.kt`, `OTelConfig`, which has no way to
+  set a propagator
+- **Why ignored:** An app that takes a remote parent extracts it from a `traceparent` header with OpenTelemetry's
+  W3C trace context propagator, as `TracingApi` says: OpenTelemetry's own (`TextMapPropagator.w3cTraceContext` in
+  Kotlin, `W3CTraceContextPropagator.getInstance()` in Java), not this instance's. So a no-op propagator is expected for
+  the SDK's OpenTelemetry instance, before and after start: inject writes nothing and extract adds no remote context.
+- **Reopen if:** the SDK's documentation tells apps to inject or extract trace context through
+  `getOpenTelemetry().propagator`, or `TracingApi` stops pointing to OpenTelemetry's W3C propagator.

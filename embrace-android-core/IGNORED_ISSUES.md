@@ -34,3 +34,24 @@ repository's `AGENTS.md` describes.
   `SessionPartReader.deliver`
 - **Why ignored:** Intake's task does not fail this way in production.
 - **Reopen if:** intake's task can throw, so a failing part would stay on disk without counting retries.
+
+## One throwing connectivity listener stops the rest from hearing a status change
+
+- **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/capture/connectivity/EmbraceNetworkConnectivityService.kt`,
+  `EmbraceNetworkConnectivityService.notifyNetworkConnectivityListeners`
+- **Why ignored:** No listener the SDK registers can throw today, and the outer guard keeps a throw from reaching the
+  app, so guarding each listener would harden against nothing observable.
+- **Reopen if:** a listener that can throw is registered, including one from outside the SDK.
+
+## An ended session part's final metadata takes the resource as of its write, not as of the part's end
+
+- **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/session/orchestrator/SessionPartWriterImpl.kt`,
+  `SessionPartWriterImpl.flushFinalWrites`, which calls `SessionMetadataWriter.write` in
+  embrace-android-session-persistence
+- **Why ignored:** The envelope metadata is read when the part ends, but the resource is read when the worker writes,
+  and what the worker writes is the source of truth for the persisted part's resource. A resource change can always
+  arrive while parts are switching, and whether it counts for the ended part depends on whether it reaches the worker
+  before that part's final write.
+- **Reopen if:** the resource gains a value the SDK sets for each session part, so a late change would put the next
+  part's value in the ended part. Values that can change at any point in a process, such as the React Native bundle id,
+  are covered by this entry.

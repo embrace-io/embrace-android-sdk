@@ -38,6 +38,7 @@ class BlockingScheduledExecutorService(
     private val scheduledTasks = PriorityBlockingQueue(10, BlockedScheduledFutureTaskComparator())
     private val periodicTasks: MutableSet<BlockedFutureScheduledTask<*>> = ConcurrentHashMap.newKeySet()
     private val delegateExecutorService = BlockableExecutorService(blockingMode = blockingMode)
+    private val pollLock = Any()
 
     var blockingMode: Boolean
         get() = delegateExecutorService.blockingMode
@@ -73,7 +74,14 @@ class BlockingScheduledExecutorService(
         rejectIfShutdown()
         val (periodic, oneShot) = pollDueTasks().partition { it.isPeriodic }
         periodic.forEach { it.cancel(false) }
-        oneShot.forEach { submit(it) }
+        oneShot.forEach { task ->
+            // a due task run inline can shut this executor down, which then drops the rest, as a shut-down worker does
+            try {
+                submit(task)
+            } catch (exc: RejectedExecutionException) {
+                task.cancel(false)
+            }
+        }
     }
 
     /**
@@ -173,12 +181,7 @@ class BlockingScheduledExecutorService(
             periodMs = unit.toMillis(period),
         )
         periodicTasks.add(futureTask)
-
-        if (initialDelay <= 0L) {
-            submit(futureTask)
-        } else {
-            addDelayed(futureTask)
-        }
+        submitOrQueue(initialDelay, futureTask)
 
         return futureTask
     }
@@ -201,12 +204,7 @@ class BlockingScheduledExecutorService(
             runFromLastExecution = true,
         )
         periodicTasks.add(futureTask)
-
-        if (initialDelay <= 0L) {
-            submit(futureTask)
-        } else {
-            addDelayed(futureTask)
-        }
+        submitOrQueue(initialDelay, futureTask)
 
         return futureTask
     }
@@ -233,9 +231,10 @@ class BlockingScheduledExecutorService(
     }
 
     /**
-     * Takes the tasks due by now out of the queue, in the order they are due.
+     * Takes the delayed tasks due by now out of [scheduledTasks], in the order they are due.
      */
-    private fun pollDueTasks(): List<BlockedFutureScheduledTask<*>> {
+    private fun pollDueTasks(): List<BlockedFutureScheduledTask<*>> = synchronized(pollLock) {
+        // locked, as a periodic task another poller takes, runs and adds back with a later time would otherwise be taken again
         val dueTasks = LinkedList<BlockedFutureScheduledTask<*>>()
         var nextTask = scheduledTasks.peek()
         while (nextTask != null) {
@@ -249,7 +248,7 @@ class BlockingScheduledExecutorService(
                 null
             }
         }
-        return dueTasks
+        dueTasks
     }
 
     private fun <V> submitOrQueue(delay: Long, futureTask: BlockedFutureScheduledTask<V>) {

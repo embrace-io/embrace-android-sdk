@@ -17,7 +17,7 @@ internal class ThreadBlockageServiceImpl(
     args: InstrumentationArgs,
     private val blockedThreadDetector: BlockedThreadDetector,
     private val watchdogWorker: BackgroundWorker,
-    private val stacktraceSampler: LiveThreadBlockageSampler,
+    private val stacktraceSampler: ThreadBlockageSampler,
 ) : ThreadBlockageService {
 
     private val clock = args.clock

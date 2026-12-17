@@ -22,10 +22,12 @@ repository's `AGENTS.md` describes.
 
 - **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/store/file/FilePersistedSdkStateStore.kt`,
   `FilePersistedSdkStateStore.scheduleWrite` (`WRITE_DELAY_MS`)
-- **Why ignored:** Batching coalesces updates made close together into one write. Only state that is re-derived or
-  superseded, such as the user session's last activity, is left to the batch; state that identifies or attributes
-  telemetry, and state the app sets once, is written at once with `writeSoon`. A JVM crash and SDK shutdown flush the
-  batch; a native crash or a kill has no hook, so up to the batch delay of the batched state is lost, as part
-  telemetry loses up to its own write delay.
-- **Reopen if:** a batched field becomes one the next launch relies on to identify or attribute telemetry, or one the
-  app sets once.
+- **Why ignored:** Batching coalesces updates made close together into one write. State that is re-derived or
+  superseded, such as the user session's last activity, is left to the batch, and so are permanent session properties:
+  a soon write is shared only while one is still queued, so properties set a few milliseconds apart would each cost a
+  write, where the batch writes once for all set within its delay. State that identifies or attributes telemetry,
+  and the user ID, is written at once with `writeSoon`. A JVM crash and SDK shutdown flush the batch; a native crash or
+  a kill has no hook, so up to the batch delay of the batched state is lost, as part telemetry loses up to its own write
+  delay.
+- **Reopen if:** a batched field becomes one the next launch relies on to identify or attribute telemetry, or a lost
+  permanent session property is seen to misattribute telemetry.

@@ -46,6 +46,16 @@ repository's `AGENTS.md` describes.
   gives the rule.
 - **Reopen if:** the next launch's continue-or-end decision for a user session is found wrong because of it.
 
+## A permanent session property set or removed in the last second before a native crash or kill is lost
+
+- **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/capture/session/EmbraceUserSessionProperties.kt`,
+  `persistPermanentProperties`; the persisted SDK state's batch is in `embrace-android-storage`
+- **Why ignored:** Permanent session properties are left to the persisted state's batch rather than written soon, since
+  an app can set many of them a few milliseconds apart and each soon write would then be a write of its own. After a
+  native crash or a kill, the next launch can miss a property set within the batch delay before it; apps that set their
+  properties on every launch set it again. The `embrace-android-storage` entry on batched state gives the rule.
+- **Reopen if:** a lost permanent session property is seen to misattribute telemetry.
+
 ## In single-file persistence mode, a soon write is not ordered ahead of a new part's first snapshot
 
 - **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/session/orchestrator/SessionOrchestratorImpl.kt`,

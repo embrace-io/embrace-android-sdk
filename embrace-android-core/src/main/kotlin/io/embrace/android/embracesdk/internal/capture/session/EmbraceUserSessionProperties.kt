@@ -4,7 +4,6 @@ import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
-import io.embrace.android.embracesdk.internal.store.updateAndWriteSoon
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 
@@ -26,8 +25,10 @@ internal class EmbraceUserSessionProperties(
         }.toMutableMap()
     }
 
+    // batched rather than written soon: a soon write is shared only while one is still queued, so permanent properties set
+    // a few milliseconds apart would each cost a write, where the batch writes once for all set within its delay
     private fun persistPermanentProperties() {
-        stateStore.updateAndWriteSoon {
+        stateStore.update {
             sessionProperties = properties.entries
                 .filter { it.value.scope == PropertyScope.Permanent }
                 .associate { it.key to it.value.value }

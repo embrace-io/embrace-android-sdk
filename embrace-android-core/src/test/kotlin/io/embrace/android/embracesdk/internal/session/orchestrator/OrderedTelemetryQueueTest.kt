@@ -2,6 +2,8 @@ package io.embrace.android.embracesdk.internal.session.orchestrator
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.concurrent.ConcurrentLinkedDeque
+import kotlin.concurrent.thread
 
 internal class OrderedTelemetryQueueTest {
 
@@ -111,6 +113,40 @@ internal class OrderedTelemetryQueueTest {
         queue.remove(record("b"))
         assertEquals(2, queue.size)
         assertEquals(records, queue.drain())
+    }
+
+    @Test
+    fun `a record added while a drain takes another that is still being added is counted`() {
+        var onAdd: (() -> Unit)? = null
+        val deque = object : ConcurrentLinkedDeque<Record>() {
+            override fun add(element: Record): Boolean {
+                val added = super.add(element)
+                onAdd?.let {
+                    onAdd = null
+                    it()
+                }
+                return added
+            }
+        }
+        val queue = OrderedTelemetryQueue(queue = deque)
+        var drainedByOther: List<Record>? = null
+        var sizeAfterOtherAdd = -1
+
+        onAdd = {
+            val other = thread {
+                drainedByOther = queue.drain()
+                queue.add(record("b"))
+                sizeAfterOtherAdd = queue.size
+            }
+            other.join()
+        }
+        queue.add(record("a"))
+
+        assertEquals(listOf(record("a")), drainedByOther)
+        assertEquals(1, sizeAfterOtherAdd)
+        assertEquals(1, queue.size)
+        assertEquals(listOf(record("b")), queue.drain())
+        assertEquals(0, queue.size)
     }
 
     private fun record(key: String?, version: Int = 0) = Record(key, version)

@@ -102,11 +102,15 @@ class MmapOrdinalStoreTest {
     }
 
     @Test
-    fun `increments survive reopen`() {
-        val store = createAndOpen(emptyMap())
+    fun `increments survive reopen and stop at the maximum int`() {
+        val store = createAndOpen(mapOf(Ordinal.Session to Int.MAX_VALUE - 1))
         assertEquals(1, store.incrementAndGet(Ordinal.SessionPart))
         assertEquals(2, store.incrementAndGet(Ordinal.SessionPart))
         assertEquals(3, reopen().incrementAndGet(Ordinal.SessionPart))
+
+        assertEquals(Int.MAX_VALUE, store.incrementAndGet(Ordinal.Session))
+        assertEquals(Int.MAX_VALUE, store.incrementAndGet(Ordinal.Session))
+        assertEquals(Int.MAX_VALUE, reopen().incrementAndGet(Ordinal.Session))
     }
 
     @Test

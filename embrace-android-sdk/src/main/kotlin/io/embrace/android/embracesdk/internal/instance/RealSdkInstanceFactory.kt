@@ -65,6 +65,7 @@ import io.embrace.android.embracesdk.internal.injection.createSessionOrchestrato
 import io.embrace.android.embracesdk.internal.injection.createSessionPartEnvelopeSource
 import io.embrace.android.embracesdk.internal.injection.createSessionPartReader
 import io.embrace.android.embracesdk.internal.injection.createSessionPartTracker
+import io.embrace.android.embracesdk.internal.injection.createSpanRollup
 import io.embrace.android.embracesdk.internal.injection.createUserService
 import io.embrace.android.embracesdk.internal.injection.createUserSessionPropertiesService
 import io.embrace.android.embracesdk.internal.injection.resolve
@@ -596,6 +597,7 @@ internal fun createRealSdkInstance(
                         errorHandler,
                         jsonSerializer,
                         worker,
+                        createSpanRollup(configService, errorHandler),
                         deliveryTracer,
                     )
                 }

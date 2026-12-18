@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.delivery.scheduling.SchedulingService
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageService
 import io.embrace.android.embracesdk.internal.delivery.storage.StorageOutcome
@@ -13,6 +14,7 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.payload.Envelope
+import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.serialization.PlatformSerializer
 import io.embrace.android.embracesdk.internal.utils.CountingOutputStream
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
@@ -33,6 +35,7 @@ class IntakeServiceImpl(
     private val errorHandler: ErrorHandler,
     private val serializer: PlatformSerializer,
     private val worker: PriorityWorker<StoredTelemetryMetadata>,
+    private val spanRollup: SpanRollup,
     private val deliveryTracer: DeliveryTracer? = null,
     private val shutdownTimeoutMs: Long = 3000,
 ) : IntakeService {
@@ -144,8 +147,9 @@ class IntakeServiceImpl(
                     val counted = CountingOutputStream(stream)
                     val envelopeSerializer = metadata.envelopeType.envelopeSerializer
                     if (envelopeSerializer != null) {
+                        val envelope = rollupSpans(intake, metadata)
                         SystemTrace.trace(metadata.traceSection("payload-json-serialize")) {
-                            serializer.toJson(intake, envelopeSerializer, counted)
+                            serializer.toJson(envelope, envelopeSerializer, counted)
                         }
                     } else { // payload doesn't require serialization
                         val pair = intake.data as Pair<String, ByteArray>
@@ -204,6 +208,21 @@ class IntakeServiceImpl(
             }
         }
         return result
+    }
+
+    /**
+     * Rolls up the spans of a session payload. Every session payload is stored through here, so none can skip the rollup.
+     */
+    private fun rollupSpans(intake: Envelope<*>, metadata: StoredTelemetryMetadata): Envelope<*> {
+        val payload = intake.data
+        if (metadata.envelopeType != SupportedEnvelopeType.Session || payload !is SessionPartPayload) {
+            return intake
+        }
+        val rolledUp = spanRollup.rollup(payload, metadata.complete)
+        return when {
+            rolledUp === payload -> intake
+            else -> Envelope(intake.resource, intake.metadata, intake.version, intake.type, rolledUp)
+        }
     }
 
     private inline fun guardIntake(action: () -> Unit) {

@@ -15,6 +15,7 @@ import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
 import io.embrace.android.embracesdk.internal.delivery.execution.OkHttpRequestExecutionService
 import io.embrace.android.embracesdk.internal.delivery.execution.RequestExecutionService
 import io.embrace.android.embracesdk.internal.delivery.intake.IntakeService
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStore
 import io.embrace.android.embracesdk.internal.delivery.storage.CachedLogEnvelopeStoreImpl
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageService
@@ -26,6 +27,7 @@ import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.session.orchestrator.PayloadStore
 import io.embrace.android.embracesdk.internal.session.orchestrator.PayloadStoreImpl
+import io.embrace.android.embracesdk.internal.spans.ThreadBlockageRollupRule
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.internal.storage.lazyFile
@@ -75,6 +77,14 @@ fun createRequestExecutionService(
         deliveryTracer,
     )
 }
+
+fun createSpanRollup(
+    configService: ConfigService,
+    errorHandler: ErrorHandler,
+): SpanRollup = SpanRollup(
+    rules = listOf(ThreadBlockageRollupRule(configService.config.threadBlockage.maxIntervalsPerSession)),
+    errorHandler = errorHandler,
+)
 
 fun createPayloadStore(
     intakeService: IntakeService,

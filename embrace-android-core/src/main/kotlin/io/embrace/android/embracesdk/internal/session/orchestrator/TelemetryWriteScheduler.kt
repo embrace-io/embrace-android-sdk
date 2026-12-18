@@ -33,13 +33,22 @@ internal class TelemetryWriteScheduler<T>(
         Debounced,
 
         /**
-         * Enqueue a write on the worker immediately. This should be for moments where the SDK can't wait (i.e. transitions or crash time).
+         * Enqueue a write on the worker immediately. This should be for moments where the SDK can't wait (e.g. transitions,
+         * crash time, or state a crash report is attributed with).
          */
         Immediate,
     }
 
     private val armed = AtomicBoolean()
     private val trigger = AtomicReference<Future<*>?>(null)
+
+    /**
+     * Whether a write is draining the queue or writing on the worker. It is set before the drain, so a caller
+     * that has taken the pending items and then reads false knows no running write holds items it did not take.
+     */
+    @Volatile
+    var isWriting: Boolean = false
+        private set
 
     /**
      * Buffers [item] and arms a write using the supplied [WriteStrategy].
@@ -118,9 +127,14 @@ internal class TelemetryWriteScheduler<T>(
 
     private fun writeTask(): Runnable = guard(
         Runnable {
-            val drained = queue.drain()
-            if (drained.isNotEmpty()) {
-                onWrite(drained)
+            isWriting = true
+            try {
+                val drained = queue.drain()
+                if (drained.isNotEmpty()) {
+                    onWrite(drained)
+                }
+            } finally {
+                isWriting = false
             }
         },
     )

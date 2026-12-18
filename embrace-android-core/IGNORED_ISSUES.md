@@ -67,3 +67,26 @@ repository's `AGENTS.md` describes.
   previous classification. Ordering them would mean moving the single-file cache onto the persistence worker.
 - **Reopen if:** a reused part index, a stale classification or a continued ended user session is seen from
   single-file mode.
+
+## In single-file persistence mode, a resource change reaches the cached session only at a later periodic cache
+
+- **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/session/orchestrator/SessionOrchestratorImpl.kt`,
+  the periodic caching started in `transitionState`
+- **Why ignored:** The single-file mode caches the whole session on a fixed cadence by design, so a hosted SDK version
+  or build id set just after a cache can be missing from a session resurrected after a native crash or kill. A
+  background part is cached on a tick only after another update marks its state changed
+  (`PayloadCachingServiceImpl.startCaching`), so there it can wait longer. The single-file mode is deprecated, and
+  the multi-file mode, the default, writes a part's metadata at once when the build's identity changes.
+- **Reopen if:** the single-file mode becomes the default again, or a missing hosted SDK version or build id is seen
+  from it.
+
+## The empty crash envelope cached on going to the background keeps the resource of that moment
+
+- **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/session/orchestrator/SessionOrchestratorImpl.kt`,
+  `transitionState` (`cacheEmptyCrashEnvelope`) when going to the background starts no new part
+- **Why ignored:** The envelope is what a sessionless native crash is sent with, and it is cached once per transition
+  to the background by design. A hosted SDK version or build id set after it is missing from such a crash until the app
+  next goes to the foreground, which starts a part written with the current resource, and back, which caches a new
+  envelope.
+- **Reopen if:** hosted SDKs set their version or build id later than the first transition to the background, or a
+  sessionless native crash is seen without them.

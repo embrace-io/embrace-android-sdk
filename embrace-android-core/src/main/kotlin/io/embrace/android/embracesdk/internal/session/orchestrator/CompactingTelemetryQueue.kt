@@ -33,9 +33,12 @@ internal class CompactingTelemetryQueue<T>(
     override fun add(item: T) {
         val id = identityOf(item) ?: return
         pendingRemovals.remove(id)
+        // counted before it is queued, so a drain that takes it first cannot leave the size at zero
+        // while a concurrent add's record is still buffered, which would make a flush skip its write
+        val count = buffered.incrementAndGet()
         queue.add(item)
 
-        if (buffered.addAndGet(1) >= compactThreshold) {
+        if (count >= compactThreshold) {
             compact()
         }
     }

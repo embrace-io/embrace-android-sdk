@@ -126,10 +126,13 @@ internal abstract class MultiFilePersistenceParityTestBase(
         EmbraceInternalApi.internalInterface.setHostedSdkVersion("$token-sdk")
     }
 
-    protected fun Envelope<SessionPartPayload>.assertEnvelopeMetadata(token: String) {
+    protected fun Envelope<SessionPartPayload>.assertEnvelopeMetadata(token: String) =
+        assertEnvelopeMetadata(userToken = token, hostedSdkToken = token)
+
+    protected fun Envelope<SessionPartPayload>.assertEnvelopeMetadata(userToken: String, hostedSdkToken: String) {
         val metadata = checkNotNull(metadata)
-        assertEquals("$token-id", metadata.userId)
-        assertEquals("$token-sdk", resource?.hostedSdkVersion)
+        assertEquals("$userToken-id", metadata.userId)
+        assertEquals("$hostedSdkToken-sdk", resource?.hostedSdkVersion)
     }
 
     protected fun Envelope<SessionPartPayload>.allSpanNames(): List<String> =

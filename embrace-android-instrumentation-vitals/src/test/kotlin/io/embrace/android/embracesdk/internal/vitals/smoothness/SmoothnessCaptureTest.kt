@@ -1,10 +1,6 @@
 package io.embrace.android.embracesdk.internal.vitals.smoothness
 
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
-import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
-import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
-import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentType
-import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.vitals.VitalsCollector
 import io.embrace.android.embracesdk.internal.vitals.fake.FakeFocalMomentTracker
@@ -14,15 +10,13 @@ import org.junit.Test
 
 internal class SmoothnessCaptureTest {
 
-    private val eventBus = EventBus(FakeErrorHandler())
-    private val collector = VitalsCollector(eventBus)
-    private val tracker = FakeFocalMomentTracker()
+    private val collector = VitalsCollector(EventBus(FakeErrorHandler()))
+    private val tracker = FakeFocalMomentTracker().apply { open = false }
     private val capture = SmoothnessCapture(
-        eventBus = eventBus,
         collector = collector,
         reportDroppedFramesPerSecond = 10,
         tracker = tracker,
-    ).apply { subscribe() }
+    )
 
     @Test
     fun `on-time frames neither mark nor back-date the moment`() {
@@ -45,12 +39,13 @@ internal class SmoothnessCaptureTest {
     }
 
     @Test
-    fun `a moment whose worst group reaches the threshold is marked once`() {
+    fun `a moment is marked by each frame whose group has reached the threshold`() {
         start()
         repeat(3) { frame(jankNanos = 100 * NANOS_PER_MS) } // 6, then 12, then 18 frames
         end()
 
-        assertEquals(1, tracker.marks)
+        // the frames at 12 and 18 each mark, which the tracker makes idempotent
+        assertEquals(2, tracker.marks)
     }
 
     @Test
@@ -96,20 +91,9 @@ internal class SmoothnessCaptureTest {
         assertTrue(tracker.marks == 0 && tracker.backdates.isEmpty())
     }
 
-    @Test
-    fun `a closed capture ignores focal moments`() {
-        capture.close()
-        start()
-        frame(jankNanos = 1_000 * NANOS_PER_MS)
-        end()
-
-        assertTrue(tracker.marks == 0 && tracker.backdates.isEmpty())
+    private fun start() {
+        tracker.open = true
     }
-
-    private fun start() = eventBus.emit(
-        FocalMomentStart.KEY,
-        FocalMomentStart(0L, 0L, FocalMomentStart.NO_INPUT, FocalMomentStart.NO_INPUT),
-    )
 
     /** Delivers a frame to the collector and then the capture, in the data source's listener order. */
     private fun frame(jankNanos: Long, vsyncMs: Long = 0L, dispatchMs: Long = vsyncMs) {
@@ -118,10 +102,9 @@ internal class SmoothnessCaptureTest {
         }
     }
 
-    private fun end() = eventBus.emit(
-        FocalMomentEnd.KEY,
-        FocalMomentEnd(FocalMomentType.Interaction, FocalOutcome.Settled, 0L, 0L, 100 * NANOS_PER_MS, reported = false),
-    )
+    private fun end() {
+        tracker.open = false
+    }
 
     private companion object {
         const val NANOS_PER_MS = 1_000_000L

@@ -16,7 +16,7 @@ internal class HandlerVitalsSchedulerTest {
 
     @Test
     fun `stop ends the backing thread`() {
-        val scheduler = HandlerVitalsScheduler(FakeErrorHandler()).apply { start() }
+        val scheduler = HandlerVitalsScheduler(FakeErrorHandler())
         val thread = scheduler.handler.looper.thread
         scheduler.stop()
         thread.join(TIMEOUT_MS)
@@ -25,7 +25,7 @@ internal class HandlerVitalsSchedulerTest {
 
     @Test
     fun `work scheduled after stop is dropped`() {
-        val scheduler = HandlerVitalsScheduler(FakeErrorHandler()).apply { start() }
+        val scheduler = HandlerVitalsScheduler(FakeErrorHandler())
         val thread = scheduler.handler.looper.thread
         scheduler.stop()
         val latch = CountDownLatch(1)
@@ -38,7 +38,7 @@ internal class HandlerVitalsSchedulerTest {
 
     @Test
     fun `work scheduled before stop runs`() {
-        val scheduler = HandlerVitalsScheduler(FakeErrorHandler()).apply { start() }
+        val scheduler = HandlerVitalsScheduler(FakeErrorHandler())
         val latch = CountDownLatch(1)
         scheduler.post { latch.countDown() }
 
@@ -49,7 +49,7 @@ internal class HandlerVitalsSchedulerTest {
     @Test
     fun `work that throws is tracked and the thread keeps running`() {
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)
-        val scheduler = HandlerVitalsScheduler(errorHandler).apply { start() }
+        val scheduler = HandlerVitalsScheduler(errorHandler)
         val latch = CountDownLatch(1)
         scheduler.post { error("boom") }
         scheduler.post { latch.countDown() }
@@ -61,7 +61,7 @@ internal class HandlerVitalsSchedulerTest {
 
     @Test
     fun `a vitals handler dispatches its messages to its callback on the vitals thread, and drops them once stopped`() {
-        val scheduler = HandlerVitalsScheduler(FakeErrorHandler()).apply { start() }
+        val scheduler = HandlerVitalsScheduler(FakeErrorHandler())
         val dispatchedOn = LinkedBlockingQueue<Thread>()
         val handler = scheduler.newVitalsHandler { msg ->
             assertEquals(WHAT, msg.what)

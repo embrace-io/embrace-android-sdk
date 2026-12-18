@@ -61,5 +61,6 @@ dependencies {
     testImplementation(libs.lifecycle.testing)
     testImplementation(libs.mockwebserver)
     testImplementation(libs.mockk)
+    testImplementation(libs.robolectric)
     testImplementation(kotlin("reflect"))
 }

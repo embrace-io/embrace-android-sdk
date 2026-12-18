@@ -43,13 +43,13 @@ internal val attributeConversionCases: List<AttributeConversionCase> = listOf(
         name = "short",
         value = 42.toShort(),
         embrace = "42",
-        otlp = "42",
+        otlp = 42L,
     ),
     AttributeConversionCase(
         name = "byte",
         value = 42.toByte(),
         embrace = "42",
-        otlp = "42",
+        otlp = 42L,
     ),
     AttributeConversionCase(
         name = "char",
@@ -157,13 +157,13 @@ internal val attributeConversionCases: List<AttributeConversionCase> = listOf(
         name = "short list",
         value = listOf(1.toShort(), 2.toShort()),
         embrace = "[1, 2]",
-        otlp = "[1, 2]",
+        otlp = listOf(1L, 2L),
     ),
     AttributeConversionCase(
         name = "byte list",
         value = listOf(1.toByte(), 2.toByte()),
         embrace = "[1, 2]",
-        otlp = "[1, 2]",
+        otlp = listOf(1L, 2L),
     ),
     AttributeConversionCase(
         name = "char list",
@@ -349,7 +349,7 @@ internal val attributeConversionCases: List<AttributeConversionCase> = listOf(
         name = "short array",
         value = shortArrayOf(1, 2),
         embrace = "[1, 2]",
-        otlp = "[1, 2]",
+        otlp = listOf(1L, 2L),
     ),
     AttributeConversionCase(
         name = "char array",

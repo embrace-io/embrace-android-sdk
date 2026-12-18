@@ -23,17 +23,16 @@ internal class VitalsCollector(
     private val eventBus: EventBus,
 ) : FrameListener, AutoCloseable {
 
-    // Guards every total, so a snapshot never sees a frame or block half-counted.
+    // Guards the counters, which other threads read, so a snapshot never sees a frame or block half-counted. The rest of the state is
+    // only used on the Vitals thread, and the MaxBuffers are lock-free.
     private val lock = Any()
-    private var frameCount = 0L
     private var expectedFrames = 0L
     private var droppedFrames = 0L
     private var jankNanos = 0L
     private var totalBlockedMs = 0L
     private var blockCount = 0L
 
-    // Focal moment totals; see AbstractVitalsCounts. focalOpen is whether a moment is open, so its frames' jank counts as focal.
-    private var focalOpen = false
+    // Focal moment totals; see AbstractVitalsCounts.
     private var settledMoments = 0L
     private var interruptedMoments = 0L
     private var timeoutMoments = 0L
@@ -42,13 +41,15 @@ internal class VitalsCollector(
     private var focalJankNanos = 0L
     private val focalMomentDurations = Histogram.ofEdges(250L, 500L, 1_000L, 2_500L, 5_000L)
 
-    // The current janky frame group: the second from its first janky frame's dispatch, and the jank in it so far (0 before any).
-    private var currentGroupStartNanos = 0L
-    private var currentGroupJankNanos = 0L
+    // Whether a focal moment is open, so that its frames' jank counts as focal. Only used on the Vitals thread.
+    private var focalOpen = false
 
-    // The current stuck run: the index of its latest janky frame (0 before any), and its wall time so far.
-    private var lastJankyFrame = 0L
-    private var runNanos = 0L
+    // The jank so far in the current janky frame group, which starts at groupStartNanos, or 0 before any. Only used on the Vitals
+    // thread.
+    private var groupJankNanos = 0L
+
+    // The wall time so far of the current stuck run, or 0 when the latest frame was on time. Only used on the Vitals thread.
+    private var stuckRunNanos = 0L
 
     /**
      * The dropped frames of the latest janky frame's group, in whole 60fps reference frames: the jank of the janky frames that became
@@ -89,7 +90,7 @@ internal class VitalsCollector(
     val dispatchDelayMs: MaxBuffer = MaxBuffer()
 
     private val blockHandler = EventHandler<MainThreadBlock> { block -> onBlock(block.durationMs) }
-    private val focalMomentStartHandler = EventHandler<FocalMomentStart> { synchronized(lock) { focalOpen = true } }
+    private val focalMomentStartHandler = EventHandler<FocalMomentStart> { focalOpen = true }
     private val focalMomentEndHandler = EventHandler(::onFocalMomentEnd)
 
     fun subscribe() {
@@ -145,7 +146,6 @@ internal class VitalsCollector(
         longestDispatchDelayStamp: Long,
     ): VitalsSnapshot =
         VitalsSnapshot(
-            frameCount = frameCount,
             expectedFrames = expectedFrames,
             droppedFrames = droppedFrames,
             jankNanos = jankNanos,
@@ -188,7 +188,6 @@ internal class VitalsCollector(
         longestDispatchDelayMs: Int,
     ): VitalsTotals =
         VitalsTotals(
-            frameCount = frameCount - start.frameCount,
             expectedFrames = expectedFrames - start.expectedFrames,
             droppedFrames = droppedFrames - start.droppedFrames,
             jankNanos = jankNanos - start.jankNanos,
@@ -216,11 +215,7 @@ internal class VitalsCollector(
         expectedFrames: Int,
     ) {
         val expected = expectedFrames.coerceAtLeast(1).toLong()
-        var groupDropped = 0
-        var groupStart = 0L
-        var runLengthNanos = 0L
         synchronized(lock) {
-            frameCount++
             this.expectedFrames += expected
             if (jankNanos > 0L) {
                 // every vsync but the one it appeared on was dropped
@@ -230,33 +225,37 @@ internal class VitalsCollector(
                     // the tracker is ahead of the collector, so a frame that ends a moment has already closed it
                     focalJankNanos += jankNanos
                 }
-                if (currentGroupJankNanos == 0L || vsyncNanos - currentGroupStartNanos >= GROUP_NANOS) {
-                    currentGroupStartNanos = frameDispatchNanos
-                    currentGroupJankNanos = 0L
-                }
-                groupStart = currentGroupStartNanos
-                currentGroupJankNanos += jankNanos
-                val cappedJankNanos = minOf(currentGroupJankNanos, GROUP_NANOS)
-                groupDropped = ((cappedJankNanos * REFERENCE_FRAMES_PER_SECOND + GROUP_NANOS / 2) / GROUP_NANOS).toInt()
-                runNanos = if (lastJankyFrame == frameCount - 1L) runNanos + stuckNanos else stuckNanos
-                lastJankyFrame = frameCount
-                runLengthNanos = runNanos
             }
         }
         if (jankNanos > 0L) {
-            // Vitals-thread fields and lock-free buffers, so updated outside the lock
-            groupStartNanos = groupStart
-            groupDroppedFrames = groupDropped
-            groupDroppedFramesMax.sample(groupDropped)
-            stuckRunMs.sample(runLengthNanos.nanosToMillis().toIntMs())
+            sampleJankyFrame(vsyncNanos, frameDispatchNanos, jankNanos, stuckNanos)
+        } else {
+            // an on-time frame ends the stuck run
+            stuckRunNanos = 0L
         }
+    }
+
+    // Adds a janky frame to its group and to the stuck run, and samples both. Called outside the lock, as it only touches Vitals-thread
+    // fields and lock-free buffers.
+    @WorkerThread
+    private fun sampleJankyFrame(vsyncNanos: Long, frameDispatchNanos: Long, jankNanos: Long, stuckNanos: Long) {
+        if (groupJankNanos == 0L || vsyncNanos - groupStartNanos >= GROUP_NANOS) {
+            groupStartNanos = frameDispatchNanos
+            groupJankNanos = 0L
+        }
+        groupJankNanos += jankNanos
+        val cappedJankNanos = minOf(groupJankNanos, GROUP_NANOS)
+        groupDroppedFrames = ((cappedJankNanos * REFERENCE_FRAMES_PER_SECOND + GROUP_NANOS / 2) / GROUP_NANOS).toInt()
+        groupDroppedFramesMax.sample(groupDroppedFrames)
+        stuckRunNanos += stuckNanos
+        stuckRunMs.sample(stuckRunNanos.nanosToMillis().toIntMs())
     }
 
     @WorkerThread
     private fun onFocalMomentEnd(end: FocalMomentEnd) {
         val durationMs = (end.endUptimeNanos - end.startUptimeNanos).nanosToMillis()
+        focalOpen = false
         synchronized(lock) {
-            focalOpen = false
             when (end.outcome) {
                 FocalOutcome.Settled -> settledMoments++
                 FocalOutcome.Interrupted -> interruptedMoments++

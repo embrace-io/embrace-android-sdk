@@ -7,10 +7,7 @@ import io.embrace.android.embracesdk.internal.vitals.util.Histogram
  */
 internal abstract class AbstractVitalsCounts {
 
-    /** Every frame rendered. */
-    abstract val frameCount: Long
-
-    /** The vsyncs those frames occupied: 1 per on-time frame, more for one that was dropped. */
+    /** The vsyncs the rendered frames occupied, which is 1 per on-time frame and more for a dropped one. */
     abstract val expectedFrames: Long
 
     /** The vsyncs a janky frame occupied besides the one it appeared on. */
@@ -56,8 +53,7 @@ internal abstract class AbstractVitalsCounts {
      * Appends every field as `name=value`, comma-separated, for [toString].
      */
     protected open fun appendFields(builder: StringBuilder) {
-        builder.append("frameCount=").append(frameCount)
-            .append(", expectedFrames=").append(expectedFrames)
+        builder.append("expectedFrames=").append(expectedFrames)
             .append(", droppedFrames=").append(droppedFrames)
             .append(", jankNanos=").append(jankNanos)
             .append(", totalBlockedMs=").append(totalBlockedMs)

@@ -14,6 +14,7 @@ import okhttp3.Protocol
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import okio.GzipSink
 import okio.buffer
@@ -244,6 +245,21 @@ class OkHttpRemoteConfigSourceTest {
     }
 
     @Test
+    fun `an etag is not stored when the response body cannot be read`() {
+        assertEtagAfterUnreadableBodies(null)
+    }
+
+    @Test
+    fun `an unreadable response body does not replace the stored etag`() {
+        executeRequest(
+            MockResponse().setResponseCode(200)
+                .setBody(configResponseBuffer.copy())
+                .setHeader("etag", "attempt_1"),
+        )
+        assertEtagAfterUnreadableBodies("attempt_1")
+    }
+
+    @Test
     fun `with two etag headers the last one is replayed without surrounding spaces`() {
         executeRequest(
             MockResponse().setResponseCode(200)
@@ -305,6 +321,26 @@ class OkHttpRemoteConfigSourceTest {
         )
         assertConfigRequestReceived(secondRequest)
         assertEquals(1, secondRequest?.sequenceNumber)
+    }
+
+    private fun assertEtagAfterUnreadableBodies(expectedEtag: String?) {
+        val malformedJson = Buffer()
+        GzipSink(malformedJson).buffer().use { it.writeUtf8("{") }
+
+        listOf(
+            MockResponse().setBody(malformedJson),
+            MockResponse().setBody("not gzip"),
+            MockResponse().setBody(paddedConfig(MAX_CONFIG_BYTES + 1)),
+            MockResponse().setBody(configResponseBuffer.copy())
+                .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY),
+        ).forEach { response ->
+            val (failedCfg, _) = executeRequest(response.setResponseCode(200).setHeader("etag", "unread"))
+            assertConfigResponseNotDeserialized(failedCfg)
+
+            val (_, request) = executeRequest(MockResponse().setResponseCode(304))
+            assertConfigRequestReceived(request)
+            assertEquals(expectedEtag, request?.getHeader("If-None-Match"))
+        }
     }
 
     private fun executeRequest(response: MockResponse?): Pair<RemoteConfig?, RecordedRequest?> {

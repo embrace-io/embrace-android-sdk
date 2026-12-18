@@ -90,11 +90,10 @@ class OkHttpRemoteConfigSource internal constructor(
     }
 
     private fun processResponse(response: Response): ConfigHttpResponse? = response.use {
-        val etagHeader = response.header("etag")
-        if (etagHeader != null && (response.isSuccessful || response.code == HTTP_NOT_MODIFIED)) {
-            this.etag = etagHeader.takeIf(::isValidEtag)
-        }
         if (!response.isSuccessful) {
+            if (response.code == HTTP_NOT_MODIFIED) {
+                updateEtag(response)
+            }
             return null
         }
         val cfg = try {
@@ -116,7 +115,15 @@ class OkHttpRemoteConfigSource internal constructor(
             errorHandler.trackSdkError(SdkErrorType.RemoteConfigParseFail, exc)
             return null
         }
+        // only keep the ETag once the body is read, otherwise later fetches get a 304 for a config we never stored
+        updateEtag(response)
         ConfigHttpResponse(cfg, etag)
+    }
+
+    private fun updateEtag(response: Response) {
+        response.header("etag")?.let { header ->
+            etag = header.takeIf(::isValidEtag)
+        }
     }
 
     private fun prepareConfigRequestHeaders(): Map<String, String> {

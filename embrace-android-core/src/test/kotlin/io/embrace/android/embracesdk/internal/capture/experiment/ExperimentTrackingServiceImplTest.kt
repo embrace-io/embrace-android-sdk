@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.capture.experiment
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
+import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.ExperimentConfig
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
@@ -14,6 +15,12 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalSemconv::class)
 internal class ExperimentTrackingServiceImplTest {
@@ -317,6 +324,24 @@ internal class ExperimentTrackingServiceImplTest {
     }
 
     @Test
+    fun `concurrent calls leave emb experiments matching the records`() {
+        assertConcurrentCallKeepsAttributeCurrent("e:exp1:a:100;e:exp2:b:200") {
+            track(listOf(TrackedData.experiment(id = "exp2", variant = "b", startTimeMs = 200L)))
+        }
+        assertConcurrentCallKeepsAttributeCurrent("e:exp1:a:100:300") {
+            untrack(ExperimentKind.Experiment, listOf("exp1"), 300L)
+        }
+        assertConcurrentCallKeepsAttributeCurrent("e:exp1:a:100:300;e:exp2:b:200") {
+            bulkModify(
+                listOf(
+                    ExperimentApiCall.Track(listOf(TrackedData.experiment(id = "exp2", variant = "b", startTimeMs = 200L))),
+                    ExperimentApiCall.Untrack(ExperimentKind.Experiment, listOf("exp1"), 300L),
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `bulk calls dedupes and invokes methods in the expected order`() {
         val replayed = serviceWithConfig(ExperimentConfig())
         val events = listOf(
@@ -398,6 +423,69 @@ internal class ExperimentTrackingServiceImplTest {
             telemetryService = telemetryService,
             telemetryDestination = destination,
         )
+
+    /**
+     * Tracks exp1 on one thread and pauses its attribute write, runs [secondCall] on another thread until it has either
+     * finished or is waiting behind the paused write, then releases the first write and checks the attribute.
+     */
+    private fun assertConcurrentCallKeepsAttributeCurrent(
+        expected: String,
+        secondCall: ExperimentTrackingService.() -> Unit,
+    ) {
+        val sink = FakeTelemetryDestination()
+        val firstWriteEntered = CountDownLatch(1)
+        val releaseFirstWrite = CountDownLatch(1)
+        val firstWriteReleased = AtomicBoolean(false)
+        val experimentWrites = AtomicInteger(0)
+        val pausingDestination = object : TelemetryDestination by sink {
+            override fun addSessionPartAttribute(key: String, value: Any) {
+                if (key == EmbCommonAttributes.EMB_EXPERIMENTS && experimentWrites.incrementAndGet() == 1) {
+                    firstWriteEntered.countDown()
+                    firstWriteReleased.set(releaseFirstWrite.await(30, TimeUnit.SECONDS))
+                }
+                sink.addSessionPartAttribute(key, value)
+            }
+        }
+        val concurrentService = ExperimentTrackingServiceImpl(
+            configService = FakeConfigService(),
+            telemetryService = telemetryService,
+            telemetryDestination = pausingDestination,
+        )
+
+        val first = thread {
+            concurrentService.track(listOf(TrackedData.experiment(id = "exp1", variant = "a", startTimeMs = 100L)))
+        }
+        var second: Thread? = null
+        try {
+            assertTrue(firstWriteEntered.await(5, TimeUnit.SECONDS))
+            // reading the records does not wait on a write in progress
+            val readDuringWrite = AtomicReference<String?>()
+            val reader = thread { readDuringWrite.set(concurrentService.getRecords()) }
+            reader.join(1_000L)
+            assertFalse(reader.isAlive)
+            assertEquals("e:exp1:a:100", readDuringWrite.get())
+
+            val started = thread { concurrentService.secondCall() }
+            second = started
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (started.state !in setOf(Thread.State.TERMINATED, Thread.State.BLOCKED, Thread.State.WAITING) &&
+                System.nanoTime() < deadline
+            ) {
+                Thread.sleep(1)
+            }
+            assertTrue(started.state in setOf(Thread.State.TERMINATED, Thread.State.BLOCKED, Thread.State.WAITING))
+        } finally {
+            releaseFirstWrite.countDown()
+            first.join(5_000L)
+            second?.join(5_000L)
+        }
+        assertFalse(first.isAlive)
+        assertFalse(checkNotNull(second).isAlive)
+        assertTrue(firstWriteReleased.get())
+
+        assertEquals(expected, concurrentService.getRecords())
+        assertEquals(expected, sink.attributes[EmbCommonAttributes.EMB_EXPERIMENTS])
+    }
 
     private fun experimentAttributeWriteCount(): Int =
         destination.sessionPartAttributeWrites.count { it.first == EmbCommonAttributes.EMB_EXPERIMENTS }

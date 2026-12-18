@@ -21,6 +21,10 @@ internal class ExperimentTrackingServiceImpl(
 
     private val lock = Any()
 
+    // Held from reading the records to writing them, so concurrent publishes cannot land an older snapshot last.
+    // Separate from lock so getRecords(), which every log record calls, never waits on an attribute write.
+    private val publishLock = Any()
+
     private val records = LinkedHashMap<RecordKey, ExperimentRecord>()
     private var cacheValid = false
     private var cachedRecords: String? = null
@@ -117,7 +121,8 @@ internal class ExperimentTrackingServiceImpl(
     }
 
     /**
-     * Runs [modify] while holding [lock], then publishes the records outside the lock if it reports that any changed.
+     * Runs [modify] while holding [lock], then publishes the records outside it, under [publishLock], if it reports that
+     * any changed.
      */
     private inline fun modifyAndPublish(modify: () -> Boolean) {
         val updated = synchronized(lock) {
@@ -129,8 +134,10 @@ internal class ExperimentTrackingServiceImpl(
     }
 
     private fun publishRecords() {
-        getRecords()?.let { value ->
-            telemetryDestination.addSessionPartAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, value)
+        synchronized(publishLock) {
+            getRecords()?.let { value ->
+                telemetryDestination.addSessionPartAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, value)
+            }
         }
     }
 

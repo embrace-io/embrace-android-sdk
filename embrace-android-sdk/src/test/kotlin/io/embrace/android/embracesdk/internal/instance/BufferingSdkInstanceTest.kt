@@ -107,6 +107,27 @@ internal class BufferingSdkInstanceTest {
     }
 
     @Test
+    fun `spans the started SDK would reject are not buffered and do not use a slot or run their action`() {
+        var actionRuns = 0
+        repeat(MAX_BUFFERED_SPAN_CALLS) {
+            assertFalse(instance.recordCompletedSpan("noop-parent", 1, 2, parent = NoopEmbraceSdkSpan) { actionRuns++ })
+            assertFalse(instance.recordCompletedSpan("ends-first", 200, 100) { actionRuns++ })
+        }
+        assertEquals(0, actionRuns)
+
+        val startNanos = 1_700_000_000_000_000_000L
+        val endMs = 1_700_000_000_001L
+        assertTrue(instance.recordCompletedSpan("invalid-context-parent", 1, 2, parent = invalidEmbraceSpanContext))
+        assertTrue(instance.recordCompletedSpan("zero-duration", 2, 2))
+        assertTrue(instance.recordCompletedSpan("nanos-start", startNanos, endMs))
+        instance.drainCompletedSpans(target)
+        assertEquals(
+            listOf("invalid-context-parent:1-2", "zero-duration:2-2", "nanos-start:$startNanos-$endMs"),
+            target.calls,
+        )
+    }
+
+    @Test
     fun `experiment calls are replayed in one go when drained`() {
         instance.trackExperiments(
             listOf(

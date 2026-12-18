@@ -3,7 +3,7 @@
 Conventions and rules for AI coding agents and human contributors. Distilled from `CONTRIBUTING.md`, `build-logic/`,
 `config/detekt/`, `.editorconfig`, module READMEs and build scripts; update this file when those change.
 
-> **Last update**: December 16 2026.
+> **Last update**: December 18 2026.
 
 ## Project Overview
 
@@ -151,7 +151,9 @@ Check for these when a test is flaky, and avoid them in new tests. A golden-file
 2. **Real workers with no synchronization barrier.** `runTest` doesn't drain workers between the action and the
    assertions, so real async work (especially `PeriodicCacheWorker`, ticking every ~2s of wall-clock time) races the
    assertions and crash teardown. Fake the relevant `Worker.Background` workers and set
-   `getFakedWorkerExecutor(worker).blockingMode = false` so tasks run inline.
+   `getFakedWorkerExecutor(worker).blockingMode = false` so tasks run inline, or, when a real thread is already running
+   that worker's tasks, on that thread in the order they were submitted, so a submit can return before its task has run;
+   `runCurrentlyBlocked()` or setting `blockingMode` waits for that thread to finish.
 3. **Real timers reading fake-clock timestamps.** `BlockedThreadDetector` ticks on a real timer but reads the fake
    clock, so a `FakeClock` jump while the main looper is paused can produce a spurious `emb-thread-blockage` span. It is
    off unless a test passes `threadBlockageWatchdogThread`. For optional services with a supplier seam, a supplier

@@ -362,14 +362,19 @@ internal class VitalsDataSourceTest {
         val stop = ScreenStop(ScreenSource.Activity, screenId, 0L, ScreenStop.Reason.Hidden, screenTag = activity.get())
         args.eventBus.emit(ScreenStop.KEY, stop)
         val written = stop.writtenAttributes()
-        assertEquals("2", written[EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS])
-        assertEquals("the clean one", "1", written[EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS])
-        val durations = checkNotNull(written[EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS])
+        assertEquals(2L, written[EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS])
+        assertEquals("the clean one", 1L, written[EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS])
+        val durations = checkNotNull(written[EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS]) as String
         assertEquals("both moments in the histogram", 2L, durations.split(',').sumOf { it.toLong() })
-        assertEquals("1", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
+        assertEquals(1L, written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
         // late by the block less the probe's pace
-        assertEquals("234", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
-        assertEquals("234", written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
+        assertEquals(234L, written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
+        assertEquals(234L, written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
+        assertEquals(
+            "the slow tap's, the longer of the two",
+            REPORT_MS,
+            written[EmbScreenVitalsAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS],
+        )
         dataSource.onDataCaptureDisabled()
     }
 

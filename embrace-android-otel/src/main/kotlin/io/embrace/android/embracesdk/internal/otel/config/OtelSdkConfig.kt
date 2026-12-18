@@ -1,12 +1,16 @@
 package io.embrace.android.embracesdk.internal.otel.config
 
 import io.embrace.android.embracesdk.internal.SystemInfo
+import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConfigImpl
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatcher
+import io.embrace.android.embracesdk.internal.otel.logs.AppAttributeKeysHandoff
 import io.embrace.android.embracesdk.internal.otel.logs.DefaultLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.EmbraceLogRecordProcessor
+import io.embrace.android.embracesdk.internal.otel.logs.LogAttributeLimiter
 import io.embrace.android.embracesdk.internal.otel.logs.LogSink
 import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilteringLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilteringLogRecordProcessor
@@ -19,6 +23,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteri
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
+import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 import io.opentelemetry.kotlin.attributes.AttributesMutator
@@ -45,7 +50,10 @@ class OtelSdkConfig(
     private val eventMetadataProvider: () -> Map<String, String> = { emptyMap() },
     private val processIdentifierProvider: () -> String = IdGenerator.Companion::generateLaunchInstanceId,
     private val externalExportDispatcher: ExternalExportDispatcher,
+    private val telemetryService: InternalTelemetryService,
+    private val bypassLimits: () -> Boolean,
     val externalConfig: ExternalOtelConfig = ExternalOtelConfig(),
+    private val limits: OtelLimitsConfig = OtelLimitsConfigImpl,
 ) : AutoCloseable {
 
     val resourceAction: AttributesMutator.() -> Unit
@@ -132,11 +140,21 @@ class OtelSdkConfig(
         )
     }
 
+    /**
+     * Carries the keys of the app's attributes from the SDK's own logger to the log record processor.
+     */
+    val appAttributeKeys: AppAttributeKeysHandoff = AppAttributeKeysHandoff()
+
     val logRecordProcessor: LogRecordProcessor by lazy {
         EmbraceLogRecordProcessor(
-            uuidSource,
-            eventMetadataProvider,
-            logRecordExporter,
+            uuidSource = uuidSource,
+            metadataProvider = eventMetadataProvider,
+            logRecordExporter = logRecordExporter,
+            limiter = LogAttributeLimiter(limits, telemetryService),
+            appAttributeKeys = appAttributeKeys,
+            sdkLoggerName = sdkName,
+            bypassLimits = bypassLimits,
+            errorHandler = errorHandler,
         )
     }
 

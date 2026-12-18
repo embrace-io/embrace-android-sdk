@@ -7,9 +7,12 @@ Consumers of this module (`embrace-android-otel`, `embrace-android-session-persi
 `embrace-android-core`) ask this module whether a given piece of telemetry is within limits, rather
 than each re-implementing truncation and counting rules against the raw values.
 
-Thread-blockage span snapshots, which reach the session payload without passing the span limits,
-have their stack traces cut by `PropertyUtils.truncateStacktrace` in
-`embrace-android-instrumentation-anr`, to the same `OtelLimitsConfig` length.
+Log attribute limits are the exception: they are applied as each log record is emitted, by
+`LogAttributeLimiter` in `embrace-android-otel`, because applying them needs the OpenTelemetry log
+record, which this module does not depend on. They read the same `OtelLimitsConfig` values and the
+same cutting functions in `embrace-android-infra`'s `PropertyUtils`. Thread-blockage span snapshots,
+which reach the session payload without passing the span limits, have their stack traces cut by
+`PropertyUtils.truncateStacktrace` in `embrace-android-instrumentation-anr`.
 
 ## Layout
 

@@ -30,6 +30,8 @@ fun createOtelSdkConfig(
     systemInfo: SystemInfo,
     uuidSource: UuidSource,
     errorHandler: ErrorHandler,
+    telemetryService: InternalTelemetryService,
+    bypassLimits: () -> Boolean,
     externalOtelConfig: ExternalOtelConfig = ExternalOtelConfig(),
     sessionIdsProvider: () -> SessionIdsProvider? = { null },
     userIdProvider: () -> String? = { null },
@@ -49,7 +51,10 @@ fun createOtelSdkConfig(
     processIdentifierProvider = IdGenerator.Companion::generateLaunchInstanceId,
     errorHandler = errorHandler,
     externalExportDispatcher = ExternalExportDispatcher(errorHandler),
+    telemetryService = telemetryService,
+    bypassLimits = bypassLimits,
     externalConfig = externalOtelConfig,
+    limits = instrumentedConfig.otelLimits,
 )
 
 fun createCurrentSessionPartSpan(

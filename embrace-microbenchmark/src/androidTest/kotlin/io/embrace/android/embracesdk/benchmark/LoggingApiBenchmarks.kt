@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
+import io.embrace.android.embracesdk.internal.logs.LogService
 import io.embrace.android.embracesdk.internal.otel.logs.LogSink
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -25,12 +26,14 @@ class LoggingApiBenchmarks(private val otelSdkMode: OtelSdkMode) {
     private val logAttributes = (1..ATTRIBUTES_PER_LOG).associate { Pair("test-key-$it", "test-long-ish-values-$it") }
 
     private lateinit var telemetryDestination: TelemetryDestination
+    private lateinit var logService: LogService
     private lateinit var logSink: LogSink
 
     @Before
     fun setup() {
         val harness = TelemetryDestinationHarness(otelSdkMode.useKotlinSdk)
         telemetryDestination = harness.destination
+        logService = harness.logService
         logSink = harness.logSink
     }
 
@@ -49,6 +52,20 @@ class LoggingApiBenchmarks(private val otelSdkMode: OtelSdkMode) {
         benchmarkRule.measureRepeated {
             logMessages.forEach {
                 emitLog(message = it, attributes = true)
+            }
+            verifyAndCleanup()
+        }
+    }
+
+    /**
+     * Enters where the public logging API does, so work that moved between the log service and the log record
+     * processor is measured on both sides.
+     */
+    @Test
+    fun createLogsWithAttributesThroughLogService() {
+        benchmarkRule.measureRepeated {
+            logMessages.forEach {
+                logService.log(message = it, severity = LogSeverity.Info, attributes = logAttributes, schemaProvider = SchemaType::Log)
             }
             verifyAndCleanup()
         }

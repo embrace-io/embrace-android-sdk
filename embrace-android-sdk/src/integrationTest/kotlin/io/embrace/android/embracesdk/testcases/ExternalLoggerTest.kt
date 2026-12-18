@@ -279,11 +279,10 @@ internal class ExternalLoggerTest(
     }
 
     @Test
-    fun `logs from the OpenTelemetry API carry no Embrace limits and lose attributes past 400 untracked`() {
+    fun `logs from the OpenTelemetry API take the app's attribute limits and keep the SDK's metadata`() {
         val longBody = "b".repeat(10_000)
-        val expected = mapOf("o".repeat(500) to "long-key", "long-value" to "w".repeat(5000)) +
-            (0 until 148).associate { "key$it" to "value" }
-        val callerKeys = { key: String -> key in expected }
+        val callerKeys = setOf("o".repeat(500), "long-value") + (0 until 148).map { "key$it" } + (0 until 401).map { "full$it" }
+        val isCallerKey = { key: String -> key in callerKeys || key == "o".repeat(125) + "..." }
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
             sdkConfig = {
@@ -303,18 +302,25 @@ internal class ExternalLoggerTest(
                 }
             },
             assertAction = {
-                val delivered = getSingleLogEnvelope().data.logs.orEmpty().associateBy { it.body }
-                val deliveredAttributes = checkNotNull(delivered[longBody]?.attributes).associate { checkNotNull(it.key) to it.data }
-                assertEquals(expected, deliveredAttributes.filterKeys(callerKeys))
-
+                // which 100 are kept follows the order the OpenTelemetry implementation hands the attributes over in
                 val exported = logExporter.exportedLogs.associateBy { it.body }
-                assertEquals(expected, checkNotNull(exported[longBody]).attributes.filterKeys(callerKeys))
-                // the processor adds the log's metadata after the caller's attributes, so OpenTelemetry drops all of it
-                val fullLogKeys = checkNotNull(exported["full"]).attributes.keys
-                assertEquals(400, fullLogKeys.size)
-                assertTrue(fullLogKeys.all { it.startsWith("full") })
-                val sessionPartSpan = getSingleSessionEnvelope().findSessionPartSpan()
-                assertTrue(checkNotNull(sessionPartSpan.attributes).none { it.key?.startsWith("emb.private.applied_limit.") == true })
+                with(checkNotNull(exported[longBody]).attributes.filterKeys(isCallerKey)) {
+                    assertEquals(100, size)
+                    assertTrue(keys.all { it.length <= 128 })
+                    assertTrue(values.all { it.toString().length <= 1024 })
+                }
+                val delivered = getSingleLogEnvelope().data.logs.orEmpty().associateBy { it.body }
+                val deliveredKeys = checkNotNull(delivered[longBody]?.attributes).mapNotNull { it.key }
+                assertEquals(100, deliveredKeys.count(isCallerKey))
+
+                val fullLog = checkNotNull(exported["full"]).attributes
+                assertEquals(100, fullLog.keys.count(isCallerKey))
+                assertTrue(fullLog.containsKey(LogAttributes.LOG_RECORD_UID))
+
+                val appliedLimits = checkNotNull(getSingleSessionEnvelope().findSessionPartSpan().attributes)
+                    .filter { it.key?.startsWith("emb.private.applied_limit.") == true }
+                    .associate { checkNotNull(it.key).removePrefix("emb.private.applied_limit.") to it.data }
+                assertEquals("2", appliedLimits["info_log.truncate_attributes"])
             }
         )
     }

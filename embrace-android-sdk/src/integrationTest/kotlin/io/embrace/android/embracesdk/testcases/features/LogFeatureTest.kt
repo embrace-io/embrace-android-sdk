@@ -604,6 +604,24 @@ internal class LogFeatureTest(
     }
 
     @Test
+    fun `a log type passed after 100 properties is kept`() {
+        val props = (0 until 100).associate { "prop$it" to "val" } + ("emb.type" to "sys.log")
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            testCaseAction = {
+                recordSession {
+                    embrace.logMessage("test", Severity.Info, props)
+                }
+            },
+            assertAction = {
+                val attributes = checkNotNull(getSingleLogEnvelope().data.logs?.single()?.attributes)
+                assertEquals("sys.log", attributes.findAttributeValue("emb.type"))
+                assertEquals(100, attributes.count { it.key?.startsWith("prop") == true })
+            }
+        )
+    }
+
+    @Test
     fun `exported logs can contain maximum number of session properties`() {
         val maxCustomSessionProps = 200
         testRule.runTest(

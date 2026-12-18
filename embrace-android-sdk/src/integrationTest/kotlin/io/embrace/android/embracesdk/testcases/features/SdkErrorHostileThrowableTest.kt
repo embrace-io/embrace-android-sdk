@@ -106,7 +106,8 @@ internal class SdkErrorHostileThrowableTest(
         }
         verifyHostileThrowable(exc) { attrs ->
             val lines = attrs.stacktraceLines()
-            assertEquals(200, lines.size)
+            // 63 whole frames of 512 characters fit in the 32768-character stack trace limit
+            assertEquals(63, lines.size)
             assertTrue(lines.all { it == "a".repeat(512) })
         }
     }

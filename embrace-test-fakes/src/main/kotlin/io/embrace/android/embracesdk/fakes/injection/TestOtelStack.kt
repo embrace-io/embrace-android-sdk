@@ -40,6 +40,8 @@ class TestOtelStack(
             systemInfo = initServices.systemInfo,
             uuidSource = initServices.uuidSource,
             errorHandler = initServices.errorHandler,
+            telemetryService = initServices.telemetryService,
+            bypassLimits = configService::isOnlyUsingOtelExporters,
             externalOtelConfig = externalOtelConfig,
         )
     }

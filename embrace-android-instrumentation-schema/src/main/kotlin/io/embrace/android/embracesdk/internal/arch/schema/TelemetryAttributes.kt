@@ -30,4 +30,13 @@ class TelemetryAttributes(
     }
 
     fun getAttribute(key: String): String? = map[key]
+
+    /**
+     * The keys of the attributes passed in as custom attributes, in their order, leaving out any a schema key
+     * overwrites.
+     */
+    fun customAttributeKeys(): Set<String> {
+        val keys = customAttributes?.keys ?: return emptySet()
+        return if (keys.none(map::containsKey)) keys else keys.filterTo(LinkedHashSet()) { it !in map }
+    }
 }

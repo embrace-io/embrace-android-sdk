@@ -432,7 +432,7 @@ internal class OTelExportTest(
     }
 
     @Test
-    fun `without an app ID no Embrace limit applies to spans, and logs keep only their message limit`() {
+    fun `without an app ID no Embrace limit applies to logs or spans`() {
         val logRecordExporter = FakeLogRecordExporter()
         val spanExporter = FakeSpanExporter()
         val logAttributes = linkedMapOf<String, Any>("o".repeat(200) to "long-key", "long-value" to "w".repeat(2000), "unserializable" to Any())
@@ -465,7 +465,7 @@ internal class OTelExportTest(
                 }
             },
             assertAction = {
-                val log = logRecordExporter.exportedLogs.single { it.body == "m".repeat(125) + "..." }
+                val log = logRecordExporter.exportedLogs.single { it.body == "m".repeat(129) }
                 val expectedLogAttributes = logAttributes + ("unserializable" to "not serializable")
                 assertEquals(expectedLogAttributes, log.attributes.filterKeys { it in logAttributes })
 

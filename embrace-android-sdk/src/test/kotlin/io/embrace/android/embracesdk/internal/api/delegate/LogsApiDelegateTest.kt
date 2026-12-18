@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.fakes.injection.TestInitServices
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.schema.SendMode
 import io.embrace.android.embracesdk.internal.config.behavior.REDACTED_LABEL
+import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConfigImpl
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.SensitiveKeysConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
@@ -20,7 +21,6 @@ import io.embrace.android.embracesdk.internal.logs.LogServiceImpl
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentErrorCode
 import io.embrace.android.embracesdk.internal.logs.attachments.AttachmentService
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
-import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbAttachmentAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -68,6 +68,7 @@ internal class LogsApiDelegateTest {
             logLimitingService = LogLimitingServiceImpl(configService),
             telemetryService = telemetryService,
             errorHandler = errorHandler,
+            otelLimits = OtelLimitsConfigImpl,
         )
         return LogsApiDelegate(
             logService = lazy { logService },
@@ -285,24 +286,6 @@ internal class LogsApiDelegateTest {
     }
 
     @Test
-    fun `sdk attributes do not count toward the caller attribute limit`() {
-        val hundred = (0 until 100).associate { "prop$it" to "value" }
-        val hundredAndOne = (0 until 101).associate { "prop$it" to "value" }
-        delegate.logMessage("msg", Severity.Error, hundred) { setException(IllegalStateException("test")) }
-        assertTrue(telemetryService.appliedLimits.isEmpty())
-        delegate.logMessage("msg", Severity.Error, hundredAndOne) { setException(IllegalStateException("test")) }
-
-        destination.logEvents.forEach { log ->
-            assertEquals(hundred, log.attrs.filterKeys { it.startsWith("prop") })
-            assertEquals("IllegalStateException", log.attrs[ExceptionAttributes.EXCEPTION_TYPE])
-            assertEquals("test", log.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
-            assertNotNull(log.attrs[ExceptionAttributes.EXCEPTION_STACKTRACE])
-            assertEquals("handled", log.attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-        }
-        assertEquals(listOf("error_log" to AppliedLimitType.TruncateAttributes), telemetryService.appliedLimits)
-    }
-
-    @Test
     @Suppress("DEPRECATION")
     fun `sdk attributes are not redacted`() {
         configService = FakeConfigService(
@@ -360,43 +343,6 @@ internal class LogsApiDelegateTest {
         assertTrue(telemetryService.appliedLimits.isEmpty())
         assertEquals("caller-message", noSdkMessage.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
         assertEquals("caller-stacktrace", noSdkStacktrace.attrs[ExceptionAttributes.EXCEPTION_STACKTRACE])
-    }
-
-    @Test
-    fun `sdk attributes survive when the caller attributes cannot be sanitized`() {
-        // throws inside the guard around the whole caller map, which then yields no caller attributes
-        val throwingTelemetry = object : InternalTelemetryService by telemetryService {
-            override fun trackAppliedLimit(telemetryType: String, limitType: AppliedLimitType) {
-                check(limitType != AppliedLimitType.TruncateAttributes)
-                telemetryService.trackAppliedLimit(telemetryType, limitType)
-            }
-        }
-        val logService = LogServiceImpl(
-            destination = destination,
-            configService = configService,
-            logLimitingService = LogLimitingServiceImpl(configService),
-            telemetryService = throwingTelemetry,
-            errorHandler = errorHandler,
-        )
-        delegate = LogsApiDelegate(
-            logService = lazy { logService },
-            attachmentService = AttachmentService(),
-            errorHandler = errorHandler,
-            payloadStore = payloadStore,
-            serializer = TestInitServices(fakeTelemetryService = telemetryService, otelSdkMode = OtelSdkMode.COMPAT).jsonSerializer,
-            telemetryService = telemetryService,
-        )
-        val props = (0 until 101).associate { "prop$it" to "value" }
-        delegate.logMessage("msg", Severity.Error, props) { setException(IllegalStateException("test")) }
-
-        val log = destination.logEvents.single()
-        assertTrue(log.attrs.keys.none { it.startsWith("prop") })
-        assertEquals("IllegalStateException", log.attrs[ExceptionAttributes.EXCEPTION_TYPE])
-        assertEquals("test", log.attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
-        assertNotNull(log.attrs[ExceptionAttributes.EXCEPTION_STACKTRACE])
-        assertEquals("handled", log.attrs[EmbAndroidAttributes.EMB_EXCEPTION_HANDLING])
-        assertEquals(listOf(SdkErrorType.SafeDataCaptureFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
-        errorHandler.sdkErrorMessages.clear()
     }
 
     @Test

@@ -72,6 +72,7 @@ internal class SpanChangeNotificationTest(
         "addSystemLink" to { addSystemLink(linkTarget, LinkType.PreviousSessionPart) },
         "setSystemAttribute" to { setSystemAttribute("system-key-a", "value") },
         "addSystemAttribute" to { addSystemAttribute("system-key-b", "value") },
+        "addSdkAttribute" to { addSdkAttribute("sdk-key", "value") },
         "removeSystemAttribute" to { removeSystemAttribute(PRESET_KEY) },
         "setStatus" to { status = StatusData.Error(null) },
     )

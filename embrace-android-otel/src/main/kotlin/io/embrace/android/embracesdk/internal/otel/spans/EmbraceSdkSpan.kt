@@ -75,6 +75,12 @@ interface EmbraceSdkSpan : EmbraceSpan {
     fun addSystemAttribute(key: String, value: Any)
 
     /**
+     * Add an attribute the SDK's own instrumentation sets, cut to the internal key and value limits. It counts toward
+     * the SDK's attribute limit rather than the app's.
+     */
+    fun addSdkAttribute(key: String, value: Any)
+
+    /**
      * Remove the system attribute with the given key name
      */
     fun removeSystemAttribute(key: String)

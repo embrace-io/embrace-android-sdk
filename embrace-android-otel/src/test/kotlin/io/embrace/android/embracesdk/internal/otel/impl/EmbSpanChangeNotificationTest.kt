@@ -167,7 +167,7 @@ internal class EmbSpanChangeNotificationTest(
     }
 
     @Test
-    fun `spans created through the tracer notify on start and on each attribute set`() {
+    fun `spans created through the tracer notify once with the creation attributes already set`() {
         val spanService = SpanServiceImpl(
             spanRepository = spanRepository,
             dataValidator = dataValidator,
@@ -185,9 +185,9 @@ internal class EmbSpanChangeNotificationTest(
                 setStringAttribute("second", "2")
             }
 
-        // one for the start, then one per attribute written in the creation block
-        assertEquals(3, observed.size)
-        assertEquals(1, observed.distinct().size)
+        val attributes = observed.single().attributes()
+        assertEquals("1", attributes["first"])
+        assertEquals("2", attributes["second"])
     }
 
     @Test

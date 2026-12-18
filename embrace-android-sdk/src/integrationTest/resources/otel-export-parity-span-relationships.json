@@ -109,17 +109,17 @@
     "totalRecordedLinks": "3",
     "links": [
       {
+        "spanName": "aaa-parent-span",
+        "attributes": {
+          "link-flag": true
+        }
+      },
+      {
         "spanName": "<not exported>",
         "attributes": {
           "emb.link_type": "END_SESSION_PART",
           "emb.session_part_id": "__EMBRACE_TEST_IGNORE__",
           "emb.user_session_id": "__EMBRACE_TEST_IGNORE__"
-        }
-      },
-      {
-        "spanName": "aaa-parent-span",
-        "attributes": {
-          "link-flag": true
         }
       },
       {

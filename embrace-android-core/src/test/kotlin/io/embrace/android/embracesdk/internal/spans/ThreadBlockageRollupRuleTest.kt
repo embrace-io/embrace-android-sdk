@@ -71,6 +71,14 @@ internal class ThreadBlockageRollupRuleTest {
     }
 
     @Test
+    fun `a longer blockage that is already stripped does not displace another`() {
+        val stripped = blockage(0, 100).cleared()
+        val full = List(5) { blockage(it + 1, 20) }
+        val payload = SessionPartPayload(spans = full + stripped)
+        assertSame(payload, rollup.rollup(payload, complete = true))
+    }
+
+    @Test
     fun `payload within the limit is unchanged`() {
         val payload = SessionPartPayload(
             spans = List(4) { blockage(it, 10) },
@@ -81,10 +89,14 @@ internal class ThreadBlockageRollupRuleTest {
 
     @Test
     fun `rolling up any subset first gives the same result as rolling up everything once`() {
-        // includes equal durations and unfinished blockages
+        // includes equal durations, unfinished blockages and a long one that is already stripped
         val spans = listOf<Long>(30, 80, 30, 50, 80, 20, 30, 50, 10, 60).mapIndexed { index, duration ->
             val span = blockage(index, duration)
-            if (index % 4 == 0) span.copy(endTimeNanos = null) else span
+            when {
+                index % 4 == 0 -> span.copy(endTimeNanos = null)
+                index == 1 -> span.cleared()
+                else -> span
+            }
         }
         val expected = rollup.rollup(spans)
         assertEquals(MAX_INTERVALS, expected.idsWithSamples().size)

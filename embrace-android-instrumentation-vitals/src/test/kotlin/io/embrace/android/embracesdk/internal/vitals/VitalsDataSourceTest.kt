@@ -26,6 +26,7 @@ import io.embrace.android.embracesdk.internal.arch.screen.ScreenSource
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStart
 import io.embrace.android.embracesdk.internal.arch.screen.ScreenStop
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
+import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
 import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentStart
 import io.embrace.android.embracesdk.internal.config.resolved.AutoDataCaptureConfig
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
@@ -35,9 +36,7 @@ import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.semconv.EmbFocalMomentAttributes
 import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
-import io.embrace.android.embracesdk.semconv.EmbInteractionResponsivenessAttributes
 import io.embrace.android.embracesdk.semconv.EmbScreenVitalsAttributes
-import io.embrace.android.embracesdk.semconv.EmbSmoothnessAttributes
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -87,13 +86,13 @@ internal class VitalsDataSourceTest {
     }
 
     /**
-     * Emits [count] spans through the data source's limit strategy — the same path the smoothness and
-     * screen-load results take.
+     * Emits [count] spans through the data source's limit strategy — the same path the focal moment and
+     * screen-load spans take.
      */
     private fun VitalsDataSource.emit(count: Int) {
         repeat(count) {
             captureTelemetry {
-                recordCompletedSpan(name = "smoothness", startTimeMs = 0L, endTimeMs = 1L)
+                recordCompletedSpan(name = "vitals-test-span", startTimeMs = 0L, endTimeMs = 1L)
             }
         }
     }
@@ -272,7 +271,7 @@ internal class VitalsDataSourceTest {
     }
 
     @Test
-    fun `a frame reaches the focal moment tracker before smoothness, so a frame after a settled moment isn't counted in it`() {
+    fun `a janky tap records one focal moment span, and a frame after its settle isn't counted in it`() {
         val (dataSource, args) = createDataSource(spanLimit = 10)
         val activity = dataSource.startScreen()
 
@@ -288,34 +287,34 @@ internal class VitalsDataSourceTest {
         dataSource.idleVitalsThread()
         mainLooper.idle()
         dataSource.idleVitalsThread()
-        assertTrue(args.smoothnessSpans().isEmpty())
+        assertTrue(args.destination.completedSpans().isEmpty())
 
-        // a frame after the idle gap ends the settled moment before smoothness sees it, so it isn't counted
+        // a frame after the idle gap ends the settled moment before the collector counts it, so it isn't in the moment
         dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos())
 
-        val span = args.smoothnessSpans().single()
-        assertEquals("1", span.attributes[EmbSmoothnessAttributes.SMOOTHNESS_FRAME_COUNT])
-        assertEquals("settled", span.attributes[EmbSmoothnessAttributes.SMOOTHNESS_OUTCOME])
-
-        // the janky tap is also recorded as one focal moment span, carrying its vitals
-        val moment = args.focalMomentSpans().single()
+        // the only span recorded, carrying the moment's vitals
+        val moment = args.destination.completedSpans().single()
+        assertEquals("focal-moment", moment.name)
         assertEquals(EmbType.Performance.FocalMoment, moment.type)
         assertTrue(moment.private)
         assertEquals("interaction", moment.attributes[EmbFocalMomentAttributes.FOCAL_MOMENT_TYPE])
         assertEquals("settled", moment.attributes[EmbFocalMomentAttributes.FOCAL_MOMENT_OUTCOME])
         assertEquals("13", moment.attributes[EmbFocalMomentAttributes.SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES])
-        assertTrue(moment.attributes.containsKey(EmbFocalMomentAttributes.SMOOTHNESS_DROPPED_FRAMES))
-        assertTrue(moment.attributes.containsKey(EmbFocalMomentAttributes.SMOOTHNESS_EXPECTED_FRAMES))
         assertTrue(moment.attributes.containsKey(EmbFocalMomentAttributes.SMOOTHNESS_NORMALIZED_DROPPED_FRAMES))
+        val expected = checkNotNull(moment.attributes[EmbFocalMomentAttributes.SMOOTHNESS_EXPECTED_FRAMES]).toLong()
+        val dropped = checkNotNull(moment.attributes[EmbFocalMomentAttributes.SMOOTHNESS_DROPPED_FRAMES]).toLong()
+        assertEquals("one frame rendered in it: the janky one", 1L, expected - dropped)
         dataSource.onDataCaptureDisabled()
     }
 
     @Test
-    fun `a blocked touch emits an interaction-responsiveness span when enabled`() {
+    fun `a blocked touch records one focal moment span with its block and dispatch delay, from the touch-down`() {
         val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
         val activity = dataSource.startScreen()
         val starts = mutableListOf<FocalMomentStart>()
         args.eventBus.addHandler(FocalMomentStart.KEY, EventHandler<FocalMomentStart> { starts.add(it) })
+        val ends = mutableListOf<FocalMomentEnd>()
+        args.eventBus.addHandler(FocalMomentEnd.KEY, EventHandler<FocalMomentEnd> { ends.add(it) })
 
         val downTime = SystemClock.uptimeMillis()
         ShadowSystemClock.advanceBy(Duration.ofMillis(30)) // dispatched 30ms after it occurred
@@ -334,36 +333,27 @@ internal class VitalsDataSourceTest {
         dataSource.idleVitalsThread() // the block is reported, and the late main-thread check keeps the moment open
         dataSource.stopScreen(activity, args.eventBus)
 
-        val span = args.responsivenessSpans().single()
-        assertEquals(EmbType.Performance.InteractionResponsiveness, span.type)
-        assertTrue(span.private)
-        assertEquals("interrupted", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_OUTCOME])
-        assertEquals("30", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS])
-        assertEquals("1", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
-        // late by the block less the probe's pace
-        assertEquals("234", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
-        assertEquals("234", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
-        assertEquals("50", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_THRESHOLD_MS])
-        assertEquals("16", span.attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_PROBE_INTERVAL_MS])
-        val smoothness = args.smoothnessSpans().single() // the block marked the whole moment, so smoothness reports it too
-        // its frame was on time, so it has no worst group or stuck run
-        assertFalse(smoothness.attributes.containsKey(EmbSmoothnessAttributes.SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES))
-        assertFalse(smoothness.attributes.containsKey(EmbSmoothnessAttributes.SMOOTHNESS_LONGEST_STUCK_MS))
-
-        // the focal moment span carries the same block and dispatch delay vitals
-        val moment = args.focalMomentSpans().single()
+        // the only span recorded, though both captures were on
+        val moment = args.destination.completedSpans().single()
+        assertEquals("focal-moment", moment.name)
+        assertTrue(moment.private)
         assertEquals("interrupted", moment.attributes[EmbFocalMomentAttributes.FOCAL_MOMENT_OUTCOME])
         assertEquals("30", moment.attributes[EmbFocalMomentAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS])
         assertEquals("1", moment.attributes[EmbFocalMomentAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
+        // late by the block less the probe's pace
         assertEquals("234", moment.attributes[EmbFocalMomentAttributes.INTERACTION_RESPONSIVENESS_LONGEST_BLOCK_MS])
         assertEquals("234", moment.attributes[EmbFocalMomentAttributes.INTERACTION_RESPONSIVENESS_TOTAL_BLOCKED_MS])
-        assertFalse("no frame was janky", moment.attributes.containsKey(EmbFocalMomentAttributes.SMOOTHNESS_DROPPED_FRAMES))
+        // its frame was on time, so it has no jank, worst group or stuck run
+        assertFalse(moment.attributes.containsKey(EmbFocalMomentAttributes.SMOOTHNESS_DROPPED_FRAMES))
+        assertFalse(moment.attributes.containsKey(EmbFocalMomentAttributes.SMOOTHNESS_WORST_WINDOW_DROPPED_FRAMES))
+        assertFalse(moment.attributes.containsKey(EmbFocalMomentAttributes.SMOOTHNESS_LONGEST_STUCK_MS))
         // it starts at the touch-down's OS event, 30ms before the moment opened, and ends with the moment
         val start = starts.single()
         val openedMs = start.openedUptimeNanos / 1_000_000L
         assertEquals(downTime, start.inputEventUptimeMs)
         assertEquals(start.openedEpochMs - (openedMs - downTime), moment.startTimeMs)
-        assertEquals("ends with the moment, as the responsiveness span does", span.endTimeMs, moment.endTimeMs)
+        val end = ends.single()
+        assertEquals("ends with the moment", end.startEpochMs + (end.endUptimeNanos - end.startUptimeNanos) / 1_000_000L, moment.endTimeMs)
     }
 
     @Test
@@ -410,7 +400,7 @@ internal class VitalsDataSourceTest {
     }
 
     @Test
-    fun `a clean moment emits neither span`() {
+    fun `a clean moment records no span`() {
         val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
         val activity = dataSource.startScreen()
 
@@ -420,13 +410,11 @@ internal class VitalsDataSourceTest {
         dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos())
         dataSource.stopScreen(activity, args.eventBus)
 
-        assertTrue(args.smoothnessSpans().isEmpty())
-        assertTrue(args.responsivenessSpans().isEmpty())
-        assertTrue(args.focalMomentSpans().isEmpty())
+        assertTrue(args.destination.completedSpans().isEmpty())
     }
 
     @Test
-    fun `a moment opened by a move emits a span without a dispatch delay`() {
+    fun `a moment opened by a move records its span without a dispatch delay`() {
         val (dataSource, args) = createDataSource(spanLimit = 10, responsivenessEnabled = true)
         val activity = dataSource.startScreen()
 
@@ -436,9 +424,9 @@ internal class VitalsDataSourceTest {
         dataSource.renderFrameOnVitalsThread(activity.get(), vsyncNanos = nowNanos(), totalNanos = JANKY_FRAME_NANOS)
         dataSource.stopScreen(activity, args.eventBus)
 
-        val attributes = args.responsivenessSpans().single().attributes
-        assertFalse(attributes.containsKey(EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS))
-        assertEquals("0", attributes[EmbInteractionResponsivenessAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT])
+        val attributes = args.focalMomentSpans().single().attributes
+        assertFalse(attributes.containsKey(EmbFocalMomentAttributes.INTERACTION_RESPONSIVENESS_DISPATCH_DELAY_MS))
+        assertFalse("no blocks, so it's left off", attributes.containsKey(EmbFocalMomentAttributes.INTERACTION_RESPONSIVENESS_BLOCK_COUNT))
     }
 
     @Test
@@ -451,7 +439,7 @@ internal class VitalsDataSourceTest {
         dataSource.idleVitalsThread()
         eventBus.emit(ScreenStop.KEY, ScreenStop(ScreenSource.Navigation, 1, 0L, ScreenStop.Reason.Navigated, screenTag = null))
         dataSource.idleVitalsThread()
-        assertEquals(1, args.responsivenessSpans().size)
+        assertEquals(1, args.focalMomentSpans().size)
 
         dataSource.onDataCaptureDisabled()
         // the focal moment tracker's and the screen vitals writer's
@@ -460,22 +448,22 @@ internal class VitalsDataSourceTest {
     }
 
     @Test
-    fun `with interaction responsiveness disabled a touch neither probes the main thread nor emits a span`() {
+    fun `with interaction responsiveness disabled a slow touch neither probes the main thread nor marks its moment`() {
         val (dataSource, args) = createDataSource(spanLimit = 10)
         val activity = dataSource.startScreen()
         val nextBeforeTouch = mainLooper.nextScheduledTaskTime
 
-        activity.get().touch(MotionEvent.ACTION_DOWN)
+        activity.get().touch(MotionEvent.ACTION_DOWN, eventTime = SystemClock.uptimeMillis() - REPORT_MS) // slow enough to report if on
         dataSource.idleVitalsThread()
         mainLooper.idle()
         assertEquals("the touch scheduled no probe message", nextBeforeTouch, mainLooper.nextScheduledTaskTime)
 
         dataSource.stopScreen(activity, args.eventBus)
-        assertTrue(args.responsivenessSpans().isEmpty())
+        assertTrue(args.focalMomentSpans().isEmpty())
     }
 
     @Test
-    fun `interaction-responsiveness spans share the vitals span limit`() {
+    fun `focal moment spans share the vitals span limit`() {
         val (dataSource, args) = createDataSource(spanLimit = 1, responsivenessEnabled = true)
         dataSource.emit(1)
         val activity = dataSource.startScreen()
@@ -485,8 +473,7 @@ internal class VitalsDataSourceTest {
         dataSource.stopScreen(activity, args.eventBus)
 
         assertEquals(1, args.destination.completedSpans().size)
-        assertTrue("dropped at the shared limit", args.responsivenessSpans().isEmpty())
-        assertTrue("the focal moment span too", args.focalMomentSpans().isEmpty())
+        assertTrue("dropped at the shared limit", args.focalMomentSpans().isEmpty())
     }
 
     @Test
@@ -573,12 +560,6 @@ internal class VitalsDataSourceTest {
     private fun nowNanos() = SystemClock.uptimeMillis() * 1_000_000L
 
     private val Int.ms: Long get() = this * 1_000_000L
-
-    private fun FakeInstrumentationArgs.smoothnessSpans(): List<FakeSpanToken> =
-        destination.completedSpans().filter { it.name == "smoothness" }
-
-    private fun FakeInstrumentationArgs.responsivenessSpans(): List<FakeSpanToken> =
-        destination.completedSpans().filter { it.name == "interaction-responsiveness" }
 
     private fun FakeInstrumentationArgs.focalMomentSpans(): List<FakeSpanToken> =
         destination.completedSpans().filter { it.name == "focal-moment" }

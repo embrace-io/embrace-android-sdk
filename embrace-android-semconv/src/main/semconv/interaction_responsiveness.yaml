@@ -1,25 +1,6 @@
 file_format: definition/2
 
-attribute_groups:
-  - id: emb.interaction_responsiveness
-    visibility: public
-    stability: development
-    brief: "Embrace interaction responsiveness vital attributes (experimental)"
-    attributes:
-      - ref: interaction_responsiveness.outcome
-      - ref: interaction_responsiveness.dispatch_delay_ms
-      - ref: interaction_responsiveness.longest_block_ms
-      - ref: interaction_responsiveness.total_blocked_ms
-      - ref: interaction_responsiveness.block_count
-      - ref: interaction_responsiveness.block_threshold_ms
-      - ref: interaction_responsiveness.probe_interval_ms
-
 attributes:
-  - key: interaction_responsiveness.outcome
-    type: string
-    brief: "How the focal moment ended."
-    stability: development
-    examples: ["settled", "interrupted", "timeout"]
   - key: interaction_responsiveness.dispatch_delay_ms
     type: int
     brief: "The longest wait between a touch-down that opened a focal moment and the app processing it, over the interval, such as a focal moment or a screen, in milliseconds. Absent when no touch-down opened a focal moment in the interval."
@@ -40,13 +21,3 @@ attributes:
     brief: "Number of main-thread blocks observed during the interval, such as a focal moment or a screen's focal moments."
     stability: development
     examples: [0, 3]
-  - key: interaction_responsiveness.block_threshold_ms
-    type: int
-    brief: "The minimum main-thread probe lateness that was applied before a delay counted as a block, in milliseconds."
-    stability: development
-    examples: [50, 100]
-  - key: interaction_responsiveness.probe_interval_ms
-    type: int
-    brief: "The interval at which the main-thread probe was scheduled, in milliseconds."
-    stability: development
-    examples: [16]

@@ -9,16 +9,6 @@ import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentEnd
 internal interface FocalMomentTracker {
 
     /**
-     * How long a focal moment must be quiet (no redraw, no touch) before it settles.
-     */
-    val idleThresholdMs: Long
-
-    /**
-     * How long a focal moment must be quiet before it settles while a touch is held down (press and hold).
-     */
-    val heldIdleThresholdMs: Long
-
-    /**
      * Marks the open focal moment as worth reporting, so it ends with [FocalMomentEnd.reported] set. Any vital may mark it, and
      * marking it again is a no-op. With no moment open it does nothing, so it never marks the next one. This should be called
      * as soon as a vital crosses its reporting threshold.
@@ -38,6 +28,9 @@ internal interface FocalMomentTracker {
     fun backdateTo(startNanos: Long)
 
     companion object {
+        /**
+         * How long a focal moment must be quiet (no redraw, no touch) before it settles.
+         */
         const val DEFAULT_IDLE_THRESHOLD_MS = 100L
 
         /**

@@ -20,7 +20,6 @@ import io.embrace.android.embracesdk.internal.injection.SdkOverrides
 import io.embrace.android.embracesdk.internal.instance.SdkState
 import io.embrace.android.embracesdk.internal.instance.SdkStateHolder
 import io.embrace.android.embracesdk.internal.instance.createSdkStateHolder
-import io.embrace.android.embracesdk.internal.session.lifecycle.ActivityProcessLifecycleTracker
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
@@ -57,8 +56,8 @@ import java.io.File
  * time to pass. `SharedPreferences` are held in memory by [InMemorySharedPreferences] rather than written to disk.
  *
  * 2) Essential services: these use a [FakeConfigService] to allow the appropriate feature flags be set to suit
- * the test case. The network connectivity service is replaced via [SdkOverrides], the lifecycle tracker is chosen by
- * [LifecycleTrackerMode], and everything else is real.
+ * the test case. The lifecycle tracker and network connectivity service are replaced via [SdkOverrides], and
+ * everything else is otherwise real
  *
  * 3) Delivery: payloads are sent to a fake of Embrace's server backend on a local [MockWebServer] and recorded by a
  * [DeliveryTracer], so that payloads normally sent to the backend can be inspected to verify the correctness of the
@@ -102,11 +101,6 @@ internal class SdkIntegrationTestRule(
      * The persistence mode to run against, or null to leave it to each test's remote config.
      */
     val persistenceMode: PersistenceMode? = null,
-
-    /**
-     * The process lifecycle tracker to run against.
-     */
-    val lifecycleTrackerMode: LifecycleTrackerMode = LifecycleTrackerMode.ACTIVITY,
     private val embraceSetupInterfaceSupplier: Provider<EmbraceSetupInterface> = { EmbraceSetupInterface() },
 ) : ExternalResource() {
 
@@ -167,7 +161,6 @@ internal class SdkIntegrationTestRule(
         val persistedConfig = persistenceMode.applyTo(otelSdkMode.applyTo(persistedRemoteConfig))
         val serverConfig = persistenceMode.applyTo(otelSdkMode.applyTo(serverResponseConfig))
         setup = embraceSetupInterfaceSupplier()
-        setup.lifecycleTrackerMode = lifecycleTrackerMode
         val deliveryTracer = DeliveryTracer()
         val deliveryDecoder = SdkDeliveryDecoder(deliveryTracer)
         val remoteConfig = RemoteConfigEndpoint(
@@ -240,11 +233,6 @@ internal class SdkIntegrationTestRule(
                         "SDK did not select the $otelSdkMode opentelemetry-kotlin implementation.",
                         otelSdkMode.useKotlinSdk,
                         services.otelSdkWrapper.useKotlinSdk,
-                    )
-                    assertEquals(
-                        "SDK did not select the $lifecycleTrackerMode lifecycle tracker.",
-                        lifecycleTrackerMode == LifecycleTrackerMode.ACTIVITY,
-                        services.lifecycleTracker is ActivityProcessLifecycleTracker,
                     )
                     persistenceMode?.let { mode ->
                         assertEquals(

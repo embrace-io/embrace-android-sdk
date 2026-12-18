@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import androidx.lifecycle.testing.TestLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.LastRunEndState
 import io.embrace.android.embracesdk.PropertyScope
@@ -29,7 +30,6 @@ import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.NoopEmbraceInternalInterface
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
-import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.instance.SdkState
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
@@ -40,7 +40,6 @@ import io.embrace.android.embracesdk.internal.toStringMap
 import io.embrace.android.embracesdk.internal.utils.event.EventKey
 import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.network.http.HttpRequestInfoModifier
-import io.embrace.android.embracesdk.testframework.LifecycleTrackerMode
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
@@ -333,6 +332,7 @@ internal class SdkStateIntegrationTest(
 
     @Test
     fun `NOT_STARTED to FAILED - a start that throws partway is torn down without deleting data`() {
+        lateinit var lifecycleOwner: TestLifecycleOwner
         val orphan = File(testSdkStorage(context).root.toFile(), "orphan")
         testRule.runTest(
             expectSdkToStart = false,
@@ -342,17 +342,14 @@ internal class SdkStateIntegrationTest(
                 createSentinelFiles()
                 orphan.writeOld()
                 startFailure = IllegalStateException("start failure")
+                lifecycleOwner = fakeLifecycleOwner
             },
             testCaseAction = {
                 assertEquals(SdkState.Failed, sdkState)
                 assertFalse(embrace.isStarted)
                 assertInternalApiIsNoop()
+                assertEquals(0, lifecycleOwner.observerCount)
                 recordSession {
-                    when (testRule.lifecycleTrackerMode) {
-                        LifecycleTrackerMode.ACTIVITY ->
-                            assertEquals(ProcessState.Background, testRule.services.lifecycleTracker.getProcessState())
-                        LifecycleTrackerMode.ANDROIDX -> assertEquals(0, testRule.setup.fakeLifecycleOwner.observerCount)
-                    }
                     embrace.logMessage(LOG_1)
                 }
             },

@@ -129,10 +129,6 @@ fun resolveAutoDataCapture(
         smoothnessCaptureEnabled = { rolloutEnabled(remote?.pctSmoothnessEnabled, bucket) },
         screenLoadCaptureEnabled = { rolloutEnabled(remote?.pctScreenLoadEnabled, bucket) },
         interactionResponsivenessCaptureEnabled = { rolloutEnabled(remote?.pctInteractionResponsivenessEnabled, bucket) },
-        activityProcessLifecycleTrackerEnabled = {
-            rolloutEnabled(remote?.pctActivityProcessLifecycleTrackerEnabled, bucket)
-                ?: features.isActivityProcessLifecycleTrackerEnabled()
-        },
         activityLeakDetectionEnabled = { rolloutEnabled(remote?.pctActivityLeakDetectionEnabled, bucket) },
         fragmentLeakDetectionEnabled = { rolloutEnabled(remote?.pctFragmentLeakDetectionEnabled, bucket) },
         webViewLeakDetectionEnabled = { rolloutEnabled(remote?.pctWebViewLeakDetectionEnabled, bucket) },

@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.session.persistence
 
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
@@ -61,6 +62,20 @@ class SpanSnapshotsWriter(
                 false
             }
         }
+
+    /**
+     * Applies [rollup] to the latest state of each span in the file. This is for a session part that has ended, once every
+     * write for it has run, so it works from the file: the live spans may have changed since.
+     */
+    fun rollUp(rollup: SpanRollup): Unit = SystemTrace.trace("mf-roll-up-span-snapshots") {
+        errorHandler.guardSdkCode(SdkErrorType.SpanSnapshotsWriteFail) {
+            discardFile()
+            val partDir = target.directory?.let { target.partDir(it, ::trackFailure) } ?: return@guardSdkCode
+            rollUpSpanFile(partDir, SPAN_SNAPSHOTS_FILE_NAME, maxBytes, target.counters, rollup) { source ->
+                readSpanSnapshots(source, maxBytes, maxRecordBytes, maxRecords = maxRecords)
+            }
+        }
+    }
 
     fun close() {
         discardFile()

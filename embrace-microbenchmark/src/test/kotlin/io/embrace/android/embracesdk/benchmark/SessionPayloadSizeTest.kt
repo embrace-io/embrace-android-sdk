@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.benchmark.SessionPayloadSizeTest.Persistenc
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.serialization.EmbraceSerializer
 import io.embrace.android.embracesdk.internal.session.persistence.CompletedSpansWriter
@@ -93,7 +94,7 @@ internal class SessionPayloadSizeTest(
         ).write()
         SpanSnapshotsWriter(target, errorHandler).write(fixture.spanSnapshots)
         // the session span is logged as a completed span once it ends
-        with(CompletedSpansWriter(target, errorHandler)) {
+        with(CompletedSpansWriter(target, errorHandler, SpanRollup(emptyList(), errorHandler))) {
             write(fixture.completedSpans + fixture.sessionSpan)
             close()
         }

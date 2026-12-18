@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.session.persistence
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeSectionRecorder
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.utils.SystemTrace
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,7 +46,7 @@ internal class SessionPartWriteCountersTest {
 
         val errorHandler = FakeErrorHandler(throwOnSdkError = false)
         target = SessionPartWriteTarget(lazy { sessionsDir }, FakeClock()) { partDirectory }
-        completedSpansWriter = CompletedSpansWriter(target, errorHandler)
+        completedSpansWriter = CompletedSpansWriter(target, errorHandler, SpanRollup(emptyList(), errorHandler))
         spanSnapshotsWriter = SpanSnapshotsWriter(target, errorHandler)
     }
 

@@ -164,6 +164,7 @@ fun createSessionOrchestrator(
             currentSessionPartSpan,
             spanRepository::getActiveEmbraceSpans,
             telemetryService,
+            createSpanRollup(configService, errorHandler),
             reader.directoryStore,
             reader.writeTracker,
             onWritesComplete = {

@@ -211,6 +211,56 @@ internal class OTelExportTest(
     }
 
     @Test
+    fun `the app's log processors see each log with Embrace's limits applied, as a record and as data`() {
+        val message = "limited-log"
+        val properties = mapOf("long" to "v".repeat(2000)) + (0 until 100).associate { "prop$it" to "value" }
+        val seen = mutableListOf<Map<String, Any>>()
+        var cut: Any? = null
+        // the first processor overwrites an attribute Embrace cut, which the processors after it see
+        val scrubbing = FakeLogRecordProcessor { log ->
+            if (log.body?.toString() == message) {
+                cut = log.attributes["long"]
+                log.setStringAttribute("long", "scrubbed")
+            }
+        }
+        val capturing = FakeLogRecordProcessor { log ->
+            if (log.body?.toString() == message) {
+                seen.add(log.attributes)
+                seen.add(log.toLogRecordData().attributes)
+            }
+        }
+        val java = FakeOtelJavaLogRecordProcessor { log ->
+            val data = log.toLogRecordData()
+            if (data.bodyValue?.asString() == message) {
+                seen.add(data.attributes.asMap().entries.associate { it.key.key to it.value })
+            }
+        }
+
+        testRule.runTest(
+            sdkConfig = {
+                otel {
+                    addLogRecordProcessor(scrubbing)
+                    addLogRecordProcessor(capturing)
+                    addJavaLogRecordProcessor(java)
+                }
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.logMessage(message, Severity.Info, properties)
+                }
+            },
+            assertAction = {
+                assertEquals("v".repeat(1021) + "...", cut)
+                assertEquals(3, seen.size)
+                seen.forEach { attributes ->
+                    assertEquals(99, attributes.keys.count { it.startsWith("prop") })
+                    assertEquals("scrubbed", attributes["long"])
+                }
+            }
+        )
+    }
+
+    @Test
     fun `private telemetry is not passed to user-supplied processors or exporters`() {
         val spanProcessor = FakeSpanProcessor()
         val logProcessor = FakeLogRecordProcessor()

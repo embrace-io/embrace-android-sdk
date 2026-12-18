@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.internal.otel.export.ExternalExportDispatch
 import io.embrace.android.embracesdk.internal.otel.logs.AppAttributeKeysHandoff
 import io.embrace.android.embracesdk.internal.otel.logs.DefaultLogRecordExporter
 import io.embrace.android.embracesdk.internal.otel.logs.EmbraceLogRecordProcessor
+import io.embrace.android.embracesdk.internal.otel.logs.LimitedLogRecordHandoff
 import io.embrace.android.embracesdk.internal.otel.logs.LogAttributeLimiter
 import io.embrace.android.embracesdk.internal.otel.logs.LogSink
 import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilteringLogRecordExporter
@@ -145,6 +146,16 @@ class OtelSdkConfig(
      */
     val appAttributeKeys: AppAttributeKeysHandoff = AppAttributeKeysHandoff()
 
+    // read once: processors may still be added from another thread until the SDK starts
+    private val appLogRecordProcessors: List<LogRecordProcessor> by lazy {
+        externalConfig.getLogRecordProcessors().toList()
+    }
+
+    // with no processor of the app's to show it to, no record needs a view
+    private val limitedLogRecords: LimitedLogRecordHandoff? by lazy {
+        if (appLogRecordProcessors.isEmpty()) null else LimitedLogRecordHandoff()
+    }
+
     val logRecordProcessor: LogRecordProcessor by lazy {
         EmbraceLogRecordProcessor(
             uuidSource = uuidSource,
@@ -155,6 +166,7 @@ class OtelSdkConfig(
             sdkLoggerName = sdkName,
             bypassLimits = bypassLimits,
             errorHandler = errorHandler,
+            limitedRecords = limitedLogRecords,
         )
     }
 
@@ -163,6 +175,19 @@ class OtelSdkConfig(
     }
 
     val externalLogRecordProcessors: List<LogRecordProcessor> by lazy {
-        externalConfig.getLogRecordProcessors().map { PrivateTelemetryFilteringLogRecordProcessor(it, exportCheck) }
+        val processors = appLogRecordProcessors
+        val handoff = limitedLogRecords
+        if (handoff == null) {
+            emptyList()
+        } else {
+            processors.mapIndexed { index, processor ->
+                PrivateTelemetryFilteringLogRecordProcessor(
+                    delegate = processor,
+                    limitedRecords = handoff,
+                    releasesView = index == processors.lastIndex,
+                    exportCheck = exportCheck,
+                )
+            }
+        }
     }
 }

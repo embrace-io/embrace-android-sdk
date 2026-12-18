@@ -13,7 +13,12 @@ internal class PrivateTelemetryFilteringLogRecordProcessorTest {
     @Test
     fun `only non-private logs are forwarded`() {
         val delegate = FakeLogRecordProcessor()
-        val processor = PrivateTelemetryFilteringLogRecordProcessor(delegate) { true }
+        val processor = PrivateTelemetryFilteringLogRecordProcessor(
+            delegate = delegate,
+            limitedRecords = LimitedLogRecordHandoff(),
+            releasesView = true,
+            exportCheck = { true },
+        )
         listOf(
             FakeReadWriteLogRecord(body = "public"),
             FakeReadWriteLogRecord(body = "private").apply { setStringAttribute(PrivateSpan.key, PrivateSpan.value) },
@@ -24,7 +29,12 @@ internal class PrivateTelemetryFilteringLogRecordProcessorTest {
     @Test
     fun `nothing is forwarded when the export check fails`() {
         val delegate = FakeLogRecordProcessor()
-        val processor = PrivateTelemetryFilteringLogRecordProcessor(delegate) { false }
+        val processor = PrivateTelemetryFilteringLogRecordProcessor(
+            delegate = delegate,
+            limitedRecords = LimitedLogRecordHandoff(),
+            releasesView = true,
+            exportCheck = { false },
+        )
         processor.onEmit(FakeReadWriteLogRecord(body = "public"), Context.current())
         assertTrue(delegate.processedLogBodies.isEmpty())
     }

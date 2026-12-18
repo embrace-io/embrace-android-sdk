@@ -97,7 +97,7 @@ internal class RemoteConfigStoreImpl(
             configFile.outputStream().buffered().use { stream ->
                 serializer.toJson(response.cfg, RemoteConfig.serializer().nullable, stream)
             }
-            response.etag?.let(etagFile::writeText)
+            response.etag?.let(etagFile::writeText) ?: deleteQuietly(etagFile)
         } catch (exc: Throwable) {
             trackUnlessIo(exc)
             // paranoia: purge the cache

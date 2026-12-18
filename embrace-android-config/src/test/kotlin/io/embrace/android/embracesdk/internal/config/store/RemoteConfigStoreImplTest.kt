@@ -57,9 +57,13 @@ internal class RemoteConfigStoreImplTest {
 
     @Test
     fun `config without an etag loads from the json path`() {
+        store.saveResponse(ConfigHttpResponse(RemoteConfig(25), "etag"))
+        assertTrue(etagFile().exists())
+
         val config = RemoteConfig(50)
         store.saveResponse(ConfigHttpResponse(config, null))
         assertFalse(etagFile().exists())
+        assertNull(checkNotNull(store.loadResponse()).etag)
 
         // force the slow path: a missing binary cache is a clean miss that falls back to json.
         cachedConfigFile().delete()

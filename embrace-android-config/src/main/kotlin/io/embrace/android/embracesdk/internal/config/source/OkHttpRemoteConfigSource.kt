@@ -115,8 +115,9 @@ class OkHttpRemoteConfigSource internal constructor(
             errorHandler.trackSdkError(SdkErrorType.RemoteConfigParseFail, exc)
             return null
         }
-        // only keep the ETag once the body is read, otherwise later fetches get a 304 for a config we never stored
-        updateEtag(response)
+        // only keep the ETag once the body is read, otherwise later fetches get a 304 for a config we never stored.
+        // It must always describe the last config that was read, so a missing one clears it
+        etag = response.header("etag")?.takeIf(::isValidEtag)
         ConfigHttpResponse(cfg, etag)
     }
 

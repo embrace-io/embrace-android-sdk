@@ -1,0 +1,31 @@
+file_format: definition/2
+
+attribute_groups:
+  - id: emb.focal_moment
+    visibility: public
+    stability: development
+    brief: "Embrace focal moment span attributes: how a reported focal moment ended, and its vitals (experimental)"
+    attributes:
+      - ref: focal_moment.type
+      - ref: focal_moment.outcome
+      - ref: smoothness.dropped_frames
+      - ref: smoothness.expected_frames
+      - ref: smoothness.normalized_dropped_frames
+      - ref: smoothness.worst_window_dropped_frames
+      - ref: smoothness.longest_stuck_ms
+      - ref: interaction_responsiveness.total_blocked_ms
+      - ref: interaction_responsiveness.block_count
+      - ref: interaction_responsiveness.longest_block_ms
+      - ref: interaction_responsiveness.dispatch_delay_ms
+
+attributes:
+  - key: focal_moment.type
+    type: string
+    brief: "What opened the focal moment."
+    stability: development
+    examples: ["interaction"]
+  - key: focal_moment.outcome
+    type: string
+    brief: "How the focal moment ended."
+    stability: development
+    examples: ["settled", "interrupted", "timeout"]

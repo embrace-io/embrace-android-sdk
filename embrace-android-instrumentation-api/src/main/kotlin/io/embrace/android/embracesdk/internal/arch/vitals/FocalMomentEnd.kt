@@ -5,7 +5,7 @@ import io.embrace.android.embracesdk.internal.utils.event.EventKey
 /**
  * A focal moment has ended.
  */
-data class FocalMomentEnd(
+class FocalMomentEnd(
 
     /**
      * The kind of focal moment.
@@ -38,6 +38,25 @@ data class FocalMomentEnd(
      */
     val reported: Boolean,
 ) {
+
+    // Not a data class: a copy would drop the written attributes, and equality would ignore them. Written and read only on the
+    // Vitals thread, and allocated on the first write, so a moment nothing writes on allocates nothing.
+    private var momentAttributes: LinkedHashMap<String, Any>? = null
+
+    /**
+     * Sets an attribute summarizing the focal moment, replacing any value already written for [key]. Only call this while handling
+     * the event. The value keeps its type when it is recorded.
+     */
+    fun setAttribute(key: String, value: Any) {
+        val attributes = momentAttributes ?: LinkedHashMap<String, Any>().also { momentAttributes = it }
+        attributes[key] = value
+    }
+
+    /**
+     * The attributes written with [setAttribute], complete once every handler has run.
+     */
+    fun writtenAttributes(): Map<String, Any> = momentAttributes ?: emptyMap()
+
     companion object {
         /**
          * The channel every focal moment end is emitted on. Handlers are invoked synchronously on the Vitals thread.

@@ -379,6 +379,47 @@ internal class SpanSnapshotsWriterTest {
     }
 
     @Test
+    fun `small changes to a large set of live spans do not roll the file up`() {
+        val large = largeLiveSpans()
+        assertTrue(write(span = large))
+        assertTrue(snapshotsFile().length() > ROLLUP_THRESHOLD_BYTES)
+
+        repeat(10) { index ->
+            val changed = first.copy(name = "change $index")
+            assertTrue(writer.append(listOf(changed)) { error("rolled up after a small change") })
+        }
+        assertEquals(large.size + 10, loggedRecords().size)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `a large set of live spans is rolled up again once the file has grown enough`() {
+        val large = largeLiveSpans()
+        assertTrue(write(span = large))
+
+        assertTrue(append(large.take(1), live = large))
+        assertEquals(large.size + 1, loggedRecords().size)
+        assertTrue(append(large.take(1), live = large))
+        assertEquals(large.map(Span::toProto), loggedRecords())
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `superseded records are removed once the file passes the rollup threshold`() {
+        val changing = largeLiveSpans().first()
+        assertTrue(write(span = listOf(changing)))
+        repeat(8) {
+            assertTrue(append(listOf(changing)))
+        }
+        assertEquals(9, loggedRecords().size)
+
+        val updated = changing.copy(name = "renamed")
+        assertTrue(append(listOf(updated)))
+        assertEquals(protos(updated), loggedRecords())
+        assertNoSdkErrors()
+    }
+
+    @Test
     fun `an append rolls up into the session part that is now active`() {
         val other = SessionPartDirectory(timestamp = TIMESTAMP + 4, uuid = UUID)
         createPartDir(other)
@@ -453,6 +494,10 @@ internal class SpanSnapshotsWriterTest {
         activePart = directory
         return writer.write(span)
     }
+
+    /** Spans that together take the file past the rollup threshold, at about 9MB. */
+    private fun largeLiveSpans(): List<Span> =
+        List(10) { paddedSpan(paddedSpanId(it), padding = 900 * 1024) }
 
     private fun justUnder(span: Span): Long =
         SpanCollection.ADAPTER.encodedSize(SpanCollection(spans = listOf(span.toProto()))).toLong() - 1

@@ -43,7 +43,7 @@
             },
             "activity_process_lifecycle_tracker_enabled": {
               "description": "Detect foreground/background transitions by observing activity lifecycle callbacks directly, instead of using androidx's ProcessLifecycleOwner. Can be overridden by remote config.",
-              "default": true,
+              "default": false,
               "type": "boolean"
             }
           },
@@ -62,7 +62,7 @@
         },
         "multi_file_persistence_enabled": {
           "description": "Persists session telemetry using the multi-file layout instead of the single-file payload cache. Can be overridden by remote config.",
-          "default": true,
+          "default": false,
           "type": "boolean"
         },
         "view_config": {

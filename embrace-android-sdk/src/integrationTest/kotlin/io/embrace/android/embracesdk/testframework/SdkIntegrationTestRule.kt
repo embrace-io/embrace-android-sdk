@@ -163,7 +163,7 @@ internal class SdkIntegrationTestRule(
         otelExportAssertion: EmbraceOtelExportAssertionInterface.() -> Unit = {},
     ) {
         Thread.setDefaultUncaughtExceptionHandler(null)
-        val localConfig = otelSdkMode.applyTo(instrumentedConfig)
+        val localConfig = lifecycleTrackerMode.applyTo(otelSdkMode.applyTo(instrumentedConfig))
         val persistedConfig = persistenceMode.applyTo(otelSdkMode.applyTo(persistedRemoteConfig))
         val serverConfig = persistenceMode.applyTo(otelSdkMode.applyTo(serverResponseConfig))
         setup = embraceSetupInterfaceSupplier()

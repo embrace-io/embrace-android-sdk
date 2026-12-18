@@ -23,15 +23,15 @@ internal class LifecycleTrackerFactoryTest {
     private val application = Application()
 
     @Test
-    fun `activity implementation used by default`() {
+    fun `androidx implementation used by default`() {
         val tracker = createTracker(activityTrackerEnabled = null)
-        assertTrue(tracker is ActivityProcessLifecycleTracker)
+        assertTrue(tracker is AndroidxProcessLifecycleTracker)
     }
 
     @Test
-    fun `androidx implementation used when activity implementation disabled by config`() {
-        val tracker = createTracker(activityTrackerEnabled = false)
-        assertTrue(tracker is AndroidxProcessLifecycleTracker)
+    fun `activity implementation used when enabled by config`() {
+        val tracker = createTracker(activityTrackerEnabled = true)
+        assertTrue(tracker is ActivityProcessLifecycleTracker)
     }
 
     private fun createTracker(activityTrackerEnabled: Boolean?) = createLifecycleTracker(

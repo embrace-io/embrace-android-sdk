@@ -9,8 +9,8 @@ import io.embrace.android.embracesdk.internal.utils.event.EventBus
 /**
  * Creates the [LifecycleTracker] that detects process state transitions.
  *
- * [ActivityProcessLifecycleTracker] is the default. [AndroidxProcessLifecycleTracker] is only used
- * when the former is disabled by config.
+ * [AndroidxProcessLifecycleTracker] is the default. [ActivityProcessLifecycleTracker] is only used
+ * when enabled by config.
  *
  * @param startupContext the context the SDK was started with. This may be an activity, which is a
  * useful signal when guessing the initial process state, so it must not be the application context.

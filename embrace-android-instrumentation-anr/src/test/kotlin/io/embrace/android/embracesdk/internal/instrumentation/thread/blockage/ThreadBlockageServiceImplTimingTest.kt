@@ -7,9 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import java.lang.Thread.currentThread
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Tests for the [ThreadBlockageServiceImpl] that verifies behaviour when a specific order of events happen
@@ -30,10 +28,6 @@ internal class ThreadBlockageServiceImplTimingTest {
     @Before
     fun setUp() {
         watchdogExecutorService = checkNotNull(rule.watchdogExecutorService)
-        watchdogExecutorService.execute {
-            rule.watchdogMonitorThread = AtomicReference(currentThread())
-        }
-        watchdogExecutorService.runCurrentlyBlocked()
     }
 
     @Test

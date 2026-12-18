@@ -12,33 +12,28 @@ fun createThreadBlockageService(args: InstrumentationArgs): ThreadBlockageServic
         return null
     }
 
-    val watchdogWorker by lazy { args.backgroundWorker(Worker.Background.ThreadBlockageWatchdogWorker) }
-    val looper by lazy { Looper.getMainLooper() }
+    val watchdogWorker = args.backgroundWorker(Worker.Background.ThreadBlockageWatchdogWorker)
+    val looper = Looper.getMainLooper()
 
     val cfg = configService.config.threadBlockage
-    lateinit var service: ThreadBlockageServiceImpl
-    val stacktraceSampler by lazy {
-        ThreadBlockageSampler(
-            clock = args.clock,
-            targetThread = looper.thread,
-            maxIntervalsPerSession = cfg.maxIntervalsPerSession,
-            maxSamplesPerInterval = cfg.maxStacktracesPerInterval,
-            stacktraceFrameLimit = cfg.stacktraceFrameLimit,
-            onIntervalCompleted = { service.onIntervalCompleted() },
-        )
-    }
-    val blockedThreadDetector by lazy {
-        BlockedThreadDetector(
-            watchdogWorker = watchdogWorker,
-            clock = args.clock,
-            looper = looper,
-            errorHandler = args.errorHandler,
-            intervalMs = cfg.sampleIntervalMs,
-            blockedDurationThreshold = cfg.minDurationMs,
-            listener = stacktraceSampler,
-        )
-    }
-    service = ThreadBlockageServiceImpl(
+    val stacktraceSampler = LiveThreadBlockageSampler(
+        clock = args.clock,
+        destination = args.destination,
+        targetThread = looper.thread,
+        maxIntervalsPerSession = cfg.maxIntervalsPerSession,
+        maxSamplesPerInterval = cfg.maxStacktracesPerInterval,
+        stacktraceFrameLimit = cfg.stacktraceFrameLimit,
+    )
+    val blockedThreadDetector = BlockedThreadDetector(
+        watchdogWorker = watchdogWorker,
+        clock = args.clock,
+        looper = looper,
+        errorHandler = args.errorHandler,
+        intervalMs = cfg.sampleIntervalMs,
+        blockedDurationThreshold = cfg.minDurationMs,
+        listener = stacktraceSampler,
+    )
+    val service = ThreadBlockageServiceImpl(
         args = args,
         blockedThreadDetector = blockedThreadDetector,
         watchdogWorker = watchdogWorker,

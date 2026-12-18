@@ -1,14 +1,10 @@
 package io.embrace.android.embracesdk.internal.instrumentation.thread.blockage
 
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
-import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
-import io.embrace.android.embracesdk.internal.payload.Span
-import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 /**
  * Checks whether the target thread is still responding by using the following strategy:
@@ -21,14 +17,11 @@ internal class ThreadBlockageServiceImpl(
     args: InstrumentationArgs,
     private val blockedThreadDetector: BlockedThreadDetector,
     private val watchdogWorker: BackgroundWorker,
-    private val stacktraceSampler: ThreadBlockageSampler,
-    random: Random = Random.Default,
-    private val spanCache: ThreadBlockageSpanCache = ThreadBlockageSpanCache(args.clock, random),
+    private val stacktraceSampler: LiveThreadBlockageSampler,
 ) : ThreadBlockageService {
 
     private val clock = args.clock
     private val appStateTracker = args.processStateTracker
-    private val telemetryDestination = args.destination
     private var delayedBackgroundCheckTask: ScheduledFuture<*>? = null
 
     /**
@@ -58,8 +51,12 @@ internal class ThreadBlockageServiceImpl(
         blockedThreadDetector.stop()
     }
 
+    override fun onPreSessionEnd() {
+        stacktraceSampler.onPreSessionEnd()
+    }
+
     override fun onPostSessionChange() {
-        spanCache.clear(stacktraceSampler::onPostSessionChange)
+        stacktraceSampler.onPostSessionChange()
     }
 
     /**
@@ -79,31 +76,6 @@ internal class ThreadBlockageServiceImpl(
      */
     override fun onBackground() {
         blockedThreadDetector.stop()
-    }
-
-    /**
-     * Maps the sampler's intervals into the span cache as soon as one completes. This runs on the watchdog
-     * thread, so [record] at session-part end (often on the main thread) only has to map an in-progress interval.
-     */
-    fun onIntervalCompleted() {
-        spanCache.map(stacktraceSampler::getThreadBlockageIntervals)
-    }
-
-    override fun snapshotSpans(): List<Span> = EmbTrace.trace("anr-snapshot") {
-        spanCache.map(stacktraceSampler::getThreadBlockageIntervals).map { it.second }
-    }
-
-    override fun record() = EmbTrace.trace("anr-record") {
-        spanCache.map(stacktraceSampler::getThreadBlockageIntervals).forEach { (interval, span) ->
-            telemetryDestination.recordCompletedSpan(
-                name = "thread-blockage",
-                startTimeMs = interval.startTime,
-                endTimeMs = interval.endTime ?: clock.now(),
-                type = EmbType.Performance.ThreadBlockage,
-                attributes = span.attributes?.toEmbracePayload() ?: emptyMap(),
-                events = span.events?.map { it.toArchSpanEvent() } ?: emptyList(),
-            )
-        }
     }
 
     /**

@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeVersionChecker
 import io.embrace.android.embracesdk.fakes.fakeSessionPartToken
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.session.LifeEventType
 import io.embrace.android.embracesdk.internal.session.SessionPartToken
 import org.junit.Assert.assertEquals
@@ -60,6 +61,26 @@ internal class SessionPartTrackerImplTest {
 
         assertNull(tracker.getActiveSessionPart())
         assertNull(tracker.getActiveSessionPartId())
+    }
+
+    @Test
+    fun `a listener that throws does not stop a session part ending or the next one starting`() {
+        val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+        tracker = SessionPartTrackerImpl(lazyOf<ActivityManager?>(null), errorHandler, FakeVersionChecker(true))
+        val invocations = mutableListOf<String>()
+        tracker.addSessionPartEndListener { throw OutOfMemoryError() }
+        tracker.addSessionPartEndListener { invocations.add("end-listener") }
+        val next = fakeSessionPartToken()
+        repeat(2) {
+            tracker.newActiveSessionPart(
+                endSessionPartCallback = { invocations.add("end-session") },
+                startSessionPartCallback = { next },
+                postTransitionProcessState = ProcessState.Foreground,
+            )
+        }
+        assertEquals(listOf("end-listener", "end-session"), invocations)
+        assertEquals(next, tracker.getActiveSessionPart())
+        assertEquals(listOf(SdkErrorType.SessionPartListenerFail.toString()), errorHandler.sdkErrorMessages.map { it.msg })
     }
 
     @Test

@@ -73,7 +73,7 @@ private val STATE_FILE_NAMES = arrayOf(
  * nothing but the staged ordinals is written once the stores have given up on the migration.
  *
  * The ordinals are first written unsynced to a staged file, which [gate] hands to the ordinal store already mapped, and
- * [onDecoded] then runs.
+ * [onDecoded] then runs, unless stale state files the stores would read couldn't be deleted.
  */
 class SharedPrefsMigrator(
     private val fileSystem: FileSystem,
@@ -104,7 +104,8 @@ class SharedPrefsMigrator(
             val migrated = snapshot?.takeIf { staged != null }?.let(::toInstallState)
             val committed = errorHandler.guardSdkCode(SdkErrorType.PrefsMigrationFail, false) {
                 gate.commit(migrated, staged) {
-                    if (staged != null) {
+                    val storesReadFiles = migrated == null && hasPrefs
+                    if (staged != null && (!storesReadFiles || deleteStaleStateFiles())) {
                         onDecoded()
                     }
                     writeInstallState(migrated, staged != null, hasPrefs)
@@ -120,6 +121,14 @@ class SharedPrefsMigrator(
             }
             committed
         }
+    }
+
+    /**
+     * Deletes the state files a launch that died part way through may have left, or returns false if that failed.
+     */
+    private fun deleteStaleStateFiles(): Boolean = errorHandler.guardSdkCode(SdkErrorType.PrefsMigrationFail, false) {
+        STATE_FILE_NAMES.forEach { fileSystem.delete(installStateDir / it, mustExist = false) }
+        true
     }
 
     private fun toInstallState(snapshot: LegacyPrefsSnapshot): MigratedInstallState = MigratedInstallState(
@@ -139,7 +148,7 @@ class SharedPrefsMigrator(
      * Returns true if the ordinals and, unless [migrated] is null, its SDK state were written, or false if the install
      * was started fresh instead. The staged ordinals hold [migrated]'s, so they're only committed if it was written or
      * is null. If there are prefs but no [migrated], the state files a launch that died part way through may have left
-     * are deleted first.
+     * are deleted first, in case [deleteStaleStateFiles] didn't run or failed.
      */
     private fun writeInstallState(migrated: MigratedInstallState?, staged: Boolean, hasPrefs: Boolean): Boolean {
         val stateWritten = migrated != null && writeStateFiles(migrated)

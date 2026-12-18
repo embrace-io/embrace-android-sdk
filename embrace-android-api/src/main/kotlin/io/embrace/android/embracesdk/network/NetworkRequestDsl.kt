@@ -27,8 +27,7 @@ public interface NetworkRequestDsl {
     public var networkCaptureInfo: NetworkCaptureInfo?
 
     /**
-     * Marks the request as one where a HTTP response with [statusCode] was returned. [statusCode] must be in the
-     * range 100 to 599.
+     * Marks the request as one where a HTTP response with [statusCode] was returned.
      */
     public fun completed(statusCode: Int, action: (CompletedNetworkRequestDsl.() -> Unit)? = null)
 

@@ -57,6 +57,20 @@ internal class NetworkRequestApiTest(
     }
 
     @Test
+    fun `record completed request with a negative status code as failed`() {
+        assertSingleNetworkRequestInSession(HttpMethod.Get) {
+            completed(-1)
+        }
+    }
+
+    @Test
+    fun `record completed gRPC request`() {
+        assertSingleNetworkRequestInSession(HttpMethod.Post, url = "grpc://example.com:50051/pkg.Greeter/SayHello") {
+            completed(200)
+        }
+    }
+
+    @Test
     fun `record completed GET request with long URL`() {
         assertSingleNetworkRequestInSession(HttpMethod.Get, url = LONG_URL) {
             completed(200) {
@@ -213,9 +227,10 @@ internal class NetworkRequestApiTest(
     }
 
     @Test
-    fun `a request that ends before it starts is not recorded`() {
+    fun `a request that does not end after it starts is not recorded`() {
         assertNoNetworkRequestInSession {
             embrace.recordNetworkRequest(URL, HttpMethod.Get, END_TIME, START_TIME) { completed(200) }
+            embrace.recordNetworkRequest(URL, HttpMethod.Get, END_TIME, END_TIME) { completed(200) }
         }
     }
 
@@ -234,6 +249,45 @@ internal class NetworkRequestApiTest(
             assertAction = {
                 val span = validateAndReturnExpectedNetworkSpan()
                 assertEquals("200", span.attributes?.findAttributeValue(HttpAttributes.HTTP_RESPONSE_STATUS_CODE))
+            }
+        )
+    }
+
+    @Test
+    fun `a rejected request does not have its body captured`() {
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(
+                networkCaptureRules = setOf(
+                    NetworkCaptureRuleRemoteConfig(
+                        id = "test",
+                        duration = 0,
+                        method = "GET",
+                        urlRegex = "embrace.io",
+                        expiresIn = 10000,
+                        maxCount = 1,
+                        statusCodes = setOf(200, 404),
+                    )
+                )
+            ),
+            testCaseAction = {
+                recordSession {
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, END_TIME, END_TIME) {
+                        completed(404)
+                        networkCaptureInfo = NETWORK_CAPTURE_DATA
+                    }
+                    embrace.recordNetworkRequest("file:///embrace.io", HttpMethod.Get, START_TIME, END_TIME) {
+                        completed(404)
+                        networkCaptureInfo = NETWORK_CAPTURE_DATA
+                    }
+                    embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
+                        completed(200)
+                        networkCaptureInfo = NETWORK_CAPTURE_DATA
+                    }
+                }
+            },
+            assertAction = {
+                val captured = getSingleLogEnvelope().getLogOfType(EmbType.System.NetworkCapturedRequest)
+                checkNotNull(captured.attributes).assertMatches(mapOf(HttpAttributes.HTTP_RESPONSE_STATUS_CODE to 200))
             }
         )
     }

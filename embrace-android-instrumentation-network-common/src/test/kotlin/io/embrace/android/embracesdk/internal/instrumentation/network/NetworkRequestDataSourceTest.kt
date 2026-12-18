@@ -27,26 +27,26 @@ internal class NetworkRequestDataSourceTest {
         val firstUrl = "https://www.example1.com/api?foo=bar"
         logNetworkRequest(url = firstUrl)
         logNetworkRequest(
-            url = "www.example2.com",
+            url = "https://www.example2.com",
             startTime = 200,
             endTime = 300,
             statusCode = 404,
         )
         logNetworkRequest(
-            url = "www.example3.com",
+            url = "https://www.example3.com",
             startTime = 300,
             endTime = 400,
             statusCode = 500,
         )
         logNetworkRequest(
-            url = "www.example4.com",
+            url = "https://www.example4.com",
             startTime = 400,
             endTime = 500,
             statusCode = 203,
         )
         harness.dataSource.recordNetworkRequest(
             HttpNetworkRequest(
-                url = "www.example5.com",
+                url = "https://www.example5.com",
                 httpMethod = "GET",
                 startTime = 600L,
                 endTime = 650L,
@@ -70,27 +70,27 @@ internal class NetworkRequestDataSourceTest {
             expectedEndTimeMs = 200L,
         )
         harness.assertNetworkRequest(
-            spanToken = requestSpans["www.example2.com"],
+            spanToken = requestSpans["https://www.example2.com"],
             expectedName = expectedSpanName,
             expectedStartTimeMs = 200L,
             expectedEndTimeMs = 300L,
             expectedErrorCode = ErrorCodeAttribute.Failure,
         )
         harness.assertNetworkRequest(
-            spanToken = requestSpans["www.example3.com"],
+            spanToken = requestSpans["https://www.example3.com"],
             expectedName = expectedSpanName,
             expectedStartTimeMs = 300L,
             expectedEndTimeMs = 400L,
             expectedErrorCode = ErrorCodeAttribute.Failure,
         )
         harness.assertNetworkRequest(
-            spanToken = requestSpans["www.example4.com"],
+            spanToken = requestSpans["https://www.example4.com"],
             expectedName = expectedSpanName,
             expectedStartTimeMs = 400L,
             expectedEndTimeMs = 500L,
         )
         harness.assertNetworkRequest(
-            spanToken = requestSpans["www.example5.com"],
+            spanToken = requestSpans["https://www.example5.com"],
             expectedName = expectedSpanName,
             expectedStartTimeMs = 600L,
             expectedEndTimeMs = 650L,
@@ -100,21 +100,73 @@ internal class NetworkRequestDataSourceTest {
 
     @Test
     fun `network requests are not recorded if the URL domain is invalid`() {
-        logNetworkRequest("examplecom", 100, 200)
+        logNetworkRequest("https://examplecom", 100, 200)
         assertTrue(harness.getNetworkSpans().isEmpty())
+    }
+
+    @Test
+    fun `invalid network requests are not recorded`() {
+        listOf("", "file:///path", "dns:///example.com:443", "grpc://my-service/path").forEach {
+            logNetworkRequest(url = it)
+        }
+        logNetworkRequest(url = "https://example.com", startTime = 100, endTime = 100)
+        logNetworkRequest(url = "https://example.com", startTime = 100, endTime = 99)
+        assertTrue(harness.getNetworkSpans().isEmpty())
+    }
+
+    @Test
+    fun `requests with any URL scheme are recorded`() {
+        val urls = listOf(
+            "https://example.com/pkg.Greeter/SayHello",
+            "grpc://example.com:50051/pkg.Greeter/SayHello",
+            "grpcs://example.com/pkg.Greeter/SayHello",
+            "HTTPS://example.com/pkg.Greeter/SayHello",
+            "ftp://example.com/pkg.Greeter/SayHello",
+            "example.com:443/pkg.Greeter/SayHello",
+        )
+        urls.forEach { logNetworkRequest(url = it) }
+
+        val spans = harness.getNetworkSpans()
+        assertEquals(urls, spans.map { it.attributes["url.full"] })
+        assertEquals(List(5) { "GET /pkg.Greeter/SayHello" }, spans.take(5).map { it.name })
+    }
+
+    @Test
+    fun `requests to a domain, IP address or localhost are recorded`() {
+        val urls = listOf(
+            "https://api.example.com/path",
+            "http://10.0.2.2:8080/path",
+            "http://[::1]:8080/path",
+            "http://localhost:8080/path",
+            "grpc://localhost:50051/path",
+            "localhost:50051/path",
+        )
+        urls.forEach { logNetworkRequest(url = it) }
+        assertEquals(urls, harness.getNetworkSpans().map { it.attributes["url.full"] })
+    }
+
+    @Test
+    fun `any status code is recorded`() {
+        listOf(-1, 0, 50, 999, 1000).forEach {
+            logNetworkRequest(url = "https://example.com", statusCode = it)
+        }
+        assertEquals(
+            listOf("-1", "0", "50", "999", "1000"),
+            harness.getNetworkSpans().map { it.attributes[HttpAttributes.HTTP_RESPONSE_STATUS_CODE].toString() },
+        )
     }
 
     @Test
     fun `network requests are not recorded if the domain count limiter does not allow it`() {
         harness.domainCountLimiter.canLog = false
-        logNetworkRequest("www.example.com", 100, 200)
+        logNetworkRequest("https://www.example.com", 100, 200)
         assertTrue(harness.getNetworkSpans().isEmpty())
     }
 
     @Test
     fun `applied limit is tracked when domain count limiter does not allow logging`() {
         harness.domainCountLimiter.canLog = false
-        logNetworkRequest(url = "www.example.com")
+        logNetworkRequest(url = "https://www.example.com")
         assertEquals("network_request" to AppliedLimitType.Drop, harness.telemetryService.appliedLimits.first())
     }
 

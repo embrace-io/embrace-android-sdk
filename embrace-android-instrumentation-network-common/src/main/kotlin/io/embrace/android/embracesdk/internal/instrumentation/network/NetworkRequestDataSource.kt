@@ -11,6 +11,7 @@ interface NetworkRequestDataSource : DataSource {
     /**
      * Records a completed network request.
      * This network request is considered unique and finished, meaning that we will not receive additional data for it.
+     * A request that is not valid, as judged by [isValid], is not recorded.
      */
     fun recordNetworkRequest(request: HttpNetworkRequest)
 

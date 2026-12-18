@@ -17,9 +17,9 @@ public interface NetworkRequestApi {
 
     /**
      * Logs the fact that a network call occurred. These are recorded and sent to Embrace as part
-     * of a session part.
+     * of a session part. A request that breaks any of the requirements below is not recorded.
      *
-     * @param url the request's URL. Must start with http:// or https://
+     * @param url the request's URL. The host must be a dotted domain, an IP address or localhost. Any scheme is allowed.
      * @param httpMethod the request's HTTP method.
      * @param startTimeMs the time the request started, in milliseconds since the epoch.
      * @param endTimeMs the time the request ended, in milliseconds since the epoch. Must be greater than [startTimeMs].

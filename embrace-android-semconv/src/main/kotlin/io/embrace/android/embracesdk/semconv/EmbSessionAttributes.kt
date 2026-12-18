@@ -56,7 +56,7 @@ object EmbSessionAttributes {
      * Set to 1 when the session part belongs to a background user session, i.e. a user session covering a period when the app process is alive but the user is not active. Omitted for regular user sessions.
      */
     @ExperimentalSemconv
-    const val EMB_IS_BACKGROUND_ONLY_PART: String = "emb.is_background_only_part"
+    const val EMB_IN_BACKGROUND_ONLY_SESSION: String = "emb.in_background_only_session"
 
     /**
      * Set to 1 when the SDK knows for certain this is the final part of a session (max duration reached, inactivity timeout, or manual termination). Omitted when the value would be 0.

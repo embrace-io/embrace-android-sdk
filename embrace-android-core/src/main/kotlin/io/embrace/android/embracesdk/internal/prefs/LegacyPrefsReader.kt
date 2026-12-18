@@ -123,7 +123,7 @@ class LegacyPrefsReader(
                 ?: return null,
             partIndex = attrs[EmbSessionAttributes.EMB_USER_SESSION_PART_INDEX]?.toIntOrNull() ?: return null,
             lastActivityMs = attrs[KEY_LAST_ACTIVITY_TS]?.toLongOrNull() ?: return null,
-            isBackgroundOnly = attrs[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART] == BACKGROUND_ONLY_MARKER,
+            isBackgroundOnly = attrs[KEY_BACKGROUND_ONLY] == BACKGROUND_ONLY_MARKER,
         )
     }
 
@@ -153,6 +153,13 @@ class LegacyPrefsReader(
         const val KEY_SESSION_PROPERTIES = "io.embrace.session.properties"
         const val KEY_USER_SESSION = "embrace.user_session"
         const val KEY_LAST_ACTIVITY_TS = "emb.user_session_last_activity_ts"
+
+        /**
+         * The key 9.x stored the background-only flag under, which differs from the attribute's name in
+         * [EmbSessionAttributes], so it must not follow that constant.
+         */
+        const val KEY_BACKGROUND_ONLY = "emb.is_background_only_part"
+
         const val KEY_REACT_NATIVE_SDK_VERSION = "io.embrace.reactnative.sdk.version"
         const val KEY_REACT_NATIVE_VERSION = "io.embrace.reactnative.version"
         const val KEY_UNITY_SDK_VERSION = "io.embrace.unity.sdk.version"

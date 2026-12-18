@@ -3,7 +3,7 @@ package io.embrace.android.embracesdk.internal.session
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 
 /**
- * The value of the [EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART] attribute when
+ * The value of the [EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION] attribute when
  * the user session is background-only. The attribute is omitted otherwise.
  */
 internal const val BACKGROUND_ONLY_MARKER = "1"
@@ -19,6 +19,6 @@ internal val UserSessionMetadata.attributes: Map<String, Any>
         put(EmbSessionAttributes.EMB_USER_SESSION_MAX_DURATION_SECONDS, maxDurationSecs)
         put(EmbSessionAttributes.EMB_USER_SESSION_INACTIVITY_TIMEOUT_SECONDS, inactivityTimeoutSecs)
         if (isBackgroundOnly == true) {
-            put(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART, BACKGROUND_ONLY_MARKER)
+            put(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION, BACKGROUND_ONLY_MARKER)
         }
     }

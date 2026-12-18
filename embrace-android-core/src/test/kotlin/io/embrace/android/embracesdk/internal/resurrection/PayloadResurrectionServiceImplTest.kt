@@ -472,7 +472,7 @@ class PayloadResurrectionServiceImplTest {
         )
 
         val attributes = checkNotNull(getStoredParts().single().getSessionPartSpan()?.attributes)
-        assertEquals("1", attributes.findAttributeValue(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
+        assertEquals("1", attributes.findAttributeValue(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
     }
 
     @Test
@@ -486,7 +486,7 @@ class PayloadResurrectionServiceImplTest {
         )
 
         val attributes = checkNotNull(getStoredParts().single().getSessionPartSpan()?.attributes)
-        assertEquals("1", attributes.findAttributeValue(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
+        assertEquals("1", attributes.findAttributeValue(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
         assertNull(attributes.findAttributeValue(EmbSessionAttributes.EMB_IS_FINAL_SESSION_PART))
     }
 
@@ -501,7 +501,7 @@ class PayloadResurrectionServiceImplTest {
         )
 
         val attributes = checkNotNull(getStoredParts().single().getSessionPartSpan()?.attributes)
-        assertNull(attributes.findAttributeValue(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
+        assertNull(attributes.findAttributeValue(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
     }
 
     @Test
@@ -516,7 +516,7 @@ class PayloadResurrectionServiceImplTest {
         )
 
         val attributes = checkNotNull(getStoredParts().single().getSessionPartSpan()?.attributes)
-        assertNull(attributes.findAttributeValue(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
+        assertNull(attributes.findAttributeValue(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
     }
 
     @Test

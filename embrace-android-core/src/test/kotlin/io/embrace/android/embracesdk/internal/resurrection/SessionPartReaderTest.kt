@@ -226,8 +226,8 @@ internal class SessionPartReaderTest {
         reader.readPersistedSessionParts()
 
         val (atLaunch, later) = intakeService.intakeList
-        assertEquals("1", atLaunch.envelope.sessionPartAttribute(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
-        assertNull(later.envelope.sessionPartAttribute(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
+        assertEquals("1", atLaunch.envelope.sessionPartAttribute(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
+        assertNull(later.envelope.sessionPartAttribute(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
     }
 
     @Test

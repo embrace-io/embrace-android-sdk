@@ -142,9 +142,11 @@ internal class SpanStartDslTest(
         val max = DataValidator(telemetryService = FakeInternalTelemetryService()).otelLimitsConfig.getMaxCustomAttributeCount()
         val action: SpanStartDsl.() -> Unit = {
             repeat(max + 5) { setAttribute("key$it", "value") }
+            setAttribute("key0", "updated")
         }
         spanService.startSpan(name = "test", internal = false, startAction = action)
         assertEquals(max, sampledAttributes.single().keys.count { it.startsWith("key") })
+        assertEquals("updated", sampledAttributes.single()["key0"])
     }
 
     private inner class CapturingSampler(private val delegate: Sampler) : Sampler {

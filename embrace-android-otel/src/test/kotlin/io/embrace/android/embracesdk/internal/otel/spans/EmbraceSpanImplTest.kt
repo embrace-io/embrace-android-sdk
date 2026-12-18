@@ -725,6 +725,21 @@ internal class EmbraceSpanImplTest(
             }
 
             assertTrue(updateNotified)
+
+            // existing keys can still be replaced while at the cap, including one that was truncated when stored
+            telemetryService.appliedLimits.clear()
+            val notificationsAtLimit = notifications.get()
+            assertTrue(setAttribute(key = "key0", value = "updated"))
+            assertTrue(setAttribute(key = TOO_LONG_ATTRIBUTE_KEY, value = "updated-long-key-value"))
+            assertEquals(notificationsAtLimit + 2, notifications.get())
+            assertFalse(telemetryService.appliedLimits.contains("span_attribute" to AppliedLimitType.Drop))
+            assertEquals(combinedAttributes.size, attributes().size)
+            assertEquals("updated", attributes()["key0"])
+            assertEquals("updated-long-key-value", attributes()[TRUNCATED_TOO_LONG_ATTRIBUTE_KEY])
+
+            assertTrue(end())
+            assertFalse(setAttribute(key = "key0", value = "too-late"))
+            assertEquals("updated", exportedSpanAttributes.single()["key0"])
         }
     }
 

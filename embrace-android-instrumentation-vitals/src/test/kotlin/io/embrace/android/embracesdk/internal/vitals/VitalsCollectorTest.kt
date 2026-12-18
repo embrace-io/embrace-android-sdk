@@ -39,6 +39,7 @@ internal class VitalsCollectorTest {
             ),
             collector.snapshotTotalsOnly(),
         )
+        assertEquals("the same counts, packed", FrameCounts(dropped = 2L, expected = 4L), collector.frameCounts())
     }
 
     @Test

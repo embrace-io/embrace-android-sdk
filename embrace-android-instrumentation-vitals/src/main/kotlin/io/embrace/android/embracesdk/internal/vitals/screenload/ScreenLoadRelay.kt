@@ -4,6 +4,7 @@ import android.view.MotionEvent
 import androidx.annotation.AnyThread
 import androidx.annotation.MainThread
 import androidx.annotation.WorkerThread
+import io.embrace.android.embracesdk.internal.arch.state.ProcessStateListener
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.internal.vitals.FrameListener
@@ -19,7 +20,7 @@ internal class ScreenLoadRelay(
     private val scheduler: VitalsScheduler,
     private val eventBus: EventBus,
     private val tracker: ScreenLoadTracker,
-) : NavigationListener, FrameListener, AutoCloseable {
+) : NavigationListener, FrameListener, ProcessStateListener, AutoCloseable {
 
     // Reused hop Runnables for the signals that carry no data
     private val windowFocusedRunnable = Runnable { tracker.onWindowFocused() }
@@ -67,5 +68,10 @@ internal class ScreenLoadRelay(
      * The app entered the background: interrupts an in-flight screen load.
      */
     @AnyThread
-    fun onAppBackgrounded() = scheduler.post(interruptRunnable)
+    override fun onBackground() {
+        scheduler.post(interruptRunnable)
+    }
+
+    @AnyThread
+    override fun onForeground() {}
 }

@@ -54,7 +54,7 @@ internal interface FrameMetricsStrategy {
 
     companion object {
         /**
-         * A frame counts as janky once it runs this many times past its deadline; matches JankStats' default.
+         * A frame counts as janky once it runs this many times past its deadline, the same as JankStats' default.
          */
         const val DEFAULT_JANK_HEURISTIC_MULTIPLIER: Double = 2.0
 

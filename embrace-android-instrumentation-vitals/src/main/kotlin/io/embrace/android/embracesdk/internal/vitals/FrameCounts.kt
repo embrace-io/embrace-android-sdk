@@ -5,7 +5,7 @@ package io.embrace.android.embracesdk.internal.vitals
  */
 @JvmInline
 internal value class FrameCounts private constructor(private val packed: Long) {
-    private constructor(dropped: Long, expected: Long) : this(
+    constructor(dropped: Long, expected: Long) : this(
         (dropped.coerceIn(0L, MAX_COUNT) shl Int.SIZE_BITS) or expected.coerceIn(0L, MAX_COUNT),
     )
 

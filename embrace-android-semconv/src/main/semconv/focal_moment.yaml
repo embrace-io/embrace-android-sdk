@@ -4,7 +4,7 @@ attribute_groups:
   - id: emb.focal_moment
     visibility: public
     stability: development
-    brief: "Embrace focal moment span attributes: how a reported focal moment ended, and its vitals (experimental)"
+    brief: "Embrace focal moment span attributes (experimental)"
     attributes:
       - ref: focal_moment.type
       - ref: focal_moment.outcome

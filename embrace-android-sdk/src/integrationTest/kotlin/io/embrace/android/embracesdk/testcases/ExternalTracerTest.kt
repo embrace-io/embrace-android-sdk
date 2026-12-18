@@ -368,7 +368,7 @@ internal class ExternalTracerTest(
     }
 
     @Test
-    fun `spans from the OpenTelemetry API take the custom limits, keep a long stacktrace whole and keep 10 event attributes in hash order`() {
+    fun `spans from the OpenTelemetry API take the custom limits, cut a long stacktrace by line and keep 10 event attributes in hash order`() {
         val exception = RuntimeException("m".repeat(1025)).apply {
             stackTrace = Array(200) { StackTraceElement("c".repeat(200), "method", "File.kt", it) }
         }
@@ -379,7 +379,7 @@ internal class ExternalTracerTest(
         val allEventKeys = (0 until 15).map { "event-key$it" }
         val expectedEvents = mapOf(
             "exception" to mapOf(
-                ExceptionAttributes.EXCEPTION_STACKTRACE to stacktrace,
+                ExceptionAttributes.EXCEPTION_STACKTRACE to stacktrace.substring(0, stacktrace.lastIndexOf('\n', 32768)),
                 ExceptionAttributes.EXCEPTION_MESSAGE to "m".repeat(1021) + "...",
                 ExceptionAttributes.EXCEPTION_TYPE to "java.lang.RuntimeException",
             ) + (0 until 7).associate { "caller$it" to "value" },

@@ -176,6 +176,39 @@ internal class ThreadBlockageServiceImplTest {
     }
 
     @Test
+    fun `snapshots cut each sample's stack trace at 32768 characters, and leave it whole without an app ID`() {
+        with(rule) {
+            val long = (0 until 500).joinToString("\n") {
+                "com.example.app.SomeClass.someMethod(SomeClass.kt:$it)".padEnd(100, 'x')
+            }
+            spanTransform = { span ->
+                span.copy(
+                    events = span.events?.map { event ->
+                        event.copy(
+                            attributes = event.attributes?.map {
+                                if (it.key == ExceptionAttributes.EXCEPTION_STACKTRACE) it.copy(data = long) else it
+                            },
+                        )
+                    },
+                )
+            }
+            createThreadBlockageInterval()
+            val stacktraces = {
+                service.snapshotSpans().single().events.orEmpty().map { event ->
+                    checkNotNull(event.attributes?.single { it.key == ExceptionAttributes.EXCEPTION_STACKTRACE }?.data)
+                }
+            }
+
+            val capped = stacktraces()
+            assertTrue(capped.isNotEmpty())
+            assertTrue(capped.all { it.length <= 32768 && long.startsWith(it) })
+
+            fakeConfigService.onlyUsingOtelExporters = true
+            assertTrue(stacktraces().all { it == long })
+        }
+    }
+
+    @Test
     fun `completed intervals keep one copy of each stacktrace`() {
         with(rule) {
             createThreadBlockageInterval()

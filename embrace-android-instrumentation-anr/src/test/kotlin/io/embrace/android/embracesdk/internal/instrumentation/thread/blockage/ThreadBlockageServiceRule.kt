@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.ThreadBlockageConfig
+import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.mockk.every
@@ -29,6 +30,11 @@ internal class ThreadBlockageServiceRule<T : ScheduledExecutorService>(
 ) : ExternalResource() {
     val errorHandler = FakeErrorHandler()
     val mapCount = AtomicInteger()
+
+    /**
+     * Applied to each span as it is mapped from an interval.
+     */
+    var spanTransform: (Span) -> Span = { it }
 
     lateinit var fakeConfigService: FakeConfigService
     lateinit var fakeAppStateTracker: FakeProcessStateTracker
@@ -101,6 +107,6 @@ internal class ThreadBlockageServiceRule<T : ScheduledExecutorService>(
 
     private fun createSpanCache() = ThreadBlockageSpanCache(clock, Random.Default) { interval, traceId, spanId ->
         mapCount.incrementAndGet()
-        mapIntervalToSpan(interval, clock, traceId, spanId)
+        spanTransform(mapIntervalToSpan(interval, clock, traceId, spanId))
     }
 }

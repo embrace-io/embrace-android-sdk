@@ -786,12 +786,12 @@ internal class EmbraceSpanImplTest(
     }
 
     @Test
-    fun `custom span events keep 10 attributes and system events 20, cut at 128 and 1024 characters`() {
+    fun `custom span events keep 10 attributes and system events 20, cut at 128 and 1024 characters, stack traces at 32768`() {
         assertEventLimits(embraceSpan, keyLength = 128, valueLength = 1024)
     }
 
     @Test
-    fun `internal span events keep 10 attributes and system events 20, cut at 1000 and 2000 characters`() {
+    fun `internal span events keep 10 attributes and system events 20, cut at 1000 and 2000 characters, stack traces at 32768`() {
         assertEventLimits(createInternalEmbraceSdkSpan(), keyLength = 1000, valueLength = 2000)
     }
 
@@ -1534,7 +1534,8 @@ internal class EmbraceSpanImplTest(
             "exception" to mapOf(
                 ExceptionAttributes.EXCEPTION_TYPE to "java.lang.RuntimeException",
                 ExceptionAttributes.EXCEPTION_MESSAGE to "m".repeat(valueLength - 3) + "...",
-                ExceptionAttributes.EXCEPTION_STACKTRACE to stacktrace,
+                // cut to 32768 characters at the end of the last whole frame
+                ExceptionAttributes.EXCEPTION_STACKTRACE to stacktrace.substring(0, stacktrace.lastIndexOf('\n', 32768)),
             ),
         )
         val snapshotEvents = checkNotNull(checkNotNull(span.snapshot()).events)
@@ -1550,6 +1551,7 @@ internal class EmbraceSpanImplTest(
                 "span_attribute_key" to AppliedLimitType.TruncateString,
                 "span_attribute_value" to AppliedLimitType.TruncateString,
                 "span_attribute" to AppliedLimitType.TruncateAttributes,
+                "span_attribute_value" to AppliedLimitType.TruncateString,
                 "span_attribute_value" to AppliedLimitType.TruncateString,
                 "span_event" to AppliedLimitType.Drop,
             ),

@@ -21,5 +21,12 @@ interface OtelLimitsConfig {
     fun getMaxInternalAttributeValueLength(): Int = 2000
     fun getMaxCustomAttributeKeyLength(): Int = 128
     fun getMaxCustomAttributeValueLength(): Int = 1024
+
+    /**
+     * The longest an `exception.stacktrace` attribute value may be, wherever it comes from. It is far longer than other
+     * attribute values because a stack trace is only useful whole, and short enough that one pathological throwable
+     * cannot put megabytes into a single attribute.
+     */
+    fun getMaxStacktraceLength(): Int = 32768
     fun getExceptionEventName(): String = "exception"
 }

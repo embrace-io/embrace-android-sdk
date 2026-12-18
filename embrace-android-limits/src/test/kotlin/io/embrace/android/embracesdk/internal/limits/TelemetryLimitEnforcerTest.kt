@@ -103,7 +103,7 @@ internal class TelemetryLimitEnforcerTest {
     }
 
     @Test
-    fun `exempt attribute keys keep their full value`() {
+    fun `stack trace keys skip the value limit and are cut by line at 32768 characters, whatever their type`() {
         val enforcer = enforcer(exemptFromValueTruncation = { it == "stacktrace" })
         assertEquals(
             "stacktrace" to "vwxyz12345",
@@ -113,7 +113,23 @@ internal class TelemetryLimitEnforcerTest {
             "other" to "vwxyz...",
             enforcer.truncateAttribute("other", "vwxyz12345", maxKeyLength = 10, maxValueLength = 8),
         )
+        val shortList = listOf("frame")
+        assertSame(shortList, enforcer.truncateAttribute("stacktrace", shortList, maxKeyLength = 10, maxValueLength = 1).second)
         assertEquals(listOf("span_attribute_value" to AppliedLimitType.TruncateString), telemetryService.appliedLimits)
+
+        telemetryService.appliedLimits.clear()
+        val text = (0 until 5000).joinToString("\n") { "at frame$it" }
+        assertEquals(
+            text.substring(0, text.lastIndexOf('\n', 32768)),
+            enforcer.truncateAttribute("stacktrace", text, maxKeyLength = 10, maxValueLength = 8).second,
+        )
+        val frames = (0 until 5000).map { "at frame$it\n" }
+        val framesText = frames.toString()
+        assertEquals(
+            framesText.substring(0, framesText.lastIndexOf('\n', 32768)),
+            enforcer.truncateAttribute("stacktrace", frames, maxKeyLength = 10, maxValueLength = 8).second,
+        )
+        assertEquals(List(2) { "span_attribute_value" to AppliedLimitType.TruncateString }, telemetryService.appliedLimits)
     }
 
     @Test

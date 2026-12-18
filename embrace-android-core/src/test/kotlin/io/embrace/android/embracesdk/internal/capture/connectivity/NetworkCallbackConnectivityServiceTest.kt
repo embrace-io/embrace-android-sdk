@@ -19,6 +19,9 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 internal class NetworkCallbackConnectivityServiceTest {
 
@@ -243,12 +246,112 @@ internal class NetworkCallbackConnectivityServiceTest {
         assertFalse(connectivityManager.networkCallbacks.contains(service))
     }
 
+    @Test
+    fun `callbacks after close do not notify listeners`() {
+        val network = initWithNetwork(TestNetwork.ConnectedWifi)
+        service.close()
+        service.onCapabilitiesChanged(network, TestNetwork.DisconnectedWifi.capabilities)
+        service.onLost(network)
+        assertEquals(listOf(TestNetwork.ConnectedWifi.status), receivedConnectivityStatuses)
+    }
+
+    @Test
+    fun `listener added after close is not notified`() {
+        val network = setActiveNetwork(TestNetwork.ConnectedWifi)
+        service.register()
+        service.close()
+        service.addNetworkConnectivityListener(networkConnectivityListener)
+        service.onCapabilitiesChanged(network, TestNetwork.DisconnectedWifi.capabilities)
+        assertEquals(emptyList<ConnectivityStatus>(), receivedConnectivityStatuses)
+    }
+
+    @Test
+    fun `a listener that closes the service stops later listeners hearing the status`() {
+        val network = setActiveNetwork(TestNetwork.ConnectedWifi)
+        service.register()
+        service.addNetworkConnectivityListener { status ->
+            if (status == TestNetwork.DisconnectedWifi.status) {
+                service.close()
+            }
+        }
+        service.addNetworkConnectivityListener(networkConnectivityListener)
+        service.onCapabilitiesChanged(network, TestNetwork.DisconnectedWifi.capabilities)
+        assertEquals(listOf(TestNetwork.ConnectedWifi.status), receivedConnectivityStatuses)
+    }
+
+    @Test
+    fun `close does not wait for a listener that is running`() {
+        // the listener's immediate status when it is added
+        assertCloseDoesNotWait(blockOn = { true }) { service, listener ->
+            service.addNetworkConnectivityListener(listener)
+        }
+        // the first status, which register() reads from the active network
+        assertCloseDoesNotWait(blockOn = { it == TestNetwork.ConnectedWifi.status }) { service, listener ->
+            setActiveNetwork(TestNetwork.ConnectedWifi)
+            service.addNetworkConnectivityListener(listener)
+            service.register()
+        }
+        // a status change from a callback
+        assertCloseDoesNotWait(blockOn = { it == TestNetwork.DisconnectedWifi.status }) { service, listener ->
+            val network = setActiveNetwork(TestNetwork.ConnectedWifi)
+            service.register()
+            service.addNetworkConnectivityListener(listener)
+            service.onCapabilitiesChanged(network, TestNetwork.DisconnectedWifi.capabilities)
+        }
+    }
+
+    @Test
+    fun `listener added before registration hears the active network's status even when registering fails`() {
+        listOf(null, SecurityException("denied")).forEach { failure ->
+            val manager = FakeConnectivityManager().apply { registerFailure = failure }
+            val network = FakeNetwork()
+            manager.active = network
+            manager.capabilities[network] = TestNetwork.ConnectedWifi.capabilities
+            val observed = mutableListOf<ConnectivityStatus>()
+            createService(fakeBackgroundWorker(), lazyOf(manager), FakeErrorHandler(throwOnSdkError = false)).run {
+                addNetworkConnectivityListener { observed.add(it) }
+                register()
+            }
+            assertEquals(listOf(ConnectivityStatus.Unverified, TestNetwork.ConnectedWifi.status), observed)
+        }
+    }
+
+    /**
+     * Runs [deliver] on another thread with a listener that blocks once it hears a status [blockOn] accepts, and
+     * asserts that closing the service meanwhile returns without waiting for it.
+     */
+    private fun assertCloseDoesNotWait(
+        blockOn: (ConnectivityStatus) -> Boolean,
+        deliver: (NetworkCallbackConnectivityService, NetworkConnectivityListener) -> Unit,
+    ) {
+        val service = createService(fakeBackgroundWorker(), lazyConnectivityManager)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val listener = NetworkConnectivityListener { status ->
+            if (blockOn(status)) {
+                entered.countDown()
+                release.await()
+            }
+        }
+        val delivery = thread { deliver(service, listener) }
+        try {
+            assertTrue(entered.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            val closing = thread { service.close() }
+            closing.join(WAIT_MS)
+            assertFalse(closing.isAlive)
+        } finally {
+            release.countDown()
+            delivery.join()
+        }
+    }
+
     private fun createService(
         backgroundWorker: BackgroundWorker,
         connectivityManager: Lazy<ConnectivityManager?>,
+        errorHandler: FakeErrorHandler = FakeErrorHandler(),
     ) = NetworkCallbackConnectivityService(
         backgroundWorker,
-        FakeErrorHandler(),
+        errorHandler,
         connectivityManager,
     ) { caps ->
         val network = TestNetwork.entries.single { it.capabilities === caps }
@@ -302,3 +405,5 @@ internal class NetworkCallbackConnectivityServiceTest {
         val capabilities = NetworkCapabilities()
     }
 }
+
+private const val WAIT_MS = 10_000L

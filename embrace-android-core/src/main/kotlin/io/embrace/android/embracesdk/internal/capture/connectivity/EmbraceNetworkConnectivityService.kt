@@ -15,7 +15,6 @@ import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
 import io.embrace.android.embracesdk.internal.utils.VersionChecker
 import io.embrace.android.embracesdk.internal.utils.registerNotExportedReceiver
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * [connectivityAvailable] returns false when ConnectivityManager is unavailable, and [activeNetworkInfo] reads the
@@ -34,21 +33,30 @@ internal class EmbraceNetworkConnectivityService(
 
     @Volatile
     private var lastConnectivityStatus: ConnectivityStatus = ConnectivityStatus.Unverified
-    private val networkConnectivityListeners = CopyOnWriteArrayList<NetworkConnectivityListener>()
+
+    // only read and written under lock
+    private val networkConnectivityListeners = mutableListOf<NetworkConnectivityListener>()
     private val lock = Any()
     private var registered = false
+
+    // written under lock, and read outside it before each listener is called
+    @Volatile
     private var closed = false
 
     override fun onReceive(context: Context, intent: Intent) {
         backgroundWorker.submit {
             errorHandler.guardSdkCode(SdkErrorType.NetworkStatusCaptureFail) {
                 val connectivityStatus = getCurrentConnectivityStatus()
-                synchronized(lock) {
-                    if (!closed && lastConnectivityStatus != connectivityStatus) {
+                // the listeners are taken with the status, so that a listener added after it hears it only once
+                val listeners = synchronized(lock) {
+                    if (closed || lastConnectivityStatus == connectivityStatus) {
+                        null
+                    } else {
                         lastConnectivityStatus = connectivityStatus
-                        notifyNetworkConnectivityListeners(connectivityStatus)
+                        networkConnectivityListeners.toList()
                     }
                 }
+                listeners?.let { notifyNetworkConnectivityListeners(it, connectivityStatus) }
             }
         }
     }
@@ -102,23 +110,39 @@ internal class EmbraceNetworkConnectivityService(
         }
     }
 
-    /**
-     * Adds a listener for changes in the connectivity status.
-     */
     override fun addNetworkConnectivityListener(listener: NetworkConnectivityListener) {
-        networkConnectivityListeners.add(listener)
-        listener.onNetworkConnectivityStatusChanged(lastConnectivityStatus)
+        val status = synchronized(lock) {
+            if (closed) {
+                return
+            }
+            networkConnectivityListeners.add(listener)
+            lastConnectivityStatus
+        }
+        if (!closed) {
+            listener.onNetworkConnectivityStatusChanged(status)
+        }
     }
 
     /**
      * Removes a listener for changes in the connectivity status.
      */
     override fun removeNetworkConnectivityListener(listener: NetworkConnectivityListener) {
-        networkConnectivityListeners.remove(listener)
+        // the list is copied under lock with each status, which a removal outside it could break mid-copy
+        synchronized(lock) {
+            networkConnectivityListeners.remove(listener)
+        }
     }
 
-    private fun notifyNetworkConnectivityListeners(status: ConnectivityStatus) {
-        for (listener in networkConnectivityListeners) {
+    // listeners run outside lock so that close() never waits on one, as a listener can reach app code
+    private fun notifyNetworkConnectivityListeners(
+        listeners: List<NetworkConnectivityListener>,
+        status: ConnectivityStatus,
+    ) {
+        for (listener in listeners) {
+            // the listeners were taken before a close() that a listener or another thread may have made since
+            if (closed) {
+                return
+            }
             listener.onNetworkConnectivityStatusChanged(status)
         }
     }

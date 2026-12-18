@@ -604,6 +604,32 @@ internal class LogFeatureTest(
     }
 
     @Test
+    fun `log exception with more properties than OpenTelemetry's limit keeps the exception attributes and the first 100`() {
+        val props = (0 until 405).associate { "a$it" to "val" }
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            testCaseAction = {
+                recordSession {
+                    embrace.logMessage("test", Severity.Error, props) { setException(testException) }
+                }
+            },
+            assertAction = {
+                val log = getSingleLogEnvelope().getLogOfType(EmbType.System.Exception)
+                val attributes = checkNotNull(log.attributes)
+                val kept = attributes.mapNotNull { it.key }.filter { it.matches(Regex("a\\d+")) }.toSet()
+                assertEquals((0 until 100).map { "a$it" }.toSet(), kept)
+                assertEquals(testException.javaClass.simpleName, attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_TYPE))
+                assertEquals(testException.message, attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_MESSAGE))
+                assertNotNull(attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_STACKTRACE))
+                assertEquals(
+                    LogExceptionType.Handled.value,
+                    attributes.findAttributeValue(EmbAndroidAttributes.EMB_EXCEPTION_HANDLING),
+                )
+            }
+        )
+    }
+
+    @Test
     fun `a log type passed after 100 properties is kept`() {
         val props = (0 until 100).associate { "prop$it" to "val" } + ("emb.type" to "sys.log")
         testRule.runTest(

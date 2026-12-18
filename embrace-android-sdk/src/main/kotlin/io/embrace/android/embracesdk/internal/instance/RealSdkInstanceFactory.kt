@@ -370,6 +370,7 @@ internal fun createRealSdkInstance(
             currentSessionPartSpan = currentSessionPartSpan,
             errorHandler = errorHandler,
             appAttributeKeys = otelSdkConfig.value.appAttributeKeys,
+            otelLimits = instrumentedConfig.otelLimits,
         )
     }
 

@@ -28,6 +28,8 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.Log
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
+import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConfigImpl
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
 import io.embrace.android.embracesdk.internal.otel.logs.AppAttributeKeysHandoff
 import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
@@ -63,7 +65,7 @@ internal class TelemetryDestinationImplTest {
         impl = createDestination()
     }
 
-    private fun createDestination(): TelemetryDestination =
+    private fun createDestination(otelLimits: OtelLimitsConfig = OtelLimitsConfigImpl): TelemetryDestination =
         TelemetryDestinationImpl(
             clock = clock,
             spanService = spanService,
@@ -71,6 +73,7 @@ internal class TelemetryDestinationImplTest {
             currentSessionPartSpan = currentSessionPartSpan,
             errorHandler = errorHandler,
             appAttributeKeys = AppAttributeKeysHandoff(),
+            otelLimits = otelLimits,
         ).also {
             it.sessionUpdateAction = { sessionDataUpdated = true }
         }
@@ -86,6 +89,7 @@ internal class TelemetryDestinationImplTest {
             currentSessionPartSpan = otelStack.currentSessionPartSpan,
             errorHandler = errorHandler,
             appAttributeKeys = otelStack.otelSdkConfig.appAttributeKeys,
+            otelLimits = OtelLimitsConfigImpl,
         )
 
         val token = impl.startSpanCapture(SchemaType.View("v".repeat(2001)), clock.now())
@@ -127,6 +131,21 @@ internal class TelemetryDestinationImplTest {
             expectedIsPrivate = false,
         )
         verifyAndResetSessionUpdate()
+    }
+
+    @Test
+    fun `where OpenTelemetry's limit cannot be read, a log keeps the SDK's attributes and none of the app's`() {
+        val failingLimits = object : OtelLimitsConfig by OtelLimitsConfigImpl {
+            override fun getMaxSystemAttributeCount(): Int = error("system count")
+        }
+        impl = createDestination(failingLimits)
+        val schemaType = Log(TelemetryAttributes(customAttributes = mapOf("foo" to "bar")))
+        impl.addLog(schemaType = schemaType, severity = LogSeverity.Info, message = "test")
+
+        val attributes = logger.logs.single().attributes
+        assertFalse(attributes.containsKey("foo"))
+        assertEquals(schemaType.telemetryType.value, attributes[schemaType.telemetryType.key])
+        assertEquals(listOf("SafeDataCaptureFail"), errorHandler.sdkErrorMessages.map { it.msg })
     }
 
     @Test

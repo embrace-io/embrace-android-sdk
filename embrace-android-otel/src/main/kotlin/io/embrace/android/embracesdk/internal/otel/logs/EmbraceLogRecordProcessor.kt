@@ -50,6 +50,7 @@ internal class EmbraceLogRecordProcessor(
         val handedOverKeys = if (log.instrumentationScopeInfo.name == sdkLoggerName) appAttributeKeys.take() else null
         val removed = HashSet<String>()
         val written = HashMap<String, Any>()
+        var sdkAttributeCount = 0
         if (applyLimits) {
             val appKeys = handedOverKeys ?: attributes.keys
             // where the app's attributes cannot be held to their limits, none of them is sent
@@ -62,6 +63,10 @@ internal class EmbraceLogRecordProcessor(
             ) {
                 limiter.limitAppAttributes(log, attributes, appKeys, removed, written)
             }
+            // where the SDK's attributes cannot be counted, it adds none of its own
+            guardLimit(onFailure = { sdkAttributeCount = Int.MAX_VALUE }) {
+                sdkAttributeCount = limiter.limitSdkAttributes(attributes, appKeys, removed)
+            }
             guardLimit(
                 onFailure = {
                     removed.add(ExceptionAttributes.EXCEPTION_STACKTRACE)
@@ -71,8 +76,19 @@ internal class EmbraceLogRecordProcessor(
                 limiter.limitStacktrace(attributes, removed, written)
             }
         }
-        val limited = removed.isNotEmpty() || written.isNotEmpty()
-        addMetadata(log, attributes, removed, written)
+        val changedByLimits = removed.isNotEmpty() || written.isNotEmpty()
+        val canAddSdkAttribute = {
+            var canAdd = !applyLimits
+            if (applyLimits) {
+                guardLimit { canAdd = limiter.canAddSdkAttribute(sdkAttributeCount) }
+            }
+            canAdd.also { if (it) sdkAttributeCount++ }
+        }
+        if (addMetadata(log, attributes, removed, written, canAddSdkAttribute)) {
+            guardLimit { limiter.trackDroppedSdkAttribute() }
+        }
+        // a record the limits changed is exported as the limited copy whether or not the metadata reached it
+        val limited = changedByLimits || !metadataOnRecord(applyLimits, log, attributes.size, written)
 
         // exported on the calling thread: a crash log has to reach the sink before crash teardown
         // persists the payload and the process dies. See [InlineExporter].
@@ -81,19 +97,48 @@ internal class EmbraceLogRecordProcessor(
     }
 
     /**
-     * Adds the attributes Embrace requires on every log record, recording each in [written].
+     * Whether the record goes out holding the metadata [addMetadata] wrote. An OpenTelemetry implementation may not
+     * take an attribute past its own limit, so a record that may have reached it is checked, and one that cannot be
+     * checked counts as not holding it. Without limits the record goes out as OpenTelemetry's own limit left it.
+     */
+    private fun metadataOnRecord(
+        applyLimits: Boolean,
+        log: ReadWriteLogRecord,
+        initialAttributeCount: Int,
+        written: Map<String, Any>,
+    ): Boolean {
+        if (!applyLimits) {
+            return true
+        }
+        var onRecord = false
+        guardLimit {
+            onRecord = limiter.fitsOpenTelemetryLimit(initialAttributeCount + written.size) ||
+                log.attributes.let { attributes -> written.all { attributes[it.key] == it.value } }
+        }
+        return onRecord
+    }
+
+    /**
+     * Adds the attributes Embrace requires on every log record, each only where [canAdd] allows, recording each in
+     * [written], and returns whether any was left out.
      */
     private fun addMetadata(
         log: ReadWriteLogRecord,
         attributes: Map<String, Any>,
         removed: Set<String>,
         written: MutableMap<String, Any>,
-    ) {
+        canAdd: () -> Boolean,
+    ): Boolean {
         // an attribute a limit removed is not sent, so it does not stand in for the SDK's own
         val has = { key: String -> attributes.containsKey(key) && key !in removed }
+        var dropped = false
         val add = { key: String, value: String ->
-            log.setStringAttribute(key, value)
-            written[key] = value
+            if (canAdd()) {
+                log.setStringAttribute(key, value)
+                written[key] = value
+            } else {
+                dropped = true
+            }
         }
 
         if (!has(LogAttributes.LOG_RECORD_UID)) {
@@ -111,6 +156,11 @@ internal class EmbraceLogRecordProcessor(
                 when {
                     // the reserved experiments value always wins, but only non-private logs carry it
                     key == EmbCommonAttributes.EMB_EXPERIMENTS && attributes.isPrivate(removed) -> Unit
+                    // over the value erased above, it takes no more room than that value did
+                    key == EmbCommonAttributes.EMB_EXPERIMENTS && has(key) -> {
+                        log.setStringAttribute(key, value)
+                        written[key] = value
+                    }
                     key == EmbCommonAttributes.EMB_EXPERIMENTS -> add(key, value)
                     // never override what the instrumentation has already set. Telemetry that knows which
                     // session it belongs to - such as an app exit reported by a later process - sets the
@@ -119,6 +169,7 @@ internal class EmbraceLogRecordProcessor(
                 }
             }
         }
+        return dropped
     }
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success

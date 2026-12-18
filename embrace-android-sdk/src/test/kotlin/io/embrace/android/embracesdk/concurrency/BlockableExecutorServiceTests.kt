@@ -151,6 +151,20 @@ internal class BlockableExecutorServiceTests {
     }
 
     @Test
+    fun `a task submitted during a batch is not run in it when a running task takes others itself`() {
+        executorService.execute {
+            ranTasks.add("first")
+            executorService.runNext()
+            executorService.execute { ranTasks.add("submitted during the batch") }
+        }
+        executorService.execute { ranTasks.add("second") }
+        executorService.runCurrentlyBlocked()
+
+        assertEquals(listOf("first", "second"), ranTasks)
+        assertEquals(1, executorService.tasksBlockedCount())
+    }
+
+    @Test
     fun `a task submitted as blocking mode is switched off runs exactly once`() {
         repeat(2_000) {
             val executor = BlockableExecutorService(blockingMode = true)

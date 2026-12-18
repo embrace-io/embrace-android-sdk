@@ -89,7 +89,11 @@ class BlockableExecutorService(
      */
     fun runCurrentlyBlocked() {
         rejectIfShutdown()
-        withDrainLock { runTasks(limit = tasks.size) }
+        withDrainLock {
+            // by position in the queue rather than a count, as a running task can take tasks itself and submit more
+            val cutoff = synchronized(acceptLock) { queuedCount }
+            runTasks { takenCount < cutoff }
+        }
     }
 
     /**

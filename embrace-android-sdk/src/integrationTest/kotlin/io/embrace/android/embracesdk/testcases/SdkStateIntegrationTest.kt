@@ -427,6 +427,8 @@ internal class SdkStateIntegrationTest(
                     embrace.startSpan(SPAN_2).stop()
                     embrace.logMessage(LOG_2)
 
+                    // exports still queued when the SDK is disabled are dropped
+                    testRule.drainExternalExports()
                     embrace.disable()
                     assertEquals(SdkState.Disabled, sdkState)
                     assertFalse(embrace.isStarted)

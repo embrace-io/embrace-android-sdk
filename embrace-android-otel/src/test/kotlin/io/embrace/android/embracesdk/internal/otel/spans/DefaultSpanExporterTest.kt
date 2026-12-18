@@ -9,11 +9,13 @@ import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatc
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.tracing.data.SpanData
 import io.opentelemetry.kotlin.tracing.export.SpanExporter
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executor
 
 internal class DefaultSpanExporterTest {
 
@@ -113,6 +115,27 @@ internal class DefaultSpanExporterTest {
         assertEquals(OperationResultCode.Success, result)
         assertEquals(1, spanRepository.completedOtelSpans().size)
         assertEquals("public-span", externalExporter.exportedSpans.single().name)
+    }
+
+    @Test
+    fun `a queued external export is dropped when the export check fails before it runs`() {
+        val pendingExports = ArrayDeque<Runnable>()
+        val externalExporter = FakeSpanExporter()
+        var exportEnabled = true
+        val exporter = exporter(
+            spanRepository = SpanRepository(FakeErrorHandler()),
+            externalExporters = listOf(externalExporter),
+            exportCheck = { exportEnabled },
+            dispatcher = ExternalExportDispatcher(FakeErrorHandler()) { Executor(pendingExports::add).asCoroutineDispatcher() },
+        )
+
+        exporter.exportInline(listOf(span("exported")))
+        pendingExports.removeFirst().run()
+        exporter.exportInline(listOf(span("queued")))
+        exportEnabled = false
+        pendingExports.removeFirst().run()
+
+        assertEquals("exported", externalExporter.exportedSpans.single().name)
     }
 
     @Test

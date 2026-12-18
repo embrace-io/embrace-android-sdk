@@ -27,7 +27,12 @@ internal class DefaultLogRecordExporter(
 
         if (result == StoreDataResult.Success && externalExporters.isNotEmpty()) {
             val snapshot = telemetry.map { (it as? ReadableLogRecord)?.toLogRecordData() ?: it }
-            externalExportDispatcher.dispatch(externalExporters) { it.export(snapshot) }
+            externalExportDispatcher.dispatch(externalExporters) {
+                // checked again as export can be disabled while this is queued
+                if (exportCheck()) {
+                    it.export(snapshot)
+                }
+            }
         }
 
         return when (result) {

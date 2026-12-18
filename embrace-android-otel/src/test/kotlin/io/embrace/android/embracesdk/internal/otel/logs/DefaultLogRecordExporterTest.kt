@@ -22,11 +22,12 @@ internal class DefaultLogRecordExporterTest {
     private fun exporter(
         logSink: LogSink,
         externalExporters: List<LogRecordExporter> = emptyList(),
+        exportCheck: () -> Boolean = { true },
         dispatcher: ExternalExportDispatcher = immediateExportDispatcher(),
     ) = DefaultLogRecordExporter(
         logSink = logSink,
         externalExporters = externalExporters,
-        exportCheck = { true },
+        exportCheck = exportCheck,
         externalExportDispatcher = dispatcher,
     )
 
@@ -45,7 +46,7 @@ internal class DefaultLogRecordExporterTest {
     fun `logs reach the sink before exportInline() returns`() {
         val logSink: LogSink = LogSinkImpl(FakeErrorHandler())
         val exporter =
-            exporter(logSink, listOf(FakeLogRecordExporter()), ExternalExportDispatcher(FakeErrorHandler()))
+            exporter(logSink, listOf(FakeLogRecordExporter()), dispatcher = ExternalExportDispatcher(FakeErrorHandler()))
 
         exporter.exportInline(listOf(FakeReadWriteLogRecord()))
 
@@ -65,7 +66,11 @@ internal class DefaultLogRecordExporterTest {
             override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
         }
         val exporter =
-            exporter(LogSinkImpl(FakeErrorHandler()), listOf(threadRecordingExporter), ExternalExportDispatcher(FakeErrorHandler()))
+            exporter(
+                LogSinkImpl(FakeErrorHandler()),
+                listOf(threadRecordingExporter),
+                dispatcher = ExternalExportDispatcher(FakeErrorHandler()),
+            )
 
         exporter.exportInline(listOf(FakeReadWriteLogRecord()))
         runBlocking { exporter.forceFlush() }
@@ -81,7 +86,7 @@ internal class DefaultLogRecordExporterTest {
         val externalExporter = FakeLogRecordExporter()
         val log = FakeReadWriteLogRecord(body = "original")
 
-        exporter(LogSinkImpl(FakeErrorHandler()), listOf(externalExporter), dispatcher).exportInline(listOf(log))
+        exporter(LogSinkImpl(FakeErrorHandler()), listOf(externalExporter), dispatcher = dispatcher).exportInline(listOf(log))
         log.body = "mutated"
         log.setStringAttribute("late", "value")
         while (pendingExports.isNotEmpty()) {
@@ -91,6 +96,27 @@ internal class DefaultLogRecordExporterTest {
         val exported = externalExporter.exportedLogs.single()
         assertEquals("original", exported.body)
         assertFalse(exported.attributes.containsKey("late"))
+    }
+
+    @Test
+    fun `a queued external export is dropped when the export check fails before it runs`() {
+        val pendingExports = ArrayDeque<Runnable>()
+        val externalExporter = FakeLogRecordExporter()
+        var exportEnabled = true
+        val exporter = exporter(
+            logSink = LogSinkImpl(FakeErrorHandler()),
+            externalExporters = listOf(externalExporter),
+            exportCheck = { exportEnabled },
+            dispatcher = ExternalExportDispatcher(FakeErrorHandler()) { Executor(pendingExports::add).asCoroutineDispatcher() },
+        )
+
+        exporter.exportInline(listOf(FakeReadWriteLogRecord(body = "exported")))
+        pendingExports.removeFirst().run()
+        exporter.exportInline(listOf(FakeReadWriteLogRecord(body = "queued")))
+        exportEnabled = false
+        pendingExports.removeFirst().run()
+
+        assertEquals("exported", externalExporter.exportedLogs.single().body)
     }
 
     @Test

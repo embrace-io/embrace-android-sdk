@@ -25,7 +25,12 @@ internal class DefaultSpanExporter(
         val result = spanRepository.storeCompletedOtelSpans(telemetry.map(SpanData::toEmbracePayload))
 
         if (result == StoreDataResult.Success && externalExporters.isNotEmpty()) {
-            externalExportDispatcher.dispatch(externalExporters) { it.export(telemetry) }
+            externalExportDispatcher.dispatch(externalExporters) {
+                // checked again as export can be disabled while this is queued
+                if (exportCheck()) {
+                    it.export(telemetry)
+                }
+            }
         }
 
         return when (result) {

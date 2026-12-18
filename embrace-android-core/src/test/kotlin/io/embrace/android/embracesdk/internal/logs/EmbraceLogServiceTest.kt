@@ -263,6 +263,7 @@ internal class EmbraceLogServiceTest {
                 "list" to listOf("a", "b"),
                 "bytes" to bytes,
                 "longList" to longList,
+                "longArray" to longList.toTypedArray(),
             ),
             schemaProvider = ::Log,
         )
@@ -272,8 +273,9 @@ internal class EmbraceLogServiceTest {
         assertEquals(listOf("a", "b"), attributes["list"])
         assertSame(bytes, attributes["bytes"])
         assertEquals(longList.toString().take(1021) + "...", attributes["longList"])
+        assertEquals(longList.toString().take(1021) + "...", attributes["longArray"])
         assertEquals(
-            1,
+            2,
             fakeTelemetryService.appliedLimits.count { it == "log_attribute_value" to AppliedLimitType.TruncateString },
         )
     }

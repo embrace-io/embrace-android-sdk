@@ -87,6 +87,13 @@ internal class OtelSdkConfigTest {
     }
 
     @Test
+    fun `array resource attribute is set by content`() {
+        val configuration = config(ExternalOtelConfig().apply { setResourceAttribute("array", arrayOf("a", "b")) })
+        val attrs = FakeAttributesMutator().apply(configuration.resourceAction).attributes
+        assertEquals(listOf("a", "b"), attrs["array"])
+    }
+
+    @Test
     fun `external processors are gated by disableDataExport`() {
         val spanProcessor = FakeSpanProcessor()
         val logProcessor = FakeLogRecordProcessor()

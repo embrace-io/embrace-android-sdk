@@ -309,6 +309,90 @@ internal val attributeConversionCases: List<AttributeConversionCase> = listOf(
         embrace = "{k=[1]}",
         otlp = AnyValue.MapValue(mapOf("k" to AnyValue.ListValue(listOf(AnyValue.LongValue(1))))),
     ),
+    AttributeConversionCase(
+        name = "string array",
+        value = arrayOf("a", "b"),
+        embrace = "[a, b]",
+        otlp = listOf("a", "b"),
+    ),
+    AttributeConversionCase(
+        name = "boolean array",
+        value = booleanArrayOf(true, false),
+        embrace = "[true, false]",
+        otlp = listOf(true, false),
+    ),
+    AttributeConversionCase(
+        name = "int array",
+        value = intArrayOf(1, 2),
+        embrace = "[1, 2]",
+        otlp = listOf(1L, 2L),
+    ),
+    AttributeConversionCase(
+        name = "long array",
+        value = longArrayOf(1, 2),
+        embrace = "[1, 2]",
+        otlp = listOf(1L, 2L),
+    ),
+    AttributeConversionCase(
+        name = "double array",
+        value = doubleArrayOf(1.0, 2.5),
+        embrace = "[1.0, 2.5]",
+        otlp = listOf(1.0, 2.5),
+    ),
+    AttributeConversionCase(
+        name = "float array",
+        value = floatArrayOf(1.1f, 2.0f),
+        embrace = "[1.1, 2.0]",
+        otlp = listOf(1.1, 2.0),
+    ),
+    AttributeConversionCase(
+        name = "short array",
+        value = shortArrayOf(1, 2),
+        embrace = "[1, 2]",
+        otlp = "[1, 2]",
+    ),
+    AttributeConversionCase(
+        name = "char array",
+        value = charArrayOf('a', 'b'),
+        embrace = "[a, b]",
+        otlp = "[a, b]",
+    ),
+    AttributeConversionCase(
+        name = "empty array",
+        value = emptyArray<String>(),
+        embrace = "[]",
+        otlp = emptyList<Any>(),
+    ),
+    AttributeConversionCase(
+        name = "mixed array",
+        value = arrayOf<Any?>("a", 1, null),
+        embrace = "[a, 1, null]",
+        otlp = "[a, 1, null]",
+    ),
+    AttributeConversionCase(
+        name = "map of arrays and any values",
+        value = mapOf("k" to AnyValue.StringValue("v"), "n" to arrayOf(1, 2)),
+        embrace = "{k=v, n=[1, 2]}",
+        otlp = "{k=v, n=[1, 2]}",
+    ),
+    AttributeConversionCase(
+        name = "list that contains itself through a map",
+        value = mutableListOf<Any>("a").apply { add(mapOf("m" to this)) },
+        embrace = "[a, {m=(this Collection)}]",
+        otlp = "[a, {m=(this Collection)}]",
+    ),
+    AttributeConversionCase(
+        name = "list any value that contains itself",
+        value = AnyValue.ListValue(mutableListOf<AnyValue>(AnyValue.StringValue("a")).apply { add(AnyValue.ListValue(this)) }),
+        embrace = "[a, null]",
+        otlp = AnyValue.ListValue(listOf(AnyValue.StringValue("a"), AnyValue.NullValue)),
+    ),
+    AttributeConversionCase(
+        name = "map any value that contains itself",
+        value = AnyValue.MapValue(mutableMapOf<String, AnyValue>().apply { put("k", AnyValue.MapValue(this)) }),
+        embrace = "{k=null}",
+        otlp = AnyValue.MapValue(mapOf("k" to AnyValue.NullValue)),
+    ),
 )
 
 private fun nestedList(depth: Int): Any = (1..depth).fold<Int, Any>("a") { inner, _ -> listOf(inner) }

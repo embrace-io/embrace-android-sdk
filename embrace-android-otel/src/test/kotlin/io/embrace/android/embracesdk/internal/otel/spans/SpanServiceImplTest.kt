@@ -141,6 +141,15 @@ internal class SpanServiceImplTest(
     }
 
     @Test
+    fun `array attribute is recorded by content`() {
+        val span = spansService.startSpan(name = "array", internal = false)
+        span.setAttribute("tags", arrayOf("a", "b"))
+        span.end()
+        val completed = spanRepository.completedOtelSpans().single { it.name == "array" }
+        assertEquals("[a, b]", completed.attributes?.single { it.key == "tags" }?.data)
+    }
+
+    @Test
     fun `create trace with children`() {
         val parentSpan = spansService.createSpan(name = "test-span")
         checkNotNull(parentSpan).start()

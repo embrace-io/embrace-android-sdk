@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilterin
 import io.embrace.android.embracesdk.internal.otel.logs.PrivateTelemetryFilteringLogRecordProcessor
 import io.embrace.android.embracesdk.internal.otel.sdk.IdGenerator
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
+import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
 import io.embrace.android.embracesdk.internal.otel.spans.DefaultSpanExporter
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor
 import io.embrace.android.embracesdk.internal.otel.spans.PrivateTelemetryFilteringSpanExporter
@@ -64,7 +65,7 @@ class OtelSdkConfig(
 
             val attrs = externalConfig.getResourceAttributes().entries
             errorHandler.guardSdkCodeEach(SdkErrorType.OtelResourceAttributeFail, attrs) { (key, value) ->
-                setTypedAttribute(key, value)
+                setTypedAttribute(key, value.toAttributeValue())
             }
         }
 

@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.LinkType
 import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
+import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.ContextKey
@@ -136,11 +137,25 @@ interface EmbraceSdkSpan : EmbraceSpan {
      * Retrieves the span links
      */
     fun links(): List<Link>
+
+    /**
+     * Whether this span ends when the app goes to the background, decided when it is created so that a trace follows its
+     * root whatever state the ancestors are in by then.
+     */
+    val terminatesOnBackground: Boolean
 }
 
 private val embraceSpanContextKey: ContextKey<EmbraceSdkSpan> = ContextKey.create("embrace-span-key")
 
 fun Context.getEmbraceSpan(): EmbraceSdkSpan? = get(embraceSpanContextKey)
+
+/**
+ * Whether a span created in this parent context with [autoTerminationMode] ends when the app goes to the background. Only
+ * a trace's root decides: a span with an Embrace parent takes the parent's decision, and any other span is a root and
+ * takes its own mode.
+ */
+fun Context.terminatesOnBackground(autoTerminationMode: AutoTerminationMode): Boolean =
+    getEmbraceSpan()?.terminatesOnBackground ?: (autoTerminationMode == AutoTerminationMode.OnBackground)
 
 fun EmbraceSdkSpan.createContext(): Context {
     val newParentContext = asNewContext() ?: Context.root()

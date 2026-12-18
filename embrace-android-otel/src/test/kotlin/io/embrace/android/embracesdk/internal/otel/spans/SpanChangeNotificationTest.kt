@@ -89,6 +89,7 @@ internal class SpanChangeNotificationTest(
         "isRecording",
         "getParent",
         "getAutoTerminationMode",
+        "getTerminatesOnBackground",
         "getStatus",
         "getSpanKind",
         "asNewContext",

@@ -307,12 +307,69 @@ internal class SpanServiceImplTest(
     }
 
     @Test
-    fun `child created via span context is auto-terminated with its parent`() {
-        val parentSpan = spansService.startSpan(name = "parent", autoTerminationMode = AutoTerminationMode.OnBackground)
-        val childSpan = spansService.startSpan(name = "child", parent = parentSpan.spanContext)
+    fun `a trace set to end on background ends whatever state its ancestors are in`() {
+        val root = spansService.startSpan(name = "root", autoTerminationMode = AutoTerminationMode.OnBackground)
+        val endedChild = spansService.startSpan(name = "ended-child", parent = root, autoTerminationMode = AutoTerminationMode.None)
+        val contextChild = spansService.startSpan(
+            name = "context-child",
+            parent = root.spanContext,
+            autoTerminationMode = AutoTerminationMode.None,
+        )
+        val orphanedGrandchild = spansService.startSpan(
+            name = "orphaned-grandchild",
+            parent = endedChild,
+            autoTerminationMode = AutoTerminationMode.None,
+        )
+        endedChild.end()
+        root.end()
+        spanRepository.clearCompletedEmbraceSpans()
+        val lateChild = spansService.startSpan(name = "late-child", parent = root, autoTerminationMode = AutoTerminationMode.None)
+        val lateGrandchild = spansService.startSpan(
+            name = "late-grandchild",
+            parent = endedChild,
+            autoTerminationMode = AutoTerminationMode.Timeout(60_000L),
+        )
+
+        clock.tick(100L)
         spanRepository.autoTerminateEmbraceSpans(clock.now())
-        assertFalse(parentSpan.isRecording)
-        assertFalse(childSpan.isRecording)
+
+        val autoTerminated = listOf(contextChild, orphanedGrandchild, lateChild, lateGrandchild)
+        autoTerminated.forEach { assertFalse(it.isRecording) }
+        val endTimes = spanRepository.completedOtelSpans()
+            .filter { span -> autoTerminated.any { it.spanId == span.spanId } }
+            .map { it.endTimeNanos }
+        assertEquals(List(autoTerminated.size) { clock.now().millisToNanos() }, endTimes)
+    }
+
+    @Test
+    fun `only the root of a trace decides whether its spans end on background`() {
+        val noneRoot = spansService.startSpan(name = "none-root", autoTerminationMode = AutoTerminationMode.None)
+        val timeoutRoot = spansService.startSpan(name = "timeout-root", autoTerminationMode = AutoTerminationMode.Timeout(60_000L))
+        val childOfNone = spansService.startSpan(
+            name = "child-of-none",
+            parent = noneRoot,
+            autoTerminationMode = AutoTerminationMode.OnBackground,
+        )
+        val childOfTimeout = spansService.startSpan(
+            name = "child-of-timeout",
+            parent = timeoutRoot,
+            autoTerminationMode = AutoTerminationMode.OnBackground,
+        )
+        val remotelyParented = spansService.startSpan(
+            name = "remotely-parented",
+            parent = remoteParent(),
+            autoTerminationMode = AutoTerminationMode.OnBackground,
+        )
+        val childOfRemotelyParented = spansService.startSpan(
+            name = "child-of-remotely-parented",
+            parent = remotelyParented,
+            autoTerminationMode = AutoTerminationMode.None,
+        )
+
+        spanRepository.autoTerminateEmbraceSpans(clock.now())
+
+        listOf(noneRoot, timeoutRoot, childOfNone, childOfTimeout).forEach { assertTrue(it.isRecording) }
+        listOf(remotelyParented, childOfRemotelyParented).forEach { assertFalse(it.isRecording) }
     }
 
     @Test

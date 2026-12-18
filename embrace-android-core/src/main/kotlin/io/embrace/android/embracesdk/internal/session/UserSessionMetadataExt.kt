@@ -10,8 +10,13 @@ internal fun UserSessionMetadata.toPersisted(): UserSessionMetadata.Classified =
 }
 
 /**
- * Whether this user session is persisted with a different background-only flag from [previous], or false if there is no
- * [previous].
+ * Whether the next launch would restore something other than [previous] from this user session, if both were persisted: another
+ * user session or none, another background-only flag, or another part index. A change of last activity alone doesn't count.
  */
-internal fun UserSessionMetadata.isReclassificationOf(previous: UserSessionMetadata?): Boolean =
-    previous != null && previous.toPersisted().isBackgroundOnly != toPersisted().isBackgroundOnly
+internal fun UserSessionMetadata?.isRestoredDifferentlyFrom(previous: UserSessionMetadata?): Boolean {
+    val persisted = this?.toPersisted()
+    val persistedBefore = previous?.toPersisted()
+    return persisted?.userSessionId != persistedBefore?.userSessionId ||
+        persisted?.isBackgroundOnly != persistedBefore?.isBackgroundOnly ||
+        persisted?.partIndex != persistedBefore?.partIndex
+}

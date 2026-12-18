@@ -33,10 +33,13 @@ internal class EmbraceUserServiceTest {
         service.userIdentifier = "abc"
         assertEquals("abc", service.userIdentifier)
         assertEquals("abc", store.state.userId)
+        assertEquals(1, store.writeSoonCount)
+        assertEquals(0, store.updatesSinceWriteSoon)
 
         service.userIdentifier = null
         assertNull(service.userIdentifier)
         assertNull(store.state.userId)
+        assertEquals(2, store.writeSoonCount)
         assertEquals(2, notifications)
     }
 
@@ -49,6 +52,7 @@ internal class EmbraceUserServiceTest {
 
         service.userIdentifier = "f0a923498c"
         assertEquals(updateCount, store.updateCount)
+        assertEquals(0, store.writeSoonCount)
         assertEquals(0, notifications)
     }
 

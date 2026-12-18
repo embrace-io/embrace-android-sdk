@@ -75,7 +75,7 @@ internal class FilePersistedSdkStateStoreTest {
     }
 
     @Test
-    fun `write soon writes pending updates without the delay and later updates are still coalesced`() {
+    fun `write soon writes pending updates without the delay, calls while one is queued share it, and later updates are still coalesced`() {
         val store = createStore()
         store.update { userId = "a" }
         executor.runCurrentlyBlocked()
@@ -104,6 +104,26 @@ internal class FilePersistedSdkStateStoreTest {
         executor.moveForwardAndRunBlocked(1)
         assertEquals(3, writes)
         assertEquals("c", createStore(uuid = "other").snapshot().userId)
+
+        // a call while a soon write is still queued queues nothing more, and the queued write carries both updates
+        store.update { userId = "d" }
+        store.writeSoon()
+        store.update { sessionProperties = mapOf("k" to "d") }
+        store.writeSoon()
+        assertEquals(1, executor.tasksBlockedCount())
+        executor.runCurrentlyBlocked()
+        assertEquals(4, writes)
+        with(createStore(uuid = "other").snapshot()) {
+            assertEquals("d", userId)
+            assertEquals(mapOf("k" to "d"), sessionProperties)
+        }
+
+        // an update after that write ran is written by the next call
+        store.update { userId = "e" }
+        store.writeSoon()
+        executor.runCurrentlyBlocked()
+        assertEquals(5, writes)
+        assertEquals("e", createStore(uuid = "other").snapshot().userId)
     }
 
     @Test

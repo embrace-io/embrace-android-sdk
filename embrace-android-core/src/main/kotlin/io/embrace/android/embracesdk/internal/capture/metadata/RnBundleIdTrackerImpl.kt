@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
+import io.embrace.android.embracesdk.internal.store.updateAndWriteSoon
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import java.io.FileInputStream
 import java.io.InputStream
@@ -104,13 +105,13 @@ internal class RnBundleIdTrackerImpl(
     private var javaScriptBundleURL: String?
         get() = stateStore.snapshot().rnBundleUrl
         set(value) {
-            stateStore.update { rnBundleUrl = value }
+            stateStore.updateAndWriteSoon { rnBundleUrl = value }
         }
 
     private var javaScriptBundleId: String?
         get() = stateStore.snapshot().rnBundleId
         set(value) {
-            stateStore.update { rnBundleId = value }
+            stateStore.updateAndWriteSoon { rnBundleId = value }
         }
 
     companion object {

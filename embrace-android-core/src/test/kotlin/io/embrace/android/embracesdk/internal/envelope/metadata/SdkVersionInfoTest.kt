@@ -40,15 +40,19 @@ internal class SdkVersionInfoTest {
     fun `an update that changes values is one write and an unchanged one is none`() {
         info.update { hostedSdkVersion = "1.2.0" }
         assertEquals(1, store.updateCount)
+        assertEquals(1, store.writeSoonCount)
+        assertEquals(0, store.updatesSinceWriteSoon)
 
         info.update { hostedSdkVersion = "1.2.0" }
         assertEquals(1, store.updateCount)
+        assertEquals(1, store.writeSoonCount)
 
         info.update {
             hostedSdkVersion = "1.3.0"
             hostedPlatformVersion = "19"
         }
         assertEquals(2, store.updateCount)
+        assertEquals(2, store.writeSoonCount)
         assertEquals("1.3.0", info.hostedSdkVersion)
         assertEquals("19", info.hostedPlatformVersion)
     }

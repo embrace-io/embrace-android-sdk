@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
+import io.embrace.android.embracesdk.internal.store.updateAndWriteSoon
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -23,7 +24,7 @@ internal class UserServiceImpl(
                     return
                 }
                 field = value
-                stateStore.update { userId = value }
+                stateStore.updateAndWriteSoon { userId = value }
             }
             errorHandler.guardSdkCodeEach(SdkErrorType.UserInfoCallbackFail, listeners) { listener -> listener() }
         }

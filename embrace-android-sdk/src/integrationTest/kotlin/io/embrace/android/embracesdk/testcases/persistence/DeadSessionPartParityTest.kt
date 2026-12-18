@@ -39,6 +39,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -209,6 +210,61 @@ internal class DeadSessionPartParityTest(
             // and its foreground part the one after that
             val deadPartIndex = checkNotNull(resurrected.getUserSessionPartIndex()).toInt()
             assertEquals((deadPartIndex + 2).toString(), next.getUserSessionPartIndex())
+        }
+    }
+
+    @Test
+    fun `a part the process died in soon after returning to the foreground does not share its index with the next launch's parts`() {
+        lateinit var deadPart: SessionIdsSnapshot
+        testRule.runTest(
+            persistedRemoteConfig = remoteConfig(),
+            testCaseAction = {
+                awaitPersistedUserSession()
+                recordSession()
+                persistDueWrites()
+                recordSession(endInBackground = false) {
+                    deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+                    testRule.setup.getFakedWorkerExecutor(Worker.Background.PeriodicCacheWorker).runCurrentlyBlocked()
+                }
+                killProcess()
+            },
+        )
+        relaunch(testCaseAction = { recordSession() }) {
+            val foregroundParts = getSessionEnvelopes(2, assertOrdering = false)
+            val resurrected = foregroundParts.single { it.getSessionPartId() == deadPart.sessionPartId }
+            val next = foregroundParts.single { it != resurrected }
+            assertEquals(deadPart.userSessionId, next.getUserSessionId())
+            val deadPartIndex = checkNotNull(resurrected.getUserSessionPartIndex()).toInt()
+            assertEquals((deadPartIndex + 2).toString(), next.getUserSessionPartIndex())
+        }
+    }
+
+    @Test
+    fun `a user session ended manually just before the process dies is not continued by the next launch`() {
+        lateinit var endedUserSessionId: String
+        lateinit var deadPart: SessionIdsSnapshot
+        testRule.runTest(
+            persistedRemoteConfig = remoteConfig(),
+            testCaseAction = {
+                awaitPersistedUserSession()
+                recordSession(endInBackground = false) {
+                    endedUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                    persistDueWrites()
+                    embrace.endUserSession()
+                    deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+                    testRule.setup.getFakedWorkerExecutor(Worker.Background.PeriodicCacheWorker).runCurrentlyBlocked()
+                }
+                killProcess()
+            },
+        )
+        lateinit var restoredUserSessionId: String
+        relaunch(
+            // every launch's clock starts at the same time, and a session that starts after the launch reads as a clock mismatch
+            setupAction = { fakeClock.tick(TimeUnit.MINUTES.toMillis(1)) },
+            testCaseAction = { restoredUserSessionId = checkNotNull(embrace.currentUserSessionId) },
+        ) {
+            assertNotEquals(endedUserSessionId, restoredUserSessionId)
+            assertEquals(deadPart.userSessionId, restoredUserSessionId)
         }
     }
 

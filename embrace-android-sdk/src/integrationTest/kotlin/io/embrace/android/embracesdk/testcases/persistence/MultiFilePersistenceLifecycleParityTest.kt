@@ -276,7 +276,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
     }
 
     /**
-     * The persisted SDK state batches most changes behind a short delay but writes a change of the user session's
+     * The persisted SDK state batches updates behind a short delay by default but writes a change of the user session's
      * classification without waiting for the batch, so a process that dies as the app comes to the foreground has already
      * recorded that its user session is no longer background-only, and the next launch delivers the dead foreground part as a
      * foreground part.
@@ -304,6 +304,35 @@ internal class MultiFilePersistenceLifecycleParityTest(
                     "the dead foreground part was delivered as background-only",
                     deliveredParts().single().isBackgroundOnlyPart(),
                 )
+            },
+        )
+    }
+
+    @Test
+    fun `envelope metadata changed just before the process dies is what the next launch's own parts carry`() {
+        lateinit var deadPartId: String
+        killMidPart(
+            setupAction = {
+                seedPersistedSdkState {}
+                val installState = sdkStorage().path(SdkDir.InstallState)
+                sdkStorage().fileSystem.write(installState / SdkStorageLayout.ORDINALS_FILE_NAME) {}
+            },
+        ) {
+            deadPartId = testRule.services.sessionIdsProvider.getActiveSessionIds().sessionPartId
+            changeEnvelopeMetadata(AFTER)
+            clock.tick(METADATA_WRITE_DELAY_MS)
+            persistDueWrites()
+        }
+
+        testRule.services.networkConnectivityService.close()
+        testRule.services.otelSdkConfig.close()
+        testRule.services.workerThreadPool.close()
+        testRule.runTest(
+            instrumentedConfig = hostedSdkConfig,
+            persistedRemoteConfig = remoteConfig(),
+            testCaseAction = { recordSession() },
+            assertAction = {
+                deliveredParts(2).single { it.getSessionPartId() != deadPartId }.assertEnvelopeMetadata(AFTER)
             },
         )
     }

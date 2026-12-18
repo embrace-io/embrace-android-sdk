@@ -26,7 +26,7 @@ import io.embrace.android.embracesdk.internal.session.UserSessionRestoreDecision
 import io.embrace.android.embracesdk.internal.session.UserSessionState
 import io.embrace.android.embracesdk.internal.session.UserSessionState.Active
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
-import io.embrace.android.embracesdk.internal.session.isReclassificationOf
+import io.embrace.android.embracesdk.internal.session.isRestoredDifferentlyFrom
 import io.embrace.android.embracesdk.internal.session.message.PayloadFactory
 import io.embrace.android.embracesdk.internal.session.toPersisted
 import io.embrace.android.embracesdk.internal.store.Ordinal
@@ -342,11 +342,11 @@ internal class SessionOrchestratorImpl(
                 return
             }
 
-            // the user session the transition starts with. If the one it ends with is persisted with a different background-only flag,
-            // the state is written soon rather than with the batch, so that a process death shortly after doesn't leave the old flag
-            // on disk
+            // the user session the transition starts with. If the next launch would restore the one it ends with differently, the state
+            // is written soon rather than with the batch, so that a process death shortly after doesn't leave the next launch continuing
+            // an ended session, misreading its background-only flag or reusing a part index
             val sessionBefore = currentUserSession()
-            var reclassificationWritten = false
+            var userSessionWritten = false
 
             // the user session events this transition queues are handed to the delivery worker once it has finished, so that
             // listeners see the session part and process state it set. The finally hands them over even if it throws, so
@@ -411,12 +411,12 @@ internal class SessionOrchestratorImpl(
                             }
                         }
 
-                        // written with the new part's index, so that the next launch neither sees a stale classification nor
-                        // reuses the part index; a batched write already due can still land between the two updates, for the
-                        // instant before this one runs. In the multi-file mode it is queued ahead of the part's own files, which
-                        // share the worker; the single-file mode's first snapshot runs on another worker, so it only narrows the window
-                        if (currentUserSession()?.isReclassificationOf(sessionBefore) == true) {
-                            reclassificationWritten = true
+                        // written with the new part's index; a batched write already due can still land between the user session's
+                        // update and the part index's, for the instant before this one runs. In the multi-file mode it is queued ahead
+                        // of the part's own files, which share the worker; the single-file mode's first snapshot runs on another worker,
+                        // so it only narrows the window
+                        if (currentUserSession().isRestoredDifferentlyFrom(sessionBefore)) {
+                            userSessionWritten = true
                             stateStore.writeSoon()
                         }
                         boundaryDelegate.prepareForNewSessionPart()
@@ -455,10 +455,10 @@ internal class SessionOrchestratorImpl(
                     }
                 }
             } finally {
-                // a transition that made no part, or threw before the write above, still writes the reclassification soon
-                if (!reclassificationWritten) {
+                // a transition that made no part, or threw before the write above, still writes the user session soon
+                if (!userSessionWritten) {
                     errorHandler.guardSdkCode(SdkErrorType.PersistedSdkStateWriteFail) {
-                        if (currentUserSession()?.isReclassificationOf(sessionBefore) == true) {
+                        if (currentUserSession().isRestoredDifferentlyFrom(sessionBefore)) {
                             stateStore.writeSoon()
                         }
                     }

@@ -25,6 +25,8 @@ internal class EmbraceUserSessionProperties(
         }.toMutableMap()
     }
 
+    // batched rather than written soon: a soon write is shared only while one is still queued, so permanent properties set
+    // a few milliseconds apart would each cost a write, where the batch writes once for all set within its delay
     private fun persistPermanentProperties() {
         stateStore.update {
             sessionProperties = properties.entries
@@ -43,9 +45,11 @@ internal class EmbraceUserSessionProperties(
                 telemetryService.trackAppliedLimit("session_property", AppliedLimitType.Drop)
                 return false
             }
-            val previousScope = properties[sanitizedKey]?.scope
-            properties[sanitizedKey] = PropertyEntry(sanitizedValue, scope)
-            if (scope == PropertyScope.Permanent || previousScope == PropertyScope.Permanent) {
+            val previous = properties[sanitizedKey]
+            val entry = PropertyEntry(sanitizedValue, scope)
+            properties[sanitizedKey] = entry
+            // re-adding a stored permanent property unchanged, as apps do on every launch, writes nothing
+            if (entry != previous && (scope == PropertyScope.Permanent || previous?.scope == PropertyScope.Permanent)) {
                 persistPermanentProperties()
             }
             destination.addSessionPartAttribute(

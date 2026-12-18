@@ -18,8 +18,15 @@ interface PersistedSdkStateStore {
 
     /**
      * Writes any update not yet written as soon as the store may write, rather than letting it wait to be batched with later
-     * updates. Use it after a change that, if lost to a process death, would make the next launch misreport the dead
-     * process's telemetry. Unlike [flush], it writes in the background and does not block the calling thread.
+     * updates. Calls made while an earlier call's write is still queued share that write. Unlike [flush], it writes in the
+     * background and does not block the calling thread.
+     *
+     * Call it after updating state that identifies or attributes telemetry, such as the user session and its part index, the
+     * app-version scope, the hosted SDK's version and build ID, or the React Native bundle, ahead of any write that depends on
+     * it. Call it too after a change to the user ID, which the app sets once and the SDK carries into later launches, when the
+     * value actually changes. Leave to the batch state that is re-derived or superseded, such as last activity, and permanent
+     * session properties, which an app can set many of in a burst: a native crash or a kill can lose up to the batch delay of
+     * them, by design.
      */
     fun writeSoon()
 

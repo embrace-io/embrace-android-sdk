@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
+import io.embrace.android.embracesdk.internal.store.updateAndWriteSoon
 
 /**
  * Scopes [Ordinal.AppVersionStartup] in [ordinals], keeping its scope in [state]. [state] must persist the scope
@@ -36,7 +37,7 @@ class ScopedOrdinalStore(
                 } else {
                     seed().also { value ->
                         ordinals.reset(ordinal, value)
-                        state.update { appVersionStartupScope = scope }
+                        state.updateAndWriteSoon { appVersionStartupScope = scope }
                     }
                 }
             }

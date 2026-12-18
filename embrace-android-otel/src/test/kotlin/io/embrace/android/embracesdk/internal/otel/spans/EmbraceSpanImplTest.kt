@@ -34,7 +34,6 @@ import io.embrace.android.embracesdk.fixtures.TRUNCATED_TOO_LONG_SPAN_NAME
 import io.embrace.android.embracesdk.fixtures.fakeContextKey
 import io.embrace.android.embracesdk.fixtures.maxSizeEventAttributes
 import io.embrace.android.embracesdk.fixtures.tooBigEventAttributes
-import io.embrace.android.embracesdk.fixtures.tooBigSystemEventAttributes
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.LinkType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
@@ -665,22 +664,6 @@ internal class EmbraceSpanImplTest(
     }
 
     @Test
-    fun `system events keep more attributes than custom events`() {
-        with(embraceSpan) {
-            assertTrue(start())
-            assertTrue(addSystemEvent("system", null, tooBigSystemEventAttributes))
-            assertTrue(addEvent(name = "custom", timestampMs = null, attributes = tooBigSystemEventAttributes))
-        }
-        val events = checkNotNull(checkNotNull(embraceSpan.snapshot()).events)
-        with(dataValidator.otelLimitsConfig) {
-            assertEquals(
-                listOf(getMaxSystemEventAttributeCount(), getMaxEventAttributeCount()),
-                events.map { it.attributes?.size },
-            )
-        }
-    }
-
-    @Test
     fun `check adding and removing system attributes not affected by custom attributes`() {
         with(embraceSpan) {
             assertTrue(start())
@@ -793,29 +776,67 @@ internal class EmbraceSpanImplTest(
     }
 
     @Test
-    fun `check system link limits`() {
-        assertTrue(embraceSpan.start())
-        repeat(dataValidator.otelLimitsConfig.getMaxSystemLinkCount()) {
-            val spanContext = checkNotNull(FakeEmbraceSdkSpan.stopped().spanContext).toOtelSpanContext()
-            assertTrue(embraceSpan.addSystemLink(spanContext, LinkType.PreviousSessionPart))
-        }
-
-        assertFalse(
-            embraceSpan.addSystemLink(
-                checkNotNull(FakeEmbraceSdkSpan.stopped().spanContext).toOtelSpanContext(),
-                LinkType.PreviousSessionPart,
-            ),
-        )
+    fun `custom span names and attributes are cut at 128, 128 and 1024 characters and capped at 100 attributes`() {
+        assertNameAndAttributeLimits(embraceSpan, nameLength = 128, keyLength = 128, valueLength = 1024)
     }
 
     @Test
-    fun `check custom link limits`() {
-        assertTrue(embraceSpan.start())
-        repeat(dataValidator.otelLimitsConfig.getMaxCustomLinkCount()) {
-            assertTrue(embraceSpan.addLink(FakeEmbraceSdkSpan.stopped()))
-        }
+    fun `internal span names and attributes are cut at 2000, 1000 and 2000 characters and capped at 100 attributes`() {
+        assertNameAndAttributeLimits(createInternalEmbraceSdkSpan(), nameLength = 2000, keyLength = 1000, valueLength = 2000)
+    }
 
-        assertFalse(embraceSpan.addLink(FakeEmbraceSdkSpan.stopped()))
+    @Test
+    fun `custom span events keep 10 attributes and system events 20, cut at 128 and 1024 characters`() {
+        assertEventLimits(embraceSpan, keyLength = 128, valueLength = 1024)
+    }
+
+    @Test
+    fun `internal span events keep 10 attributes and system events 20, cut at 1000 and 2000 characters`() {
+        assertEventLimits(createInternalEmbraceSdkSpan(), keyLength = 1000, valueLength = 2000)
+    }
+
+    @Test
+    fun `link attributes take the custom limits on every span and system link attributes are cut only on export`() {
+        listOf(embraceSpan, createInternalEmbraceSdkSpan()).forEach { span ->
+            telemetryService.appliedLimits.clear()
+            spanExporter.exportedSpans.clear()
+            val linkedContext = checkNotNull(FakeEmbraceSdkSpan.started().spanContext).toOtelSpanContext()
+            val customAttributes =
+                linkedMapOf<String, Any>("o".repeat(129) to "long-key", "long-value" to "w".repeat(1025))
+            repeat(99) { customAttributes["key$it"] = "value" }
+            with(span) {
+                assertTrue(start())
+                assertTrue(addLink(linkedContext, customAttributes))
+                assertTrue(addSystemLink(linkedContext, LinkType.PreviousSessionPart, mapOf("system" to "s".repeat(1025))))
+                repeat(9) { assertTrue(addLink(FakeEmbraceSdkSpan.stopped())) }
+                assertFalse(addLink(FakeEmbraceSdkSpan.stopped()))
+                repeat(99) { assertTrue(addSystemLink(linkedContext, LinkType.PreviousSessionPart)) }
+                assertFalse(addSystemLink(linkedContext, LinkType.PreviousSessionPart))
+            }
+            val expectedCustom = mapOf("o".repeat(125) + "..." to "long-key", "long-value" to "w".repeat(1021) + "...") +
+                (0 until 98).associate { "key$it" to "value" }
+            val snapshotLinks = checkNotNull(checkNotNull(span.snapshot()).links).map {
+                checkNotNull(it.attributes).toEmbracePayload()
+            }
+            assertEquals(expectedCustom, snapshotLinks.single { it.containsKey("long-value") })
+            assertEquals("s".repeat(1025), snapshotLinks.single { it.containsKey("system") }["system"])
+
+            assertTrue(span.end())
+            val exportedLinks = spanExporter.exportedSpans.single().links.map { it.attributes }
+            assertEquals(expectedCustom, exportedLinks.single { it.containsKey("long-value") })
+            assertEquals("s".repeat(1021) + "...", exportedLinks.single { it.containsKey("system") }["system"])
+            assertEquals(
+                listOf(
+                    "span_attribute" to AppliedLimitType.TruncateAttributes,
+                    "span_attribute_key" to AppliedLimitType.TruncateString,
+                    "span_attribute_value" to AppliedLimitType.TruncateString,
+                    "span_link" to AppliedLimitType.Drop,
+                    "span_link" to AppliedLimitType.Drop,
+                    "span_attribute_value" to AppliedLimitType.TruncateString,
+                ),
+                telemetryService.appliedLimits,
+            )
+        }
     }
 
     @Test
@@ -1439,6 +1460,101 @@ internal class EmbraceSpanImplTest(
         override fun trackSlowCallback(name: String, durationMs: Long) {}
 
         override fun getAndClearTelemetryAttributes(): Map<String, String> = emptyMap()
+    }
+
+    private fun assertNameAndAttributeLimits(span: EmbraceSdkSpan, nameLength: Int, keyLength: Int, valueLength: Int) {
+        val keptKey = "k".repeat(keyLength)
+        val keptValue = "v".repeat(valueLength)
+        with(span) {
+            assertTrue(start())
+            assertTrue(setName("n".repeat(nameLength)))
+            assertEquals("n".repeat(nameLength), name())
+            assertTrue(setName("n".repeat(nameLength + 1)))
+            assertTrue(setAttribute(keptKey, "at-limit-key"))
+            assertTrue(setAttribute("o".repeat(keyLength + 1), "over-limit-key"))
+            assertTrue(setAttribute("at-limit-value", keptValue))
+            assertTrue(setAttribute("over-limit-value", "w".repeat(valueLength + 1)))
+            repeat(96) { assertTrue(setAttribute("key$it", "value")) }
+            assertFalse(setAttribute("one-too-many", "value"))
+        }
+        val expectedName = "n".repeat(nameLength - 3) + "..."
+        val expectedAttributes = mapOf(
+            keptKey to "at-limit-key",
+            "o".repeat(keyLength - 3) + "..." to "over-limit-key",
+            "at-limit-value" to keptValue,
+            "over-limit-value" to "w".repeat(valueLength - 3) + "...",
+        ) + (0 until 96).associate { "key$it" to "value" }
+
+        val snapshot = checkNotNull(span.snapshot())
+        assertEquals(expectedName, snapshot.name)
+        val snapshotAttributes = checkNotNull(snapshot.attributes).toEmbracePayload()
+        assertEquals(expectedAttributes, snapshotAttributes.filterKeys { !it.startsWith("emb.") })
+
+        assertTrue(span.end())
+        val exported = spanExporter.exportedSpans.single()
+        assertEquals(expectedName, exported.name)
+        assertEquals(expectedAttributes, exported.attributes.filterKeys { !it.startsWith("emb.") })
+        assertEquals(
+            listOf(
+                "span_name" to AppliedLimitType.TruncateString,
+                "span_attribute_key" to AppliedLimitType.TruncateString,
+                "span_attribute_value" to AppliedLimitType.TruncateString,
+                "span_attribute" to AppliedLimitType.Drop,
+            ),
+            telemetryService.appliedLimits,
+        )
+    }
+
+    private fun assertEventLimits(span: EmbraceSdkSpan, keyLength: Int, valueLength: Int) {
+        val customAttributes = linkedMapOf<String, Any>(
+            "o".repeat(keyLength + 1) to "over-limit-key",
+            "over-limit-value" to "w".repeat(valueLength + 1),
+        )
+        repeat(9) { customAttributes["key$it"] = "value" }
+        val systemAttributes = (0 until 21).associate { "system$it" to "value" }
+        val exception = RuntimeException("m".repeat(valueLength + 1)).apply {
+            stackTrace = Array(200) { StackTraceElement("c".repeat(200), "method", "File.kt", it) }
+        }
+        val stacktrace = exception.truncatedStacktraceText()
+        assertTrue(stacktrace.length > 32768)
+        with(span) {
+            assertTrue(start())
+            assertTrue(addEvent("custom", null, customAttributes))
+            assertTrue(addSystemEvent("system", null, systemAttributes))
+            assertTrue(recordException(exception))
+            repeat(8) { assertTrue(addEvent("event$it")) }
+            assertFalse(addEvent("one-too-many"))
+        }
+        val expected = mapOf(
+            "custom" to mapOf(
+                "o".repeat(keyLength - 3) + "..." to "over-limit-key",
+                "over-limit-value" to "w".repeat(valueLength - 3) + "...",
+            ) + (0 until 8).associate { "key$it" to "value" },
+            "system" to (0 until 20).associate { "system$it" to "value" },
+            "exception" to mapOf(
+                ExceptionAttributes.EXCEPTION_TYPE to "java.lang.RuntimeException",
+                ExceptionAttributes.EXCEPTION_MESSAGE to "m".repeat(valueLength - 3) + "...",
+                ExceptionAttributes.EXCEPTION_STACKTRACE to stacktrace,
+            ),
+        )
+        val snapshotEvents = checkNotNull(checkNotNull(span.snapshot()).events)
+        val snapshotEventAttributes = snapshotEvents.associate { it.name to checkNotNull(it.attributes).toEmbracePayload() }
+        assertEquals(expected, snapshotEventAttributes.filterKeys { it in expected })
+
+        assertTrue(span.end())
+        val exportedEvents = spanExporter.exportedSpans.single().events
+        assertEquals(expected, exportedEvents.filter { it.name in expected }.associate { it.name to it.attributes })
+        assertEquals(
+            listOf(
+                "span_attribute" to AppliedLimitType.TruncateAttributes,
+                "span_attribute_key" to AppliedLimitType.TruncateString,
+                "span_attribute_value" to AppliedLimitType.TruncateString,
+                "span_attribute" to AppliedLimitType.TruncateAttributes,
+                "span_attribute_value" to AppliedLimitType.TruncateString,
+                "span_event" to AppliedLimitType.Drop,
+            ),
+            telemetryService.appliedLimits,
+        )
     }
 
     private fun createInternalEmbraceSdkSpan() = embraceSpanFactory.create(createWrapperForInternalSpan())

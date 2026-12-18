@@ -377,6 +377,17 @@ internal class CurrentSessionPartSpanImplTests(
     )
 
     @Test
+    fun `the session part span keeps 100 end-of-session telemetry attributes and tracks a drop for each of the rest`() {
+        telemetryService.telemetryAttributes = (0 until 150).associate { "telemetry-key$it" to "1" }
+        telemetryService.appliedLimits.clear()
+
+        val sessionPartSpan = currentSessionPartSpan.endSession(startNewSession = true).single { it.name == "emb-session" }
+
+        assertEquals(100, checkNotNull(sessionPartSpan.attributes).count { it.key?.startsWith("telemetry-key") == true })
+        assertEquals(List(50) { "span_attribute" to AppliedLimitType.Drop }, telemetryService.appliedLimits)
+    }
+
+    @Test
     fun `check non-breadcrumb span event limit`() {
         repeat(DEFAULT_MAX_SPAN_EVENTS_PER_SESSION_PART) {
             assertTrue(currentSessionPartSpan.canAddEvent(isBreadcrumb = false))

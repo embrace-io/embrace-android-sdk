@@ -18,6 +18,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
 import io.embrace.android.embracesdk.internal.otel.spans.getEmbraceSpan
 import io.embrace.android.embracesdk.internal.otel.spans.invalidEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.otel.spans.resolveSpanContext
+import io.embrace.android.embracesdk.internal.otel.spans.terminatesOnBackground
 import io.embrace.android.embracesdk.internal.otel.spans.toErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.otel.spans.toOtelSpanContext
@@ -61,6 +62,9 @@ class FakeEmbraceSdkSpan(
 
     override val parent: EmbraceSpan?
         get() = parentContext.getEmbraceSpan()
+
+    override val terminatesOnBackground: Boolean
+        get() = parentContext.terminatesOnBackground(autoTerminationMode)
 
     override val spanContext: io.embrace.android.embracesdk.context.SpanContext
         get() = sdkSpan?.spanContext?.toEmbraceSpanContext() ?: invalidEmbraceSpanContext

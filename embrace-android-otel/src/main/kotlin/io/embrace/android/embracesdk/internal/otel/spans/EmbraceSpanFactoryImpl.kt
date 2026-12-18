@@ -226,6 +226,8 @@ private class EmbraceSpanImpl(
 
     override val parent: EmbraceSpan? = parentContext.getEmbraceSpan()
 
+    override val terminatesOnBackground: Boolean = parentContext.terminatesOnBackground(autoTerminationMode)
+
     @Volatile
     override var spanContext: io.embrace.android.embracesdk.context.SpanContext = invalidEmbraceSpanContext
         private set

@@ -2,6 +2,8 @@ package io.embrace.android.embracesdk.testcases.features
 
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
+import io.embrace.android.embracesdk.internal.storage.SdkDir
+import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
 import io.embrace.android.embracesdk.internal.store.file.Personas
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
@@ -102,6 +104,10 @@ internal class UserFeaturesTest(
                 seedPersistedSdkStateProto {
                     copy(user_email = "x", user_name = "y", user_personas = Personas(values = listOf("p")))
                 }
+                // an install that has launched before, so its ordinals are on disk: a first launch holds state writes,
+                // flush included, until the prefs migration finishes on its own thread
+                val installState = sdkStorage().path(SdkDir.InstallState)
+                sdkStorage().fileSystem.write(installState / SdkStorageLayout.ORDINALS_FILE_NAME) {}
             },
             testCaseAction = {
                 recordSession()

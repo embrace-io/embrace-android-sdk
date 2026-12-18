@@ -242,18 +242,20 @@ internal class LegacyStorageUpgradeTest(
     }
 
     @Test
-    fun `a stalled 9x config move holds start for at most the migration budget`() {
-        val configMoveReleased = CountDownLatch(1)
+    fun `a stalled 9x move holds start for at most the migration budget`() {
+        val moveReleased = CountDownLatch(1)
         var startNanos = 0L
         testRule.runTest(
             persistRemoteConfig = false,
             setupAction = {
                 writeLegacyFile("embrace_remote_config/${PersistedConfig.ETAG_FILE_NAME}", "legacy".toByteArray())
                 writeLegacyFile("embrace/embrace_crash_marker", "1".toByteArray())
+                // every 9.x move stalls, not just the config's: start fetches config at once, and a fetched config
+                // that lands first replaces the 9.x config's move with a delete, leaving the crash marker's move
                 fileSystem = object : ForwardingFileSystem(FileSystem.SYSTEM) {
                     override fun atomicMove(source: Path, target: Path) {
-                        if (source.name == "embrace_remote_config") {
-                            configMoveReleased.await()
+                        if (source.toFile().startsWith(ctx.filesDir)) {
+                            moveReleased.await()
                         }
                         super.atomicMove(source, target)
                     }
@@ -271,7 +273,7 @@ internal class LegacyStorageUpgradeTest(
                     val errors = testRule.setup.getFakeErrorHandler().sdkErrorMessages.map { it.msg }
                     assertEquals(listOf(SdkErrorType.StorageMigrationFail.toString()), errors)
                 } finally {
-                    configMoveReleased.countDown()
+                    moveReleased.countDown()
                 }
             },
         )

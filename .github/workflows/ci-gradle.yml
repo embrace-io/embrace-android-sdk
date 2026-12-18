@@ -108,6 +108,27 @@ jobs:
             testkit-${{ hashFiles('embrace-gradle-plugin-integration-tests/src/test/kotlin/io/embrace/android/gradle/config/TestMatrix.kt', 'gradle/libs.versions.toml', 'embrace-gradle-plugin-integration-tests/fixtures/react-native-android/package-lock.json') }}-
             testkit-
 
+      # Installed once up front: otherwise each fixture build downloads them on demand, in parallel forks, and one failed
+      # download leaves a partial NDK that fails every later build. Keep in step with the fixtures' ndkVersion.
+      - name: Install NDK and CMake
+        if: ${{ matrix.gradle-task == 'test' }}
+        env:
+          SDK_PACKAGES: ndk;27.0.12077973 cmake;3.22.1
+        run: |
+          sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          for attempt in 1 2 3; do
+            # fed by process substitution, not a pipe: under pipefail, yes exiting on SIGPIPE would fail the install
+            if "$sdkmanager" --install $SDK_PACKAGES < <(yes) > /dev/null \
+              && [ -f "${ANDROID_HOME}/ndk/27.0.12077973/source.properties" ] \
+              && [ -f "${ANDROID_HOME}/cmake/3.22.1/source.properties" ]; then
+              exit 0
+            fi
+            echo "::warning::SDK package install attempt $attempt failed"
+            rm -rf "${ANDROID_HOME}/ndk/27.0.12077973" "${ANDROID_HOME}/cmake/3.22.1"
+            sleep 10
+          done
+          exit 1
+
       - name: Mark TestKit cache state
         if: ${{ matrix.gradle-task == 'test' }}
         run: touch "$RUNNER_TEMP/testkit-marker"

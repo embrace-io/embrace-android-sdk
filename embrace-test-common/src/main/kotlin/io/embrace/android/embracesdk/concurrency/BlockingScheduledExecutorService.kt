@@ -19,7 +19,8 @@ import java.util.concurrent.TimeUnit
 /**
  * An [ScheduledExecutorService] to be used for tests that will block the execution of tasks until explicitly unblocked. You can simulate
  * moving forward in time to triggered the execution of tasks scheduled for the future, and they will be run in the appropriate execution
- * order on the current thread.
+ * order on the calling thread, or, when another thread is already running this executor's tasks, on that thread (see
+ * [BlockableExecutorService]).
  *
  * Note that worked to be run immediately will be sent directly to the instance of [ScheduledExecutorService] used internally. Work
  * scheduled for the future will be stored in separately until it is time for it to execute, which will be done on the delegate.

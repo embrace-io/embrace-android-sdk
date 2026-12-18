@@ -64,16 +64,16 @@ internal class ScreenVitalsWriter(
         writePeriodVitals(totals) { key, value -> stop.setAttribute(key, value) }
 
         // then the totals of the screen's focal moments
-        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS, totals.settledMoments)
-        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_INTERRUPTED_FOCAL_MOMENTS, totals.interruptedMoments)
-        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_TIMEOUT_FOCAL_MOMENTS, totals.timeoutMoments)
-        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS, totals.successfulMoments)
-        if (totals.focalJankNanos > 0L) {
+        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_SETTLED_FOCAL_MOMENTS, totals.counts.settledMoments)
+        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_INTERRUPTED_FOCAL_MOMENTS, totals.counts.interruptedMoments)
+        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_TIMEOUT_FOCAL_MOMENTS, totals.counts.timeoutMoments)
+        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_SUCCESSFUL_FOCAL_MOMENTS, totals.counts.successfulMoments)
+        if (totals.counts.focalJankNanos > 0L) {
             stop.setAttribute(EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_NORMALIZED_DROPPED_FRAMES, totals.focalNormalizedDroppedFrames)
         }
-        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_DURATION_MS, totals.focalDurationMs)
-        if (!totals.focalMomentDurations.isEmpty) {
-            stop.setAttribute(EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS, totals.focalMomentDurations.toString())
+        stop.setNonZero(EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_DURATION_MS, totals.counts.focalDurationMs)
+        if (totals.counts.hasFocalMomentDurations) {
+            stop.setAttribute(EmbScreenVitalsAttributes.SMOOTHNESS_FOCAL_MOMENT_DURATIONS, totals.counts.focalMomentDurations())
         }
     }
 

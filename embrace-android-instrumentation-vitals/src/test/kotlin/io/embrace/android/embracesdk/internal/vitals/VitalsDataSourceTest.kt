@@ -267,8 +267,8 @@ internal class VitalsDataSourceTest {
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 0, expected = 1), args.collectScreenAttributes())
         val afterOnTimeFrame = dataSource.vitalsCollector.snapshotTotalsOnly()
-        assertEquals(1L, afterOnTimeFrame.expectedFrames)
-        assertEquals(0L, afterOnTimeFrame.droppedFrames)
+        assertEquals(1L, afterOnTimeFrame.counts.expectedFrames)
+        assertEquals(0L, afterOnTimeFrame.counts.droppedFrames)
 
         every { display.refreshRate } returns 120f
         listener.captured.onDisplayChanged(Display.DEFAULT_DISPLAY)
@@ -276,9 +276,9 @@ internal class VitalsDataSourceTest {
         dataSource.idleVitalsThread()
         assertEquals(screenFrameAttributes(dropped = 3, expected = 4), args.collectScreenAttributes())
         val droppedFrame = dataSource.vitalsCollector.totalsSince(afterOnTimeFrame)
-        assertEquals(4L, droppedFrame.expectedFrames)
-        assertEquals(3L, droppedFrame.droppedFrames)
-        assertTrue(droppedFrame.jankNanos > 0L)
+        assertEquals(4L, droppedFrame.counts.expectedFrames)
+        assertEquals(3L, droppedFrame.counts.droppedFrames)
+        assertTrue(droppedFrame.counts.jankNanos > 0L)
 
         dataSource.onDataCaptureDisabled()
         verify { displayManager.unregisterDisplayListener(listener.captured) }

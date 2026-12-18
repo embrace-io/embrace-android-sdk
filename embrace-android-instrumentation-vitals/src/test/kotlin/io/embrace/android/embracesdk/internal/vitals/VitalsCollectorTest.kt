@@ -7,19 +7,21 @@ import io.embrace.android.embracesdk.internal.arch.vitals.FocalMomentType
 import io.embrace.android.embracesdk.internal.arch.vitals.FocalOutcome
 import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.vitals.focalmoment.MainThreadBlock
-import io.embrace.android.embracesdk.internal.vitals.util.Histogram
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Before
 import org.junit.Test
 
 internal class VitalsCollectorTest {
 
-    // Fresh for each test, as JUnit creates an instance per test; vals, as a value class property can't be lateinit.
-    private val eventBus = EventBus(FakeErrorHandler())
-    private val collector = VitalsCollector(eventBus).apply { subscribe() }
+    private lateinit var eventBus: EventBus
+    private lateinit var collector: VitalsCollector
 
-    // The collector's duration histogram before any moment, to build expected histograms over the same buckets.
-    private val noDurations: Histogram = collector.snapshotTotalsOnly().focalMomentDurations
+    @Before
+    fun setUp() {
+        eventBus = EventBus(FakeErrorHandler())
+        collector = VitalsCollector(eventBus).apply { subscribe() }
+    }
 
     @Test
     fun `frames and blocks accumulate, and a dropped frame counts every vsync but the one it appeared on as dropped`() {
@@ -28,16 +30,12 @@ internal class VitalsCollectorTest {
         block(durationMs = 120L)
         block(durationMs = 80L)
 
-        assertSnapshot(
-            snapshot(
-                expectedFrames = 4L,
-                droppedFrames = 2L,
-                jankNanos = 40.ms,
-                totalBlockedMs = 200L,
-                blockCount = 2L,
-            ),
-            collector.snapshotTotalsOnly(),
-        )
+        val counts = collector.snapshotTotalsOnly().counts
+        assertEquals(4L, counts.expectedFrames)
+        assertEquals(2L, counts.droppedFrames)
+        assertEquals(40.ms, counts.jankNanos)
+        assertEquals(200L, counts.totalBlockedMs)
+        assertEquals(2L, counts.blockCount)
         assertEquals("the same counts, packed", FrameCounts(dropped = 2L, expected = 4L), collector.frameCounts())
     }
 
@@ -53,20 +51,17 @@ internal class VitalsCollectorTest {
         block(durationMs = 60L)
         moment(FocalOutcome.Interrupted, durationMs = 100L, reported = false)
 
-        assertTotals(
-            totals(
-                expectedFrames = 3L,
-                droppedFrames = 1L,
-                jankNanos = 20.ms,
-                totalBlockedMs = 60L,
-                blockCount = 1L,
-                interruptedMoments = 1L,
-                successfulMoments = 1L,
-                focalDurationMs = 100L,
-                focalMomentDurations = durations(100L),
-            ),
-            collector.totalsSince(start),
-        )
+        val counts = collector.totalsSince(start).counts
+        assertEquals(3L, counts.expectedFrames)
+        assertEquals(1L, counts.droppedFrames)
+        assertEquals(20.ms, counts.jankNanos)
+        assertEquals(60L, counts.totalBlockedMs)
+        assertEquals(1L, counts.blockCount)
+        assertEquals("the settled moment was before the start", 0L, counts.settledMoments)
+        assertEquals(1L, counts.interruptedMoments)
+        assertEquals(1L, counts.successfulMoments)
+        assertEquals(100L, counts.focalDurationMs)
+        assertEquals("only the 100ms moment", "1,0,0,0,0,0", counts.focalMomentDurations())
     }
 
     @Test
@@ -75,23 +70,23 @@ internal class VitalsCollectorTest {
         moment(FocalOutcome.Interrupted, durationMs = 100L, reported = true)
         moment(FocalOutcome.Timeout, durationMs = 100L, reported = false)
 
-        val totals = collector.snapshotTotalsOnly()
-        assertEquals(1L, totals.settledMoments)
-        assertEquals(1L, totals.interruptedMoments)
-        assertEquals(1L, totals.timeoutMoments)
-        assertEquals(2L, totals.successfulMoments)
-        assertEquals(300L, totals.focalDurationMs)
+        val counts = collector.snapshotTotalsOnly().counts
+        assertEquals(1L, counts.settledMoments)
+        assertEquals(1L, counts.interruptedMoments)
+        assertEquals(1L, counts.timeoutMoments)
+        assertEquals(2L, counts.successfulMoments)
+        assertEquals(300L, counts.focalDurationMs)
     }
 
     @Test
     fun `moment durations land in the first bucket whose edge they don't exceed`() {
-        assertTrue("no moments", collector.snapshotTotalsOnly().focalMomentDurations.isEmpty)
+        assertFalse("no moments", collector.snapshotTotalsOnly().counts.hasFocalMomentDurations)
 
         listOf(250L, 251L, 5_000L, 5_001L).forEach { durationMs ->
             moment(FocalOutcome.Settled, durationMs = durationMs, reported = false)
         }
 
-        assertEquals("1,1,0,0,1,1", collector.snapshotTotalsOnly().focalMomentDurations.toString())
+        assertEquals("1,1,0,0,1,1", collector.snapshotTotalsOnly().counts.focalMomentDurations())
     }
 
     @Test
@@ -104,8 +99,8 @@ internal class VitalsCollectorTest {
         frame(jankNanos = 50.ms, expectedFrames = 4)
 
         val totals = collector.totalsSince(start)
-        assertEquals(170.ms, totals.jankNanos)
-        assertEquals(20.ms, totals.focalJankNanos)
+        assertEquals(170.ms, totals.counts.jankNanos)
+        assertEquals(20.ms, totals.counts.focalJankNanos)
         assertEquals(20.ms / VitalsTotals.REFERENCE_FRAME_NANOS, totals.focalNormalizedDroppedFrames, 0.001)
     }
 
@@ -126,8 +121,8 @@ internal class VitalsCollectorTest {
         collector.close()
         block(durationMs = 100L)
 
-        assertEquals(100L, collector.snapshotTotalsOnly().totalBlockedMs)
-        assertEquals(1L, collector.snapshotTotalsOnly().blockCount)
+        assertEquals(100L, collector.snapshotTotalsOnly().counts.totalBlockedMs)
+        assertEquals(1L, collector.snapshotTotalsOnly().counts.blockCount)
     }
 
     @Test
@@ -293,82 +288,6 @@ internal class VitalsCollectorTest {
         FocalMomentEnd.KEY,
         FocalMomentEnd(FocalMomentType.Interaction, outcome, 0L, 0L, durationMs * 1_000_000L, reported),
     )
-
-    /** A snapshot with every total not given at 0. */
-    @Suppress("LongParameterList")
-    private fun snapshot(
-        expectedFrames: Long = 0L,
-        droppedFrames: Long = 0L,
-        jankNanos: Long = 0L,
-        totalBlockedMs: Long = 0L,
-        blockCount: Long = 0L,
-        interruptedMoments: Long = 0L,
-        successfulMoments: Long = 0L,
-        focalDurationMs: Long = 0L,
-        focalMomentDurations: Histogram = noDurations,
-    ) = VitalsSnapshot(
-        expectedFrames = expectedFrames,
-        droppedFrames = droppedFrames,
-        jankNanos = jankNanos,
-        totalBlockedMs = totalBlockedMs,
-        blockCount = blockCount,
-        settledMoments = 0L,
-        interruptedMoments = interruptedMoments,
-        timeoutMoments = 0L,
-        successfulMoments = successfulMoments,
-        focalDurationMs = focalDurationMs,
-        focalJankNanos = 0L,
-        focalMomentDurations = focalMomentDurations,
-        worstGroupStamp = VitalsSnapshot.NO_STAMP,
-        longestStuckStamp = VitalsSnapshot.NO_STAMP,
-        longestBlockStamp = VitalsSnapshot.NO_STAMP,
-        longestDispatchDelayStamp = VitalsSnapshot.NO_STAMP,
-    )
-
-    /** The totals for a period with every total not given at 0. */
-    @Suppress("LongParameterList")
-    private fun totals(
-        expectedFrames: Long = 0L,
-        droppedFrames: Long = 0L,
-        jankNanos: Long = 0L,
-        totalBlockedMs: Long = 0L,
-        blockCount: Long = 0L,
-        interruptedMoments: Long = 0L,
-        successfulMoments: Long = 0L,
-        focalDurationMs: Long = 0L,
-        focalMomentDurations: Histogram = noDurations,
-    ) = VitalsTotals(
-        expectedFrames = expectedFrames,
-        droppedFrames = droppedFrames,
-        jankNanos = jankNanos,
-        totalBlockedMs = totalBlockedMs,
-        blockCount = blockCount,
-        settledMoments = 0L,
-        interruptedMoments = interruptedMoments,
-        timeoutMoments = 0L,
-        successfulMoments = successfulMoments,
-        focalDurationMs = focalDurationMs,
-        focalJankNanos = 0L,
-        focalMomentDurations = focalMomentDurations,
-        worstWindowDroppedFrames = 0,
-        longestStuckMs = 0,
-        longestBlockMs = 0,
-        longestDispatchDelayMs = 0,
-    )
-
-    private fun durations(vararg durationsMs: Long) = noDurations.copy().apply { durationsMs.forEach(::record) }
-
-    /** Compares every field, by its `toString`, as a snapshot has no equality of its own. */
-    private fun assertSnapshot(
-        expected: VitalsSnapshot,
-        actual: VitalsSnapshot,
-    ) = assertEquals(expected.toString(), actual.toString())
-
-    /** Compares every field, by its `toString`, as totals have no equality of their own. */
-    private fun assertTotals(
-        expected: VitalsTotals,
-        actual: VitalsTotals,
-    ) = assertEquals(expected.toString(), actual.toString())
 
     private val Int.ms: Long get() = this * 1_000_000L
 

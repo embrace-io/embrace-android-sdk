@@ -407,7 +407,7 @@ internal class BufferingSdkInstance(
             if (events.size >= limits.getMaxCustomEventCount()) {
                 return false
             }
-            return addEvent(limits.getExceptionEventName(), null, attributes + exception.toExceptionEventAttributes())
+            return addEvent(limits.getExceptionEventName(), null, exception.toExceptionEventAttributes(attributes))
         }
 
         fun replay(): SpanDsl.() -> Unit = {

@@ -391,7 +391,7 @@ private class EmbraceSpanImpl(
                 name = deps.dataValidator.otelLimitsConfig.getExceptionEventName(),
                 timestampMs = deps.openTelemetryClock.now().nanosToMillis(),
                 internal = internal,
-                attributes = attributes + exception.toExceptionEventAttributes(),
+                attributes = exception.toExceptionEventAttributes(attributes),
             )
         }
     }

@@ -6,7 +6,6 @@ import io.embrace.android.embracesdk.fakes.FakeCurrentSessionPartSpan
 import io.embrace.android.embracesdk.fakes.FakeEnvelopeMetadataSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeIntakeService
-import io.embrace.android.embracesdk.fakes.FakeOtelPayloadMapper
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.FakePersistedSdkStateStore
 import io.embrace.android.embracesdk.fakes.FakeProcessStateTracker
@@ -65,7 +64,6 @@ internal class PayloadSourceFactoriesTest {
                 symbolMap = null,
                 currentSessionPartSpan = FakeCurrentSessionPartSpan(),
                 spanRepository = spanRepository,
-                otelPayloadMapper = FakeOtelPayloadMapper(),
                 processStateTracker = FakeProcessStateTracker(),
                 clock = initServices.clock,
                 errorHandler = initServices.errorHandler,

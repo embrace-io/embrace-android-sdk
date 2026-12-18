@@ -1,183 +1,145 @@
 package io.embrace.android.embracesdk.internal.instrumentation.thread.blockage
 
-import androidx.annotation.CheckResult
 import io.embrace.android.embracesdk.internal.arch.SessionPartChangeListener
-import io.embrace.android.embracesdk.internal.arch.stacktrace.ThreadSample
+import io.embrace.android.embracesdk.internal.arch.SessionPartEndListener
+import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
+import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.clock.Clock
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageInterval.Companion.CODE_SAMPLES_CLEARED
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageSample.Companion.CODE_DEFAULT
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageSample.Companion.CODE_SAMPLE_LIMIT_REACHED
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicReference
 
 /**
- * This class is responsible for tracking the state of JVM stacktraces sampled during a thread blockage.
+ * Captures each thread blockage as a live span, with stacktraces sampled while the thread is blocked.
+ *
+ * A blockage in progress when a session part ends is recorded in that part. If it is still in progress once the next part has
+ * started, it is recorded there too, from its original start time with all its samples.
  */
-class ThreadBlockageSampler(
+internal class ThreadBlockageSampler(
     private val clock: Clock,
+    private val destination: TelemetryDestination,
     private val targetThread: Thread,
     private val maxIntervalsPerSession: Int,
     private val maxSamplesPerInterval: Int,
     private val stacktraceFrameLimit: Int,
-    private val onIntervalCompleted: () -> Unit = {},
-) : ThreadBlockageListener, SessionPartChangeListener {
+) : ThreadBlockageListener, SessionPartChangeListener, SessionPartEndListener {
 
-    private val intervalSink = AtomicReference(CopyOnWriteArrayList<ThreadBlockageInterval>())
-    private val currentBlockage = AtomicReference<CurrentBlockage?>(null)
+    private val lock = Any()
+    private var currentBlockage: ThreadBlockage? = null
+    private var spanPending = false
+    private var spanCount = 0
+    private var longestDurationsMs: List<Long> = emptyList()
+    private var partEnded = false
 
     override fun onThreadBlockageEvent(
         event: ThreadBlockageEvent,
         timestamp: Long,
     ) {
         when (event) {
-            ThreadBlockageEvent.Blocked -> {
-                currentBlockage.set(
-                    CurrentBlockage(
-                        sampler = ThreadStacktraceSampler(
-                            clock = clock,
-                            targetThread = targetThread,
-                            sampleLimit = maxSamplesPerInterval,
-                            stacktraceFrameLimit = stacktraceFrameLimit,
-                        ),
-                        startTime = timestamp,
-                    ),
-                )
-            }
-            ThreadBlockageEvent.BlockedInterval -> {
-                currentBlockage.get()?.sampler?.captureSample()
-            }
-            ThreadBlockageEvent.Unblocked -> {
-                currentBlockage.get()?.apply {
-                    val intervals = intervalSink.get()
-                    val added = intervals.size < MAX_INTERVAL_COUNT
-                    if (added) {
-                        intervals.add(
-                            ThreadBlockageInterval(
-                                startTime = startTime,
-                                endTime = timestamp,
-                                samples = sampler.getThreadBlockageSamples(),
-                            ),
-                        )
-                        // clear least valuable sample immediately so that stored intervals never
-                        // retain samples unnecessarily
-                        clearLeastValuableSamples(intervals)
-                    }
-                    currentBlockage.set(null)
-                    if (added) {
-                        onIntervalCompleted()
-                    }
-                }
-            }
+            ThreadBlockageEvent.Blocked -> onBlocked(timestamp)
+            ThreadBlockageEvent.BlockedInterval -> onStillBlocked()
+            ThreadBlockageEvent.Unblocked -> onUnblocked(timestamp)
         }
     }
 
-    /**
-     * Retrieves thread blockage intervals for the current session.
-     */
-    fun getThreadBlockageIntervals(): List<ThreadBlockageInterval> {
-        val blockage = currentBlockage.get()
-        val results = intervalSink.get().toMutableList()
+    override fun onPreSessionEnd() {
+        val stopSpan = synchronized(lock) {
+            currentBlockage?.finishSpan(clock.now()).also {
+                spanPending = false
+                spanCount = 0
+                longestDurationsMs = emptyList()
+                partEnded = true
+            }
+        }
+        stopSpan?.invoke()
+    }
 
-        if (blockage != null && results.none { it.startTime == blockage.startTime }) {
-            results.add(
-                ThreadBlockageInterval(
-                    startTime = blockage.startTime,
-                    lastKnownTime = clock.now(),
-                    samples = blockage.sampler.getThreadBlockageSamples(),
+    /**
+     * Leaves the watchdog thread to start a span for a blockage that is still in progress.
+     */
+    override fun onPostSessionChange() {
+        synchronized(lock) {
+            partEnded = false
+            spanPending = currentBlockage?.span == null
+        }
+    }
+
+    private fun onBlocked(startTimeMs: Long) {
+        synchronized(lock) {
+            currentBlockage = ThreadBlockage(
+                startTimeMs = startTimeMs,
+                stacktraceSampler = ThreadStacktraceSampler(
+                    clock = clock,
+                    targetThread = targetThread,
+                    sampleLimit = maxSamplesPerInterval,
+                    stacktraceFrameLimit = stacktraceFrameLimit,
                 ),
             )
+            spanPending = !partEnded
         }
-        return results
+        startPendingSpan()
     }
 
-    override fun onPostSessionChange() {
-        intervalSink.set(CopyOnWriteArrayList(intervalSink.get().filter { it.endTime == null }))
+    private fun onStillBlocked() {
+        val blockage = synchronized(lock) { currentBlockage } ?: return
+
+        // captured outside the lock, as walking the stack is slow and the session part may be ending on another thread. this
+        // is safe because only the watchdog thread takes samples
+        val sample = blockage.stacktraceSampler.captureSample()
+
+        synchronized(lock) {
+            sample?.let(blockage::addSample)
+            blockage.span?.onStillBlocked(sample?.sampleTimeMs ?: clock.now())
+        }
+        startPendingSpan()
     }
 
-    private fun ThreadStacktraceSampler.getThreadBlockageSamples(): List<ThreadBlockageSample> {
-        val metadata = retrieveSampleMetadata()
-        var lastSample: ThreadSample? = null
+    private fun onUnblocked(endTimeMs: Long) {
+        startPendingSpan()
+        val stopSpan = synchronized(lock) {
+            val blockage = currentBlockage ?: return
+            currentBlockage = null
+            blockage.finishSpan(endTimeMs)?.also { trackDuration(endTimeMs - blockage.startTimeMs) }
+        }
+        stopSpan?.invoke()
+    }
 
-        return metadata.map {
-            val current = it.sample
-
-            // if a stacktrace is repeated in consecutive elements, omit it from the payload. This
-            // is done for legacy reasons with the aim of saving payload size.
-            val dedupe = when (lastSample) {
-                current -> null
-                else -> current
+    /**
+     * Starts a span for the current blockage if it needs one, unless the session part already has the maximum number of them.
+     */
+    private fun startPendingSpan() {
+        val blockage = synchronized(lock) {
+            if (!spanPending || spanCount >= MAX_SPAN_COUNT) {
+                return
             }
-            lastSample = current
-
-            ThreadBlockageSample(
-                timestamp = it.sampleTimeMs,
-                threadSample = dedupe?.copy(lines = null),
-                stacktrace = dedupe?.lines?.joinToString("\n"),
-                sampleOverheadMs = it.sampleOverheadMs,
-                code = when (current) {
-                    null -> CODE_SAMPLE_LIMIT_REACHED
-                    else -> CODE_DEFAULT
-                },
-            )
+            spanPending = false
+            currentBlockage ?: return
+        }
+        val token = destination.startSpanCapture(
+            name = "thread-blockage",
+            startTimeMs = blockage.startTimeMs,
+            type = EmbType.Performance.ThreadBlockage,
+        )
+        if (token.isRecording()) {
+            synchronized(lock) {
+                spanPending = false
+                spanCount++
+                blockage.span = ThreadBlockageSpan(token, blockage, clock.now(), ::isAmongLongest)
+            }
         }
     }
 
-    /**
-     * Clears samples from the least valuable interval in [intervals] (in place) while the number of
-     * intervals-with-samples exceeds [maxIntervalsPerSession]. This bounds retained samples at
-     * insertion time..
-     */
-    private fun clearLeastValuableSamples(intervals: MutableList<ThreadBlockageInterval>) {
-        while (reachedIntervalCaptureLimit(intervals)) {
-            val entry = findLeastValuableIntervalWithSamples(intervals) ?: return
-            intervals[intervals.indexOf(entry)] = entry.clearSamples()
-        }
-    }
+    private fun ThreadBlockage.finishSpan(endTimeMs: Long): (() -> Unit)? = span?.finish(endTimeMs).also { span = null }
 
     /**
-     * Finds the 'least valuable' interval. This is used when the maximum number of
-     * intervals with samples has been reached & the SDK needs to discard samples. We attempt
-     * to pick the least valuable interval in this case.
+     * If durations are equal, the later blockage ranks higher.
      */
-    private fun findLeastValuableIntervalWithSamples(intervals: List<ThreadBlockageInterval>): ThreadBlockageInterval? {
-        return intervals.filter { it.hasSamples() }.minByOrNull { it.duration() }
+    private fun isAmongLongest(durationMs: Long): Boolean =
+        longestDurationsMs.count { it > durationMs } < maxIntervalsPerSession
+
+    private fun trackDuration(durationMs: Long) {
+        val durations = (longestDurationsMs + durationMs).sortedDescending()
+        longestDurationsMs = if (durations.size > maxIntervalsPerSession) durations.dropLast(1) else durations
     }
-
-    private fun reachedIntervalCaptureLimit(intervals: List<ThreadBlockageInterval>): Boolean {
-        val count = intervals.filter { it.hasSamples() }.size
-        return count > maxIntervalsPerSession
-    }
-
-    /**
-     * Calculates the duration of the interval, returning -1 if this is unknown.
-     */
-    private fun ThreadBlockageInterval.duration(): Long {
-        return when (val end = endTime ?: lastKnownTime) {
-            null -> -1
-            else -> end - startTime
-        }
-    }
-
-    @CheckResult
-    private fun ThreadBlockageInterval.clearSamples(): ThreadBlockageInterval = copy(
-        samples = null,
-        code = CODE_SAMPLES_CLEARED,
-    )
-
-    private fun ThreadBlockageInterval.hasSamples(): Boolean = code != CODE_SAMPLES_CLEARED
-
-    private class CurrentBlockage(
-        val sampler: ThreadStacktraceSampler,
-        val startTime: Long,
-    )
 
     private companion object {
-
-        /**
-         * Hard limit for the maximum number of intervals an SDK wants to send in a payload.
-         * Not all of these intervals will have stacktrace samples associated with them
-         * (that is set via a configurable limit).
-         */
-        private const val MAX_INTERVAL_COUNT = 100
+        private const val MAX_SPAN_COUNT = 100
     }
 }

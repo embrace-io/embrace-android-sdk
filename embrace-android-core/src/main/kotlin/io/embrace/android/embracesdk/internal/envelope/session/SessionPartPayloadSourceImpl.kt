@@ -18,7 +18,6 @@ internal class SessionPartPayloadSourceImpl(
     private val symbolMap: Map<String, String>?,
     private val currentSessionPartSpan: CurrentSessionPartSpan,
     private val spanRepository: SpanRepository,
-    private val otelPayloadMapper: OtelPayloadMapper?,
     private val processStateTracker: ProcessStateTracker,
     private val clock: Clock,
     private val errorHandler: ErrorHandler,
@@ -69,8 +68,8 @@ internal class SessionPartPayloadSourceImpl(
         }
 
         // Ensure the span retrieving is last as that potentially ends the session part span, which effectively ends the user session.
-        // Its result goes unused when no payload is wanted, but its side effects - recording pending telemetry, stopping the session
-        // part span and draining the completed spans - are required either way.
+        // Its result goes unused when no payload is wanted, but its side effects - stopping the session part span and
+        // draining the completed spans - are required either way.
         val spans: List<Span>? = retrieveSpanData(isCacheAttempt, startNewSession, crashId)
 
         return SessionPartPayload(
@@ -91,24 +90,13 @@ internal class SessionPartPayloadSourceImpl(
                     crashId != null -> AppTerminationCause.Crash
                     else -> null
                 }
-                // guarded on its own so a failing mapper cannot stop the part ending or drop its spans
-                errorHandler.guardSdkCode(SdkErrorType.SafeDataCaptureFail) {
-                    otelPayloadMapper?.record()
-                }
                 currentSessionPartSpan.endSession(
                     startNewSession = startNewSession,
                     appTerminationCause = appTerminationCause,
                 )
             }
 
-            else -> {
-                val completedSpans = spanRepository.completedOtelSpans()
-                val mapperSpans = errorHandler.guardSdkCode(SdkErrorType.SafeDataCaptureFail, emptyList()) {
-                    otelPayloadMapper?.snapshotSpans() ?: emptyList()
-                }
-                // skip the copy when there is nothing to add, as a failed mapper may mean memory is short
-                if (mapperSpans.isEmpty()) completedSpans else completedSpans + mapperSpans
-            }
+            else -> spanRepository.completedOtelSpans()
         }
     }
 

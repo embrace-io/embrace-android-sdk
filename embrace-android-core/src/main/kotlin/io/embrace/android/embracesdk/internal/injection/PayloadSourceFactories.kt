@@ -25,7 +25,6 @@ import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResource
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSourceImpl
 import io.embrace.android.embracesdk.internal.envelope.resource.InstallSourceTracker
 import io.embrace.android.embracesdk.internal.envelope.resource.readInstallSource
-import io.embrace.android.embracesdk.internal.envelope.session.OtelPayloadMapper
 import io.embrace.android.embracesdk.internal.envelope.session.SessionPartEnvelopeSource
 import io.embrace.android.embracesdk.internal.envelope.session.SessionPartEnvelopeSourceImpl
 import io.embrace.android.embracesdk.internal.envelope.session.SessionPartPayloadSourceImpl
@@ -124,7 +123,6 @@ fun createSessionPartEnvelopeSource(
     symbolMap: Map<String, String>?,
     currentSessionPartSpan: CurrentSessionPartSpan,
     spanRepository: SpanRepository,
-    otelPayloadMapper: OtelPayloadMapper?,
     processStateTracker: ProcessStateTracker,
     clock: Clock,
     errorHandler: ErrorHandler,
@@ -136,7 +134,6 @@ fun createSessionPartEnvelopeSource(
             symbolMap,
             currentSessionPartSpan,
             spanRepository,
-            otelPayloadMapper,
             processStateTracker,
             clock,
             errorHandler,

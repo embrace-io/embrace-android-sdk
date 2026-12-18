@@ -1,487 +1,369 @@
 package io.embrace.android.embracesdk.internal.instrumentation.thread.blockage
 
+import io.embrace.android.embracesdk.concurrency.runActionsConcurrently
 import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeSpanToken
+import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
+import io.embrace.android.embracesdk.internal.arch.datasource.SpanToken
+import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
+import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.config.resolved.ThreadBlockageConfig
+import io.embrace.android.embracesdk.semconv.EmbAnrAttributes
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 private const val BASELINE_MS = 16000000000
+private const val INTERVAL_MS = 100L
+private const val MAX_INTERVALS = 5
+private const val MAX_SAMPLES = 80
 
 internal class ThreadBlockageSamplerTest {
-    private val thread = Thread.currentThread()
-    private val clock = FakeClock()
-    private val config = ThreadBlockageConfig()
-    private val completedCount = AtomicInteger()
+
+    private lateinit var clock: FakeClock
+    private lateinit var destination: FakeTelemetryDestination
     private lateinit var sampler: ThreadBlockageSampler
+
+    private var onSpanStarted: () -> Unit = {}
+    private var onSpanStopped: () -> Unit = {}
+    private var onClockRead: () -> Unit = {}
+
+    private val spans: List<FakeSpanToken>
+        get() = destination.createdSpans
 
     @Before
     fun setup() {
-        clock.setCurrentTime(BASELINE_MS)
-        sampler = ThreadBlockageSampler(
-            clock,
-            thread,
-            config.maxIntervalsPerSession,
-            config.maxStacktracesPerInterval,
-            config.stacktraceFrameLimit,
-            onIntervalCompleted = { completedCount.incrementAndGet() },
-        )
+        clock = FakeClock(BASELINE_MS)
+        destination = FakeTelemetryDestination()
+        sampler = createSampler()
     }
 
     @Test
-    fun testLeastValuableInterval() {
-        sampler.apply {
-            createThreadBlockageInterval(clock, 10000)
-            createThreadBlockageInterval(clock, 8000)
-            createThreadBlockageInterval(clock, 6000)
-            createThreadBlockageInterval(clock, 4000)
-            createThreadBlockageInterval(clock, 2000)
-            createThreadBlockageInterval(clock, 1500)
-            createThreadBlockageInterval(clock, 1200)
+    fun `a blockage is a live span until the thread responds`() {
+        block()
+        val span = spans.single()
+        assertEquals("thread-blockage", span.name)
+        assertEquals(EmbType.Performance.ThreadBlockage, span.type)
+        assertEquals(BASELINE_MS, span.startTimeMs)
+        assertTrue(span.isRecording())
+
+        sample(2)
+        assertEquals(listOf(BASELINE_MS + 100, BASELINE_MS + 200), span.sampleTimesMs())
+        assertEquals(BASELINE_MS + 200, span.lastKnownTimeMs())
+        assertTrue(span.isRecording())
+
+        clock.tick(50)
+        unblock()
+        assertEquals(BASELINE_MS + 250, span.endTimeMs)
+        assertEquals(1, spans.size)
+    }
+
+    @Test
+    fun `a blockage shorter than the longest ones has no samples`() {
+        val durationsMs = listOf(10000L, 8000L, 6000L, 4000L, 2000L, 1500L, 1200L)
+        durationsMs.forEach(::recordBlockage)
+
+        assertEquals(listOf("0", "0", "0", "0", "0", "1", "1"), spans.map { it.intervalCode() })
+        assertEquals(listOf(1, 1, 1, 1, 1, 0, 0), spans.map { it.events.size })
+        assertEquals(durationsMs, spans.map { checkNotNull(it.endTimeMs) - it.startTimeMs })
+    }
+
+    @Test
+    fun `a blockage has samples if it is longer than the shortest of the longest ones`() {
+        listOf(1000L, 2000L, 3000L, 4000L, 5000L, 6000L).forEach(::recordBlockage)
+        recordBlockage(1500)
+        recordBlockage(2500)
+        assertEquals(listOf("1", "0"), spans.takeLast(2).map { it.intervalCode() })
+        assertEquals(listOf(0, 1), spans.takeLast(2).map { it.events.size })
+    }
+
+    @Test
+    fun `a blockage as long as the longest ones has samples`() {
+        repeat(MAX_INTERVALS + 1) { recordBlockage(1000) }
+        assertTrue(spans.all { it.intervalCode() == "0" && it.events.size == 1 })
+    }
+
+    @Test
+    fun `a blockage has no samples if none are allowed`() {
+        sampler = createSampler(maxIntervals = 0)
+        recordBlockage(1000)
+        assertEquals("1", spans.single().intervalCode())
+        assertTrue(spans.single().events.isEmpty())
+    }
+
+    @Test
+    fun `samples over the limit have no stacktrace`() {
+        block()
+        sample(100)
+        unblock()
+
+        val codes = spans.single().events.map { it.attributes[EmbAnrAttributes.SAMPLE_CODE] }
+        assertEquals(List(MAX_SAMPLES) { "0" } + List(20) { "1" }, codes)
+        assertEquals(List(100) { BASELINE_MS + (it + 1) * INTERVAL_MS }, spans.single().sampleTimesMs())
+    }
+
+    @Test
+    fun `last known time still advances once no more samples can be taken`() {
+        block()
+        sample(1010)
+        assertEquals(1000, spans.single().events.size)
+        assertEquals(clock.now(), spans.single().lastKnownTimeMs())
+    }
+
+    @Test
+    fun `stacktrace is truncated`() {
+        sampler = createSampler(frameLimit = 5)
+        block()
+        sample(1)
+        val attrs = spans.single().events.single().attributes
+        assertEquals(5, attrs[ExceptionAttributes.EXCEPTION_STACKTRACE].toString().lines().size)
+        assertTrue(attrs[EmbAnrAttributes.FRAME_COUNT].toString().toInt() > 5)
+    }
+
+    @Test
+    fun `at most 100 blockages are recorded in a session part`() {
+        repeat(110) { recordBlockage(1000) }
+        assertEquals(100, spans.size)
+
+        // not recorded in this part, but still in progress when the next one starts
+        block()
+        val startTimeMs = clock.now()
+        sample(2)
+        assertEquals(100, spans.size)
+        changeSessionPart()
+        sample(1)
+        assertEquals(101, spans.size)
+        assertEquals(startTimeMs, spans.last().startTimeMs)
+        assertEquals(3, spans.last().events.size)
+    }
+
+    @Test
+    fun `a blockage across a session part boundary is recorded in both parts`() {
+        block()
+        sample(MAX_SAMPLES - 1)
+        sampler.onPreSessionEnd()
+        val partEndMs = clock.now()
+        sample(1)
+        sampler.onPostSessionChange()
+        sample(2)
+        unblock()
+
+        assertEquals(listOf(BASELINE_MS, BASELINE_MS), spans.map { it.startTimeMs })
+        assertEquals(listOf(partEndMs, clock.now()), spans.map { it.endTimeMs })
+        assertEquals(listOf(partEndMs, clock.now()), spans.map { it.lastKnownTimeMs() })
+        assertEquals(listOf(MAX_SAMPLES - 1, MAX_SAMPLES + 2), spans.map { it.events.size })
+        assertTrue(spans.all { it.errorCode == null })
+
+        // the sample limit applies to the whole blockage
+        assertEquals(2, spans.last().events.count { it.attributes[EmbAnrAttributes.SAMPLE_CODE] == "1" })
+    }
+
+    @Test
+    fun `a blockage that ends between session parts is not recorded in the next one`() {
+        block()
+        sampler.onPreSessionEnd()
+        val partEndMs = clock.now()
+        clock.tick(INTERVAL_MS)
+        unblock()
+        sampler.onPostSessionChange()
+        assertEquals(partEndMs, spans.single().endTimeMs)
+    }
+
+    @Test
+    fun `a blockage that starts between session parts is recorded in the next one`() {
+        sampler.onPreSessionEnd()
+        block()
+        sample(1)
+        assertTrue(spans.isEmpty())
+        sampler.onPostSessionChange()
+        sample(1)
+        assertEquals(2, spans.single().events.size)
+        assertTrue(spans.single().isRecording())
+    }
+
+    @Test
+    fun `a blockage that ends before it is sampled in a new session part is recorded in it`() {
+        block()
+        sample(2)
+        changeSessionPart()
+        clock.tick(50)
+        unblock()
+        assertEquals(listOf(BASELINE_MS, BASELINE_MS), spans.map { it.startTimeMs })
+        assertEquals(listOf(BASELINE_MS + 200, BASELINE_MS + 250), spans.map { it.endTimeMs })
+        assertEquals(listOf(2, 2), spans.map { it.events.size })
+    }
+
+    @Test
+    fun `the first session part starting does not restart a blockage`() {
+        block()
+        sampler.onPostSessionChange()
+        sample(1)
+        assertTrue(spans.single().isRecording())
+    }
+
+    @Test
+    fun `longest blockages are tracked separately for each session part`() {
+        repeat(MAX_INTERVALS) { recordBlockage(5000) }
+        recordBlockage(1000)
+        changeSessionPart()
+        recordBlockage(1000)
+        assertEquals(listOf("1", "0"), spans.takeLast(2).map { it.intervalCode() })
+    }
+
+    @Test
+    fun `a blockage that no span can be started for is retried in the next session part`() {
+        block()
+        sample(1)
+        sampler.onPreSessionEnd()
+
+        // as when there is no active session part
+        onSpanStarted = { spans.last().discard() }
+        sampler.onPostSessionChange()
+        sample(3)
+        assertEquals(2, spans.size)
+
+        onSpanStarted = {}
+        sampler.onPostSessionChange()
+        sample(1)
+        assertEquals(3, spans.size)
+        assertTrue(spans.last().isRecording())
+        assertEquals(BASELINE_MS, spans.last().startTimeMs)
+        assertEquals(5, spans.last().events.size)
+    }
+
+    @Test
+    fun `a session part can end while a span processor runs`() {
+        val partEnded = mutableListOf<Boolean>()
+        val endPartOnAnotherThread = {
+            val ending = thread(block = ::changeSessionPart)
+            ending.join(1000)
+            partEnded.add(!ending.isAlive)
+            Unit
         }
-
-        val intervals = sampler.getThreadBlockageIntervals()
-        assertEquals(
-            listOf(10000L, 8000L, 6000L, 4000L, 2000L),
-            intervals.filter { it.samples != null }.map { checkNotNull(it.endTime) - it.startTime },
-        )
-        assertEquals(
-            listOf(1500L, 1200L),
-            intervals.filter {
-                it.samples == null
-            }.map { checkNotNull(it.endTime) - it.startTime },
-        )
+        onSpanStarted = endPartOnAnotherThread
+        block()
+        onSpanStopped = endPartOnAnotherThread
+        unblock()
+        assertEquals(listOf(true, true), partEnded)
+        assertFalse(spans.single().isRecording())
     }
 
     @Test
-    fun `exceed sample limit for one thread blockage interval`() {
-        val repeatCount = 100
-        val intervalMs: Long = 100
-
-        // simulate one thread blockage with 100 intervals
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-
-        repeat(repeatCount) {
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-            clock.tick(intervalMs)
-        }
-
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
-
-        // verify one interval recorded
-        val intervals = sampler.getThreadBlockageIntervals()
-        assertEquals(1, intervals.size)
-
-        // verify basic metadata about the interval
-        val interval = intervals.single()
-        assertEquals(BASELINE_MS, interval.startTime)
-        assertEquals(clock.now(), interval.endTime)
-        assertEquals(ThreadBlockageInterval.CODE_DEFAULT, interval.code)
-
-        // verify samples were captured up to the limit
-        val samples = checkNotNull(interval.samples)
-        assertEquals(repeatCount, samples.size)
-
-        // verify timestamps match
-        samples.forEachIndexed { index, sample ->
-            val expected = BASELINE_MS + (index * intervalMs)
-            assertEquals(expected, sample.timestamp)
-        }
-
-        // verify samples after the sample limit record a code that they are cleared
-        samples.forEachIndexed { index, sample ->
-            val expected = when {
-                index >= 80 -> ThreadBlockageSample.CODE_SAMPLE_LIMIT_REACHED
-                else -> ThreadBlockageSample.CODE_DEFAULT
-            }
-            assertEquals(expected, sample.code)
-        }
+    fun `a session part that ends while a span is starting does not start another`() {
+        onSpanStarted = ::changeSessionPart
+        block()
+        sample(2)
+        assertTrue(spans.single().isRecording())
+        assertEquals(2, spans.single().events.size)
     }
 
     @Test
-    fun `exceed limit for number of thread blockages`() {
-        val threadBlockageRepeatCount = 15
-        val intervalRepeatCount = 100
-        val intervalMs: Long = 100
+    fun `a sample being taken when a session part ends is recorded in the next one`() {
+        block()
+        sample(1)
+        onClockRead = sampler::onPreSessionEnd
+        sample(1)
+        assertEquals(1, spans.single().events.size)
+        assertFalse(spans.single().isRecording())
 
-        // simulate multiple thread blockages
-        repeat(threadBlockageRepeatCount) { index ->
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-
-            repeat(intervalRepeatCount + index) {
-                sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-                clock.tick(intervalMs)
-            }
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
-        }
-
-        // verify 15 intervals were recorded
-        val intervals = sampler.getThreadBlockageIntervals()
-        assertEquals(threadBlockageRepeatCount, intervals.size)
-
-        // verify basic metadata about each interval
-        intervals.forEachIndexed { index, interval ->
-            if (index >= 10) {
-                assertEquals(ThreadBlockageInterval.CODE_DEFAULT, interval.code)
-                assertNotNull(interval.samples)
-            } else {
-                assertEquals(ThreadBlockageInterval.CODE_SAMPLES_CLEARED, interval.code)
-                assertNull(interval.samples)
-            }
-        }
-
-        // verify samples were cleared in order of priority (longest intervals are retained)
-        intervals.forEachIndexed { index, interval ->
-            if (index < 10) {
-                return
-            }
-            assertEquals(intervalRepeatCount + index, interval.samples?.size)
-        }
+        sampler.onPostSessionChange()
+        sample(1)
+        assertEquals(listOf(1, 3), spans.map { it.events.size })
     }
 
     @Test
-    fun `verify hard limit of 100 intervals`() {
-        repeat(110) {
-            sampler.createThreadBlockageInterval(clock, 100)
-        }
-        assertEquals(100, sampler.getThreadBlockageIntervals().size)
-        assertEquals(100, completedCount.get())
-    }
-
-    @Test
-    fun `maxIntervalsPerSession of zero clears samples on every completed interval`() {
-        val sampler = ThreadBlockageSampler(
-            clock,
-            thread,
-            0,
-            config.maxStacktracesPerInterval,
-            config.stacktraceFrameLimit,
-        )
-        sampler.createThreadBlockageInterval(clock, 1000)
-        val interval = sampler.getThreadBlockageIntervals().single()
-        assertNull(interval.samples)
-        assertEquals(ThreadBlockageInterval.CODE_SAMPLES_CLEARED, interval.code)
-    }
-
-    @Test
-    fun `verify truncation of stacktrace respects the config`() {
-        val config = ThreadBlockageConfig(stacktraceFrameLimit = { 5 })
-        val sampler = ThreadBlockageSampler(
-            clock,
-            thread,
-            config.maxIntervalsPerSession,
-            config.maxStacktracesPerInterval,
-            config.stacktraceFrameLimit,
-        )
-
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-        clock.tick(5000)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
-        val intervals = sampler.getThreadBlockageIntervals()
-        val interval = intervals.single()
-        interval.samples?.forEach { sample ->
-            sample.threadSample?.let { thread ->
-                assertNull(thread.lines)
-                val lines = checkNotNull(sample.stacktrace).split("\n")
-                assertEquals(5, lines.size)
-                assertTrue(thread.frameCount > lines.size)
-            }
-        }
-    }
-
-    @Test
-    fun `reader after BLOCKED sees valid in-progress interval`() {
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-        val intervals = sampler.getThreadBlockageIntervals()
-        assertEquals(1, intervals.size)
-        val interval = intervals.single()
-        assertNull(interval.endTime)
-        assertNotNull(interval.lastKnownTime)
-        assertNotNull(interval.samples)
-        assertEquals(0, interval.samples?.size)
-    }
-
-    @Test
-    fun `full lifecycle with reader at each phase boundary`() {
-        // Phase 1: Before any events — no intervals
-        assertEquals(0, sampler.getThreadBlockageIntervals().size)
-
-        // Phase 2: BLOCKED
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-        val afterBlocked = sampler.getThreadBlockageIntervals()
-        assertEquals(1, afterBlocked.size)
-        assertNull(afterBlocked[0].endTime)
-        assertEquals(BASELINE_MS, afterBlocked[0].startTime)
-        assertNotNull(afterBlocked[0].samples)
-
-        // Phase 3: BlockedInterval (capture a sample)
-        clock.tick(100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-        val afterInterval = sampler.getThreadBlockageIntervals()
-        assertEquals(1, afterInterval.size)
-        assertNull(afterInterval[0].endTime)
-        assertEquals(1, afterInterval[0].samples?.size)
-
-        // Phase 4: More samples
-        clock.tick(100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-        val afterMoreIntervals = sampler.getThreadBlockageIntervals()
-        assertEquals(2, afterMoreIntervals[0].samples?.size)
-
-        // Phase 5: UNBLOCKED
-        clock.tick(1000)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
-        val afterUnblocked = sampler.getThreadBlockageIntervals()
-        assertEquals(1, afterUnblocked.size)
-        assertNotNull(afterUnblocked[0].endTime)
-        assertEquals(BASELINE_MS, afterUnblocked[0].startTime)
-        assertEquals(BASELINE_MS + 1200, afterUnblocked[0].endTime)
-        assertEquals(2, afterUnblocked[0].samples?.size)
-
-        // Phase 6: After UNBLOCKED — only the completed interval remains
-        assertEquals(1, sampler.getThreadBlockageIntervals().size)
-        assertNotNull(sampler.getThreadBlockageIntervals()[0].endTime)
-    }
-
-    @Test
-    fun `concurrent UNBLOCKED and read produces correct result`() {
-        val unblockedTime = BASELINE_MS + 1100
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, BASELINE_MS)
-        clock.setCurrentTime(BASELINE_MS + 100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, BASELINE_MS + 100)
-        clock.setCurrentTime(unblockedTime)
-
-        val barrier = CountDownLatch(1)
-        val writerDone = CountDownLatch(1)
-
-        Thread {
-            barrier.await()
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, unblockedTime)
-            writerDone.countDown()
-        }.start()
-
-        barrier.countDown()
-        val intervals = sampler.getThreadBlockageIntervals()
-        assertTrue(writerDone.await(1, TimeUnit.SECONDS))
-
-        // Safety contract: exactly 1 interval, correct start time, no crash
-        assertEquals(1, intervals.size)
-        assertEquals(BASELINE_MS, intervals[0].startTime)
-
-        // Deterministic final state after writer completes
-        val finalIntervals = sampler.getThreadBlockageIntervals()
-        assertEquals(1, finalIntervals.size)
-        assertNotNull(finalIntervals[0].endTime)
-        assertEquals(BASELINE_MS, finalIntervals[0].startTime)
-        assertEquals(unblockedTime, finalIntervals[0].endTime)
-    }
-
-    @Test
-    fun `concurrent UNBLOCKED plus new BLOCKED and read produces correct result`() {
-        val b1UnblockedTime = BASELINE_MS + 1100
-        val b2BlockedTime = BASELINE_MS + 1150
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, BASELINE_MS)
-        clock.setCurrentTime(BASELINE_MS + 100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, BASELINE_MS + 100)
-        clock.setCurrentTime(b1UnblockedTime)
-
-        val barrier = CountDownLatch(1)
-        val writerDone = CountDownLatch(1)
-
-        Thread {
-            barrier.await()
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, b1UnblockedTime)
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, b2BlockedTime)
-            writerDone.countDown()
-        }.start()
-
-        barrier.countDown()
-        val intervals = sampler.getThreadBlockageIntervals()
-        assertTrue(writerDone.await(1, TimeUnit.SECONDS))
-
-        // Safety contract: at least 1 interval, B1's start time present, no crash
-        assertTrue(intervals.isNotEmpty())
-        assertTrue(intervals.any { it.startTime == BASELINE_MS })
-
-        // Deterministic final state: B1 completed + B2 in-progress
-        clock.setCurrentTime(b2BlockedTime)
-        val finalIntervals = sampler.getThreadBlockageIntervals()
-        assertEquals(2, finalIntervals.size)
-        // B1: completed
-        assertNotNull(finalIntervals[0].endTime)
-        assertEquals(BASELINE_MS, finalIntervals[0].startTime)
-        assertEquals(b1UnblockedTime, finalIntervals[0].endTime)
-        // B2: in-progress
-        assertNull(finalIntervals[1].endTime)
-        assertEquals(b2BlockedTime, finalIntervals[1].startTime)
-    }
-
-    @Test
-    fun `reader returns in-progress interval when validation passes`() {
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-        clock.tick(100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-        clock.tick(500)
-
-        // No hook — validation will pass (currentBlockage unchanged)
-        val intervals = sampler.getThreadBlockageIntervals()
-
-        assertEquals(1, intervals.size)
-        val interval = intervals.single()
-        assertNull(interval.endTime)
-        assertNotNull(interval.lastKnownTime)
-        assertEquals(BASELINE_MS, interval.startTime)
-        assertEquals(1, interval.samples?.size)
-    }
-
-    @Test
-    fun `writer on separate thread publishes completed interval to reader`() {
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-        clock.tick(100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-        clock.tick(1000)
-
-        val writerDone = CountDownLatch(1)
-
-        Thread {
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
-            writerDone.countDown()
-        }.start()
-        assertTrue(writerDone.await(1, TimeUnit.SECONDS))
-
-        val intervals = sampler.getThreadBlockageIntervals()
-        assertEquals(1, intervals.size)
-        assertNotNull(intervals[0].endTime)
-        assertEquals(BASELINE_MS, intervals[0].startTime)
-    }
-
-    @Test
-    fun `sample snapshot is not mutated by subsequent captureSample calls`() {
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-        clock.tick(100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-
-        // Snapshot 1: one sample
-        val snapshot1 = sampler.getThreadBlockageIntervals()
-        assertEquals(1, snapshot1[0].samples?.size)
-
-        // Capture two more samples
-        clock.tick(100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-        clock.tick(100)
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-
-        // Snapshot 1 is unchanged (snapshot isolation)
-        assertEquals(1, checkNotNull(snapshot1[0].samples).size)
-
-        // New read sees all three samples
-        val snapshot2 = sampler.getThreadBlockageIntervals()
-        assertEquals(3, checkNotNull(snapshot2[0].samples).size)
-    }
-
-    @Test
-    fun `concurrent captureSample and getThreadBlockageIntervals does not throw`() {
-        sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-
-        val startBarrier = CountDownLatch(1)
-        val writerDone = CountDownLatch(1)
-        val readerDone = CountDownLatch(1)
-        val readerException = AtomicReference<Throwable?>()
-
-        // Writer: add 50 samples
-        Thread {
-            startBarrier.await()
-            repeat(50) {
-                clock.tick(100)
-                sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-            }
-            writerDone.countDown()
-        }.start()
-
-        // Reader: read intervals 50 times
-        Thread {
-            startBarrier.await()
+    fun `session parts ending on another thread while samples are taken`() {
+        val finished = AtomicBoolean(false)
+        val watchdog: () -> Unit = {
             try {
-                repeat(50) {
-                    sampler.getThreadBlockageIntervals()
+                repeat(200) { index ->
+                    clock.tick(INTERVAL_MS)
+                    block()
+                    // the first blockage lasts until a part has ended during it, however the threads are scheduled
+                    do {
+                        sample(5)
+                    } while (index == 0 && spans.size < 2)
+                    unblock()
                 }
-            } catch (e: Throwable) {
-                readerException.set(e)
+            } finally {
+                finished.set(true)
             }
-            readerDone.countDown()
-        }.start()
-
-        // Release both threads simultaneously
-        startBarrier.countDown()
-        assertTrue(writerDone.await(1, TimeUnit.SECONDS))
-        assertTrue(readerDone.await(1, TimeUnit.SECONDS))
-
-        val exception = readerException.get()
-        assertNull(
-            "Concurrent access threw: ${exception?.javaClass?.simpleName}: ${exception?.message}",
-            exception,
-        )
-    }
-
-    @Test
-    fun `concurrent Unblocked and getThreadBlockageIntervals never returns a blockage twice`() {
-        val done = AtomicBoolean(false)
-        val duplicate = AtomicReference<List<ThreadBlockageInterval>?>()
-        val reader = Thread {
-            while (!done.get() && duplicate.get() == null) {
-                val intervals = sampler.getThreadBlockageIntervals()
-                if (intervals.map { it.startTime }.toSet().size != intervals.size) {
-                    duplicate.set(intervals)
-                }
-            }
-        }.apply { start() }
-
-        repeat(20_000) { round ->
-            if (round % 50 == 0) {
-                sampler.onPostSessionChange()
-            }
-            val start = BASELINE_MS + round * 10L
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, start)
-            sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, start + 5)
         }
-        done.set(true)
-        reader.join(TimeUnit.SECONDS.toMillis(5))
+        val partChanges: () -> Unit = {
+            while (!finished.get()) {
+                changeSessionPart()
+            }
+        }
+        runActionsConcurrently(listOf(watchdog, partChanges))
 
-        assertNull("Blockage returned twice: ${duplicate.get()}", duplicate.get())
+        assertTrue(spans.groupBy { it.startTimeMs }.any { it.value.size > 1 })
+        spans.forEach { span ->
+            assertFalse(span.isRecording())
+            val times = span.sampleTimesMs()
+            assertEquals(times.distinct().sorted(), times)
+            assertTrue(times.all { it in span.startTimeMs..checkNotNull(span.endTimeMs) })
+            assertEquals(span.endTimeMs, span.lastKnownTimeMs())
+        }
     }
 
-    @Test
-    fun `stored samples are bounded at insertion time, not read time`() {
-        repeat(20) { sampler.createThreadBlockageInterval(clock, 1000L + it) }
+    private fun createSampler(
+        maxIntervals: Int = MAX_INTERVALS,
+        frameLimit: Int = ThreadBlockageConfig().stacktraceFrameLimit,
+    ) = ThreadBlockageSampler(
+        clock = {
+            val action = onClockRead
+            onClockRead = {}
+            action()
+            clock.now()
+        },
+        destination = object : TelemetryDestination by destination {
+            override fun startSpanCapture(
+                name: String,
+                startTimeMs: Long,
+                parent: SpanToken?,
+                type: EmbType,
+                private: Boolean,
+            ): SpanToken {
+                val token = destination.startSpanCapture(name, startTimeMs, parent, type, private)
+                onSpanStarted()
+                return object : SpanToken by token {
+                    override fun stop(endTimeMs: Long?, errorCode: ErrorCodeAttribute?) {
+                        onSpanStopped()
+                        token.stop(endTimeMs, errorCode)
+                    }
+                }
+            }
+        },
+        targetThread = Thread.currentThread(),
+        maxIntervalsPerSession = maxIntervals,
+        maxSamplesPerInterval = MAX_SAMPLES,
+        stacktraceFrameLimit = frameLimit,
+    )
 
-        // assert reads are stable
-        val first = sampler.getThreadBlockageIntervals()
-        val second = sampler.getThreadBlockageIntervals()
+    private fun block() = sampler.onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
 
-        assertEquals(20, first.size)
-        assertEquals(
-            config.maxIntervalsPerSession,
-            first.count { it.samples != null },
-        )
-        assertEquals(
-            first.map { it.samples?.size },
-            second.map { it.samples?.size },
-        )
+    private fun unblock() = sampler.onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
+
+    private fun sample(count: Int) = repeat(count) {
+        clock.tick(INTERVAL_MS)
+        sampler.onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
     }
 
-    private fun ThreadBlockageSampler.createThreadBlockageInterval(clock: FakeClock, duration: Long) {
-        onThreadBlockageEvent(ThreadBlockageEvent.Blocked, clock.now())
-        onThreadBlockageEvent(ThreadBlockageEvent.BlockedInterval, clock.now())
-        clock.tick(duration)
-        onThreadBlockageEvent(ThreadBlockageEvent.Unblocked, clock.now())
+    private fun recordBlockage(durationMs: Long) {
+        block()
+        sample(1)
+        clock.tick(durationMs - INTERVAL_MS)
+        unblock()
+    }
+
+    private fun changeSessionPart() {
+        sampler.onPreSessionEnd()
+        sampler.onPostSessionChange()
     }
 }

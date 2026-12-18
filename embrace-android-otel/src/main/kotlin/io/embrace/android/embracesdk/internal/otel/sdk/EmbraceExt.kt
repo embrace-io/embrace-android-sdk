@@ -73,4 +73,4 @@ private const val EMBRACE_OBJECT_NAME_PREFIX = "emb-"
 /**
  * Prefix added to all attribute keys for all usage attributes added by the SDK
  */
-private const val EMBRACE_USAGE_ATTRIBUTE_NAME_PREFIX = "emb.usage."
+internal const val EMBRACE_USAGE_ATTRIBUTE_NAME_PREFIX = "emb.usage."

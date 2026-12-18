@@ -400,6 +400,7 @@ internal class OTelExportTest(
                 recordSession {
                     embrace.startSpan(spanName).stop()
                     embrace.logMessage(logMessage, Severity.Info)
+                    embrace.logException(IllegalStateException("handled"))
                 }
             },
             assertAction = {
@@ -414,6 +415,18 @@ internal class OTelExportTest(
             otelExportAssertion = {
                 awaitSpans(1) { it.name == spanName }
                 awaitLogs(1) { it.body.asString() == logMessage }
+                awaitLogs(1) { it.attributes.toStringMap()[ExceptionAttributes.EXCEPTION_MESSAGE] == "handled" }
+
+                assertTrue(spanExporter.exportedSpans.any { it.name == "emb-session" })
+                assertEquals(2, logRecordExporter.exportedLogs.size)
+                val exportedKeys = spanExporter.exportedSpans.flatMap { it.attributes.keys } +
+                    logRecordExporter.exportedLogs.flatMap { it.attributes.keys }
+                assertEquals(
+                    emptyList<String>(),
+                    exportedKeys.filter { it.startsWith("emb.private") || it.startsWith("emb.usage.") || it.startsWith("emb.storage.") },
+                )
+                assertEquals(spanExporter.exportedSpans.size, spanExporter.exportCount)
+                assertEquals(logRecordExporter.exportedLogs.size, logRecordExporter.exportCount)
             }
         )
     }

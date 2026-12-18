@@ -37,6 +37,7 @@ import io.embrace.android.embracesdk.internal.utils.event.EventHandler
 import io.embrace.android.embracesdk.semconv.EmbFocalMomentAttributes
 import io.embrace.android.embracesdk.semconv.EmbFrameCountsAttributes
 import io.embrace.android.embracesdk.semconv.EmbScreenVitalsAttributes
+import io.embrace.android.embracesdk.semconv.EmbVitalsConfigAttributes
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -152,6 +153,37 @@ internal class VitalsDataSourceTest {
 
         assertEquals(2L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_DROPPED_FRAMES])
         assertEquals(4L, args.destination.attributes[EmbFrameCountsAttributes.SMOOTHNESS_EXPECTED_FRAMES])
+    }
+
+    @Test
+    fun `each foreground session part carries the report thresholds from its start`() {
+        val args = FakeInstrumentationArgs(ApplicationProvider.getApplicationContext())
+        args.configService.config = EmbraceConfig(
+            autoDataCapture = { AutoDataCaptureConfig(interactionResponsivenessCaptureEnabled = { true }) },
+            vitals = { VitalsConfig(smoothnessReportDroppedFramesPerSecond = { 20 }) },
+        )
+        val dataSource = VitalsDataSource(args)
+        val thresholds = EmbVitalsConfigAttributes.VITALS_REPORT_THRESHOLDS to
+            "smoothness_report_dropped_frames_per_second=20,interaction_responsiveness_report_ms=200"
+
+        dataSource.onPostSessionChange()
+        assertEquals(
+            "written as the part starts, the configured value and the default",
+            listOf(thresholds),
+            args.destination.sessionPartAttributeWrites,
+        )
+
+        dataSource.onPreSessionEnd()
+        dataSource.onPostSessionChange()
+        assertEquals("and again on the next part", thresholds, args.destination.sessionPartAttributeWrites.last())
+    }
+
+    @Test
+    fun `the report thresholds leave out interaction responsiveness when it isn't captured`() {
+        assertEquals(
+            "smoothness_report_dropped_frames_per_second=10",
+            SessionPartVitalsWriter.reportThresholds(VitalsConfig(), responsivenessEnabled = false),
+        )
     }
 
     @Test

@@ -42,7 +42,15 @@ internal class VitalsDataSource(
     @VisibleForTesting
     internal val vitalsCollector = VitalsCollector(args.eventBus)
 
-    private val sessionPartVitals = SessionPartVitalsWriter(vitalsCollector, destination, args.processStateTracker)
+    private val sessionPartVitals = SessionPartVitalsWriter(
+        collector = vitalsCollector,
+        destination = destination,
+        processStateTracker = args.processStateTracker,
+        reportThresholds = SessionPartVitalsWriter.reportThresholds(
+            config = args.configService.config.vitals,
+            responsivenessEnabled = args.configService.config.autoDataCapture.interactionResponsivenessCaptureEnabled,
+        ),
+    )
     private val screenFrameCounts = ScreenFrameCountsSource(vitalsCollector)
 
     private val refreshRate = DisplayRefreshRateTracker(

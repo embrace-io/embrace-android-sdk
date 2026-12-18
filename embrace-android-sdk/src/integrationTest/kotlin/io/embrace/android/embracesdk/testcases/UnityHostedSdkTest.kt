@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.testcases
 
+import io.embrace.android.embracesdk.Severity
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.config.FakeProjectConfig
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
@@ -46,6 +47,23 @@ internal class UnityHostedSdkTest(
                 assertEquals(AppFramework.Unity, res.appFramework)
                 assertNull(res.hostedSdkVersion)
                 assertNull(res.hostedPlatformVersion)
+            }
+        )
+    }
+
+    @Test
+    fun `unity log messages are cut at 16384 characters`() {
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            testCaseAction = {
+                recordSession {
+                    embrace.logMessage("m".repeat(16384), Severity.Info)
+                    embrace.logMessage("n".repeat(16385), Severity.Info)
+                }
+            },
+            assertAction = {
+                val bodies = getSingleLogEnvelope().data.logs.orEmpty().mapNotNull { it.body }.toSet()
+                assertEquals(setOf("m".repeat(16384), "n".repeat(16381) + "..."), bodies)
             }
         )
     }

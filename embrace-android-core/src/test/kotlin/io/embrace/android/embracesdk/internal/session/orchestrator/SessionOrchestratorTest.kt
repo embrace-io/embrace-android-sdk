@@ -1982,10 +1982,11 @@ internal class SessionOrchestratorTest(
     }
 
     @Test
-    fun `restored regular user session for a new process continues in background as such past the background-startup window`() {
+    fun `restored regular user session continues in background past the startup window until its inactivity deadline`() {
         val store = storeWithUserSession(userSessionId = "regular-id")
+        val inactivityDeadlineMs = clock.now() + inactivityMs
 
-        clock.tick(1000)
+        clock.tick(1500)
         createOrchestrator(
             startingProcessState = ProcessState.Background,
             configService = backgroundEnabledConfigService(),
@@ -2005,6 +2006,55 @@ internal class SessionOrchestratorTest(
             assertEquals(false, isBackgroundOnly)
             assertNull(startupClassifier.startupType())
         }
+
+        runTimerThread(inactivityDeadlineMs - clock.now() - 1)
+        assertEquals("regular-id", activeUserSession().userSessionId)
+
+        runTimerThread(1)
+        with(activeUserSession()) {
+            assertNotEquals("regular-id", userSessionId)
+            assertEquals(true, isBackgroundOnly)
+        }
+        assertEquals("1", destination.attributes[EmbSessionAttributes.EMB_IS_FINAL_SESSION_PART])
+        assertEquals(
+            EmbUserSessionTerminationReasonValues.INACTIVITY,
+            destination.attributes[EmbSessionAttributes.EMB_USER_SESSION_TERMINATION_REASON],
+        )
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `restored regular user session ends at its inactivity deadline in background with capture disabled`() {
+        val store = storeWithUserSession(userSessionId = "regular-id")
+
+        clock.tick(1500)
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundDisabledConfigService(),
+            stateStoreOverride = store,
+        )
+        assertEquals("regular-id", activeUserSession().userSessionId)
+
+        runTimerThread(inactivityMs - 1500)
+        assertNull(orchestrator.currentUserSession())
+        assertNull(store.snapshot().userSession)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `restored regular user session foregrounded before its inactivity deadline is not ended by the timer`() {
+        val store = storeWithUserSession(userSessionId = "regular-id")
+
+        clock.tick(1500)
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundEnabledConfigService(),
+            stateStoreOverride = store,
+        )
+        orchestrator.onForeground()
+
+        runTimerThread(inactivityMs)
+        assertEquals("regular-id", activeUserSession().userSessionId)
     }
 
     @Test

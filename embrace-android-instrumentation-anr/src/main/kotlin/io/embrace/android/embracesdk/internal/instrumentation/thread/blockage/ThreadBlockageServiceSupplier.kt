@@ -16,7 +16,7 @@ fun createThreadBlockageService(args: InstrumentationArgs): ThreadBlockageServic
     val looper = Looper.getMainLooper()
 
     val cfg = configService.config.threadBlockage
-    val stacktraceSampler = LiveThreadBlockageSampler(
+    val stacktraceSampler = ThreadBlockageSampler(
         clock = args.clock,
         destination = args.destination,
         targetThread = looper.thread,

@@ -32,7 +32,7 @@ internal class ThreadBlockageServiceRule<T : ScheduledExecutorService>(
     lateinit var blockedThreadDetector: BlockedThreadDetector
     lateinit var config: ThreadBlockageConfig
     lateinit var watchdogExecutorService: T
-    lateinit var stacktraceSampler: LiveThreadBlockageSampler
+    lateinit var stacktraceSampler: ThreadBlockageSampler
     lateinit var looper: Looper
     lateinit var worker: BackgroundWorker
     lateinit var args: FakeInstrumentationArgs
@@ -54,7 +54,7 @@ internal class ThreadBlockageServiceRule<T : ScheduledExecutorService>(
             clock = clock,
             processStateTracker = fakeAppStateTracker,
         )
-        stacktraceSampler = LiveThreadBlockageSampler(
+        stacktraceSampler = ThreadBlockageSampler(
             clock = clock,
             destination = args.destination,
             targetThread = looper.thread,

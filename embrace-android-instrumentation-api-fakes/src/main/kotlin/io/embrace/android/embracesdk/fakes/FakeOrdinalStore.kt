@@ -19,7 +19,11 @@ class FakeOrdinalStore : OrdinalStore {
                 values.remove(ordinal)
             }
         }
-        val next = values[ordinal]?.plus(1) ?: seed()
+        val next = when (val value = values[ordinal]) {
+            null -> seed()
+            Int.MAX_VALUE -> value
+            else -> value + 1
+        }
         values[ordinal] = next
         next
     }

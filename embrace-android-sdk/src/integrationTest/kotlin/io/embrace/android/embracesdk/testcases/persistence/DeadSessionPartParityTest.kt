@@ -23,12 +23,14 @@ import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
+import io.embrace.android.embracesdk.internal.otel.spans.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.payload.NativeCrashData
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionProperty
 import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.store.file.FilePersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.worker.Worker
+import io.embrace.android.embracesdk.semconv.EmbAnrAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testcases.features.createNativeSymbolsForCurrentArch
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
@@ -37,6 +39,7 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterfac
 import io.embrace.android.embracesdk.testframework.actions.EmbracePayloadAssertionInterface
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
+import io.embrace.android.embracesdk.testframework.blockMainThread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -76,8 +79,11 @@ internal class DeadSessionPartParityTest(
                 Worker.Background.PeriodicCacheWorker,
                 Worker.Background.NonIoRegWorker,
                 Worker.Background.IoRegWorker,
+                Worker.Background.ThreadBlockageWatchdogWorker,
             ),
+            threadBlockageWatchdogThread = Thread.currentThread(),
         ).apply {
+            getFakedWorkerExecutor(Worker.Background.ThreadBlockageWatchdogWorker).blockingMode = true
             getFakedWorkerExecutor(Worker.Background.PersistenceWorker).blockingMode = false
             getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).blockingMode = false
             getFakedWorkerExecutor(Worker.Background.IoRegWorker).blockingMode = false
@@ -163,14 +169,7 @@ internal class DeadSessionPartParityTest(
         killActiveSessionPart(instrumentedConfig = nativeCrashConfig) {
             deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
         }
-        val crash = NativeCrashData(
-            nativeCrashId = "dead-process-crash",
-            sessionPartId = deadPart.sessionPartId,
-            userSessionId = deadPart.userSessionId,
-            timestamp = 0L,
-            crash = "crash",
-            symbols = null,
-        )
+        val crash = nativeCrashIn(deadPart)
 
         relaunch(
             instrumentedConfig = nativeCrashConfig,
@@ -344,6 +343,107 @@ internal class DeadSessionPartParityTest(
         }
     }
 
+    @Test
+    fun `a thread blockage in progress when the process died is delivered with its samples`() {
+        var blockedMs = 0L
+        var lastWriteMs = 0L
+        killActiveSessionPart {
+            blockedMs = clock.now()
+            testRule.blockMainThread(samples = 30)
+            persistAfterOneInterval()
+            lastWriteMs = clock.now()
+        }
+        relaunch {
+            deliveredBlockages().single().assertResurrected(blockedMs, lastWriteMs, samples = 30)
+        }
+    }
+
+    @Test
+    fun `a thread blockage in progress during a native crash is delivered with its samples`() {
+        var blockedMs = 0L
+        var lastWriteMs = 0L
+        lateinit var deadPart: SessionIdsSnapshot
+        killActiveSessionPart(instrumentedConfig = nativeCrashConfig) {
+            deadPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+            blockedMs = clock.now()
+            testRule.blockMainThread(samples = 30)
+            persistAfterOneInterval()
+            lastWriteMs = clock.now()
+        }
+        val crash = nativeCrashIn(deadPart)
+        relaunch(
+            instrumentedConfig = nativeCrashConfig,
+            setupAction = { setupFakeNativeCrash(TestPlatformSerializer(), storedNativeCrash(crash, getClock().now())) },
+        ) {
+            val crashId = deliveredSessionSpan().attributes?.findAttributeValue(EmbSessionAttributes.EMB_CRASH_ID)
+            assertEquals(crash.nativeCrashId, crashId)
+            deliveredBlockages().single().assertResurrected(blockedMs, lastWriteMs, samples = 30)
+        }
+    }
+
+    @Test
+    fun `only the longest completed thread blockages are delivered with samples`() {
+        killActiveSessionPart {
+            repeat(8) { blockThreadThenRespond(samples = 5 + it) }
+            persistAfterOneInterval()
+        }
+        relaunch {
+            assertBlockageSamples(0, 0, 0, 8, 9, 10, 11, 12)
+        }
+    }
+
+    @Test
+    fun `a short thread blockage that completed without samples is delivered with its duration`() {
+        killActiveSessionPart {
+            repeat(5) { blockThreadThenRespond(samples = 40 + it) }
+            blockThreadThenRespond(samples = 5)
+            persistAfterOneInterval()
+        }
+        relaunch {
+            assertBlockageSamples(40, 41, 42, 43, 44, 0)
+            val span = deliveredBlockages().last()
+            assertEquals(1500L, (checkNotNull(span.endTimeNanos) - checkNotNull(span.startTimeNanos)).nanosToMillis())
+            assertEquals(Span.Status.Unset, span.status)
+        }
+    }
+
+    @Test
+    fun `a thread blockage in progress is delivered without samples if it was shorter than the others`() {
+        killActiveSessionPart {
+            repeat(5) { blockThreadThenRespond(samples = 40 + it) }
+            testRule.blockMainThread(samples = 5)
+            persistAfterOneInterval()
+        }
+        relaunch {
+            assertBlockageSamples(40, 41, 42, 43, 44, 0)
+        }
+    }
+
+    @Test
+    fun `a thread blockage whose samples were not persisted does not displace the samples of a shorter one`() {
+        killActiveSessionPart {
+            repeat(5) { blockThreadThenRespond(samples = 40 + it) }
+            // not long enough to have samples when it is last sampled, but the longest by the time of the last write
+            testRule.blockMainThread(samples = 30)
+            persistAfterOneInterval()
+        }
+        relaunch {
+            assertBlockageSamples(40, 41, 42, 43, 44, 0)
+        }
+    }
+
+    @Test
+    fun `a thread blockage in progress displaces the samples of a shorter one`() {
+        killActiveSessionPart {
+            repeat(5) { blockThreadThenRespond(samples = 40 + it) }
+            testRule.blockMainThread(samples = 60)
+            persistAfterOneInterval()
+        }
+        relaunch {
+            assertBlockageSamples(0, 41, 42, 43, 44, 60)
+        }
+    }
+
     /**
      * Records a foreground part that the process dies in the middle of some time after [action] runs in it
      * during which nothing happens. If [killBeforeResurrection], the process dies before it resurrects
@@ -476,6 +576,42 @@ internal class DeadSessionPartParityTest(
     private fun remoteConfig() = RemoteConfig(
         pctMultiFilePersistenceEnabled = persistenceMode.pctEnabled,
         backgroundActivityConfig = BackgroundActivityRemoteConfig(100f),
+    )
+
+    private fun blockThreadThenRespond(samples: Int) {
+        testRule.blockMainThread(samples)
+        testRule.services.threadBlockageService?.simulateTargetThreadResponse()
+    }
+
+    private fun EmbracePayloadAssertionInterface.deliveredBlockages(): List<Span> =
+        getSessionEnvelopes(1).single().data.let { it.spans.orEmpty() + it.spanSnapshots.orEmpty() }
+            .filter { it.hasEmbraceAttribute(EmbType.Performance.ThreadBlockage) }
+            .sortedBy { it.startTimeNanos }
+
+    private fun EmbracePayloadAssertionInterface.assertBlockageSamples(vararg expected: Int) {
+        val spans = deliveredBlockages()
+        assertEquals(expected.toList(), spans.map { it.events.orEmpty().size })
+        assertEquals(
+            expected.map { if (it == 0) "1" else "0" },
+            spans.map { it.attributes?.findAttributeValue(EmbAnrAttributes.INTERVAL_CODE) },
+        )
+    }
+
+    private fun Span.assertResurrected(startMs: Long, endMs: Long, samples: Int) {
+        assertEquals("emb-thread-blockage", name)
+        assertEquals(startMs, startTimeNanos?.nanosToMillis())
+        assertEquals(endMs, endTimeNanos?.nanosToMillis())
+        assertEquals(Span.Status.Error, status)
+        assertEquals(samples, events?.size)
+    }
+
+    private fun nativeCrashIn(deadPart: SessionIdsSnapshot) = NativeCrashData(
+        nativeCrashId = "dead-process-crash",
+        sessionPartId = deadPart.sessionPartId,
+        userSessionId = deadPart.userSessionId,
+        timestamp = 0L,
+        crash = "crash",
+        symbols = null,
     )
 
     /**

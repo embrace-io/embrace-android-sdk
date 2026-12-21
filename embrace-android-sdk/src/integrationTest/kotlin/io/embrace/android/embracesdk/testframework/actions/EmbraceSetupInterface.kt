@@ -28,6 +28,7 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.BuildInfo
 import io.embrace.android.embracesdk.internal.config.ConfigService
 import io.embrace.android.embracesdk.internal.delivery.debug.DeliveryTracer
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.delivery.storage.PayloadStorageServiceImpl
 import io.embrace.android.embracesdk.internal.storage.SdkDir
 import io.embrace.android.embracesdk.internal.storage.lazyFile
@@ -383,7 +384,7 @@ internal class EmbraceSetupInterface(
             sharedLibSymbolMappingSource = { null },
             errorHandler = fakeInitServices.errorHandler,
         ).write()
-        CompletedSpansWriter(target, fakeInitServices.errorHandler).write(
+        CompletedSpansWriter(target, fakeInitServices.errorHandler, SpanRollup(emptyList(), fakeInitServices.errorHandler)).write(
             listOf(persistedSessionSpan(userSessionId, sessionPartId, timestamp, processIdentifier)),
         )
     }

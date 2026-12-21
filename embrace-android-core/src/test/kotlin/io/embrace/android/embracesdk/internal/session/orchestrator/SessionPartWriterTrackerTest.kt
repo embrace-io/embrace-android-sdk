@@ -10,6 +10,7 @@ import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.envelope.resource.EnvelopeResourceSource
 import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
 import io.embrace.android.embracesdk.internal.payload.EnvelopeResource
@@ -71,6 +72,7 @@ internal class SessionPartWriterTrackerTest {
             currentSessionPartSpan,
             { emptyList() },
             FakeInternalTelemetryService(),
+            SpanRollup(emptyList(), FakeErrorHandler()),
             writeTracker = writeTracker,
         )
     }

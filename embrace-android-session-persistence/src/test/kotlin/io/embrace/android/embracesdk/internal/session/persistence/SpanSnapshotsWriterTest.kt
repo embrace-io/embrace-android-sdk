@@ -2,6 +2,8 @@ package io.embrace.android.embracesdk.internal.session.persistence
 
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeSpanRollupRule
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Span
 import okio.buffer
@@ -466,6 +468,32 @@ internal class SpanSnapshotsWriterTest {
         partDir().deleteRecursively()
         assertFalse(append(listOf(second)))
         assertWriteFailureTracked()
+    }
+
+    @Test
+    fun `a final rollup applies to the latest state of each span`() {
+        val rule = FakeSpanRollupRule("emb-first") { spans -> spans.map { it.copy(attributes = emptyList()) } }
+        val changed = first.copy(parentSpanId = "aaaaaaaaaaaaaaa9")
+        assertTrue(write(span = listOf(first, second)))
+        assertTrue(append(listOf(changed)))
+        val writtenAt = clock.now()
+        clock.tick(1000)
+
+        writer.rollUp(SpanRollup(listOf(rule), errorHandler))
+        assertEquals(listOf(listOf(changed)), rule.received)
+        assertEquals(protos(changed.copy(attributes = emptyList()), second), loggedRecords())
+        assertEquals(writtenAt, readSnapshots().written_at_ms)
+        assertNoSdkErrors()
+    }
+
+    @Test
+    fun `a final rollup that changes nothing leaves the file as it was`() {
+        assertTrue(write(span = listOf(first)))
+        assertTrue(append(listOf(first)))
+
+        writer.rollUp(SpanRollup(listOf(FakeSpanRollupRule("emb-first") { it }), errorHandler))
+        assertEquals(protos(first, first), loggedRecords())
+        assertNoSdkErrors()
     }
 
     private fun target(source: () -> SessionPartDirectory?): SessionPartWriteTarget =

@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
+import io.embrace.android.embracesdk.internal.delivery.rollup.SpanRollup
 import io.embrace.android.embracesdk.internal.envelope.metadata.EnvelopeMetadataSource
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.payload.EnvelopeMetadata
@@ -104,6 +105,7 @@ internal class SessionPartWriterResourceReadTest {
             currentSessionPartSpan,
             ::activeSpans,
             FakeInternalTelemetryService(),
+            SpanRollup(emptyList(), errorHandler),
         )
         service = SessionReconstructionService(lazy { sessionsDir }, errorHandler)
     }

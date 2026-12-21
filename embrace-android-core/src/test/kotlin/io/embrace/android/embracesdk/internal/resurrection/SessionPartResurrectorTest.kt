@@ -192,17 +192,17 @@ internal class SessionPartResurrectorTest {
     @Test
     fun `a background only user session marks the session part span`() {
         val resurrected = checkNotNull(resurrect(incompleteEnvelope(), isBackgroundOnly = true))
-        assertEquals("1", resurrected.sessionSpanAttribute(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
+        assertEquals("1", resurrected.sessionSpanAttribute(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
     }
 
     @Test
     fun `a session part span already marked background only is not marked again`() {
-        val deadPart = incompleteEnvelope().withSessionSpanAttribute(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART, "1")
+        val deadPart = incompleteEnvelope().withSessionSpanAttribute(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION, "1")
         val resurrected = checkNotNull(resurrect(deadPart, isBackgroundOnly = true))
         assertEquals(
             listOf("1"),
             checkNotNull(resurrected.getSessionPartSpan()?.attributes)
-                .filter { it.key == EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART }
+                .filter { it.key == EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION }
                 .map(Attribute::data),
         )
     }

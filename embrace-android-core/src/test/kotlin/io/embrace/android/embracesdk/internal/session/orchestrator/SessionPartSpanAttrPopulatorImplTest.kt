@@ -71,7 +71,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
         assertEquals("1800", attrs[EmbSessionAttributes.EMB_USER_SESSION_INACTIVITY_TIMEOUT_SECONDS])
         assertEquals("id", attrs[EmbSessionAttributes.EMB_SESSION_PART_ID])
         assertEquals(PROCESS_ID, attrs[EmbSessionAttributes.EMB_PROCESS_IDENTIFIER])
-        assertFalse(attrs.containsKey(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART))
+        assertFalse(attrs.containsKey(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION))
     }
 
     @Test
@@ -79,7 +79,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
         populator.populateSessionPartSpanStartAttrs(zygote, backgroundOnlyUserSession)
 
         val attrs = destination.attributes
-        assertEquals("1", attrs[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
+        assertEquals("1", attrs[EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION])
         assertEquals("user-session-uuid", attrs[EmbSessionAttributes.EMB_USER_SESSION_ID])
     }
 

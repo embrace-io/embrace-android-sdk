@@ -51,10 +51,10 @@ fun Envelope<SessionPartPayload>.isFinalSessionPart(): Boolean =
     findSessionPartSpan().attributes?.findAttributeValue(EmbSessionAttributes.EMB_IS_FINAL_SESSION_PART) == "1"
 
 /**
- * Whether the `emb.is_background_only_part` marker is present (and set to "1") on the session.
+ * Whether the `emb.in_background_only_session` marker is present (and set to "1") on the session.
  */
 fun Envelope<SessionPartPayload>.isBackgroundOnlyPart(): Boolean =
-    findSessionPartSpan().attributes?.findAttributeValue(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART) == "1"
+    findSessionPartSpan().attributes?.findAttributeValue(EmbSessionAttributes.EMB_IN_BACKGROUND_ONLY_SESSION) == "1"
 
 /**
  * Return the value of the `emb.user_session_number` attribute (the user-session ordinal) on the session part span.

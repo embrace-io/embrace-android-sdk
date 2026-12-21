@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import java.util.LinkedList
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Delayed
 import java.util.concurrent.Future
@@ -35,7 +36,9 @@ class BlockingScheduledExecutorService(
     blockingMode: Boolean = true,
 ) : AbstractExecutorService(), ScheduledExecutorService {
     private val scheduledTasks = PriorityBlockingQueue(10, BlockedScheduledFutureTaskComparator())
+    private val periodicTasks: MutableSet<BlockedFutureScheduledTask<*>> = ConcurrentHashMap.newKeySet()
     private val delegateExecutorService = BlockableExecutorService(blockingMode = blockingMode)
+    private val pollLock = Any()
 
     var blockingMode: Boolean
         get() = delegateExecutorService.blockingMode
@@ -49,21 +52,7 @@ class BlockingScheduledExecutorService(
      */
     fun runCurrentlyBlocked() {
         rejectIfShutdown()
-        val tasksToRun = LinkedList<Runnable>()
-        var nextTask = scheduledTasks.peek()
-        while (nextTask != null) {
-            nextTask = if (nextTask.executionTimeMs <= fakeClock.now()) {
-                val task = scheduledTasks.poll()
-                if (task != null) {
-                    tasksToRun.add(task)
-                }
-                scheduledTasks.peek()
-            } else {
-                null
-            }
-        }
-
-        tasksToRun.forEach { submit(it) }
+        pollDueTasks().forEach { submit(it) }
         delegateExecutorService.runCurrentlyBlocked()
     }
 
@@ -74,6 +63,36 @@ class BlockingScheduledExecutorService(
         rejectIfShutdown()
         fakeClock.tick(timeIncrementMs)
         runCurrentlyBlocked()
+    }
+
+    /**
+     * Moves the delayed one-shot tasks already due into the queue, to run as queued tasks do, as a real worker pool's close lets
+     * them run, and cancels the periodic tasks already due, which it drops. What the one-shot tasks schedule is left for
+     * [cancelPendingTasks].
+     */
+    fun queueDueTasks() {
+        rejectIfShutdown()
+        val (periodic, oneShot) = pollDueTasks().partition { it.isPeriodic }
+        periodic.forEach { it.cancel(false) }
+        oneShot.forEach { task ->
+            // a due task run inline can shut this executor down, which then drops the rest, as a shut-down worker does
+            try {
+                submit(task)
+            } catch (exc: RejectedExecutionException) {
+                task.cancel(false)
+            }
+        }
+    }
+
+    /**
+     * Cancels what a real worker pool's close drops: every periodic task, queued or waiting, and every delayed task still
+     * waiting. Unlike [shutdown], the executor still accepts and runs work.
+     */
+    fun cancelPendingTasks() {
+        // each task leaves the set as it is cancelled, so one scheduled meanwhile stays tracked for the next call. Arrays, as
+        // toList() reads the size first and throws when another thread empties the collection before it takes the element
+        periodicTasks.toTypedArray().forEach { it.cancel(false) }
+        scheduledTasks.toTypedArray().forEach { it.cancel(false) }
     }
 
     fun scheduledTasksCount(): Int = scheduledTasks.size
@@ -161,12 +180,8 @@ class BlockingScheduledExecutorService(
             executionTimeMs = fakeClock.now() + unit.toMillis(initialDelay),
             periodMs = unit.toMillis(period),
         )
-
-        if (initialDelay <= 0L) {
-            submit(futureTask)
-        } else {
-            scheduledTasks.add(futureTask)
-        }
+        periodicTasks.add(futureTask)
+        submitOrQueue(initialDelay, futureTask)
 
         return futureTask
     }
@@ -188,12 +203,8 @@ class BlockingScheduledExecutorService(
             periodMs = unit.toMillis(delay),
             runFromLastExecution = true,
         )
-
-        if (initialDelay <= 0L) {
-            submit(futureTask)
-        } else {
-            scheduledTasks.add(futureTask)
-        }
+        periodicTasks.add(futureTask)
+        submitOrQueue(initialDelay, futureTask)
 
         return futureTask
     }
@@ -219,11 +230,40 @@ class BlockingScheduledExecutorService(
         queueCompletionTask().assertCountedDown(waitTimeMs)
     }
 
+    /**
+     * Takes the delayed tasks due by now out of [scheduledTasks], in the order they are due.
+     */
+    private fun pollDueTasks(): List<BlockedFutureScheduledTask<*>> = synchronized(pollLock) {
+        // locked, as a periodic task another poller takes, runs and adds back with a later time would otherwise be taken again
+        val dueTasks = LinkedList<BlockedFutureScheduledTask<*>>()
+        var nextTask = scheduledTasks.peek()
+        while (nextTask != null) {
+            nextTask = if (nextTask.executionTimeMs <= fakeClock.now()) {
+                // removes the task just checked, not whatever heads the queue now, which another thread may have changed
+                if (scheduledTasks.remove(nextTask)) {
+                    dueTasks.add(nextTask)
+                }
+                scheduledTasks.peek()
+            } else {
+                null
+            }
+        }
+        dueTasks
+    }
+
     private fun <V> submitOrQueue(delay: Long, futureTask: BlockedFutureScheduledTask<V>) {
         if (delay <= 0L) {
             submit(futureTask)
         } else {
-            scheduledTasks.add(futureTask)
+            addDelayed(futureTask)
+        }
+    }
+
+    private fun addDelayed(task: BlockedFutureScheduledTask<*>) {
+        scheduledTasks.add(task)
+        // a task cancelled before it was added found nothing to remove, so it is removed here instead
+        if (task.isCancelled) {
+            scheduledTasks.remove(task)
         }
     }
 
@@ -281,6 +321,7 @@ class BlockingScheduledExecutorService(
             } else {
                 // as with a real executor, a run that throws (or a cancelled task) is not rescheduled
                 if (!runAndReset() || isShutdown) {
+                    periodicTasks.remove(this)
                     return
                 }
                 if (runFromLastExecution) {
@@ -292,7 +333,7 @@ class BlockingScheduledExecutorService(
                     submit(this)
                     runCurrentlyBlocked()
                 } else {
-                    scheduledTasks.add(this)
+                    addDelayed(this)
                 }
             }
         }
@@ -314,6 +355,7 @@ class BlockingScheduledExecutorService(
             val cancelled = super.cancel(mayInterruptIfRunning)
             if (cancelled) {
                 scheduledTasks.remove(this)
+                periodicTasks.remove(this)
             }
             return cancelled
         }

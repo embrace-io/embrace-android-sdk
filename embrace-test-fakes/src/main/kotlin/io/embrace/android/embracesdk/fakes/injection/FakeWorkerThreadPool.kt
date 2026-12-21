@@ -50,4 +50,14 @@ class FakeWorkerThreadPool(
         workers[worker] ?: base.backgroundWorker(worker)
 
     override val threadBlockageMonitorThread: AtomicReference<Thread> = threadBlockageWatchdogThreadRef
+
+    // faked workers drop what a real worker's close drops, but stay open: tests drive the work queued before a disable after
+    // the SDK has closed the pool. Every worker queues its due tasks before any cancels the rest, so delayed work a due task
+    // schedules on another worker is dropped too. The priority worker takes no delayed work, so it has nothing to drop.
+    // Each worker is checked as it is reached, since a due task can shut another down
+    override fun close() {
+        base.close()
+        workerExecutors.values.forEach { if (!it.isShutdown) it.queueDueTasks() }
+        workerExecutors.values.forEach { if (!it.isShutdown) it.cancelPendingTasks() }
+    }
 }

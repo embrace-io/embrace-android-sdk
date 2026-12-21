@@ -36,10 +36,9 @@ class ThreadStacktraceSamplerTest {
 
     @Test
     fun `test sample max limit`() {
-        repeat(1050) {
-            sampler.captureSample()
-        }
+        val captured = List(1050) { sampler.captureSample() }
         val metadata = sampler.retrieveSampleMetadata()
+        assertEquals(metadata, captured.filterNotNull())
         assertEquals(1000, metadata.size)
         metadata.forEachIndexed { index, metadata ->
             if (index < sampleLimit) {

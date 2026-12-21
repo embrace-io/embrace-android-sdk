@@ -13,7 +13,7 @@ import io.opentelemetry.kotlin.semconv.JvmAttributes
  */
 internal class ThreadBlockage(
     val startTimeMs: Long,
-    @Suppress("unused") val stacktraceSampler: ThreadStacktraceSampler,
+    val stacktraceSampler: ThreadStacktraceSampler,
 ) {
 
     private val mutableSamples = mutableListOf<SpanEvent>()

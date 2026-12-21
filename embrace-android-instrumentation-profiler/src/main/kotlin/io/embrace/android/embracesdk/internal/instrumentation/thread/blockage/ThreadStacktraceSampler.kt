@@ -13,27 +13,28 @@ class ThreadStacktraceSampler(
 
     private val samples: MutableList<ThreadSampleMetadata> = CopyOnWriteArrayList()
 
-    fun captureSample() {
-        if (samples.size < MAX_SAMPLE_COUNT) {
-            val sampleTimeMs = clock.now()
-            val withinSampleLimit = samples.size < sampleLimit
-            val trace = if (withinSampleLimit) {
-                truncateStacktrace(
-                    targetThread,
-                    targetThread.stackTrace,
-                    stacktraceFrameLimit,
-                )
-            } else {
-                null
-            }
-            samples.add(
-                ThreadSampleMetadata(
-                    sample = trace,
-                    sampleTimeMs = sampleTimeMs,
-                    sampleOverheadMs = clock.now() - sampleTimeMs,
-                ),
-            )
+    /**
+     * Captures a sample, which has no stacktrace once [sampleLimit] is reached. Returns null once the hard limit is reached.
+     */
+    fun captureSample(): ThreadSampleMetadata? {
+        if (samples.size >= MAX_SAMPLE_COUNT) {
+            return null
         }
+        val sampleTimeMs = clock.now()
+        val trace = if (samples.size < sampleLimit) {
+            truncateStacktrace(
+                targetThread,
+                targetThread.stackTrace,
+                stacktraceFrameLimit,
+            )
+        } else {
+            null
+        }
+        return ThreadSampleMetadata(
+            sample = trace,
+            sampleTimeMs = sampleTimeMs,
+            sampleOverheadMs = clock.now() - sampleTimeMs,
+        ).also(samples::add)
     }
 
     fun retrieveSampleMetadata() = samples.toList()

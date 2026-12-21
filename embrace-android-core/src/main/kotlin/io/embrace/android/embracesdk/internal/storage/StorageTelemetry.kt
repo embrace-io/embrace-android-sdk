@@ -1,5 +1,8 @@
 package io.embrace.android.embracesdk.internal.storage
 
+import io.embrace.android.embracesdk.internal.logging.ErrorHandler
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.semconv.EmbTelemetryAttributes
 import okio.IOException
@@ -12,13 +15,18 @@ class StorageTelemetry(
     private val storage: SdkStorage,
     private val telemetryService: InternalTelemetryService,
     private val storageAvailabilityChecker: StorageAvailabilityChecker,
+    private val errorHandler: ErrorHandler,
 ) {
 
     fun log() {
+        val available = errorHandler.guardSdkCode(SdkErrorType.StorageAvailabilityFail, null) {
+            storageAvailabilityChecker.getAvailableBytes()
+        }
         telemetryService.logStorageTelemetry(
             buildMap {
                 put(EmbTelemetryAttributes.EMB_STORAGE_USED, bytesUsed().toString())
-                put(EmbTelemetryAttributes.EMB_STORAGE_AVAILABLE, storageAvailabilityChecker.getAvailableBytes().toString())
+                // Left out rather than sent as 0, which would read as a full disk.
+                available?.let { put(EmbTelemetryAttributes.EMB_STORAGE_AVAILABLE, it.toString()) }
             },
         )
     }

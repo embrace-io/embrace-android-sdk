@@ -355,6 +355,7 @@ internal class RealSdkInstance(
 
                 threadBlockageService?.let {
                     processStateTracker.addListener(it)
+                    sessionPartTracker.addSessionPartEndListener(it)
                     sessionPartTracker.addSessionPartChangeListener(it)
                 }
 

@@ -36,6 +36,7 @@ internal class EmbraceLogRecordProcessor(
     private val sdkLoggerName: String,
     private val bypassLimits: () -> Boolean,
     private val errorHandler: ErrorHandler,
+    private val limitedRecords: LimitedLogRecordHandoff?,
 ) : LogRecordProcessor {
 
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
@@ -89,6 +90,11 @@ internal class EmbraceLogRecordProcessor(
         }
         // a record the limits changed is exported as the limited copy whether or not the metadata reached it
         val limited = changedByLimits || !metadataOnRecord(applyLimits, log, attributes.size, written)
+        if (limited) {
+            // the app's own log processors, where it has any, run after this one on the same record, and see it as it
+            // is exported
+            limitedRecords?.put(LimitedLogRecord(log, removed, written))
+        }
 
         // exported on the calling thread: a crash log has to reach the sink before crash teardown
         // persists the payload and the process dies. See [InlineExporter].

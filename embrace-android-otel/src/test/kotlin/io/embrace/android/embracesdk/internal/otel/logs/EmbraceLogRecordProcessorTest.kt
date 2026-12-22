@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.fakes.FakeErrorHandler
 import io.embrace.android.embracesdk.fakes.FakeInstrumentationScopeInfo
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
+import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
 import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
 import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
@@ -40,6 +41,7 @@ internal class EmbraceLogRecordProcessorTest {
     private lateinit var telemetryService: FakeInternalTelemetryService
     private val appAttributeKeys = AppAttributeKeysHandoff()
     private val errorHandler = FakeErrorHandler(throwOnSdkError = false)
+    private val limitedRecords = LimitedLogRecordHandoff()
 
     @Before
     fun setup() {
@@ -215,6 +217,63 @@ internal class EmbraceLogRecordProcessorTest {
             assertEquals("foo", get(SESSION_ATTRIBUTE_NAME))
         }
         assertEquals(listOf("error_log" to AppliedLimitType.TruncateAttributes), telemetryService.appliedLimits)
+    }
+
+    @Test
+    fun `the app's log processors see the record with the limits applied, and what they set shows through`() {
+        val log = FakeReadWriteLogRecord().apply {
+            setStringAttribute("long", "v".repeat(2000))
+            repeat(100) { setStringAttribute("prop$it", "value") }
+        }
+        processor.onEmit(log)
+
+        val view = limitedRecords.viewOf(log)
+        assertEquals("v".repeat(1021) + "...", view.attributes["long"])
+        assertEquals(99, view.attributes.keys.count { it.startsWith("prop") })
+        assertEquals(100, log.attributes.keys.count { it.startsWith("prop") })
+        assertEquals("foo", view.attributes[SESSION_ATTRIBUTE_NAME])
+        assertEquals(view.attributes, view.toLogRecordData().attributes)
+
+        // a key the limits cut, a key they dropped and a new key, as an app's processor would scrub and add them
+        view.setStringAttribute("long", "scrubbed")
+        view.setStringAttribute("prop99", "back")
+        view.setStringAttribute("external", "set")
+        view.removeAttribute(SESSION_ATTRIBUTE_NAME)
+        val expected = mapOf("long" to "scrubbed", "prop99" to "back", "external" to "set")
+        listOf(view.attributes, view.toLogRecordData().attributes).forEach { attributes ->
+            assertEquals(expected, attributes.filterKeys { it in expected })
+            assertFalse(attributes.containsKey(SESSION_ATTRIBUTE_NAME))
+        }
+        val other = FakeReadWriteLogRecord()
+        assertSame(other, limitedRecords.viewOf(other))
+    }
+
+    @Test
+    fun `a log emitted while the app's processors see another leaves that one's view in place, and each is released`() {
+        val outer = FakeReadWriteLogRecord().apply { repeat(101) { setStringAttribute("prop$it", "value") } }
+        val nested = FakeReadWriteLogRecord().apply { repeat(101) { setStringAttribute("prop$it", "value") } }
+        val seen = mutableListOf<ReadWriteLogRecord>()
+        lateinit var emit: (ReadWriteLogRecord) -> Unit
+        var nestedEmitted = false
+        val logging = FakeLogRecordProcessor {
+            if (!nestedEmitted) {
+                nestedEmitted = true
+                emit(nested)
+            }
+        }
+        val capturing = FakeLogRecordProcessor { seen.add(it) }
+        val chain = listOf(
+            processor,
+            PrivateTelemetryFilteringLogRecordProcessor(logging, limitedRecords, releasesView = false) { true },
+            PrivateTelemetryFilteringLogRecordProcessor(capturing, limitedRecords, releasesView = true) { true },
+        )
+        emit = { log -> chain.forEach { it.onEmit(log, Context.current()) } }
+        emit(outer)
+
+        assertEquals(2, seen.size)
+        seen.forEach { view -> assertEquals(100, view.attributes.keys.count { it.startsWith("prop") }) }
+        assertSame(outer, limitedRecords.viewOf(outer))
+        assertSame(nested, limitedRecords.viewOf(nested))
     }
 
     @Test
@@ -414,7 +473,7 @@ internal class EmbraceLogRecordProcessorTest {
     }
 
     @Test
-    fun `an SDK marker the limits dropped does not decide the log's metadata`() {
+    fun `an SDK marker the limits dropped decides neither the log's metadata nor who sees it`() {
         val crash = FakeReadWriteLogRecord().apply {
             repeat(100) { setStringAttribute("prop$it", "value") }
             setStringAttribute(EmbType.System.NativeCrash.key, EmbType.System.NativeCrash.value)
@@ -426,11 +485,15 @@ internal class EmbraceLogRecordProcessorTest {
             repeat(100) { setStringAttribute("prop$it", "value") }
             setStringAttribute(PrivateSpan.key, PrivateSpan.value)
         }
+        val appProcessor = FakeLogRecordProcessor()
         processor.onEmit(private)
+        PrivateTelemetryFilteringLogRecordProcessor(appProcessor, limitedRecords, releasesView = true) { true }
+            .onEmit(private, Context.current())
         with(logRecordExporter.exportedLogs.last().attributes) {
             assertFalse(containsKey(PrivateSpan.key))
             assertEquals(EXPERIMENT_RECORDS, get(EmbCommonAttributes.EMB_EXPERIMENTS))
         }
+        assertEquals(listOf("dropped private"), appProcessor.processedLogBodies)
     }
 
     @Test
@@ -507,6 +570,7 @@ internal class EmbraceLogRecordProcessorTest {
         sdkLoggerName = "sdk",
         bypassLimits = { bypassLimits },
         errorHandler = errorHandler,
+        limitedRecords = limitedRecords,
     )
 
     private fun sdkLog(severityNumber: SeverityNumber? = null) = FakeReadWriteLogRecord(

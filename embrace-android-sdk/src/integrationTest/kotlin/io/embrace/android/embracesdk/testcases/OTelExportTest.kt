@@ -432,6 +432,58 @@ internal class OTelExportTest(
     }
 
     @Test
+    fun `without an app ID log, event and link attributes are unlimited while names, span attributes and counts are not`() {
+        val logRecordExporter = FakeLogRecordExporter()
+        val spanExporter = FakeSpanExporter()
+        val logAttributes = linkedMapOf<String, Any>("o".repeat(200) to "long-key", "long-value" to "w".repeat(2000), "unserializable" to Any())
+        repeat(147) { logAttributes["key$it"] = "value" }
+        val eventAttributes = mapOf("long-value" to "w".repeat(2000)) + (0 until 14).associate { "event-key$it" to "value" }
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(
+                project = FakeProjectConfig(appId = null)
+            ),
+            sdkConfig = {
+                otel {
+                    addLogRecordExporter(logRecordExporter)
+                    addSpanExporter(spanExporter)
+                }
+            },
+            testCaseAction = {
+                recordSession {
+                    embrace.logMessage("m".repeat(129), Severity.Info, logAttributes)
+                    val linked = checkNotNull(embrace.startSpan("linked")).apply { stop() }
+                    checkNotNull(embrace.startSpan("n".repeat(129))).apply {
+                        setAttribute("o".repeat(200), "long-key")
+                        setAttribute("long-value", "w".repeat(2000))
+                        repeat(99) { setAttribute("key$it", "value") }
+                        addEvent("event", null, eventAttributes)
+                        repeat(10) { addEvent("event$it") }
+                        addLink(checkNotNull(linked.spanContext), mapOf("long-value" to "w".repeat(2000)))
+                        repeat(10) { addLink(checkNotNull(linked.spanContext), mapOf("link" to "$it")) }
+                        stop()
+                    }
+                }
+            },
+            assertAction = {
+                val log = logRecordExporter.exportedLogs.single { it.body == "m".repeat(125) + "..." }
+                val expectedLogAttributes = logAttributes + ("unserializable" to "not serializable")
+                assertEquals(expectedLogAttributes, log.attributes.filterKeys { it in logAttributes })
+
+                val span = spanExporter.exportedSpans.single { it.name == "n".repeat(125) + "..." }
+                val spanAttributes = span.attributes.filterKeys { !it.startsWith("emb.") }
+                assertEquals(100, spanAttributes.size)
+                assertEquals("long-key", spanAttributes["o".repeat(125) + "..."])
+                assertEquals("w".repeat(1021) + "...", spanAttributes["long-value"])
+                assertEquals(listOf("event") + (0 until 9).map { "event$it" }, span.events.map { it.name })
+                assertEquals(eventAttributes, span.events.first().attributes)
+                val customLinks = span.links.filter { link -> link.attributes.keys.none { it.startsWith("emb.") } }
+                assertEquals(10, customLinks.size)
+                assertEquals(mapOf("long-value" to "w".repeat(2000)), customLinks.first().attributes)
+            }
+        )
+    }
+
+    @Test
     fun `service name added as resource attribute`() {
         val spanExporter = FakeSpanExporter()
         val packageName = "default-package-name"

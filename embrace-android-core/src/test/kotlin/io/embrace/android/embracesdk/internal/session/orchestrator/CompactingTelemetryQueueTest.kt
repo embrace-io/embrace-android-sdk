@@ -290,11 +290,12 @@ internal class CompactingTelemetryQueueTest {
             }
         }
         val queue = CompactingTelemetryQueue(compactThreshold = THRESHOLD, queue = deque, identityOf = Record::key)
+        var drainedByOther: List<Record>? = null
         var sizeAfterOtherAdd = -1
 
         onAdd = {
             val other = thread {
-                assertEquals(listOf(record("a")), queue.drain())
+                drainedByOther = queue.drain()
                 queue.add(record("b"))
                 sizeAfterOtherAdd = queue.size
             }
@@ -302,6 +303,7 @@ internal class CompactingTelemetryQueueTest {
         }
         queue.add(record("a"))
 
+        assertEquals(listOf(record("a")), drainedByOther)
         assertEquals(1, sizeAfterOtherAdd)
         assertEquals(1, queue.size)
         assertEquals(listOf(record("b")), queue.drain())

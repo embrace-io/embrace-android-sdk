@@ -23,7 +23,9 @@ public interface SdkStateApi {
     public val deviceId: String
 
     /**
-     * The ID of the current user session, or null if there is none.
+     * The ID of the current user session. It is null if the SDK hasn't started, and an empty string if the SDK has started and there
+     * is no user session, such as before the first session part of a process started in the background with background activity
+     * capture off.
      */
     public val currentUserSessionId: String?
 

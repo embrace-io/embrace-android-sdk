@@ -56,6 +56,7 @@ interface SessionOrchestrator : ProcessStateListener, CrashTeardownHandler, Auto
 }
 
 /**
- * How long after SDK init do we classify a user session if it has not already been classified by an app launch.
+ * How long after SDK init do we classify a startup in the background, and its user session if background capture is on, if an app
+ * launch has not already classified them.
  */
 internal const val BACKGROUND_STARTUP_WINDOW_MS = 5_000L

@@ -423,6 +423,7 @@ internal class SessionOrchestratorImpl(
                         }
                         boundaryDelegate.prepareForNewSessionPart()
                         sessionPartSpanAttrPopulator.populateSessionPartSpanStartAttrs(newSessionPart, userSession)
+                        backgroundStartupSessionPartSpan.onSessionPartStarted()
                         if (transitionType != TransitionType.Crash) {
                             // create the directory that holds this session part's telemetry
                             sessionPartWriter?.onSessionPartStarted(
@@ -464,6 +465,10 @@ internal class SessionOrchestratorImpl(
                             stateStore.writeSoon()
                         }
                     }
+                }
+                // a transition that threw after starting a part still links the spans that end in it
+                if (sessionTracker.getActiveSessionPart() != null) {
+                    backgroundStartupSessionPartSpan.onSessionPartStarted()
                 }
                 userSessionEvents.submitPending()
             }
@@ -646,14 +651,17 @@ internal class SessionOrchestratorImpl(
             // User session does not need to be modified when the part transition is happening due to a crash
             transitionType == TransitionType.Crash -> {}
 
-            // User session needs to be established when the SDK starts up.
-            // Create an unclassified user session unless one was restored, and either way schedule a task to resolve the startup
-            // when the background-startup window elapses.
+            // The SDK started in the background.
+            // With background capture on, create an unclassified user session unless one was restored. With it off, a user session
+            // only starts with the first session part. Either way schedule a task to resolve the startup when the background-startup
+            // window elapses.
             transitionType == TransitionType.Initial && state == ProcessState.Background -> {
                 if (userSessionState !is Active) {
-                    val newMetadata = createUnclassifiedUserSession(timestamp)
-                    setActiveUserSession(newMetadata)
-                    userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
+                    if (configService.config.backgroundActivity.captureEnabled) {
+                        val newMetadata = createUnclassifiedUserSession(timestamp)
+                        setActiveUserSession(newMetadata)
+                        userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
+                    }
                 } else {
                     // a restored user session still ends at its inactivity deadline
                     scheduleSessionEndTimers(endProcessState)
@@ -720,9 +728,10 @@ internal class SessionOrchestratorImpl(
         )
 
     /**
-     * The background-startup window elapsed without the app entering the foreground and classifying the user session as not
-     * background-only, so we assume the process creation was not triggered by an app launch and classify it as background-only.
-     * Whatever the user session and startup classification, the session part span recording since SDK start may then be dropped.
+     * The background-startup window elapsed without the app entering the foreground, so we assume the process creation was not
+     * triggered by an app launch and classify the startup as background, and an unclassified user session, which only background
+     * capture creates, as background-only. Whatever the classification, the session part span recording since SDK start may then
+     * be dropped.
      */
     private fun resolveBackgroundStartup() {
         synchronized(lock) {
@@ -731,14 +740,13 @@ internal class SessionOrchestratorImpl(
                 return
             }
             val userSession = currentUserSession()
-            if (userSession is UserSessionMetadata.Unclassified) {
+            // with background capture off no user session exists yet, but the startup is still resolved
+            if (userSession is UserSessionMetadata.Unclassified || userSessionState == UserSessionState.NoActiveSession) {
                 startupClassifier.assumeBackgroundStartup()
                 // a startup already classified by an activity created inside the window leaves the user session as it is
-                if (startupClassifier.startupType() == StartupType.Background) {
+                if (userSession is UserSessionMetadata.Unclassified && startupClassifier.startupType() == StartupType.Background) {
                     setActiveUserSession(userSession.classify(isBackgroundOnly = true))
-                    if (configService.config.backgroundActivity.captureEnabled) {
-                        destination.addSessionPartAttribute(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART, BACKGROUND_ONLY_MARKER)
-                    }
+                    destination.addSessionPartAttribute(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART, BACKGROUND_ONLY_MARKER)
                 }
             }
             // whether an activity created before the foreground is still alive decides the span

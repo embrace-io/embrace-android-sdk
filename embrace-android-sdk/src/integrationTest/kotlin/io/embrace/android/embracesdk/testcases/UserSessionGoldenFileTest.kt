@@ -23,6 +23,7 @@ import io.embrace.android.embracesdk.testframework.assertions.assertLogPayloadMa
 import io.embrace.android.embracesdk.testframework.assertions.assertPayloadsMatchGoldenFiles
 import io.embrace.android.embracesdk.testframework.persistedSessionParts
 import kotlinx.serialization.KSerializer
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,24 +77,21 @@ internal class UserSessionGoldenFileTest(
     }
 
     /**
-     * Asserts that a log recorded in the background before the app ever foregrounds carries the
-     * id of the flavour-pending user session created at process start, with an empty session
-     * part ID.
+     * Asserts that a log recorded in the background before the app ever foregrounds carries an
+     * empty user session ID and an empty session part ID, since no user session exists before
+     * the first session part.
      */
     @Test
     fun `log without user session`() {
-        var pendingUserSessionId: String? = null
         testRule.runTest(
             testCaseAction = {
                 embrace.logMessage("Hi", Severity.Info, mapOf(EmbSessionAttributes.EMB_PRIVATE_SEND_MODE to "immediate"))
-                pendingUserSessionId = checkNotNull(
-                    testRule.services.sessionOrchestrator.currentUserSession()
-                ).userSessionId
+                assertNull(testRule.services.sessionOrchestrator.currentUserSession())
             },
             assertAction = {
                 assertLogPayloadMatchesGoldenFile(
                     envelope = getSingleLogEnvelope(),
-                    expectedUserSessionId = checkNotNull(pendingUserSessionId),
+                    expectedUserSessionId = "",
                     expectedSessionPartId = "",
                     goldenFile = "log_without_user_session.json",
                 )

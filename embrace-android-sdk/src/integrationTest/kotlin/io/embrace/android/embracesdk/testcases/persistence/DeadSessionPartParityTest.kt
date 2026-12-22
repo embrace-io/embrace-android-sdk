@@ -35,12 +35,12 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.embrace.android.embracesdk.testframework.actions.EmbracePayloadAssertionInterface
-import io.embrace.android.embracesdk.testframework.assertions.assertSessionOrdinals
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -322,13 +322,13 @@ internal class DeadSessionPartParityTest(
     }
 
     @Test
-    fun `a user session the process died in inside the background-startup window with capture off is replaced at the next foreground`() {
-        var pendingUserSessionId = ""
+    fun `a process that dies inside the background-startup window with capture off leaves no user session for the next foreground`() {
+        var userSessionIdBeforeKill: String? = null
         testRule.runTest(
             persistedRemoteConfig = remoteConfig(backgroundActivityEnabled = false),
             testCaseAction = {
-                awaitPersistedUserSession()
-                pendingUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                userSessionIdBeforeKill = embrace.currentUserSessionId
+                persistAllWrites()
                 killProcess()
             },
         )
@@ -336,20 +336,22 @@ internal class DeadSessionPartParityTest(
             remoteConfig = remoteConfig(backgroundActivityEnabled = false),
             testCaseAction = { recordSession() },
         ) {
-            val part = getSingleSessionEnvelope()
-            assertNotEquals(pendingUserSessionId, part.getUserSessionId())
-            part.assertSessionOrdinals(userSessionNumber = 2, sessionPartNumber = 2, partIndex = 1)
+            assertEquals("", userSessionIdBeforeKill)
+            assertNull(testRule.services.sessionOrchestrator.userSessionRestoreDecision)
+            // the dead process left no part to resurrect, so the next launch delivers its own foreground part alone
+            assertEquals("1", getSingleSessionEnvelope().getUserSessionPartIndex())
+            assertEquals(0, getSessionEnvelopes(0, ProcessState.Background).size)
         }
     }
 
     @Test
-    fun `a user session the process died in inside the background-startup window with capture off is replaced at the foreground with capture on`() {
-        var pendingUserSessionId = ""
+    fun `a process that dies inside the background-startup window with capture off leaves no user session for a next launch with capture on`() {
+        var userSessionIdBeforeKill: String? = null
         testRule.runTest(
             persistedRemoteConfig = remoteConfig(backgroundActivityEnabled = false),
             testCaseAction = {
-                awaitPersistedUserSession()
-                pendingUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                userSessionIdBeforeKill = embrace.currentUserSessionId
+                persistAllWrites()
                 killProcess()
             },
         )
@@ -357,10 +359,9 @@ internal class DeadSessionPartParityTest(
             remoteConfig = remoteConfig(backgroundActivityEnabled = true),
             testCaseAction = { recordSession() },
         ) {
-            assertEquals(0, getSessionEnvelopes(0, ProcessState.Background).size)
-            val foregroundPart = getSingleSessionEnvelope()
-            assertNotEquals(pendingUserSessionId, foregroundPart.getUserSessionId())
-            foregroundPart.assertSessionOrdinals(userSessionNumber = 2, sessionPartNumber = 2, partIndex = 1)
+            assertEquals("", userSessionIdBeforeKill)
+            assertNull(testRule.services.sessionOrchestrator.userSessionRestoreDecision)
+            assertTrue(getSingleSessionEnvelope().getUserSessionId().isNotEmpty())
         }
     }
 
@@ -497,6 +498,25 @@ internal class DeadSessionPartParityTest(
             },
             condition = { it != null },
         )
+    }
+
+    /**
+     * Writes all the state a dying process would have persisted, so a test can assert what it didn't. A first launch holds
+     * state writes until its install state migration finishes, which its first write follows, and later writes wait out the
+     * store's delay.
+     */
+    private fun EmbraceActionInterface.persistAllWrites() {
+        val worker = testRule.setup.getFakedWorkerExecutor(Worker.Background.PersistenceWorker)
+        waitUntilConditionMet(
+            waitTimeMs = 5_000,
+            dataProvider = {
+                worker.runCurrentlyBlocked()
+                runCatching { testRule.setup.readPersistedSdkStateProto() }.getOrNull()
+            },
+            condition = { it != null },
+        )
+        clock.tick(FilePersistedSdkStateStore.WRITE_DELAY_MS)
+        persistDueWrites()
     }
 
     private fun persistDueWrites() {

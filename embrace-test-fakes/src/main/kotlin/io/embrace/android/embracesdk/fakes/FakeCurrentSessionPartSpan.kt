@@ -16,6 +16,8 @@ class FakeCurrentSessionPartSpan(
     val stoppedSpans = mutableSetOf<String>()
     var initializedCallCount: Int = 0
     var discardCount: Int = 0
+    var spanLinksPaused: Boolean = false
+    var pauseSpanLinksCount: Int = 0
     var sessionPartSpan: FakeEmbraceSdkSpan? = null
 
     /** Invoked with the stopped session span whenever [endSession] ends one, as the OTel export does. */
@@ -85,6 +87,15 @@ class FakeCurrentSessionPartSpan(
 
     override fun spanStopCallback(spanId: String) {
         stoppedSpans.add(spanId)
+    }
+
+    override fun pauseSpanLinks() {
+        pauseSpanLinksCount++
+        spanLinksPaused = true
+    }
+
+    override fun resumeSpanLinks() {
+        spanLinksPaused = false
     }
 
     private fun newSessionPartSpan(startTimeMs: Long) =

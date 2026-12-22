@@ -539,6 +539,8 @@ internal class RealSdkInstance(
                     endTimeMs = clock.now(),
                     endState = processStateTracker.getAppState(),
                     threadName = Thread.currentThread().name,
+                    // the init span is recorded later, so it keeps the IDs of init's end if no session part was active then
+                    sessionIds = instrumentationArgs.activeSessionIds().takeIf { it.sessionPartId.isEmpty() },
                     attributesProvider = {
                         sdkInitDurations.toSdkInitDurationAttributes() +
                             resourceUsageTracker.buildAttributes() +

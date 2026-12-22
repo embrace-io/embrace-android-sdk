@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.fakes
 
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.instrumentation.startup.StartupService
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 
 class FakeStartupService : StartupService {
 
@@ -17,6 +18,7 @@ class FakeStartupService : StartupService {
         endTimeMs: Long,
         endState: ProcessState,
         threadName: String,
+        sessionIds: SessionIdsSnapshot?,
         attributesProvider: (() -> Map<String, Any>)?,
     ) {
         sdkStartupDurationImpl = endTimeMs - startTimeMs

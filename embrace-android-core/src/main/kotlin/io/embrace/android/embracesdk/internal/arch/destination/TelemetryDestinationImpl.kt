@@ -22,6 +22,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.toEmbraceObjectName
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
@@ -167,6 +168,7 @@ class TelemetryDestinationImpl(
         private: Boolean,
         attributes: Map<String, Any>,
         events: List<SpanEvent>,
+        sessionIds: SessionIdsSnapshot?,
     ) {
         val parentRef = retrieveParentReference(parent)
         spanService.recordCompletedSpan(
@@ -180,6 +182,7 @@ class TelemetryDestinationImpl(
             private = private,
             attributes = attributes,
             events = events,
+            sessionIds = sessionIds,
         )
         sessionUpdateAction?.invoke()
     }

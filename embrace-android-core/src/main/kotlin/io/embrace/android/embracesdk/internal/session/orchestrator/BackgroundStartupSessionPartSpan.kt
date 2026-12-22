@@ -17,7 +17,8 @@ import java.util.WeakHashMap
  * part of a process started in the background. The span is dropped once the background-startup window has elapsed and no
  * activity created since the process started is alive. The launch's first activity is created before the process enters the
  * foreground, so a new span is made ready then for what the launch starts, such as the startup trace. Activity events stop
- * mattering once the process enters the foreground.
+ * mattering once the process enters the foreground. Until then no session part has started, so spans that end are not linked
+ * to the session part span.
  */
 internal class BackgroundStartupSessionPartSpan(
     private val currentSessionPartSpan: CurrentSessionPartSpan,
@@ -41,6 +42,7 @@ internal class BackgroundStartupSessionPartSpan(
             return
         }
         this.eventBus = eventBus
+        currentSessionPartSpan.pauseSpanLinks()
         eventBus.addHandler(ActivityLifecycle.PRE_CREATED, ACTIVITY_EVENT_ORDER, onPreCreated)
         eventBus.addHandler(ActivityLifecycle.CREATED, ACTIVITY_EVENT_ORDER, onCreated)
         eventBus.addHandler(ActivityLifecycle.DESTROYED, ACTIVITY_EVENT_ORDER, onDestroyed)
@@ -87,6 +89,15 @@ internal class BackgroundStartupSessionPartSpan(
             removeHandler(ActivityLifecycle.CREATED, onCreated)
             removeHandler(ActivityLifecycle.DESTROYED, onDestroyed)
             removeHandler(ActivityLifecycle.STARTED, onStarted)
+        }
+    }
+
+    /**
+     * A session part has started on the session part span, so spans that end from now on are linked to it.
+     */
+    fun onSessionPartStarted() {
+        if (eventBus != null) {
+            currentSessionPartSpan.resumeSpanLinks()
         }
     }
 

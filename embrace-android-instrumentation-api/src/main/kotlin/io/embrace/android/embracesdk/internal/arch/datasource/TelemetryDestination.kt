@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.arch.datasource
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 
 /**
  * Declares functions for capturing telemetry.
@@ -68,7 +69,8 @@ interface TelemetryDestination {
     fun <T : Any> startSessionPartStateCapture(state: SchemaType.State<T>): SessionPartStateToken<T>
 
     /**
-     * Records a span that has already completed.
+     * Records a span that has already completed. [sessionIds], when given, are the session IDs the span carries in place of the
+     * active ones, fixed when the operation ended.
      */
     fun recordCompletedSpan(
         name: String,
@@ -81,6 +83,7 @@ interface TelemetryDestination {
         private: Boolean = false,
         attributes: Map<String, Any> = emptyMap(),
         events: List<SpanEvent> = emptyList(),
+        sessionIds: SessionIdsSnapshot? = null,
     )
 
     /**

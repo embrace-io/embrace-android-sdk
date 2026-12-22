@@ -166,7 +166,7 @@ internal class JvmCrashFeatureTest(
     }
 
     @Test
-    fun `app crash in the background generates a crash log even if background activity disabled`() {
+    fun `app crash in the background before the first part generates a crash log with empty session ids if background activity disabled`() {
         testRule.runTest(
             persistedRemoteConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(0f)),
             testCaseAction = {
@@ -178,11 +178,11 @@ internal class JvmCrashFeatureTest(
                 crashLog.assertCrash(
                     crashIdFromSession = null,
                     crashTimeMs = crashTimeMs,
+                    hasSession = false,
                 )
                 val attrs = checkNotNull(crashLog.attributes)
-                val userSessionId = attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID)
-                assertFalse(userSessionId.isNullOrBlank())
-                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID) ?: "")
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
             }
         )
     }

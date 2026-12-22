@@ -152,7 +152,7 @@ interface InstrumentationArgs {
     fun sessionPartId(): String?
 
     /**
-     * Retrieves the current user session ID, or null if there is no active user session.
+     * Retrieves the current user session ID, or an empty string if there is no active user session.
      */
     fun userSessionId(): String?
 

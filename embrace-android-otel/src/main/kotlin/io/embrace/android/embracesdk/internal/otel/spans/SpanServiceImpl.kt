@@ -7,6 +7,8 @@ import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.clock.normalizeTimestampAsMillis
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanDsl
@@ -135,6 +137,7 @@ class SpanServiceImpl(
         attributes: Map<String, Any>,
         events: List<SpanEvent>,
         errorCode: ErrorCodeAttribute?,
+        sessionIds: SessionIdsSnapshot?,
         action: (SpanDsl.() -> Unit)?,
     ): Boolean {
         if (name.isBlank()) {
@@ -167,6 +170,10 @@ class SpanServiceImpl(
                 ),
             )
             if (newSpan.start(validStartTimeMs)) {
+                sessionIds?.let { ids ->
+                    newSpan.setSystemAttribute(EmbSessionAttributes.EMB_SESSION_PART_ID, ids.sessionPartId)
+                    newSpan.setSystemAttribute(EmbSessionAttributes.EMB_USER_SESSION_ID, ids.userSessionId)
+                }
                 validAttributes.forEach {
                     newSpan.setAttribute(it.key, it.value)
                 }

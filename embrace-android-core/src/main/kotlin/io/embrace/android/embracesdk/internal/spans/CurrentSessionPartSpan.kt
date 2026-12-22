@@ -49,9 +49,20 @@ interface CurrentSessionPartSpan : Initializable {
     fun getId(): String
 
     /**
-     * Callback to be invoked when a span is just about to be stopped
+     * Callback to be invoked when a span is just about to be stopped. A span recorded with the session IDs of when it ended, and
+     * no session part then, is not linked to a session part.
      */
     fun spanStopCallback(spanId: String)
+
+    /**
+     * Stops linking spans that end to the session part span, while no session part has started on it.
+     */
+    fun pauseSpanLinks()
+
+    /**
+     * Links spans that end to the session part span again, once a session part has started on it.
+     */
+    fun resumeSpanLinks()
 
     /**
      * Returns the current session part span, if any.

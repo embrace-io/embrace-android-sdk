@@ -47,7 +47,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -171,16 +170,16 @@ internal class UserSessionLifecycleTest(
                 assertEquals(launchTimeMs, fgSessionPartSpan.startTimeNanos?.nanosToMillis())
                 assertTrue(fgSession.findSpansOfType(EmbType.Performance.Default).any { it.name == "emb-app-startup-warm" })
                 assertTrue(checkNotNull(fgSession.data.spans).any { it.name == "emb-sdk-init" })
-                // the user session created at SDK start ends at the foreground, taking its number and its properties with it
-                fgSession.assertSessionOrdinals(userSessionNumber = 2, sessionPartNumber = 2, partIndex = 1)
+                // the first part starts the first user session, which takes what was scoped before it
+                fgSession.assertSessionOrdinals(userSessionNumber = 1, sessionPartNumber = 1, partIndex = 1)
                 assertEquals(foregroundTimeMs.toString(), fgSessionPartSpan.attributes?.findAttributeValue(EMB_USER_SESSION_START_TS))
-                assertNull(fgSessionPartSpan.getSessionProperty("pending-key"))
+                assertEquals("value", fgSessionPartSpan.getSessionProperty("pending-key"))
             }
         )
     }
 
     @Test
-    fun `with background activity disabled the user session created at SDK start is announced and current before the first part`() {
+    fun `with background activity disabled the first user session is announced and current only from the first part`() {
         val events = CopyOnWriteArrayList<UserSessionEvent>()
         var idBeforePart: String? = null
 
@@ -190,12 +189,14 @@ internal class UserSessionLifecycleTest(
             testCaseAction = {
                 awaitUserSessionEvents()
                 idBeforePart = embrace.currentUserSessionId
-                assertEquals(1, events.size)
-                recordSession()
+                assertEquals(0, events.size)
+                recordSession {
+                    awaitUserSessionEvents()
+                }
             },
             assertAction = {
                 val userSessionId = getSingleSessionEnvelope().getUserSessionId()
-                assertEquals(userSessionId, idBeforePart)
+                assertEquals("", idBeforePart)
                 assertTrue(events.single() is UserSessionEvent.UserSessionActive)
                 assertEquals(userSessionId, events.single().userSessionId)
             }
@@ -203,7 +204,7 @@ internal class UserSessionLifecycleTest(
     }
 
     @Test
-    fun `with background activity disabled a foreground after the window ends the user session created at SDK start`() {
+    fun `with background activity disabled a foreground after the window announces only the first user session`() {
         val events = CopyOnWriteArrayList<UserSessionEvent>()
         var idBeforePart: String? = null
 
@@ -220,10 +221,9 @@ internal class UserSessionLifecycleTest(
             },
             assertAction = {
                 val userSessionId = getSingleSessionEnvelope().getUserSessionId()
-                val pendingId = checkNotNull(idBeforePart)
-                assertNotEquals(pendingId, userSessionId)
+                assertEquals("", idBeforePart)
                 assertEquals(
-                    listOf("active" to pendingId, "ended" to pendingId, "active" to userSessionId),
+                    listOf("active" to userSessionId),
                     events.map { (if (it is UserSessionEvent.UserSessionActive) "active" else "ended") to it.userSessionId },
                 )
             }

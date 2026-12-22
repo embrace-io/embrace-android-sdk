@@ -41,6 +41,7 @@ import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule.Compan
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -160,7 +161,7 @@ internal class UserSessionIdPropagationTest(
     }
 
     @Test
-    fun `log before foreground carries a new user session id when the persisted session is dropped`() {
+    fun `log before foreground carries empty session ids when the persisted session is dropped`() {
         testRule.runTest(
             setupAction = {
                 persistExpiredUserSession(
@@ -180,14 +181,14 @@ internal class UserSessionIdPropagationTest(
                 val logUserSessionId = logAttrs.findAttributeValue(EMB_USER_SESSION_ID)
                 assertTrue(sessionUserSessionId.isNotEmpty())
                 assertNotEquals(DEFAULT_EXPIRED_USER_SESSION_ID, sessionUserSessionId)
-                assertEquals(sessionUserSessionId, logUserSessionId)
-                assertTrue(logAttrs.findAttributeValue(EMB_SESSION_PART_ID).isNullOrEmpty())
+                assertEquals("", logUserSessionId)
+                assertEquals("", logAttrs.findAttributeValue(EMB_SESSION_PART_ID))
             },
         )
     }
 
     @Test
-    fun `log before foreground carries the new user session id when no session is persisted`() {
+    fun `log before foreground carries empty session ids when no session is persisted`() {
         testRule.runTest(
             testCaseAction = {
                 embrace.logMessage("cold-window-log", Severity.Info)
@@ -200,41 +201,40 @@ internal class UserSessionIdPropagationTest(
                 val logAttrs = checkNotNull(getSingleLogEnvelope().getLogOfType(EmbType.System.Log).attributes)
                 val logUserSessionId = logAttrs.findAttributeValue(EMB_USER_SESSION_ID)
                 assertTrue(sessionUserSessionId.isNotEmpty())
-                assertEquals(sessionUserSessionId, logUserSessionId)
+                assertEquals("", logUserSessionId)
                 assertEquals("", logAttrs.findAttributeValue(EMB_SESSION_PART_ID))
             },
             otelExportAssertion = {
-                val span = awaitSpansWithType(1, EmbType.Ux.Session).single()
                 val log = awaitLogs(1) { it.attributes.toStringMap().containsKey(EmbType.System.Log.key) }.single()
                 val logAttrs = log.attributes.toStringMap()
-                assertEquals(span.attributes.toStringMap()[EMB_USER_SESSION_ID], logAttrs[EMB_USER_SESSION_ID])
+                assertEquals("", logAttrs[EMB_USER_SESSION_ID])
                 assertEquals("", logAttrs[EMB_SESSION_PART_ID])
             },
         )
     }
 
     @Test
-    fun `log after the background-startup window carries the pending user session id and an empty session part id`() {
-        var pendingUserSessionId = ""
+    fun `log after the background-startup window carries empty session ids`() {
+        var userSessionIdAfterWindow: String? = null
         testRule.runTest(
             testCaseAction = {
                 clock.tick(6_000L)
                 flushLogBatch()
-                pendingUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                userSessionIdAfterWindow = embrace.currentUserSessionId
                 embrace.logMessage("after-window-log", Severity.Info)
                 flushLogBatch()
             },
             assertAction = {
                 val logAttrs = checkNotNull(getSingleLogEnvelope().getLogOfType(EmbType.System.Log).attributes)
-                assertTrue(pendingUserSessionId.isNotEmpty())
-                assertEquals(pendingUserSessionId, logAttrs.findAttributeValue(EMB_USER_SESSION_ID))
+                assertEquals("", userSessionIdAfterWindow)
+                assertEquals("", logAttrs.findAttributeValue(EMB_USER_SESSION_ID))
                 assertEquals("", logAttrs.findAttributeValue(EMB_SESSION_PART_ID))
             },
         )
     }
 
     @Test
-    fun `span ended before the first part carries the pending user session id and links to the first part`() {
+    fun `span ended before the first part carries empty session ids and no link to the first part`() {
         testRule.runTest(
             testCaseAction = {
                 embrace.recordSpan("before-part-span") {
@@ -244,16 +244,41 @@ internal class UserSessionIdPropagationTest(
             },
             assertAction = {
                 val session = getSingleSessionEnvelope()
-                val sessionIds = session.assertSessionIds()
+                session.assertSessionIds()
                 val sessionPartSpan = checkNotNull(session.getSessionPartSpan())
                 listOf("before-part-span", "emb-sdk-init").forEach { name ->
                     val span = checkNotNull(session.data.spans?.single { it.name == name })
                     val attrs = checkNotNull(span.attributes)
-                    assertEquals(name, sessionIds.userSessionId, attrs.findAttributeValue(EMB_USER_SESSION_ID))
+                    assertEquals(name, "", attrs.findAttributeValue(EMB_USER_SESSION_ID))
                     assertEquals(name, "", attrs.findAttributeValue(EMB_SESSION_PART_ID))
-                    assertTrue(name, span.hasLinkToEmbraceSpan(sessionPartSpan, LinkType.EndSessionPart))
-                    assertTrue(name, sessionPartSpan.hasLinkToEmbraceSpan(span, LinkType.EndedIn))
+                    assertFalse(name, span.hasLinkToEmbraceSpan(sessionPartSpan, LinkType.EndSessionPart))
+                    assertFalse(name, sessionPartSpan.hasLinkToEmbraceSpan(span, LinkType.EndedIn))
                 }
+            },
+        )
+    }
+
+    @Test
+    fun `sdk init span recorded after the foreground keeps the empty session ids and no link of init's end`() {
+        testRule.runTest(
+            setupAction = {
+                getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).blockingMode = true
+            },
+            testCaseAction = {
+                recordSession {
+                    // the init span is recorded on this worker, now after the first part started
+                    testRule.setup.getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).runCurrentlyBlocked()
+                }
+            },
+            assertAction = {
+                val session = getSingleSessionEnvelope()
+                val sessionPartSpan = checkNotNull(session.getSessionPartSpan())
+                val sdkInitSpan = checkNotNull(session.data.spans?.single { it.name == "emb-sdk-init" })
+                val attrs = checkNotNull(sdkInitSpan.attributes)
+                assertEquals("", attrs.findAttributeValue(EMB_USER_SESSION_ID))
+                assertEquals("", attrs.findAttributeValue(EMB_SESSION_PART_ID))
+                assertFalse(sdkInitSpan.hasLinkToEmbraceSpan(sessionPartSpan, LinkType.EndSessionPart))
+                assertFalse(sessionPartSpan.hasLinkToEmbraceSpan(sdkInitSpan, LinkType.EndedIn))
             },
         )
     }

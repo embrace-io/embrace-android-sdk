@@ -37,7 +37,6 @@ import io.embrace.android.embracesdk.testframework.actions.createStoredNativeCra
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -374,7 +373,7 @@ internal class NativeCrashFeatureTest(
     fun `persisted metadata for a native crash when background activity is disabled before the first session part is correct`() {
         lateinit var jniDelegate: FakeJniDelegate
         lateinit var ioWorker: BlockingScheduledExecutorService
-        var pendingUserSessionId: String? = null
+        var userSessionIdBeforePart: String? = null
         testRule.runTest(
             instrumentedConfig = config,
             setupAction = {
@@ -383,11 +382,11 @@ internal class NativeCrashFeatureTest(
             },
             testCaseAction = {
                 ioWorker.runCurrentlyBlocked()
-                pendingUserSessionId = embrace.currentUserSessionId
+                userSessionIdBeforePart = embrace.currentUserSessionId
             },
             assertAction = {
-                assertTrue(!pendingUserSessionId.isNullOrBlank())
-                assertEquals(pendingUserSessionId, jniDelegate.userSessionId)
+                assertEquals("", userSessionIdBeforePart)
+                assertEquals("null", jniDelegate.userSessionId)
                 assertEquals("null", jniDelegate.sessionPartId)
             }
         )

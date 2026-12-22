@@ -2,6 +2,7 @@
 package io.embrace.android.embracesdk.testframework
 
 import io.embrace.android.embracesdk.internal.storage.SdkDir
+import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.embrace.android.embracesdk.config.SdkConfig
@@ -215,6 +216,12 @@ internal class SdkIntegrationTestRule(
 
         setupAction(setup)
         with(setup) {
+            if (!firstInstall) {
+                val ordinals = sdkStorage().dir(SdkDir.InstallState) / SdkStorageLayout.ORDINALS_FILE_NAME
+                if (!sdkStorage().fileSystem.exists(ordinals)) {
+                    sdkStorage().fileSystem.write(ordinals) {}
+                }
+            }
             sdkStateHolder = createStateHolder(deliveryTracer)
             preSdkStartAction(preSdkStart)
 

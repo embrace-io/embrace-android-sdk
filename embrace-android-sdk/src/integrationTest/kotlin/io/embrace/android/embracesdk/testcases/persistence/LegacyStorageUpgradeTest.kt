@@ -64,6 +64,7 @@ internal class LegacyStorageUpgradeTest(
     val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode) {
         EmbraceSetupInterface(
             workersToFake = listOf(Worker.Background.PersistenceWorker),
+            firstInstall = true,
         ).apply {
             getFakedWorkerExecutor(Worker.Background.PersistenceWorker).blockingMode = false
         }

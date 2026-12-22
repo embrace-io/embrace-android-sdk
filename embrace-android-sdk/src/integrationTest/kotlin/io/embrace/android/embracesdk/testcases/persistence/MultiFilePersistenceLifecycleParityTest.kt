@@ -15,7 +15,6 @@ import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRe
 import io.embrace.android.embracesdk.internal.delivery.StoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.delivery.SupportedEnvelopeType
 import io.embrace.android.embracesdk.internal.storage.SdkDir
-import io.embrace.android.embracesdk.internal.storage.SdkStorageLayout
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.spans.hasEmbraceAttribute
@@ -306,13 +305,8 @@ internal class MultiFilePersistenceLifecycleParityTest(
     @Test
     fun `a foreground part whose process dies as the app comes to the foreground is not delivered as background-only`() {
         killMidPart(
-            // an install that has launched before, whose persisted state and ordinals are already on disk, as
-            // a first launch's state writes race the prefs migration
-            setupAction = {
-                seedPersistedSdkState {}
-                val installState = sdkStorage().path(SdkDir.InstallState)
-                sdkStorage().fileSystem.write(installState / SdkStorageLayout.ORDINALS_FILE_NAME) {}
-            },
+            // an install that has launched before, whose persisted state is already on disk
+            setupAction = { seedPersistedSdkState {} },
         ) {}
 
         testRule.services.networkConnectivityService.close()
@@ -334,11 +328,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
     fun `envelope metadata changed just before the process dies is what the next launch's own parts carry`() {
         lateinit var deadPartId: String
         killMidPart(
-            setupAction = {
-                seedPersistedSdkState {}
-                val installState = sdkStorage().path(SdkDir.InstallState)
-                sdkStorage().fileSystem.write(installState / SdkStorageLayout.ORDINALS_FILE_NAME) {}
-            },
+            setupAction = { seedPersistedSdkState {} },
         ) {
             deadPartId = testRule.services.sessionIdsProvider.getActiveSessionIds().sessionPartId
             changeEnvelopeMetadata(AFTER)

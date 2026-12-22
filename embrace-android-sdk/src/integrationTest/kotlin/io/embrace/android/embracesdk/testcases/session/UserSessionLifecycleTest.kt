@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.testcases.session
 
+import io.embrace.android.embracesdk.PropertyScope
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.findSpansOfType
 import io.embrace.android.embracesdk.assertions.getUserSessionId
@@ -17,6 +18,7 @@ import io.embrace.android.embracesdk.internal.config.remote.UserSessionRemoteCon
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
+import io.embrace.android.embracesdk.internal.session.getSessionProperty
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_SESSION_PART_ID
@@ -29,6 +31,7 @@ import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSession
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues.INACTIVITY
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues.MANUAL
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues.MAX_DURATION_REACHED
+import io.embrace.android.embracesdk.session.UserSessionEvent
 import io.embrace.android.embracesdk.testframework.InMemorySharedPreferences
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
@@ -44,11 +47,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -145,23 +150,82 @@ internal class UserSessionLifecycleTest(
     @Test
     fun `foregrounding after the background-startup window with background activity disabled starts a regular part`() {
         var launchTimeMs = 0L
+        var foregroundTimeMs = 0L
 
         testRule.runTest(
             persistedRemoteConfig = backgroundActivityDisabledConfig,
             testCaseAction = {
+                embrace.addUserSessionProperty("pending-key", "value", PropertyScope.UserSession)
                 clock.tick(6_000L)
                 unblockTimerThread()
                 launchTimeMs = clock.now()
-                recordSession()
+                foregroundTimeMs = recordSession().foregroundTimeMs
             },
             assertAction = {
                 val fgSession = getSingleSessionEnvelope()
                 val fgSessionPartSpan = fgSession.findSessionPartSpan()
                 assertEquals("foreground", fgSessionPartSpan.attributes?.findAttributeValue(EMB_STATE))
                 assertFalse(fgSession.isBackgroundOnlyPart())
+                assertFalse(fgSession.isFinalSessionPart())
                 // the part starts when the launch's first activity is created, just before the foreground
                 assertEquals(launchTimeMs, fgSessionPartSpan.startTimeNanos?.nanosToMillis())
                 assertTrue(fgSession.findSpansOfType(EmbType.Performance.Default).any { it.name == "emb-app-startup-warm" })
+                assertTrue(checkNotNull(fgSession.data.spans).any { it.name == "emb-sdk-init" })
+                // the user session created at SDK start ends at the foreground, taking its number and its properties with it
+                fgSession.assertSessionOrdinals(userSessionNumber = 2, sessionPartNumber = 2, partIndex = 1)
+                assertEquals(foregroundTimeMs.toString(), fgSessionPartSpan.attributes?.findAttributeValue(EMB_USER_SESSION_START_TS))
+                assertNull(fgSessionPartSpan.getSessionProperty("pending-key"))
+            }
+        )
+    }
+
+    @Test
+    fun `with background activity disabled the user session created at SDK start is announced and current before the first part`() {
+        val events = CopyOnWriteArrayList<UserSessionEvent>()
+        var idBeforePart: String? = null
+
+        testRule.runTest(
+            persistedRemoteConfig = backgroundActivityDisabledConfig,
+            sdkConfig = { userSession { addListener { events.add(it) } } },
+            testCaseAction = {
+                awaitUserSessionEvents()
+                idBeforePart = embrace.currentUserSessionId
+                assertEquals(1, events.size)
+                recordSession()
+            },
+            assertAction = {
+                val userSessionId = getSingleSessionEnvelope().getUserSessionId()
+                assertEquals(userSessionId, idBeforePart)
+                assertTrue(events.single() is UserSessionEvent.UserSessionActive)
+                assertEquals(userSessionId, events.single().userSessionId)
+            }
+        )
+    }
+
+    @Test
+    fun `with background activity disabled a foreground after the window ends the user session created at SDK start`() {
+        val events = CopyOnWriteArrayList<UserSessionEvent>()
+        var idBeforePart: String? = null
+
+        testRule.runTest(
+            persistedRemoteConfig = backgroundActivityDisabledConfig,
+            sdkConfig = { userSession { addListener { events.add(it) } } },
+            testCaseAction = {
+                clock.tick(6_000L)
+                unblockTimerThread()
+                awaitUserSessionEvents()
+                idBeforePart = embrace.currentUserSessionId
+                recordSession()
+                awaitUserSessionEvents()
+            },
+            assertAction = {
+                val userSessionId = getSingleSessionEnvelope().getUserSessionId()
+                val pendingId = checkNotNull(idBeforePart)
+                assertNotEquals(pendingId, userSessionId)
+                assertEquals(
+                    listOf("active" to pendingId, "ended" to pendingId, "active" to userSessionId),
+                    events.map { (if (it is UserSessionEvent.UserSessionActive) "active" else "ended") to it.userSessionId },
+                )
             }
         )
     }

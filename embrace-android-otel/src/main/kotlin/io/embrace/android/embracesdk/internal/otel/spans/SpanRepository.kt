@@ -140,12 +140,12 @@ class SpanRepository(
     }
 
     /**
-     * Ends every active span that was set to end when the app goes to the background, all at [now]. Each span decided that
-     * when it was created, from the root of its trace, so ancestors that have since ended or stopped being tracked do not
-     * matter.
+     * Ends every active span whose trace's root is set to end when the app goes to the background, all at [now]. Only the
+     * root's mode counts, and each span recorded it when it was created, so ancestors that have since ended or stopped
+     * being tracked do not matter.
      */
     fun autoTerminateEmbraceSpans(now: Long) {
-        getActiveEmbraceSpans().filter { it.terminatesOnBackground }.forEach { span ->
+        getActiveEmbraceSpans().filter { it.rootAutoTerminationMode == AutoTerminationMode.OnBackground }.forEach { span ->
             errorHandler.guardSdkCode(SdkErrorType.SpanStopFail) { span.end(endTimeMs = now) }
         }
     }

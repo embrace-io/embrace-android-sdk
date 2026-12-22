@@ -139,23 +139,16 @@ interface EmbraceSdkSpan : EmbraceSpan {
     fun links(): List<Link>
 
     /**
-     * Whether this span ends when the app goes to the background, decided when it is created so that a trace follows its
-     * root whatever state the ancestors are in by then.
+     * The [autoTerminationMode] of the root of this span's trace, recorded when the span is created: a span with no Embrace
+     * parent records its own mode and any other span copies its parent's [rootAutoTerminationMode], so it holds whatever
+     * state the ancestors are in later.
      */
-    val terminatesOnBackground: Boolean
+    val rootAutoTerminationMode: AutoTerminationMode
 }
 
 private val embraceSpanContextKey: ContextKey<EmbraceSdkSpan> = ContextKey.create("embrace-span-key")
 
 fun Context.getEmbraceSpan(): EmbraceSdkSpan? = get(embraceSpanContextKey)
-
-/**
- * Whether a span created in this parent context with [autoTerminationMode] ends when the app goes to the background. Only
- * a trace's root decides: a span with an Embrace parent takes the parent's decision, and any other span is a root and
- * takes its own mode.
- */
-fun Context.terminatesOnBackground(autoTerminationMode: AutoTerminationMode): Boolean =
-    getEmbraceSpan()?.terminatesOnBackground ?: (autoTerminationMode == AutoTerminationMode.OnBackground)
 
 fun EmbraceSdkSpan.createContext(): Context {
     val newParentContext = asNewContext() ?: Context.root()

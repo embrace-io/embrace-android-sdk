@@ -472,8 +472,9 @@ HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestination
 Lio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl$WhenMappings;
 HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl$WhenMappings;-><clinit>()V
 Lio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;
-HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;-><init>(Lio/embrace/android/embracesdk/internal/clock/Clock;Lio/embrace/android/embracesdk/internal/otel/spans/SpanService;Lkotlin/jvm/functions/Function0;Lio/embrace/android/embracesdk/internal/spans/CurrentSessionPartSpan;)V
-HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;->addLog$lambda$0(ZLio/embrace/android/embracesdk/internal/arch/schema/SchemaType;Lio/opentelemetry/kotlin/attributes/AttributesMutator;)Lkotlin/Unit;
+HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;-><init>(Lio/embrace/android/embracesdk/internal/clock/Clock;Lio/embrace/android/embracesdk/internal/otel/spans/SpanService;Lkotlin/jvm/functions/Function0;Lio/embrace/android/embracesdk/internal/spans/CurrentSessionPartSpan;Lio/embrace/android/embracesdk/internal/logging/ErrorHandler;Lio/embrace/android/embracesdk/internal/otel/logs/AppAttributeKeysHandoff;Lio/embrace/android/embracesdk/internal/config/instrumented/schema/OtelLimitsConfig;)V
+HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;->addLog$lambda$1$0(ZLio/embrace/android/embracesdk/internal/arch/schema/SchemaType;Lio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;Ljava/util/Set;Lio/opentelemetry/kotlin/attributes/AttributesMutator;)Lkotlin/Unit;
+HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;->addLog$lambda$1(Lio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;Ljava/lang/String;JLio/opentelemetry/kotlin/logging/SeverityNumber;ZLio/embrace/android/embracesdk/internal/arch/schema/SchemaType;Ljava/util/Set;)Lkotlin/Unit;
 HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;->addLog(Lio/embrace/android/embracesdk/internal/arch/schema/SchemaType;Lio/embrace/android/embracesdk/internal/arch/datasource/LogSeverity;Ljava/lang/String;ZLjava/lang/Long;)V
 HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;->addSessionPartAttribute(Ljava/lang/String;Ljava/lang/Object;)V
 HSPLio/embrace/android/embracesdk/internal/arch/destination/TelemetryDestinationImpl;->addSessionPartEvent(Lio/embrace/android/embracesdk/internal/arch/schema/SchemaType;J)Z
@@ -4771,7 +4772,10 @@ HSPLio/embrace/android/embracesdk/internal/otel/logs/LimitedLogRecordData;-><ini
 HSPLio/embrace/android/embracesdk/internal/otel/logs/LimitedLogRecordData;->getAttributes()Ljava/util/Map;
 Lio/embrace/android/embracesdk/internal/otel/logs/LogAttributeLimiter;
 HSPLio/embrace/android/embracesdk/internal/otel/logs/LogAttributeLimiter;-><init>(Lio/embrace/android/embracesdk/internal/config/instrumented/schema/OtelLimitsConfig;Lio/embrace/android/embracesdk/internal/telemetry/InternalTelemetryService;)V
+HSPLio/embrace/android/embracesdk/internal/otel/logs/LogAttributeLimiter;->canAddSdkAttribute(I)Z
+HSPLio/embrace/android/embracesdk/internal/otel/logs/LogAttributeLimiter;->fitsOpenTelemetryLimit(I)Z
 HSPLio/embrace/android/embracesdk/internal/otel/logs/LogAttributeLimiter;->limitAppAttributes(Lio/opentelemetry/kotlin/logging/model/ReadWriteLogRecord;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;)V
+HSPLio/embrace/android/embracesdk/internal/otel/logs/LogAttributeLimiter;->limitSdkAttributes(Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;)I
 HSPLio/embrace/android/embracesdk/internal/otel/logs/LogAttributeLimiter;->limitStacktrace(Ljava/util/Map;Ljava/util/Set;Ljava/util/Map;)V
 Lio/embrace/android/embracesdk/internal/otel/logs/LogRequest;
 HSPLio/embrace/android/embracesdk/internal/otel/logs/LogRequest;-><init>(Ljava/lang/Object;Z)V

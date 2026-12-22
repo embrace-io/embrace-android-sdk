@@ -132,6 +132,7 @@ internal class TelemetryDestinationHarness(
         currentSessionPartSpan = currentSessionPartSpan,
         errorHandler = initServices.errorHandler,
         appAttributeKeys = otelSdkConfig.appAttributeKeys,
+        otelLimits = initServices.instrumentedConfig.otelLimits,
     )
 
     /**

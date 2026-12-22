@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.otel.logs
 
 import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
+import io.embrace.android.embracesdk.internal.otel.config.getMaxTotalAttributeCount
 import io.embrace.android.embracesdk.internal.otel.payload.toPayloadString
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
@@ -62,6 +63,41 @@ internal class LogAttributeLimiter(
         if (collided) {
             telemetryService.trackAppliedLimit(LOG_ATTRIBUTE_KEY, AppliedLimitType.Drop)
         }
+    }
+
+    /**
+     * Drops the SDK's attributes past its cap, keeping the first ones in the record's order, and returns how many of
+     * them are kept.
+     */
+    fun limitSdkAttributes(attributes: Map<String, Any>, appKeys: Set<String>, removed: MutableSet<String>): Int {
+        val maxCount = limits.getMaxSystemAttributeCount()
+        var count = 0
+        for (key in attributes.keys) {
+            if (key in appKeys || key in removed) {
+                continue
+            }
+            if (++count > maxCount) {
+                removed.add(key)
+            }
+        }
+        if (count > maxCount) {
+            telemetryService.trackAppliedLimit(LOG_ATTRIBUTE, AppliedLimitType.Drop)
+        }
+        return minOf(count, maxCount)
+    }
+
+    /**
+     * Whether the SDK may add another attribute to a record that holds [sdkAttributeCount] of its attributes.
+     */
+    fun canAddSdkAttribute(sdkAttributeCount: Int): Boolean = sdkAttributeCount < limits.getMaxSystemAttributeCount()
+
+    /**
+     * Whether a record of [attributeCount] attributes is within OpenTelemetry's own limit, so none was dropped there.
+     */
+    fun fitsOpenTelemetryLimit(attributeCount: Int): Boolean = attributeCount <= limits.getMaxTotalAttributeCount()
+
+    fun trackDroppedSdkAttribute() {
+        telemetryService.trackAppliedLimit(LOG_ATTRIBUTE, AppliedLimitType.Drop)
     }
 
     fun limitStacktrace(
@@ -147,6 +183,7 @@ internal class LogAttributeLimiter(
     }
 
     private companion object {
+        const val LOG_ATTRIBUTE = "log_attribute"
         const val LOG_ATTRIBUTE_KEY = "log_attribute_key"
         const val LOG_ATTRIBUTE_VALUE = "log_attribute_value"
     }

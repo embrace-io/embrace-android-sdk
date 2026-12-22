@@ -20,12 +20,14 @@ import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.SeverityNumber
+import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecord
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import io.opentelemetry.kotlin.semconv.LogAttributes
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -311,6 +313,50 @@ internal class EmbraceLogRecordProcessorTest {
     }
 
     @Test
+    fun `the SDK's attributes past 300 are dropped, metadata last, and reported`() {
+        val log = sdkLog().apply {
+            repeat(299) { setStringAttribute("sdk$it", "value") }
+        }
+        appAttributeKeys.withKeys(emptySet()) { processor.onEmit(log) }
+
+        with(logRecordExporter.exportedLogs.single().attributes) {
+            assertEquals(300, size)
+            assertNotNull(get(LogAttributes.LOG_RECORD_UID))
+            assertNull(get(SESSION_ATTRIBUTE_NAME))
+        }
+        assertEquals(listOf("log_attribute" to AppliedLimitType.Drop), telemetryService.appliedLimits)
+
+        // the SDK's experiments replace a value already counted, so they need no room of their own
+        val spoofed = sdkLog().apply {
+            repeat(298) { setStringAttribute("sdk$it", "value") }
+            setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "spoofed")
+        }
+        appAttributeKeys.withKeys(emptySet()) { processor.onEmit(spoofed) }
+        with(logRecordExporter.exportedLogs.last().attributes) {
+            assertEquals(300, size)
+            assertEquals(EXPERIMENT_RECORDS, get(EmbCommonAttributes.EMB_EXPERIMENTS))
+        }
+    }
+
+    @Test
+    fun `where the limits cannot be read, the record is sent without the SDK's metadata or its stack trace`() {
+        val failingLimits = object : OtelLimitsConfig by OtelLimitsConfigImpl {
+            override fun getMaxSystemAttributeCount(): Int = error("system count")
+            override fun getMaxStacktraceLength(): Int = error("stack trace length")
+        }
+        val failingProcessor = createProcessor(limits = failingLimits)
+        val log = FakeReadWriteLogRecord().apply {
+            setStringAttribute("custom", "attr")
+            setStringAttribute(ExceptionAttributes.EXCEPTION_STACKTRACE, "at com.example.Frame.method(Frame.kt:1)")
+        }
+        failingProcessor.onEmit(log, Context.current())
+
+        assertEquals(mapOf("custom" to "attr"), logRecordExporter.exportedLogs.single().attributes)
+        assertTrue(errorHandler.sdkErrorMessages.isNotEmpty())
+        assertTrue(errorHandler.sdkErrorMessages.all { it.msg == "SafeDataCaptureFail" })
+    }
+
+    @Test
     fun `a stack trace is cut at 32768 characters by line, whoever set it`() {
         val stacktrace = (0 until 2000).joinToString("\n") { "at com.example.Frame.method$it(Frame.kt:$it)" }
         val log = FakeReadWriteLogRecord().apply {
@@ -338,6 +384,19 @@ internal class EmbraceLogRecordProcessorTest {
             assertEquals(40_000, get(ExceptionAttributes.EXCEPTION_STACKTRACE).toString().length)
         }
         assertTrue(telemetryService.appliedLimits.isEmpty())
+
+        // a record at OpenTelemetry's own limit goes out as that limit left it, without the metadata it refused
+        val record = FakeReadWriteLogRecord().apply { repeat(400) { setStringAttribute("prop$it", "value") } }
+        val full = object : ReadWriteLogRecord by record {
+            override fun setStringAttribute(key: String, value: String) {
+                if (key in record.attributes || record.attributes.size < 400) {
+                    record.setStringAttribute(key, value)
+                }
+            }
+        }
+        unlimited.onEmit(full, Context.current())
+        assertSame(full, logRecordExporter.exportedLogs.last())
+        assertEquals(400, logRecordExporter.exportedLogs.last().attributes.size)
     }
 
     @Test

@@ -13,9 +13,12 @@ import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.SendMode
 import io.embrace.android.embracesdk.internal.clock.Clock
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
+import io.embrace.android.embracesdk.internal.otel.config.getMaxTotalAttributeCount
 import io.embrace.android.embracesdk.internal.otel.logs.AppAttributeKeysHandoff
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
@@ -44,6 +47,7 @@ class TelemetryDestinationImpl(
     private val currentSessionPartSpan: CurrentSessionPartSpan,
     private val errorHandler: ErrorHandler,
     private val appAttributeKeys: AppAttributeKeysHandoff,
+    private val otelLimits: OtelLimitsConfig,
 ) : TelemetryDestination {
 
     override var sessionUpdateAction: (() -> Unit)? = null
@@ -84,8 +88,22 @@ class TelemetryDestinationImpl(
 
                 with(schemaType) {
                     setStringAttribute(telemetryType.key, telemetryType.value)
-                    errorHandler.guardSdkCodeEach(SdkErrorType.SafeDataCaptureFail, attributes().entries) {
-                        if (!isSetByDestination(it.key, schemaType, isPrivate)) {
+                    // the SDK's attributes go first, and only as many of the app's as fit OpenTelemetry's own limit beside
+                    // them: past it, an OpenTelemetry implementation may drop any attribute, the SDK's included, before
+                    // Embrace's limits apply
+                    val entries = attributes().entries
+                    // where the limit cannot be read, the app's attributes are left out rather than risk the SDK's
+                    var room = errorHandler.guardSdkCode(SdkErrorType.SafeDataCaptureFail, 0) {
+                        otelLimits.getMaxTotalAttributeCount()
+                    } - if (isPrivate) 2 else 1
+                    errorHandler.guardSdkCodeEach(SdkErrorType.SafeDataCaptureFail, entries) {
+                        if (it.key !in appKeys && !isSetByDestination(it.key, schemaType, isPrivate)) {
+                            room--
+                            setTypedAttribute(it.key, it.value.toAttributeValue())
+                        }
+                    }
+                    errorHandler.guardSdkCodeEach(SdkErrorType.SafeDataCaptureFail, entries) {
+                        if (it.key in appKeys && room-- > 0) {
                             setTypedAttribute(it.key, it.value.toAttributeValue())
                         }
                     }

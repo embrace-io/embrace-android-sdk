@@ -27,11 +27,23 @@ class FakeNetworkConnectivityService(
     var registered: Boolean = false
         private set
 
+    private val lock = Any()
+
+    @Volatile
+    private var closed = false
+
     override fun addNetworkConnectivityListener(listener: NetworkConnectivityListener) {
         addListenerFailure?.let { throw it }
-        networkConnectivityListeners.add(listener)
+        synchronized(lock) {
+            if (closed) {
+                return
+            }
+            networkConnectivityListeners.add(listener)
+        }
         runOnThread {
-            listener.onNetworkConnectivityStatusChanged(connectivityStatus)
+            if (!closed) {
+                listener.onNetworkConnectivityStatusChanged(connectivityStatus)
+            }
         }
     }
 
@@ -40,6 +52,10 @@ class FakeNetworkConnectivityService(
     }
 
     override fun close() {
+        synchronized(lock) {
+            closed = true
+            networkConnectivityListeners.clear()
+        }
     }
 
     override fun register() {
@@ -48,8 +64,11 @@ class FakeNetworkConnectivityService(
 
     private fun notifyListeners() {
         runOnThread {
-            networkConnectivityListeners.forEach {
-                it.onNetworkConnectivityStatusChanged(connectivityStatus)
+            for (listener in networkConnectivityListeners) {
+                if (closed) {
+                    break
+                }
+                listener.onNetworkConnectivityStatusChanged(connectivityStatus)
             }
         }
     }

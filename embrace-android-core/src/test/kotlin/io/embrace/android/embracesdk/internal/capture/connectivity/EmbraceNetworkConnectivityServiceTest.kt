@@ -20,6 +20,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 internal class EmbraceNetworkConnectivityServiceTest {
 
@@ -215,6 +218,46 @@ internal class EmbraceNetworkConnectivityServiceTest {
     }
 
     @Test
+    fun `listener added after close is not notified`() {
+        service.register()
+        service.close()
+        val observed = mutableListOf<ConnectivityStatus>()
+        service.addNetworkConnectivityListener { observed.add(it) }
+        networkInfo = { fakeNetworkInfo(true, ConnectivityManager.TYPE_WIFI) }
+        service.onReceive(context, Intent())
+        assertEquals(emptyList<ConnectivityStatus>(), observed)
+    }
+
+    @Test
+    fun `a listener that closes the service stops later listeners hearing the status`() {
+        val service = createService()
+        val observed = mutableListOf<ConnectivityStatus>()
+        service.addNetworkConnectivityListener { status ->
+            if (status == OptimisticWifi) {
+                service.close()
+            }
+        }
+        service.addNetworkConnectivityListener { observed.add(it) }
+        networkInfo = { fakeNetworkInfo(true, ConnectivityManager.TYPE_WIFI) }
+        service.onReceive(context, Intent())
+        assertEquals(listOf(ConnectivityStatus.Unverified), observed)
+    }
+
+    @Test
+    fun `close does not wait for a listener that is running`() {
+        // the listener's immediate status when it is added
+        assertCloseDoesNotWait(blockOn = { true }) { service, listener ->
+            service.addNetworkConnectivityListener(listener)
+        }
+        // a status change from a broadcast
+        assertCloseDoesNotWait(blockOn = { it == OptimisticWifi }) { service, listener ->
+            service.addNetworkConnectivityListener(listener)
+            networkInfo = { fakeNetworkInfo(true, ConnectivityManager.TYPE_WIFI) }
+            service.onReceive(context, Intent())
+        }
+    }
+
+    @Test
     fun `connectivity is not read when service is constructed`() {
         var read = false
         EmbraceNetworkConnectivityService(
@@ -240,6 +283,35 @@ internal class EmbraceNetworkConnectivityServiceTest {
             { networkInfo() },
             { versionAtLeast },
         )
+
+    /**
+     * Runs [deliver] on another thread with a listener that blocks once it hears a status [blockOn] accepts, and
+     * asserts that closing the service meanwhile returns without waiting for it.
+     */
+    private fun assertCloseDoesNotWait(
+        blockOn: (ConnectivityStatus) -> Boolean,
+        deliver: (EmbraceNetworkConnectivityService, NetworkConnectivityListener) -> Unit,
+    ) {
+        val service = createService()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val listener = NetworkConnectivityListener { status ->
+            if (blockOn(status)) {
+                entered.countDown()
+                release.await()
+            }
+        }
+        val delivery = thread { deliver(service, listener) }
+        try {
+            assertTrue(entered.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            val closing = thread { service.close() }
+            closing.join(WAIT_MS)
+            assertFalse(closing.isAlive)
+        } finally {
+            release.countDown()
+            delivery.join()
+        }
+    }
 
     private fun statusAfterStickyReplay(versionAtLeast: Boolean): ConnectivityStatus? {
         context.replaySticky = true
@@ -286,3 +358,5 @@ internal class EmbraceNetworkConnectivityServiceTest {
         }
     }
 }
+
+private const val WAIT_MS = 10_000L

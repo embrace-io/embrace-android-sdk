@@ -6,7 +6,7 @@ package io.embrace.android.embracesdk.internal.capture.connectivity
 interface NetworkConnectivityService : AutoCloseable {
 
     /**
-     * Adds a listener for changes in the connectivity status.
+     * Adds a listener for changes in the connectivity status. A listener added after [close] is dropped.
      */
     fun addNetworkConnectivityListener(listener: NetworkConnectivityListener)
 

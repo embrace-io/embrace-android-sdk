@@ -19,10 +19,12 @@ internal class ExperimentTrackingServiceImpl(
     private val maxIdLength = configService.config.experiment.maxIdLength
     private val maxVariantLength = configService.config.experiment.maxVariantLength
 
-    private val lock = Any()
+    // Guards records and their cached serialization, and is never held across an attribute write.
+    private val recordsLock = Any()
 
     // Held from reading the records to writing them, so concurrent publishes cannot land an older snapshot last.
-    // Separate from lock so getRecords(), which every log record calls, never waits on an attribute write.
+    // Separate from recordsLock so getRecords(), which every log record calls, never waits on an attribute write.
+    // It is taken before recordsLock and never while recordsLock is held, so the two cannot deadlock.
     private val publishLock = Any()
 
     private val records = LinkedHashMap<RecordKey, ExperimentRecord>()
@@ -51,7 +53,7 @@ internal class ExperimentTrackingServiceImpl(
             changed
         }
 
-    override fun getRecords(): String? = synchronized(lock) {
+    override fun getRecords(): String? = synchronized(recordsLock) {
         if (!cacheValid) {
             cachedRecords = if (records.isEmpty()) {
                 null
@@ -64,7 +66,7 @@ internal class ExperimentTrackingServiceImpl(
     }
 
     /**
-     * Must be called while holding [lock]. Returns true if any record was added.
+     * Must be called while holding [recordsLock]. Returns true if any record was added.
      */
     private fun trackRecords(data: List<TrackedData>): Boolean {
         var updated = false
@@ -77,7 +79,7 @@ internal class ExperimentTrackingServiceImpl(
     }
 
     /**
-     * Must be called while holding [lock]. Returns true if the record was added.
+     * Must be called while holding [recordsLock]. Returns true if the record was added.
      */
     private fun trackRecord(record: ExperimentRecord): Boolean {
         val key = RecordKey(record.kind, record.id)
@@ -95,7 +97,7 @@ internal class ExperimentTrackingServiceImpl(
     }
 
     /**
-     * Must be called while holding [lock]. Returns true if any record was modified.
+     * Must be called while holding [recordsLock]. Returns true if any record was modified.
      */
     private fun untrackRecords(kind: ExperimentKind, ids: List<String>, endTimeMs: Long): Boolean {
         var updated = false
@@ -108,7 +110,7 @@ internal class ExperimentTrackingServiceImpl(
     }
 
     /**
-     * Must be called while holding [lock]. Returns true if the given record was modified.
+     * Must be called while holding [recordsLock]. Returns true if the given record was modified.
      */
     private fun untrackRecord(key: RecordKey, endTimeMs: Long): Boolean {
         val record = records[key]
@@ -121,11 +123,11 @@ internal class ExperimentTrackingServiceImpl(
     }
 
     /**
-     * Runs [modify] while holding [lock], then publishes the records outside it, under [publishLock], if it reports that
-     * any changed.
+     * Runs [modify] while holding [recordsLock], then publishes the records outside it, under [publishLock], if it
+     * reports that any changed.
      */
     private inline fun modifyAndPublish(modify: () -> Boolean) {
-        val updated = synchronized(lock) {
+        val updated = synchronized(recordsLock) {
             modify()
         }
         if (updated) {

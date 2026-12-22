@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
+import io.embrace.android.embracesdk.internal.utils.PropertyUtils
 import io.embrace.android.embracesdk.semconv.EmbAnrAttributes
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import io.opentelemetry.kotlin.semconv.JvmAttributes
@@ -76,6 +77,41 @@ internal fun mapSampleToSpanEvent(sample: ThreadBlockageSample): SpanEvent {
         attributes = attrs,
     )
 }
+
+/**
+ * This span with each sample's stack trace cut to [maxLength]. A snapshot reaches the payload without passing the
+ * span limits a recorded span does, so it is cut here instead.
+ */
+internal fun Span.withStacktracesCapped(maxLength: Int): Span {
+    val tooLong = { attribute: Attribute ->
+        attribute.key == ExceptionAttributes.EXCEPTION_STACKTRACE && (attribute.data?.length ?: 0) > maxLength
+    }
+    if (events?.none { event -> event.attributes?.any(tooLong) == true } != false) {
+        return this
+    }
+    return copy(
+        events = events?.map { event ->
+            event.copy(
+                attributes = event.attributes?.map { attribute ->
+                    if (tooLong(attribute)) {
+                        attribute.copy(data = PropertyUtils.truncateStacktrace(checkNotNull(attribute.data), maxLength))
+                    } else {
+                        attribute
+                    }
+                },
+            )
+        },
+    )
+}
+
+/**
+ * This span with no sample's stack trace, for when [withStacktracesCapped] fails.
+ */
+internal fun Span.withoutStacktraces(): Span = copy(
+    events = events?.map { event ->
+        event.copy(attributes = event.attributes?.filter { it.key != ExceptionAttributes.EXCEPTION_STACKTRACE })
+    },
+)
 
 internal fun generateId(numBytes: Int, random: Random): String {
     val bytes = ByteArray(numBytes)

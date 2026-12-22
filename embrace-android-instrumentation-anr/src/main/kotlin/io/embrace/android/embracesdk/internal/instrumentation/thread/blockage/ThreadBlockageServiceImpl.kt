@@ -3,6 +3,9 @@ package io.embrace.android.embracesdk.internal.instrumentation.thread.blockage
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
+import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConfigImpl
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
@@ -29,6 +32,8 @@ internal class ThreadBlockageServiceImpl(
     private val clock = args.clock
     private val appStateTracker = args.processStateTracker
     private val telemetryDestination = args.destination
+    private val configService = args.configService
+    private val errorHandler = args.errorHandler
     private var delayedBackgroundCheckTask: ScheduledFuture<*>? = null
 
     /**
@@ -90,7 +95,17 @@ internal class ThreadBlockageServiceImpl(
     }
 
     override fun snapshotSpans(): List<Span> = EmbTrace.trace("anr-snapshot") {
-        spanCache.map(stacktraceSampler::getThreadBlockageIntervals).map { it.second }
+        val spans = spanCache.map(stacktraceSampler::getThreadBlockageIntervals).map { it.second }
+        if (configService.isOnlyUsingOtelExporters()) {
+            spans
+        } else {
+            spans.map { span ->
+                // where a stack trace cannot be capped, the span goes without its stack traces
+                errorHandler.guardSdkCode(SdkErrorType.DataSourceDataCaptureFail, null) {
+                    span.withStacktracesCapped(OtelLimitsConfigImpl.getMaxStacktraceLength())
+                } ?: span.withoutStacktraces()
+            }
+        }
     }
 
     override fun record() = EmbTrace.trace("anr-record") {

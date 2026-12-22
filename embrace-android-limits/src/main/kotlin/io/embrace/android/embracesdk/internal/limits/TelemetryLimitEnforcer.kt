@@ -9,6 +9,9 @@ import io.embrace.android.embracesdk.internal.utils.PropertyUtils
 /**
  * Applies the upper bounds of captured telemetry, reporting every limit that
  * had to be applied via [InternalTelemetryService.trackAppliedLimit].
+ *
+ * @param exemptFromValueTruncation whether a key holds a stack trace, which is cut at the stack trace limit instead of
+ * the value limit
  */
 class TelemetryLimitEnforcer(
     val otelLimits: OtelLimitsConfig = OtelLimitsConfigImpl,
@@ -56,7 +59,9 @@ class TelemetryLimitEnforcer(
         }
 
         val truncatedValue = if (exemptFromValueTruncation(key)) {
-            value
+            // these keys hold stack traces: not held to the value limit, but cut by frame or by line at the stack trace
+            // limit
+            truncateStacktrace(value)
         } else {
             truncateValue(value, maxValueLength)
         }
@@ -65,6 +70,15 @@ class TelemetryLimitEnforcer(
         }
 
         return Pair(truncatedKey, truncatedValue)
+    }
+
+    private fun truncateStacktrace(value: Any): Any {
+        val maxLength = otelLimits.getMaxStacktraceLength()
+        if (value is String) {
+            return PropertyUtils.truncateStacktrace(value, maxLength)
+        }
+        val stringValue = valueToString(value)
+        return if (stringValue.length > maxLength) PropertyUtils.truncateStacktrace(stringValue, maxLength) else value
     }
 
     private fun truncateValue(value: Any, maxLength: Int): Any {

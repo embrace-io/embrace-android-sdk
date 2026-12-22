@@ -174,6 +174,25 @@ internal class ThreadBlockageOtelMapperTest {
         assertSampleMapped(events[1], truncatedSecondSample)
     }
 
+    @Test
+    fun `a snapshot cuts each sample's stack trace by line or goes without it, and a recorded span keeps it whole`() {
+        val lines = (0 until 500).map { "com.example.app.SomeClass.someMethod(SomeClass.kt:$it)".padEnd(100, 'x') }
+        val sample = firstSample.copy(stacktrace = lines.joinToString("\n"))
+        val span = mapInterval(completedInterval.copy(samples = listOf(sample, secondSample)))
+
+        val events = checkNotNull(span.withStacktracesCapped(32768).events)
+        assertEquals(lines.take(324).joinToString("\n"), events[0].stacktrace())
+        assertSampleMapped(events[1], secondSample)
+        assertEquals(sample.stacktrace, checkNotNull(span.events).first().stacktrace())
+        val short = mapInterval(completedInterval)
+        assertSame(short, short.withStacktracesCapped(32768))
+        val without = checkNotNull(span.withoutStacktraces().events)
+        assertEquals(2, without.size)
+        without.forEach { event ->
+            assertTrue(event.attributes.orEmpty().none { it.key == ExceptionAttributes.EXCEPTION_STACKTRACE })
+        }
+    }
+
     private fun mapInterval(interval: ThreadBlockageInterval): Span =
         mapIntervalToSpan(interval, clock, generateId(16, random), generateId(8, random))
 
@@ -222,6 +241,8 @@ internal class ThreadBlockageOtelMapperTest {
             attrs.findAttribute(ExceptionAttributes.EXCEPTION_STACKTRACE).data,
         )
     }
+
+    private fun SpanEvent.stacktrace(): String? = attributes?.findAttribute(ExceptionAttributes.EXCEPTION_STACKTRACE)?.data
 
     private fun List<Attribute>.findAttribute(key: String): Attribute {
         return single { it.key == key }

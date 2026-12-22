@@ -116,7 +116,7 @@ class TelemetryDestinationImpl(
             type = schemaType.telemetryType,
         ).apply {
             schemaType.attributes().forEach {
-                setAttribute(it.key, it.value)
+                addSdkAttribute(it.key, it.value)
             }
             sessionUpdateAction?.invoke()
         }

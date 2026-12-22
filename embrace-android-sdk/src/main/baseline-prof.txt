@@ -4808,8 +4808,8 @@ HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator$enforcer$1;->i
 Lio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;-><init>(Lio/embrace/android/embracesdk/internal/config/instrumented/schema/OtelLimitsConfig;Lkotlin/jvm/functions/Function0;Lio/embrace/android/embracesdk/internal/telemetry/InternalTelemetryService;)V
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;-><init>(Lio/embrace/android/embracesdk/internal/config/instrumented/schema/OtelLimitsConfig;Lkotlin/jvm/functions/Function0;Lio/embrace/android/embracesdk/internal/telemetry/InternalTelemetryService;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->createTruncatedSpanEvent$default(Lio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;Ljava/lang/String;JZLjava/util/Map;IILjava/lang/Object;)Lio/embrace/android/embracesdk/internal/arch/datasource/SpanEventImpl;
-HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->createTruncatedSpanEvent(Ljava/lang/String;JZLjava/util/Map;I)Lio/embrace/android/embracesdk/internal/arch/datasource/SpanEventImpl;
+HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->createTruncatedSpanEvent$default(Lio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;Ljava/lang/String;JZLjava/util/Map;ILjava/util/Map;ILjava/lang/Object;)Lio/embrace/android/embracesdk/internal/arch/datasource/SpanEventImpl;
+HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->createTruncatedSpanEvent(Ljava/lang/String;JZLjava/util/Map;ILjava/util/Map;)Lio/embrace/android/embracesdk/internal/arch/datasource/SpanEventImpl;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->enforcer$lambda$0(Ljava/lang/Object;)Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->getOtelLimitsConfig()Lio/embrace/android/embracesdk/internal/config/instrumented/schema/OtelLimitsConfig;
 HSPLio/embrace/android/embracesdk/internal/otel/sdk/DataValidator;->truncateAttribute(Ljava/lang/String;Ljava/lang/Object;Z)Lkotlin/Pair;
@@ -5001,7 +5001,7 @@ HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->links()L
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->mutable()Z
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->name()Ljava/lang/String;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->notifyChanged()V
-HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->populateAttributes(Lio/opentelemetry/kotlin/tracing/Span;)V
+HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->populateAttributes(Lio/opentelemetry/kotlin/tracing/Span;Z)V
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->populateEvents(Lio/opentelemetry/kotlin/tracing/Span;)V
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->populateLinks(Lio/opentelemetry/kotlin/tracing/Span;)V
 HSPLio/embrace/android/embracesdk/internal/otel/spans/EmbraceSpanImpl;->recordException(Ljava/lang/Throwable;Ljava/util/Map;)Z
@@ -5084,7 +5084,7 @@ HSPLio/embrace/android/embracesdk/internal/otel/spans/SpanDependencies;->getReda
 HSPLio/embrace/android/embracesdk/internal/otel/spans/SpanDependencies;->getSpanRepository()Lio/embrace/android/embracesdk/internal/otel/spans/SpanRepository;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/SpanDependencies;->getStopCallback()Lkotlin/jvm/functions/Function1;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/SpanDependencies;->getTelemetryService()Lio/embrace/android/embracesdk/internal/telemetry/InternalTelemetryService;
-HSPLio/embrace/android/embracesdk/internal/otel/spans/SpanDependencies;->setTypedAttributesOrDrop(Lio/opentelemetry/kotlin/attributes/AttributesMutator;Ljava/util/Map;)V
+HSPLio/embrace/android/embracesdk/internal/otel/spans/SpanDependencies;->setTypedAttributesOrDrop(Lio/opentelemetry/kotlin/attributes/AttributesMutator;Ljava/util/Map;)I
 Lio/embrace/android/embracesdk/internal/otel/spans/SpanExtKt;
 HSPLio/embrace/android/embracesdk/internal/otel/spans/SpanExtKt;->hasEmbraceAttribute(Lio/embrace/android/embracesdk/internal/payload/Span;Lio/embrace/android/embracesdk/internal/arch/attrs/EmbraceAttribute;)Z
 HSPLio/embrace/android/embracesdk/internal/otel/spans/SpanExtKt;->toFailedSpan(Lio/embrace/android/embracesdk/internal/payload/Span;J)Lio/embrace/android/embracesdk/internal/payload/Span;

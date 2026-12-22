@@ -74,7 +74,7 @@ internal class TelemetryDestinationImplTest {
         }
 
     @Test
-    fun `a data source span counts its schema attributes in the 100-attribute cap and cuts keys and values at 1000 and 2000`() {
+    fun `a data source span keeps its schema attributes out of the app's 100 and cuts keys and values at 1000 and 2000`() {
         val otelStack = TestInitServices(clock = clock, otelSdkMode = OtelSdkMode.REGULAR).otelStack
         otelStack.currentSessionPartSpan.initializeService(clock.now())
         impl = TelemetryDestinationImpl(
@@ -88,7 +88,8 @@ internal class TelemetryDestinationImplTest {
         val token = impl.startSpanCapture(SchemaType.View("v".repeat(2001)), clock.now())
         token.addAttribute("k".repeat(1001), "long-key")
         token.addAttribute("at-limit-value", "a".repeat(2000))
-        repeat(98) { token.addAttribute("key$it", "value") }
+        repeat(99) { token.addAttribute("key$it", "value") }
+        token.addAttribute("emb.experiments", "spoofed")
         token.stop()
 
         val span = otelStack.spanRepository.completedOtelSpans().single { it.name == "emb-screen-view" }
@@ -96,9 +97,10 @@ internal class TelemetryDestinationImplTest {
             EmbViewAttributes.VIEW_NAME to "v".repeat(1997) + "...",
             "k".repeat(997) + "..." to "long-key",
             "at-limit-value" to "a".repeat(2000),
-        ) + (0 until 97).associate { "key$it" to "value" }
+        ) + (0 until 98).associate { "key$it" to "value" }
         val attributes = checkNotNull(span.attributes).associate { it.key to it.data }
         assertEquals(expected, attributes.filterKeys { it?.startsWith("emb.") == false })
+        assertNull(attributes["emb.experiments"])
     }
 
     @Test

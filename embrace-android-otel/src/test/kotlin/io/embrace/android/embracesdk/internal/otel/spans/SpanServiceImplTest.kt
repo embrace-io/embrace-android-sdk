@@ -33,6 +33,8 @@ import io.embrace.android.embracesdk.internal.arch.datasource.SpanEventImpl
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
+import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConfigImpl
+import io.embrace.android.embracesdk.internal.config.instrumented.schema.OtelLimitsConfig
 import io.embrace.android.embracesdk.internal.otel.config.OtelSdkConfig
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
@@ -710,7 +712,7 @@ internal class SpanServiceImplTest(
     }
 
     @Test
-    fun `a span at its system and custom attribute caps loses attributes to the OpenTelemetry limit of 400 without tracking it`() {
+    fun `a span at its system and custom attribute caps drops custom attributes to keep the total under 400, tracked`() {
         val span = checkNotNull(spansService.createSpan(name = "full", internal = false))
         assertTrue(span.start())
         repeat(300 - span.attributes().size) { span.addSystemAttribute("system$it", "value") }
@@ -718,14 +720,76 @@ internal class SpanServiceImplTest(
         assertEquals(400, span.attributes().size)
         assertTrue(span.end())
 
+        // room is left for the 4 attributes the span processor may add; this one adds 3 (the process identifier and both
+        // session ids), so the exported total is 399
         val exported = checkNotNull(spanRepository.completedOtelSpans().single().attributes).mapNotNull { it.key }.toSet()
-        assertEquals(400, exported.size)
-        // the span processor adds the process identifier and both session ids outside Embrace's count, after the system
-        // attributes and before the custom ones are copied onto the span
-        assertEquals(3, span.attributes().keys.count { it !in exported })
+        assertEquals(399, exported.size)
+        assertEquals(4, span.attributes().keys.count { it !in exported })
         assertTrue(span.attributes().keys.filter { it !in exported }.all { it.startsWith("key") })
         assertEquals(3, exported.count { it !in span.attributes() })
-        assertTrue(telemetryService.appliedLimits.isEmpty())
+        assertEquals(List(4) { "span_attribute" to AppliedLimitType.Drop }, telemetryService.appliedLimits)
+    }
+
+    @Test
+    fun `a span at its caps ended with an error code drops one more custom attribute to keep the total under 400, tracked`() {
+        val span = checkNotNull(spansService.createSpan(name = "full", internal = false))
+        assertTrue(span.start())
+        repeat(300 - span.attributes().size) { span.addSystemAttribute("system$it", "value") }
+        repeat(100) { assertTrue(span.setAttribute("key$it", "value")) }
+        assertTrue(span.end(ErrorCode.Failure))
+
+        // room is left for the 4 attributes the span processor may add and the error code, so 95 of the app's go
+        val exported = checkNotNull(spanRepository.completedOtelSpans().single().attributes).mapNotNull { it.key }.toSet()
+        assertEquals(300, span.attributes().keys.count { it in exported && !it.startsWith("key") })
+        assertEquals(95, exported.count { it.startsWith("key") })
+        assertTrue(exported.size <= 400)
+        assertEquals(List(5) { "span_attribute" to AppliedLimitType.Drop }, telemetryService.appliedLimits)
+    }
+
+    @Test
+    fun `attributes a span was created with take their room before those set later`() {
+        val span = spansService.startSpan(
+            name = "full",
+            internal = false,
+            startAction = { repeat(10) { setAttribute("start$it", "value") } },
+        )
+        repeat(300 - (span.attributes().size - 10)) { span.addSystemAttribute("system$it", "value") }
+        repeat(90) { assertTrue(span.setAttribute("key$it", "value")) }
+        assertTrue(span.end())
+
+        // 4 attributes of the span processor and the 10 the span was created with leave room for 86 set later
+        val exported = checkNotNull(spanRepository.completedOtelSpans().single().attributes).mapNotNull { it.key }.toSet()
+        assertEquals(10, exported.count { it.startsWith("start") })
+        assertEquals(86, exported.count { it.startsWith("key") })
+        assertEquals(List(4) { "span_attribute" to AppliedLimitType.Drop }, telemetryService.appliedLimits)
+    }
+
+    @Test
+    fun `where the room under OpenTelemetry's limit cannot be read, a span keeps only the attributes it was created with`() {
+        var failing = false
+        val limits = object : OtelLimitsConfig by OtelLimitsConfigImpl {
+            override fun getMaxSystemAttributeCount(): Int =
+                if (failing) error("system count") else OtelLimitsConfigImpl.getMaxSystemAttributeCount()
+        }
+        val spanErrorHandler = FakeErrorHandler(throwOnSdkError = false)
+        spansService = createSpanService(
+            DataValidator(otelLimitsConfig = limits, telemetryService = telemetryService),
+            spanErrorHandler,
+        )
+        val span = spansService.startSpan(
+            name = "unreadable",
+            internal = false,
+            startAction = { repeat(10) { setAttribute("start$it", "value") } },
+        )
+        repeat(5) { assertTrue(span.setAttribute("key$it", "value")) }
+        failing = true
+        assertTrue(span.end())
+
+        val exported = checkNotNull(spanRepository.completedOtelSpans().single().attributes).mapNotNull { it.key }.toSet()
+        assertEquals(10, exported.count { it.startsWith("start") })
+        assertEquals(0, exported.count { it.startsWith("key") })
+        assertEquals(List(5) { "span_attribute" to AppliedLimitType.Drop }, telemetryService.appliedLimits)
+        assertEquals(listOf("SpanOperationFail"), spanErrorHandler.sdkErrorMessages.map { it.msg })
     }
 
     @Test
@@ -868,7 +932,7 @@ internal class SpanServiceImplTest(
     }
 
     @Test
-    fun `validation for internal spans still enforced even when non-internal limits bypassed`() {
+    fun `without an app ID internal spans take no Embrace limits either`() {
         spansService = createSpanService(
             DataValidator(
                 bypassValidation = { true },
@@ -905,6 +969,7 @@ internal class SpanServiceImplTest(
         )
 
         assertEquals(3, spanRepository.completedOtelSpans().size)
+        assertTrue(spanRepository.completedOtelSpans().any { it.name?.endsWith(TOO_LONG_INTERNAL_SPAN_NAME) == true })
     }
 
     @Test
@@ -920,6 +985,7 @@ internal class SpanServiceImplTest(
 
     private fun createSpanService(
         dataValidator: DataValidator = this.dataValidator,
+        spanErrorHandler: FakeErrorHandler = FakeErrorHandler(),
     ): SpanServiceImpl {
         val otelSdkConfig = OtelSdkConfig(
             spanRepository = spanRepository,
@@ -947,7 +1013,7 @@ internal class SpanServiceImplTest(
             spanRepository = spanRepository,
             dataValidator = dataValidator,
             telemetryService = telemetryService,
-            errorHandler = FakeErrorHandler(),
+            errorHandler = spanErrorHandler,
         )
 
         return SpanServiceImpl(

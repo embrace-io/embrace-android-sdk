@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.otel.sdk
 import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -83,6 +84,24 @@ internal class DataValidatorTest {
         )
 
         assertEquals(input.entries.take(max).associate { it.key to it.value }, event.attributes)
+    }
+
+    @Test
+    fun `an event's SDK attributes keep 20 of their own beside the caller's 10, and win a shared key`() {
+        val sdk = mapOf("shared" to "sdk") + (0 until 21).associate { "sdk$it" to "sdk" }
+        val caller = mapOf("shared" to "caller") + (0 until 11).associate { "caller$it" to "caller" }
+
+        val event = dataValidator.createTruncatedSpanEvent(
+            name = "event",
+            timestampMs = 1000L,
+            internal = false,
+            attributes = caller,
+            sdkAttributes = sdk,
+        )
+
+        val expected = sdk.entries.take(20).associate { it.key to it.value } +
+            (0 until 10).associate { "caller$it" to "caller" }
+        assertEquals(expected, event.attributes)
     }
 
     @Test
@@ -197,6 +216,16 @@ internal class DataValidatorTest {
 
     private fun createAttributes(count: Int): Map<String, String> =
         (0 until count).associate { "key$it" to "value$it" }
+
+    @Test
+    fun `without an app ID an existing key is found as stored, uncut, at OpenTelemetry's 400`() {
+        dataValidator = DataValidator(bypassValidation = { true }, telemetryService = telemetryService)
+        val longKey = "k".repeat(200)
+        val full = (0 until 399).associate { "key$it" to "value" } + (longKey to "value")
+        assertTrue(dataValidator.hasCapacityForCustomAttribute(full, longKey, internal = false))
+        assertFalse(dataValidator.hasCapacityForCustomAttribute(full, "new", internal = false))
+        assertTrue(dataValidator.hasCapacityForCustomAttribute(full - "key0", "new", internal = false))
+    }
 
     private companion object {
         const val TRUNCATION_SUFFIX = "..."

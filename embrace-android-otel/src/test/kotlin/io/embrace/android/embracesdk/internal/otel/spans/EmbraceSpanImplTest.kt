@@ -356,7 +356,7 @@ internal class EmbraceSpanImplTest(
     }
 
     @Test
-    fun `recording exceptions as span events`() {
+    fun `recorded exceptions keep their attributes first and beside the caller's 10`() {
         val timestampNanos = fakeClock.now().millisToNanos()
         val firstException = IllegalStateException("oops")
         val firstExceptionStackTrace = firstException.truncatedStacktraceText()
@@ -415,12 +415,9 @@ internal class EmbraceSpanImplTest(
                     ExceptionAttributes.EXCEPTION_TYPE,
                     ExceptionAttributes.EXCEPTION_MESSAGE,
                     ExceptionAttributes.EXCEPTION_STACKTRACE,
-                ) + tooBigEventAttributes.keys
+                ) + tooBigEventAttributes.keys.take(dataValidator.otelLimitsConfig.getMaxEventAttributeCount())
                 val attrs = checkNotNull(attributes)
-                assertEquals(
-                    expectedKeys.take(dataValidator.otelLimitsConfig.getMaxEventAttributeCount()),
-                    attrs.map { it.key },
-                )
+                assertEquals(expectedKeys, attrs.map { it.key })
                 assertEquals("full", attrs.single { it.key == ExceptionAttributes.EXCEPTION_MESSAGE }.data)
             }
         }
@@ -431,6 +428,24 @@ internal class EmbraceSpanImplTest(
             // retained event data is released once the span is stopped and exported
             assertEquals(0, events().size)
         }
+    }
+
+    @Test
+    fun `an exception event keeps its exception attributes ahead of 10 caller attributes, and they win a shared key`() {
+        val callerAttributes = (0 until 11).associate { "key$it" to "value" } +
+            (ExceptionAttributes.EXCEPTION_MESSAGE to "caller")
+        with(embraceSpan) {
+            assertTrue(start())
+            assertTrue(recordException(exception = IllegalStateException("oops"), attributes = callerAttributes))
+        }
+
+        val attrs = checkNotNull(checkNotNull(embraceSpan.snapshot()?.events).single().attributes).associate {
+            it.key to it.data
+        }
+        assertEquals(IllegalStateException::class.java.canonicalName, attrs[ExceptionAttributes.EXCEPTION_TYPE])
+        assertEquals("oops", attrs[ExceptionAttributes.EXCEPTION_MESSAGE])
+        assertNotNull(attrs[ExceptionAttributes.EXCEPTION_STACKTRACE])
+        assertEquals((0 until 10).map { "key$it" }.toSet(), attrs.keys.filter { it?.startsWith("key") == true }.toSet())
     }
 
     @Test
@@ -1021,6 +1036,20 @@ internal class EmbraceSpanImplTest(
         assertEquals(REDACTED_LABEL, embraceSpan.attributes()["password"])
 
         // and when the span is stopped, the attributes exported to the OTel span are redacted too
+        assertTrue(embraceSpan.end())
+        val exported = exportedSpanAttributes.single()
+        assertEquals(REDACTED_LABEL, exported["password"])
+        assertEquals("ok", exported["status"])
+    }
+
+    @Test
+    fun `attributes an SDK span is created with are redacted if their key is sensitive`() {
+        embraceSpan = embraceSpanFactory.create(createWrapperForInternalSpan())
+        embraceSpan.start()
+        embraceSpan.addSdkAttribute("password", "123456")
+        embraceSpan.addSdkAttribute("status", "ok")
+
+        assertEquals(REDACTED_LABEL, embraceSpan.attributes()["password"])
         assertTrue(embraceSpan.end())
         val exported = exportedSpanAttributes.single()
         assertEquals(REDACTED_LABEL, exported["password"])

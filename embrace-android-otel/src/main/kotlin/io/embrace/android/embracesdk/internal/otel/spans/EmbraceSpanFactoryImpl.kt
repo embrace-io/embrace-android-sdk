@@ -22,6 +22,7 @@ import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttributes
 import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
+import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanProcessor.Companion.SPAN_PROCESSOR_ATTRIBUTE_COUNT
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Link
@@ -97,14 +98,25 @@ private class SpanDependencies(
         }
     }
 
-    fun setTypedAttributesOrDrop(mutator: AttributesMutator, attributes: Map<String, Any>) {
+    /**
+     * Sets each of [attributes] on [mutator], dropping one that fails, and returns how many were set.
+     */
+    fun setTypedAttributesOrDrop(mutator: AttributesMutator, attributes: Map<String, Any>): Int {
+        var count = 0
         attributes.forEach { (key, value) ->
-            dropOnFailure(SPAN_ATTRIBUTE_TELEMETRY_TYPE) { mutator.setTypedAttribute(key, value) }
+            dropOnFailure(SPAN_ATTRIBUTE_TELEMETRY_TYPE) {
+                mutator.setTypedAttribute(key, value)
+                count++
+            }
         }
+        return count
     }
 }
 
 private const val SPAN_ATTRIBUTE_TELEMETRY_TYPE = "span_attribute"
+
+// the error code a span may be ended with is set on the OTel span apart from the SDK's other attributes
+private const val ERROR_CODE_ATTRIBUTE_COUNT = 1
 private const val SPAN_LINK_TELEMETRY_TYPE = "span_link"
 private const val SPAN_EVENT_TELEMETRY_TYPE = "span_event"
 
@@ -222,6 +234,7 @@ private class EmbraceSpanImpl(
 
     private var applyingStartAction: Boolean = false
     private var creationLinkCount: Int = 0
+    private var creationAttributeKeys: Set<String> = emptySet()
 
     private val parentContext = otelSpanStartArgs.parentContext
 
@@ -313,6 +326,7 @@ private class EmbraceSpanImpl(
 
             startedSpan.get()?.let { spanToStop ->
                 deps.stopCallback?.invoke(spanId)
+                val errorCodeSet = errorCode != null || status is StatusData.Error
                 if (errorCode != null) {
                     setSpanStatus(ERROR_STATUS)
                     spanToStop.setEmbraceAttribute(errorCode)
@@ -320,7 +334,7 @@ private class EmbraceSpanImpl(
                     spanToStop.setEmbraceAttribute(ErrorCodeAttribute.Failure)
                 }
 
-                populateAttributes(spanToStop)
+                populateAttributes(spanToStop, errorCodeSet)
                 populateEvents(spanToStop)
                 populateLinks(spanToStop)
 
@@ -371,7 +385,7 @@ private class EmbraceSpanImpl(
     override fun addEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>): Boolean = guard(false) {
         recordEvent(
             system = false,
-            max = deps.dataValidator.otelLimitsConfig.getMaxCustomEventCount(),
+            max = deps.dataValidator.maxCustomEventCount(),
         ) {
             deps.dataValidator.createTruncatedSpanEvent(
                 name = name,
@@ -385,13 +399,14 @@ private class EmbraceSpanImpl(
     override fun recordException(exception: Throwable, attributes: Map<String, Any>): Boolean = guard(false) {
         recordEvent(
             system = false,
-            max = deps.dataValidator.otelLimitsConfig.getMaxCustomEventCount(),
+            max = deps.dataValidator.maxCustomEventCount(),
         ) {
             deps.dataValidator.createTruncatedSpanEvent(
                 name = deps.dataValidator.otelLimitsConfig.getExceptionEventName(),
                 timestampMs = deps.openTelemetryClock.now().nanosToMillis(),
                 internal = internal,
-                attributes = exception.toExceptionEventAttributes(attributes),
+                attributes = attributes,
+                sdkAttributes = exception.toExceptionEventAttributes(emptyMap()),
             )
         }
     }
@@ -399,7 +414,7 @@ private class EmbraceSpanImpl(
     override fun addSystemEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>?): Boolean =
         recordEvent(
             system = true,
-            max = deps.dataValidator.otelLimitsConfig.getMaxSystemEventCount(),
+            max = deps.dataValidator.maxSystemEventCount(),
         ) {
             deps.dataValidator.createTruncatedSpanEvent(
                 name = name,
@@ -467,7 +482,7 @@ private class EmbraceSpanImpl(
     }
 
     override fun addSystemLink(linkedSpanContext: SpanContext, type: LinkType, attributes: Map<String, Any>): Boolean =
-        recordLink(system = true, max = deps.dataValidator.otelLimitsConfig.getMaxSystemLinkCount()) {
+        recordLink(system = true, max = deps.dataValidator.maxSystemLinkCount()) {
             // built in place to avoid the vararg array and Pair that mutableMapOf(type.key to type.value) allocates
             val attrs = buildMap(attributes.size + 1) {
                 put(type.key, type.value)
@@ -488,7 +503,7 @@ private class EmbraceSpanImpl(
         if (!linkedSpanContext.isValid && attributes.isEmpty() && linkedSpanContext.traceState.asMap().isEmpty()) {
             return@guard false
         }
-        recordLink(system = false, max = deps.dataValidator.otelLimitsConfig.getMaxCustomLinkCount()) {
+        recordLink(system = false, max = deps.dataValidator.maxCustomLinkCount()) {
             EmbraceLinkData(linkedSpanContext, deps.dataValidator.truncateAttributes(attributes, false))
         }
     }
@@ -529,8 +544,14 @@ private class EmbraceSpanImpl(
         addSystemAttribute(key, value)
     }
 
+    override fun addSdkAttribute(key: String, value: Any): Unit = guard(Unit) {
+        val (truncatedKey, truncatedValue) = deps.dataValidator.truncateAttribute(key, value, internal = true)
+        // redacted as the app's attributes are, as these were before they moved to the SDK's allowance
+        addSystemAttribute(truncatedKey, redactIfSensitive(truncatedKey, truncatedValue))
+    }
+
     override fun addSystemAttribute(key: String, value: Any) {
-        val max = deps.dataValidator.otelLimitsConfig.getMaxSystemAttributeCount()
+        val max = deps.dataValidator.maxSystemAttributeCount()
         val retained = deps.errorHandler.guardSdkCode(SdkErrorType.SpanOperationFail, null) { value.toAttributeValue() }
         if (retained != null && (systemAttributes.containsKey(key) || systemAttributes.size < max)) {
             var written = false
@@ -731,6 +752,7 @@ private class EmbraceSpanImpl(
         }
         applyingStartAction = false
         val attributes = customAttributes.redactIfSensitive()
+        creationAttributeKeys = attributes.keys
         val links = withLinkCopies { _, custom -> redactCustomLinks(custom) }
         if (attributes.isEmpty() && links.isEmpty()) {
             return null
@@ -762,11 +784,34 @@ private class EmbraceSpanImpl(
 
     // The populate functions below run app objects' toString() while holding the span's monitor. Each attribute, event
     // and link is guarded separately so a value that throws is dropped rather than preventing the OTel span ending.
-    private fun populateAttributes(spanToStop: Span) {
-        deps.setTypedAttributesOrDrop(spanToStop, systemAttributes)
+    private fun populateAttributes(spanToStop: Span, errorCodeSet: Boolean) {
+        val systemCount = deps.setTypedAttributesOrDrop(spanToStop, systemAttributes)
+        // the span processor and the error code are set outside these maps, so leave room for them under
+        // OpenTelemetry's limit: past it OpenTelemetry would drop attributes without telling anyone. The app's
+        // attributes the span was created with already hold their room.
+        // where the room cannot be worked out, only the attributes the span was created with are kept
+        var room = deps.errorHandler.guardSdkCode(SdkErrorType.SpanOperationFail, 0) {
+            if (deps.dataValidator.limitsApply()) {
+                deps.dataValidator.maxTotalAttributeCount() - SPAN_PROCESSOR_ATTRIBUTE_COUNT -
+                    (if (errorCodeSet) ERROR_CODE_ATTRIBUTE_COUNT else 0) - systemCount -
+                    creationAttributeKeys.size
+            } else {
+                Int.MAX_VALUE
+            }
+        }
+        var dropped = 0
         customAttributes.forEach { (key, value) ->
+            if (key !in creationAttributeKeys && room-- <= 0) {
+                dropped++
+                return@forEach
+            }
             deps.dropOnFailure(SPAN_ATTRIBUTE_TELEMETRY_TYPE) {
                 spanToStop.setTypedAttribute(key, redactIfSensitive(key, value))
+            }
+        }
+        deps.errorHandler.guardSdkCode(SdkErrorType.SpanOperationFail) {
+            repeat(dropped) {
+                deps.telemetryService.trackAppliedLimit(SPAN_ATTRIBUTE_TELEMETRY_TYPE, AppliedLimitType.Drop)
             }
         }
     }

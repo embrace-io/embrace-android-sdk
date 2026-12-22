@@ -214,6 +214,10 @@ class FakeEmbraceSdkSpan(
         attributes[key] = value
     }
 
+    override fun addSdkAttribute(key: String, value: Any) {
+        attributes[key] = value
+    }
+
     override fun removeSystemAttribute(key: String) {
         attributes.remove(key)
     }

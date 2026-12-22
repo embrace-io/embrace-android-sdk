@@ -70,6 +70,9 @@ object NoopEmbraceSdkSpan : EmbraceSdkSpan {
     override fun addSystemAttribute(key: String, value: Any) {
     }
 
+    override fun addSdkAttribute(key: String, value: Any) {
+    }
+
     override fun removeSystemAttribute(key: String) {
     }
 

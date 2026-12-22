@@ -43,4 +43,11 @@ internal class EmbraceSpanProcessor(
     override fun isOnEndingRequired() = false
     override suspend fun forceFlush(): OperationResultCode = spanExporter.forceFlush()
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
+
+    companion object {
+        /**
+         * The most attributes [onStart] sets: the process identifier, the two session ids and the user id.
+         */
+        const val SPAN_PROCESSOR_ATTRIBUTE_COUNT: Int = 4
+    }
 }

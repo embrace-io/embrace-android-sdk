@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.internal.storage.SdkStorage
 import io.embrace.android.embracesdk.assertions.getLastLog
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
+import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
@@ -365,6 +366,7 @@ internal class ResurrectionFeatureTest(
 
     @Test
     fun `one empty crash envelope available for native crash resurrection if background activity is not enabled`() {
+        var lastSessionEndTimeMs: Long? = null
         testRule.runTest(
             persistedRemoteConfig = RemoteConfig(
                 backgroundActivityConfig = BackgroundActivityRemoteConfig(0f),
@@ -372,16 +374,25 @@ internal class ResurrectionFeatureTest(
             testCaseAction = {
                 recordSession()
                 recordSession()
-                recordSession()
+                lastSessionEndTimeMs = recordSession().endTimeMs
             },
             assertAction = {
                 getSessionEnvelopes(3)
+                val expectedTimestampMs = checkNotNull(lastSessionEndTimeMs)
+                // each background caches a new envelope before deleting the one it replaces, so wait for the last one alone
+                waitUntilConditionMet(
+                    waitTimeMs = 10_000,
+                    dataProvider = { cacheStorageService.getCachedCrashEnvelope() },
+                    condition = { it.singleOrNull()?.timestamp == expectedTimestampMs },
+                    errorMessageSupplier = {
+                        "expected one crash envelope at $expectedTimestampMs, got: ${cacheStorageService.getCachedCrashEnvelope()}"
+                    },
+                )
                 with(cacheStorageService.getCachedCrashEnvelope().single()) {
                     assertEquals(SupportedEnvelopeType.Crash, envelopeType)
                     assertEquals(PayloadType.Unknown, payloadType)
                     assertFalse(complete)
                 }
-
             },
         )
     }

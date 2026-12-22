@@ -19,12 +19,10 @@ internal class ExperimentTrackingServiceImpl(
     private val maxIdLength = configService.config.experiment.maxIdLength
     private val maxVariantLength = configService.config.experiment.maxVariantLength
 
-    // Guards records and their cached serialization, and is never held across an attribute write.
+    // Held while reading or changing the records.
     private val recordsLock = Any()
 
-    // Held from reading the records to writing them, so concurrent publishes cannot land an older snapshot last.
-    // Separate from recordsLock so getRecords(), which every log record calls, never waits on an attribute write.
-    // It is taken before recordsLock and never while recordsLock is held, so the two cannot deadlock.
+    // Held from reading the records to writing them.
     private val publishLock = Any()
 
     private val records = LinkedHashMap<RecordKey, ExperimentRecord>()

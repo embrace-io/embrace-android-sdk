@@ -8,8 +8,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * A [TelemetryQueue] that returns every record it buffers, in the order it was added. It is for
  * records that are never superseded, so nothing is ever compacted or removed.
  */
-internal class OrderedTelemetryQueue<T> : TelemetryQueue<T> {
-    private val queue: Deque<T> = ConcurrentLinkedDeque()
+internal class OrderedTelemetryQueue<T>(
+    private val queue: Deque<T> = ConcurrentLinkedDeque(),
+) : TelemetryQueue<T> {
     private val buffered = AtomicInteger()
     private val drainLock = Any()
 
@@ -17,8 +18,10 @@ internal class OrderedTelemetryQueue<T> : TelemetryQueue<T> {
         get() = buffered.get()
 
     override fun add(item: T) {
-        queue.add(item)
+        // counted before it is queued, so a drain that takes it first cannot leave the size at zero
+        // while a concurrent add's record is still buffered, which would make a flush skip its write
         buffered.incrementAndGet()
+        queue.add(item)
     }
 
     override fun add(items: List<T>) {

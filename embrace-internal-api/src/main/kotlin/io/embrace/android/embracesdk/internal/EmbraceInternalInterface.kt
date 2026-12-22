@@ -48,4 +48,18 @@ interface EmbraceInternalInterface {
      * Sets the React Native JavaScript bundle URL.
      */
     fun setJavaScriptBundleUrl(url: String)
+
+    /**
+     * Reports that the screen [name] is shown in the Activity currently resumed, as a navigation screen, stopping the reported
+     * screen open, if any.
+     * [navigationStartEpochMs] is when the navigation to it began, in epoch milliseconds on the SDK's clock (the one
+     * `Embrace.getSdkCurrentTimeMs()` reads), not the raw wall clock, or null when the screen was returned to, as on a back
+     * navigation.
+     */
+    fun startScreen(name: String, navigationStartEpochMs: Long?)
+
+    /**
+     * Stops the reported screen open, if any.
+     */
+    fun stopScreen()
 }

@@ -12,6 +12,7 @@ import io.embrace.android.embracesdk.internal.api.delegate.InstrumentationApiDel
 import io.embrace.android.embracesdk.internal.api.delegate.LogsApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.NetworkRequestApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.OTelApiDelegate
+import io.embrace.android.embracesdk.internal.api.delegate.ReportedScreenTracker
 import io.embrace.android.embracesdk.internal.api.delegate.SdkStateApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserApiDelegate
 import io.embrace.android.embracesdk.internal.api.delegate.UserSessionApiDelegate
@@ -911,6 +912,12 @@ internal fun createRealSdkInstance(
                 hostedSdkVersionInfo = hostedSdkVersionInfo,
                 errorHandler = errorHandler,
                 telemetryService = telemetryService,
+                reportedScreenTracker = ReportedScreenTracker(
+                    clock = clock,
+                    eventBus = eventBus,
+                    errorHandler = errorHandler,
+                    versionChecker = versionChecker,
+                ).apply { subscribe() },
             ),
             sdkStateApiDelegate = SdkStateApiDelegate(
                 deviceIdentifier = lazy { configService.deviceId },

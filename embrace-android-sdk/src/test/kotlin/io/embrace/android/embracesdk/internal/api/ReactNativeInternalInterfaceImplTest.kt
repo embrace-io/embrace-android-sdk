@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.api
 
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -11,6 +12,7 @@ import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.fakeApplication
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
+import io.embrace.android.embracesdk.internal.api.delegate.ReportedScreenTracker
 import io.embrace.android.embracesdk.internal.arch.InstrumentationArgs
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistryImpl
@@ -20,6 +22,8 @@ import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersion
 import io.embrace.android.embracesdk.internal.injection.createHostedSdkVersionInfo
 import io.embrace.android.embracesdk.internal.instrumentation.crash.jvm.JvmCrashDataSourceImpl
 import io.embrace.android.embracesdk.internal.payload.AppFramework
+import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -52,6 +56,13 @@ internal class ReactNativeInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = FakeInternalTelemetryService(),
+            reportedScreenTracker = ReportedScreenTracker(
+                clock = FakeClock(),
+                eventBus = EventBus(FakeErrorHandler()),
+                errorHandler = FakeErrorHandler(),
+                versionChecker = BuildVersionChecker,
+                postToMainThread = {},
+            ),
         )
     }
 
@@ -86,6 +97,13 @@ internal class ReactNativeInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = FakeInternalTelemetryService(),
+            reportedScreenTracker = ReportedScreenTracker(
+                clock = FakeClock(),
+                eventBus = EventBus(FakeErrorHandler()),
+                errorHandler = FakeErrorHandler(),
+                versionChecker = BuildVersionChecker,
+                postToMainThread = {},
+            ),
         )
 
         impl.setJavaScriptBundleUrl("index.android.bundle")

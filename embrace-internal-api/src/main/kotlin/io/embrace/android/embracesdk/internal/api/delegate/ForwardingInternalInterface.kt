@@ -18,4 +18,8 @@ internal class ForwardingInternalInterface(
         target().logUnhandledJsException(name, message, type, stacktrace)
 
     override fun setJavaScriptBundleUrl(url: String) = target().setJavaScriptBundleUrl(url)
+
+    override fun startScreen(name: String, navigationStartEpochMs: Long?) = target().startScreen(name, navigationStartEpochMs)
+
+    override fun stopScreen() = target().stopScreen()
 }

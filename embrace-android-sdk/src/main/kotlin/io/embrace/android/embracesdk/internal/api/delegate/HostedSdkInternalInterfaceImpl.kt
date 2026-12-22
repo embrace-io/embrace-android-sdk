@@ -26,6 +26,7 @@ internal class HostedSdkInternalInterfaceImpl(
     private val hostedSdkVersionInfo: HostedSdkVersionInfo,
     private val errorHandler: ErrorHandler,
     private val telemetryService: InternalTelemetryService,
+    private val reportedScreenTracker: ReportedScreenTracker,
 ) : EmbraceInternalInterface {
 
     override fun isNetworkSpanForwardingEnabled(): Boolean = errorHandler.guardSdkCode(SdkErrorType.PublicApiFail, false) {
@@ -65,6 +66,14 @@ internal class HostedSdkInternalInterfaceImpl(
 
     override fun setJavaScriptBundleUrl(url: String) = record("set_javascript_bundle_url") {
         rnBundleIdTracker.value.setReactNativeBundleId(url)
+    }
+
+    override fun startScreen(name: String, navigationStartEpochMs: Long?) = record("start_screen") {
+        reportedScreenTracker.startScreen(name, navigationStartEpochMs)
+    }
+
+    override fun stopScreen() = record("stop_screen") {
+        reportedScreenTracker.stopScreen()
     }
 
     private fun updateHostedSdkVersion(version: String?) {

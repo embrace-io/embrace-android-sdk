@@ -75,7 +75,11 @@ internal class ForwardingInternalInterfaceTest {
     }
 
     private fun args(method: Method): Array<Any> = method.parameterTypes.map {
-        if (it == Context::class.java) Application() else "value"
+        when (it) {
+            Context::class.java -> Application()
+            Long::class.javaObjectType -> 0L
+            else -> "value"
+        }
     }.toTypedArray()
 
     private fun recorder(calls: MutableList<String>): EmbraceInternalInterface = Proxy.newProxyInstance(

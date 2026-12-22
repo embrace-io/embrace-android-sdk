@@ -10,6 +10,9 @@ import io.embrace.android.embracesdk.fakes.behavior.FakeNetworkSpanForwardingBeh
 import io.embrace.android.embracesdk.fakes.injection.TestInitServices
 import io.embrace.android.embracesdk.fakes.unimplemented
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
+import io.embrace.android.embracesdk.internal.api.delegate.ReportedScreenTracker
+import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,6 +42,13 @@ internal class EmbraceInternalInterfaceImplTest {
             hostedSdkVersionInfo = unimplemented(),
             errorHandler = FakeErrorHandler(),
             telemetryService = FakeInternalTelemetryService(),
+            reportedScreenTracker = ReportedScreenTracker(
+                clock = FakeClock(),
+                eventBus = EventBus(FakeErrorHandler()),
+                errorHandler = FakeErrorHandler(),
+                versionChecker = BuildVersionChecker,
+                postToMainThread = {},
+            ),
         )
     }
 

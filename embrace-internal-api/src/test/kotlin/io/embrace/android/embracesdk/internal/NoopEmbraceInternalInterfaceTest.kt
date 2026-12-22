@@ -18,6 +18,8 @@ internal class NoopEmbraceInternalInterfaceTest {
             setHostedPlatformVersion("version")
             logUnhandledJsException("name", "message", "type", "stacktrace")
             setJavaScriptBundleUrl("url")
+            startScreen("Home", 0L)
+            stopScreen()
         }
     }
 }

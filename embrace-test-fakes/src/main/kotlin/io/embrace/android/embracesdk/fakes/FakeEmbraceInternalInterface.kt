@@ -22,4 +22,10 @@ class FakeEmbraceInternalInterface(
 
     override fun setJavaScriptBundleUrl(url: String) {
     }
+
+    override fun startScreen(name: String, navigationStartEpochMs: Long?) {
+    }
+
+    override fun stopScreen() {
+    }
 }

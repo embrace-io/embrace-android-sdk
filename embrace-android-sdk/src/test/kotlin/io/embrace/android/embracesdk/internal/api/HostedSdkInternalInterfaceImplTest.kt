@@ -1,5 +1,6 @@
 package io.embrace.android.embracesdk.internal.api
 
+import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeConfigService
 import io.embrace.android.embracesdk.fakes.FakeEnvelopeResourceSource
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
@@ -7,10 +8,13 @@ import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakePersistedSdkStateStore
 import io.embrace.android.embracesdk.fakes.unimplemented
 import io.embrace.android.embracesdk.internal.api.delegate.HostedSdkInternalInterfaceImpl
+import io.embrace.android.embracesdk.internal.api.delegate.ReportedScreenTracker
 import io.embrace.android.embracesdk.internal.envelope.metadata.HostedSdkVersionInfo
 import io.embrace.android.embracesdk.internal.injection.createHostedSdkVersionInfo
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
+import io.embrace.android.embracesdk.internal.utils.BuildVersionChecker
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -37,6 +41,13 @@ internal class HostedSdkInternalInterfaceImplTest {
             hostedSdkVersionInfo = hostedSdkVersionInfo,
             errorHandler = errorHandler,
             telemetryService = telemetryService,
+            reportedScreenTracker = ReportedScreenTracker(
+                clock = FakeClock(),
+                eventBus = EventBus(FakeErrorHandler()),
+                errorHandler = FakeErrorHandler(),
+                versionChecker = BuildVersionChecker,
+                postToMainThread = {},
+            ),
         )
     }
 
@@ -46,8 +57,10 @@ internal class HostedSdkInternalInterfaceImplTest {
         impl.setHostedPlatformVersion("3.0")
         impl.setHostedSdkVersion("1.0")
         impl.isNetworkSpanForwardingEnabled()
+        impl.startScreen("Home", null)
+        impl.stopScreen()
         assertEquals(
-            listOf("add_envelope_resource", "set_hosted_platform_version", "set_hosted_sdk_version"),
+            listOf("add_envelope_resource", "set_hosted_platform_version", "set_hosted_sdk_version", "start_screen", "stop_screen"),
             telemetryService.apiCalls,
         )
     }
@@ -73,6 +86,13 @@ internal class HostedSdkInternalInterfaceImplTest {
             hostedSdkVersionInfo = unimplemented(),
             errorHandler = errorHandler,
             telemetryService = telemetryService,
+            reportedScreenTracker = ReportedScreenTracker(
+                clock = FakeClock(),
+                eventBus = EventBus(FakeErrorHandler()),
+                errorHandler = FakeErrorHandler(),
+                versionChecker = BuildVersionChecker,
+                postToMainThread = {},
+            ),
         )
         assertFalse(throwingImpl.isNetworkSpanForwardingEnabled())
         assertEquals(1, errorHandler.sdkErrorMessages.size)

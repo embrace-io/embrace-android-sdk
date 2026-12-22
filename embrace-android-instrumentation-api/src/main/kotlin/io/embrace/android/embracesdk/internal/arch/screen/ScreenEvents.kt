@@ -27,6 +27,10 @@ enum class ScreenSource(val value: String) {
  * [screenTag] is an object the source chose to stand for the screen, such as its Activity, so a consumer can line a start up with its
  * stop without knowing anything else about the screen. It may be an Activity or other object with a lifecycle, so a consumer must
  * only ever hold it weakly. It is null when the source has no such object, in which case its start and stop can't be lined up.
+ *
+ * [navigationStartUptimeMs] is when the navigation to the screen began, in milliseconds on the `SystemClock.uptimeMillis`
+ * timebase, for a source that knows it. It is null when the screen was returned to rather than navigated to, and for a source that
+ * doesn't report it.
  */
 data class ScreenStart(
     val name: String,
@@ -34,6 +38,7 @@ data class ScreenStart(
     val screenId: Int,
     val timestampMs: Long,
     val screenTag: Any?,
+    val navigationStartUptimeMs: Long? = null,
 ) {
     companion object {
         /**

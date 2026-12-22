@@ -13,4 +13,8 @@ object NoopEmbraceInternalInterface : EmbraceInternalInterface {
     override fun logUnhandledJsException(name: String, message: String, type: String?, stacktrace: String?) {}
 
     override fun setJavaScriptBundleUrl(url: String) {}
+
+    override fun startScreen(name: String, navigationStartEpochMs: Long?) {}
+
+    override fun stopScreen() {}
 }

@@ -11,10 +11,12 @@ import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.arch.schema.SendMode
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCodeEach
+import io.embrace.android.embracesdk.internal.otel.logs.AppAttributeKeysHandoff
 import io.embrace.android.embracesdk.internal.otel.sdk.setEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.setTypedAttribute
 import io.embrace.android.embracesdk.internal.otel.sdk.toAttributeValue
@@ -24,7 +26,9 @@ import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.otel.spans.toEmbraceSpanContext
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
 import io.embrace.android.embracesdk.internal.utils.Provider
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes
+import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.logging.Logger
@@ -39,6 +43,7 @@ class TelemetryDestinationImpl(
     private val loggerSupplier: Provider<Logger>,
     private val currentSessionPartSpan: CurrentSessionPartSpan,
     private val errorHandler: ErrorHandler,
+    private val appAttributeKeys: AppAttributeKeysHandoff,
 ) : TelemetryDestination {
 
     override var sessionUpdateAction: (() -> Unit)? = null
@@ -58,21 +63,32 @@ class TelemetryDestinationImpl(
             LogSeverity.Error -> SeverityNumber.ERROR
         }
         val logTimeNanos = TimeUnit.MILLISECONDS.toNanos(logTimeMs)
-        loggerSupplier().emit(
-            body = message,
-            timestamp = logTimeNanos,
-            observedTimestamp = logTimeNanos,
-            severityNumber = severityNumber,
-            severityText = getSeverityText(severityNumber),
-        ) {
-            if (isPrivate) {
-                setStringAttribute(PrivateSpan.key, PrivateSpan.value)
+        val appKeys = schemaType.appAttributeKeys.let { keys ->
+            if (keys.none { isSdkKey(it, schemaType, isPrivate) }) {
+                keys
+            } else {
+                keys.filterTo(LinkedHashSet()) { !isSdkKey(it, schemaType, isPrivate) }
             }
+        }
+        appAttributeKeys.withKeys(appKeys) {
+            loggerSupplier().emit(
+                body = message,
+                timestamp = logTimeNanos,
+                observedTimestamp = logTimeNanos,
+                severityNumber = severityNumber,
+                severityText = getSeverityText(severityNumber),
+            ) {
+                if (isPrivate) {
+                    setStringAttribute(PrivateSpan.key, PrivateSpan.value)
+                }
 
-            with(schemaType) {
-                setStringAttribute(telemetryType.key, telemetryType.value)
-                errorHandler.guardSdkCodeEach(SdkErrorType.SafeDataCaptureFail, attributes().entries) {
-                    setTypedAttribute(it.key, it.value.toAttributeValue())
+                with(schemaType) {
+                    setStringAttribute(telemetryType.key, telemetryType.value)
+                    errorHandler.guardSdkCodeEach(SdkErrorType.SafeDataCaptureFail, attributes().entries) {
+                        if (!isSetByDestination(it.key, schemaType, isPrivate)) {
+                            setTypedAttribute(it.key, it.value.toAttributeValue())
+                        }
+                    }
                 }
             }
         }
@@ -315,4 +331,19 @@ class TelemetryDestinationImpl(
             spanToken.stop()
         }
     }
+
+    /**
+     * Whether this destination sets [key] on every log itself, so its value stands over a caller's.
+     */
+    private fun isSetByDestination(key: String, schemaType: SchemaType, isPrivate: Boolean): Boolean =
+        key == schemaType.telemetryType.key || (isPrivate && key == PrivateSpan.key)
+
+    /**
+     * Whether [key] carries the SDK's value whatever the caller passed, so it is not the app's to count under its
+     * limits.
+     */
+    @OptIn(ExperimentalSemconv::class)
+    private fun isSdkKey(key: String, schemaType: SchemaType, isPrivate: Boolean): Boolean =
+        isSetByDestination(key, schemaType, isPrivate) ||
+            (schemaType.telemetryType.sendMode != SendMode.Default && key == EmbSessionAttributes.EMB_PRIVATE_SEND_MODE)
 }

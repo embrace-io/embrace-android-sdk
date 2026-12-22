@@ -36,6 +36,11 @@ sealed class SchemaType(
     protected abstract val schemaAttributes: Map<String, Any>
 
     /**
+     * The keys among [attributes] that the app set rather than the SDK, in the app's order.
+     */
+    open val appAttributeKeys: Set<String> = emptySet()
+
+    /**
      * The attributes defined for this schema that should be used to populate telemetry objects
      */
     fun attributes(): Map<String, Any> {
@@ -169,23 +174,28 @@ sealed class SchemaType(
 
     class Log(attributes: TelemetryAttributes) : SchemaType(EmbType.System.Log) {
         override val schemaAttributes: Map<String, Any> = attributes.snapshot()
+        override val appAttributeKeys: Set<String> = attributes.customAttributeKeys()
     }
 
     class Exception(attributes: TelemetryAttributes) :
         SchemaType(EmbType.System.Exception) {
         override val schemaAttributes: Map<String, Any> = attributes.snapshot()
+        override val appAttributeKeys: Set<String> = attributes.customAttributeKeys()
     }
 
     class JvmCrash(attributes: TelemetryAttributes) : SchemaType(EmbType.System.Crash) {
         override val schemaAttributes: Map<String, Any> = attributes.snapshot()
+        override val appAttributeKeys: Set<String> = attributes.customAttributeKeys()
     }
 
     class ReactNativeCrash(attributes: TelemetryAttributes) : SchemaType(EmbType.System.ReactNativeCrash) {
         override val schemaAttributes: Map<String, Any> = attributes.snapshot()
+        override val appAttributeKeys: Set<String> = attributes.customAttributeKeys()
     }
 
     class NativeCrash(attributes: TelemetryAttributes) : SchemaType(EmbType.System.NativeCrash) {
         override val schemaAttributes: Map<String, Any> = attributes.snapshot()
+        override val appAttributeKeys: Set<String> = attributes.customAttributeKeys()
     }
 
     object LowPower : SchemaType(
@@ -439,6 +449,7 @@ sealed class SchemaType(
         telemetryType = EmbType.Custom(type, subType, sendMode),
     ) {
         override val schemaAttributes: Map<String, Any> = attributes.snapshot()
+        override val appAttributeKeys: Set<String> = attributes.customAttributeKeys()
     }
 }
 

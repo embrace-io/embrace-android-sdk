@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.benchmark
 
 import io.embrace.android.embracesdk.internal.SystemInfo
+import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.destination.TelemetryDestinationImpl
 import io.embrace.android.embracesdk.internal.clock.Clock
@@ -15,6 +16,10 @@ import io.embrace.android.embracesdk.internal.injection.createCurrentSessionPart
 import io.embrace.android.embracesdk.internal.injection.createOtelSdkConfig
 import io.embrace.android.embracesdk.internal.injection.createRedactionFunction
 import io.embrace.android.embracesdk.internal.logging.androidLogcat
+import io.embrace.android.embracesdk.internal.logs.LogLimitingService
+import io.embrace.android.embracesdk.internal.logs.LogService
+import io.embrace.android.embracesdk.internal.logs.LogServiceImpl
+import io.embrace.android.embracesdk.internal.otel.config.OtelSdkConfig
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.sdk.OtelSdkWrapper
 import io.embrace.android.embracesdk.internal.spans.CurrentSessionPartSpan
@@ -54,17 +59,23 @@ internal class TelemetryDestinationHarness(
     val logSink: LogSink = LogSinkImpl(initServices.errorHandler)
     val spanRepository: SpanRepository = SpanRepository(initServices.errorHandler)
 
+    private val otelSdkConfig: OtelSdkConfig by lazy {
+        createOtelSdkConfig(
+            spanRepository = spanRepository,
+            logSink = logSink,
+            instrumentedConfig = initServices.instrumentedConfig,
+            systemInfo = initServices.systemInfo,
+            uuidSource = initServices.uuidSource,
+            errorHandler = initServices.errorHandler,
+            telemetryService = initServices.telemetryService,
+            bypassLimits = configService::isOnlyUsingOtelExporters,
+        )
+    }
+
     private val otelSdkWrapper: OtelSdkWrapper by lazy {
         OtelSdkWrapper(
             otelClock = openTelemetryClock,
-            configuration = createOtelSdkConfig(
-                spanRepository = spanRepository,
-                logSink = logSink,
-                instrumentedConfig = initServices.instrumentedConfig,
-                systemInfo = initServices.systemInfo,
-                uuidSource = initServices.uuidSource,
-                errorHandler = initServices.errorHandler,
-            ),
+            configuration = otelSdkConfig,
             spanServiceProvider = { spanService },
             errorHandler = initServices.errorHandler,
             useKotlinSdk = configService.otelBehavior.shouldUseKotlinSdk(),
@@ -120,6 +131,20 @@ internal class TelemetryDestinationHarness(
         loggerSupplier = { otelSdkWrapper.sdkLogger },
         currentSessionPartSpan = currentSessionPartSpan,
         errorHandler = initServices.errorHandler,
+        appAttributeKeys = otelSdkConfig.appAttributeKeys,
+    )
+
+    /**
+     * The service the public logging API calls, over [destination], with no per-session log limit so repeated runs
+     * keep logging.
+     */
+    val logService: LogService = LogServiceImpl(
+        destination = destination,
+        configService = configService,
+        logLimitingService = UnlimitedLogLimitingService(),
+        telemetryService = initServices.telemetryService,
+        errorHandler = initServices.errorHandler,
+        otelLimits = initServices.instrumentedConfig.otelLimits,
     )
 
     /**
@@ -167,4 +192,10 @@ internal class TelemetryDestinationHarness(
 
         override fun getAndClearTelemetryAttributes(): Map<String, String> = emptyMap()
     }
+}
+
+private class UnlimitedLogLimitingService : LogLimitingService {
+    override fun getCount(logSeverity: LogSeverity): Int = 0
+    override fun addIfAllowed(logSeverity: LogSeverity): Boolean = true
+    override fun onPostSessionChange() {}
 }

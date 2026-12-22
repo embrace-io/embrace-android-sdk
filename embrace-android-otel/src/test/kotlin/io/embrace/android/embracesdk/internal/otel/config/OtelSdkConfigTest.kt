@@ -2,6 +2,7 @@ package io.embrace.android.embracesdk.internal.otel.config
 
 import io.embrace.android.embracesdk.fakes.FakeAttributesMutator
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeLogRecordProcessor
 import io.embrace.android.embracesdk.fakes.FakeReadWriteLogRecord
@@ -50,6 +51,8 @@ internal class OtelSdkConfigTest {
             uuidSource = TestUuidSource(),
             errorHandler = FakeErrorHandler(),
             externalExportDispatcher = immediateExportDispatcher(),
+            telemetryService = FakeInternalTelemetryService(),
+            bypassLimits = { false },
         )
 
         val attrs = FakeAttributesMutator().apply(configuration.resourceAction).attributes
@@ -150,6 +153,8 @@ internal class OtelSdkConfigTest {
         uuidSource = TestUuidSource(),
         errorHandler = errorHandler,
         externalExportDispatcher = immediateExportDispatcher(),
+        telemetryService = FakeInternalTelemetryService(),
+        bypassLimits = { false },
         externalConfig = externalConfig,
     )
 

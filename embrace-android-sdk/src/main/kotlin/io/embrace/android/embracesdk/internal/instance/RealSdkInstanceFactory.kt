@@ -212,6 +212,8 @@ internal fun createRealSdkInstance(
                     systemInfo = systemInfo,
                     uuidSource = uuidSource,
                     errorHandler = errorHandler,
+                    telemetryService = telemetryService,
+                    bypassLimits = configService::isOnlyUsingOtelExporters,
                     externalOtelConfig = preStartServices.externalOtelConfig,
                     sessionIdsProvider = otelSignalContext::getSessionIdsProvider,
                     userIdProvider = otelSignalContext::getUserId,
@@ -367,6 +369,7 @@ internal fun createRealSdkInstance(
             loggerSupplier = { otelSdkWrapper.value.sdkLogger },
             currentSessionPartSpan = currentSessionPartSpan,
             errorHandler = errorHandler,
+            appAttributeKeys = otelSdkConfig.value.appAttributeKeys,
         )
     }
 
@@ -761,6 +764,7 @@ internal fun createRealSdkInstance(
             logLimitingService,
             telemetryService,
             errorHandler,
+            instrumentedConfig.otelLimits,
         )
     }
 

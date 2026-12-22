@@ -28,6 +28,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.Log
 import io.embrace.android.embracesdk.internal.arch.schema.TelemetryAttributes
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
+import io.embrace.android.embracesdk.internal.otel.logs.AppAttributeKeysHandoff
 import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.otel.toEmbracePayload
 import io.embrace.android.embracesdk.internal.payload.Span
@@ -69,6 +70,7 @@ internal class TelemetryDestinationImplTest {
             loggerSupplier = { logger },
             currentSessionPartSpan = currentSessionPartSpan,
             errorHandler = errorHandler,
+            appAttributeKeys = AppAttributeKeysHandoff(),
         ).also {
             it.sessionUpdateAction = { sessionDataUpdated = true }
         }
@@ -83,6 +85,7 @@ internal class TelemetryDestinationImplTest {
             loggerSupplier = { logger },
             currentSessionPartSpan = otelStack.currentSessionPartSpan,
             errorHandler = errorHandler,
+            appAttributeKeys = otelStack.otelSdkConfig.appAttributeKeys,
         )
 
         val token = impl.startSpanCapture(SchemaType.View("v".repeat(2001)), clock.now())

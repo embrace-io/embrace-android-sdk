@@ -3,6 +3,7 @@ package io.embrace.android.embracesdk.internal.otel.sdk
 import io.embrace.android.embracesdk.assertions.assertExpectedAttributes
 import io.embrace.android.embracesdk.fakes.FakeClock
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeLogRecordExporter
 import io.embrace.android.embracesdk.fakes.FakeOtelKotlinClock
 import io.embrace.android.embracesdk.fakes.FakeSpanExporter
@@ -246,6 +247,8 @@ internal class OpenTelemetrySdkTest(
             uuidSource = TestUuidSource(),
             errorHandler = FakeErrorHandler(),
             externalExportDispatcher = immediateExportDispatcher(),
+            telemetryService = FakeInternalTelemetryService(),
+            bypassLimits = { false },
         )
         spanExporter = FakeSpanExporter()
         logExporter = FakeLogRecordExporter()

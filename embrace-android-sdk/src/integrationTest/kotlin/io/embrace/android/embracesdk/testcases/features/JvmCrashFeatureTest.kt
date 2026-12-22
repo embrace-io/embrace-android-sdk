@@ -46,6 +46,7 @@ import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import io.opentelemetry.kotlin.semconv.LogAttributes
 import kotlinx.serialization.builtins.ListSerializer
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -123,7 +124,7 @@ internal class JvmCrashFeatureTest(
     }
 
     @Test
-    fun `a crash log keeps a long exception message and stacktrace whole`() {
+    fun `a crash log keeps a long exception message whole and cuts its stacktrace by frame at 32768 characters`() {
         val exception = RuntimeException("m".repeat(5000)).apply {
             stackTrace = Array(200) { StackTraceElement("c".repeat(200), "method", "File.kt", it) }
         }
@@ -137,8 +138,32 @@ internal class JvmCrashFeatureTest(
                 val attributes = checkNotNull(payloadStorageService.getPersistedCrashLog().getLastLog().attributes)
                 assertEquals("m".repeat(5000), attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_MESSAGE))
                 val stacktrace = checkNotNull(attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_STACKTRACE))
-                assertTrue(stacktrace.length > 32768)
-                assertEquals(200, Regex("File\\.kt:\\d+").findAll(stacktrace).count())
+                assertTrue(stacktrace.length <= 32768)
+                val frames = Regex("File\\.kt:\\d+").findAll(stacktrace).count()
+                assertTrue(frames in 1 until 200)
+                assertTrue(stacktrace.endsWith("File.kt:${frames - 1})\"]"))
+            }
+        )
+    }
+
+    @Test
+    fun `a crash log's stacktrace of non-ASCII frames is cut by frame and stays valid JSON`() {
+        val exception = RuntimeException("crash").apply {
+            stackTrace = Array(200) { StackTraceElement("é".repeat(200), "méthode", "Fichier.kt", it) }
+        }
+        testRule.runTest(
+            testCaseAction = {
+                recordSession {
+                    simulateJvmUncaughtException(exception)
+                }
+            },
+            assertAction = {
+                val attributes = checkNotNull(payloadStorageService.getPersistedCrashLog().getLastLog().attributes)
+                val stacktrace = checkNotNull(attributes.findAttributeValue(ExceptionAttributes.EXCEPTION_STACKTRACE))
+                assertTrue(stacktrace.length <= 32768)
+                val frames = JSONArray(stacktrace)
+                assertTrue(frames.length() in 1 until 200)
+                assertTrue((0 until frames.length()).all { frames.getString(it).contains("Fichier.kt:$it") })
             }
         )
     }

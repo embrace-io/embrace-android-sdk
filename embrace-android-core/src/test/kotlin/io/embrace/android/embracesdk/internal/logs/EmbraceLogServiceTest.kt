@@ -9,15 +9,15 @@ import io.embrace.android.embracesdk.fakes.FakeUserSessionPropertiesService
 import io.embrace.android.embracesdk.internal.arch.datasource.LogSeverity
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType.Log
 import io.embrace.android.embracesdk.internal.config.behavior.REDACTED_LABEL
+import io.embrace.android.embracesdk.internal.config.instrumented.OtelLimitsConfigImpl
 import io.embrace.android.embracesdk.internal.config.resolved.EmbraceConfig
 import io.embrace.android.embracesdk.internal.config.resolved.LogConfig
 import io.embrace.android.embracesdk.internal.config.resolved.SensitiveKeysConfig
-import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -55,6 +55,7 @@ internal class EmbraceLogServiceTest {
         logLimitingService = logLimitingService,
         telemetryService = fakeTelemetryService,
         errorHandler = errorHandler,
+        otelLimits = OtelLimitsConfigImpl,
     )
 
     @Test
@@ -70,6 +71,33 @@ internal class EmbraceLogServiceTest {
         val attributes = log.schemaType.attributes()
         assertEquals(REDACTED_LABEL, attributes["password"])
         assertEquals("success", attributes["status"])
+    }
+
+    @Test
+    fun `without an app ID a key is matched against sensitive keys uncut, as it is sent`() {
+        val longKey = "p".repeat(200)
+        fakeConfigService = FakeConfigService(
+            onlyUsingOtelExporters = true,
+            config = EmbraceConfig(sensitiveKeys = { SensitiveKeysConfig(denylist = { listOf("p".repeat(125) + "...") }) }),
+        )
+        logService = createEmbraceLogService()
+
+        logService.log("message", LogSeverity.Info, mapOf(longKey to "secret"), ::Log)
+
+        assertEquals("secret", destination.logEvents.single().schemaType.attributes()[longKey])
+    }
+
+    @Test
+    fun `an attribute that cannot be handled is dropped alone`() {
+        @Suppress("UNCHECKED_CAST")
+        val properties = linkedMapOf<String?, Any>(null to "broken", "status" to "success") as Map<String, Any>
+
+        logService.log("message", LogSeverity.Info, properties, ::Log)
+
+        val attributes = destination.logEvents.single().schemaType.attributes()
+        assertEquals("success", attributes["status"])
+        assertFalse(attributes.containsValue("broken"))
+        assertEquals(listOf("SafeDataCaptureFail"), errorHandler.sdkErrorMessages.map { it.msg })
     }
 
     @Test
@@ -216,27 +244,6 @@ internal class EmbraceLogServiceTest {
     }
 
     @Test
-    fun `log properties truncated properly`() {
-        logService.log(
-            message = "message",
-            severity = LogSeverity.Info,
-            attributes = tooBigProperties,
-            schemaProvider = ::Log,
-        )
-
-        // then the message is not ellipsized
-        val logProps = destination.logEvents.single().schemaType.attributes().filter { it.key.startsWith("test") }
-        assertEquals(truncatedProps, logProps)
-
-        // and the truncations are tracked
-        assertTrue(fakeTelemetryService.appliedLimits.contains("info_log" to AppliedLimitType.TruncateAttributes))
-        assertTrue(fakeTelemetryService.appliedLimits.contains("log_attribute_key" to AppliedLimitType.TruncateString))
-        assertTrue(
-            fakeTelemetryService.appliedLimits.contains("log_attribute_value" to AppliedLimitType.TruncateString),
-        )
-    }
-
-    @Test
     fun `a caller's exception stacktrace is not truncated`() {
         val stacktrace = "a".repeat(5000)
         logService.log(
@@ -251,36 +258,6 @@ internal class EmbraceLogServiceTest {
     }
 
     @Test
-    fun `non-string values keep their type unless their payload string is over the limit`() {
-        val bytes = byteArrayOf(1, 2)
-        val longList = List(300) { "abcde" }
-        logService.log(
-            message = "message",
-            severity = LogSeverity.Info,
-            attributes = mapOf(
-                "long" to 5L,
-                "bool" to true,
-                "list" to listOf("a", "b"),
-                "bytes" to bytes,
-                "longList" to longList,
-                "longArray" to longList.toTypedArray(),
-            ),
-            schemaProvider = ::Log,
-        )
-        val attributes = destination.logEvents.single().schemaType.attributes()
-        assertEquals(5L, attributes["long"])
-        assertEquals(true, attributes["bool"])
-        assertEquals(listOf("a", "b"), attributes["list"])
-        assertSame(bytes, attributes["bytes"])
-        assertEquals(longList.toString().take(1021) + "...", attributes["longList"])
-        assertEquals(longList.toString().take(1021) + "...", attributes["longArray"])
-        assertEquals(
-            2,
-            fakeTelemetryService.appliedLimits.count { it == "log_attribute_value" to AppliedLimitType.TruncateString },
-        )
-    }
-
-    @Test
     fun `unserializable log values turned into error string`() {
         logService.log(
             message = "message",
@@ -289,35 +266,6 @@ internal class EmbraceLogServiceTest {
             schemaProvider = ::Log,
         )
         assertEquals("not serializable", destination.logEvents.single().schemaType.attributes()["badvalue"])
-    }
-
-    @Test
-    fun `a value that fails to stringify keeps the other attributes`() {
-        logService.log(
-            message = "message",
-            severity = LogSeverity.Info,
-            attributes = mapOf("bad" to ThrowingToString(), "exception.stacktrace" to "trace", "status" to "ok"),
-            schemaProvider = ::Log,
-        )
-        val attributes = destination.logEvents.single().schemaType.attributes()
-        assertEquals("trace", attributes["exception.stacktrace"])
-        assertEquals("ok", attributes["status"])
-        assertTrue("bad" !in attributes)
-        assertEquals(SdkErrorType.SafeDataCaptureFail.toString(), errorHandler.sdkErrorMessages.single().msg)
-    }
-
-    @Test
-    fun `keys that collide after truncation keep the last value and are reported`() {
-        val prefix = "k".repeat(200)
-        logService.log(
-            message = "message",
-            severity = LogSeverity.Info,
-            attributes = mapOf("${prefix}1" to "first", "${prefix}2" to "second"),
-            schemaProvider = ::Log,
-        )
-        val attributes = destination.logEvents.single().schemaType.attributes()
-        assertEquals("second", attributes[prefix.take(125) + "..."])
-        assertTrue(fakeTelemetryService.appliedLimits.contains("log_attribute_key" to AppliedLimitType.Drop))
     }
 
     @Test
@@ -338,10 +286,6 @@ internal class EmbraceLogServiceTest {
 
     private class UnSerializableClass
 
-    private class ThrowingToString : java.io.Serializable {
-        override fun toString(): String = error("boom")
-    }
-
     companion object {
         private val twoHundredXs = "x".repeat(200)
         private val twoThousandXs = twoHundredXs.repeat(10)
@@ -349,14 +293,6 @@ internal class EmbraceLogServiceTest {
         val tooBigProperties = mutableMapOf<String, String>().apply {
             repeat(150) {
                 this["test$it$twoHundredXs"] = twoThousandXs
-            }
-        }
-
-        val truncatedProps = mutableMapOf<String, String>().apply {
-            val expectedValue = twoThousandXs.take(1021) + "..."
-            repeat(100) {
-                val key = "test$it$twoHundredXs".take(125) + "..."
-                this[key] = expectedValue
             }
         }
     }

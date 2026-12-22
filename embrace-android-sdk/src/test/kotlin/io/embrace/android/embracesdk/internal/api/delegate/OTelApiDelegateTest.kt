@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.api.delegate
 
 import io.embrace.android.embracesdk.fakes.FakeErrorHandler
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeOtelKotlinClock
 import io.embrace.android.embracesdk.fakes.FakeSpanService
 import io.embrace.android.embracesdk.fakes.OtelSdkMode
@@ -45,6 +46,8 @@ internal class OTelApiDelegateTest(
             uuidSource = TestUuidSource(),
             errorHandler = FakeErrorHandler(),
             externalExportDispatcher = ExternalExportDispatcher(FakeErrorHandler()),
+            telemetryService = FakeInternalTelemetryService(),
+            bypassLimits = { false },
         )
         otelSdkWrapper = OtelSdkWrapper(
             otelClock = FakeOtelKotlinClock(),

@@ -4,6 +4,9 @@ package io.embrace.android.embracesdk.internal.otel.logs
 
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.PrivateSpan
+import io.embrace.android.embracesdk.internal.logging.ErrorHandler
+import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.logging.guardSdkCode
 import io.embrace.android.embracesdk.internal.otel.export.InlineExporter
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.internal.utils.UuidSource
@@ -14,54 +17,125 @@ import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.logging.data.LogRecordData
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecord
+import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import io.opentelemetry.kotlin.semconv.LogAttributes
 
 /**
- * A [LogRecordProcessor] that adds the attributes Embrace requires on every log record, then exports it.
+ * A [LogRecordProcessor] that applies Embrace's attribute limits to every log record and adds the attributes Embrace
+ * requires, then exports it. Every live log passes here, whichever API wrote it, so this is the one place log
+ * attribute limits are enforced. A record from [sdkLoggerName] names the app's attributes through [appAttributeKeys];
+ * every attribute of a record from any other logger is the app's. A limit that fails is reported through
+ * [errorHandler] and drops what it could not limit, never the record.
  */
 internal class EmbraceLogRecordProcessor(
     private val uuidSource: UuidSource,
     private val metadataProvider: Provider<Map<String, String>>,
     private val logRecordExporter: InlineExporter<LogRecordData>,
+    private val limiter: LogAttributeLimiter,
+    private val appAttributeKeys: AppAttributeKeysHandoff,
+    private val sdkLoggerName: String,
+    private val bypassLimits: () -> Boolean,
+    private val errorHandler: ErrorHandler,
 ) : LogRecordProcessor {
 
     override suspend fun forceFlush(): OperationResultCode = logRecordExporter.forceFlush()
 
     override fun onEmit(log: ReadWriteLogRecord, context: Context) {
+        var applyLimits = true
+        guardLimit { applyLimits = !bypassLimits() }
+        // read once: an implementation may copy the attributes on every read
         val attributes = log.attributes
+        // the SDK's own logger always hands over the app's keys, so a record without them is from a logger of the
+        // app's that shares the SDK's name
+        val handedOverKeys = if (log.instrumentationScopeInfo.name == sdkLoggerName) appAttributeKeys.take() else null
+        val removed = HashSet<String>()
+        val written = HashMap<String, Any>()
+        if (applyLimits) {
+            val appKeys = handedOverKeys ?: attributes.keys
+            // where the app's attributes cannot be held to their limits, none of them is sent
+            guardLimit(
+                onFailure = {
+                    removed.addAll(appKeys)
+                    removed.addAll(written.keys)
+                    written.clear()
+                },
+            ) {
+                limiter.limitAppAttributes(log, attributes, appKeys, removed, written)
+            }
+            guardLimit(
+                onFailure = {
+                    removed.add(ExceptionAttributes.EXCEPTION_STACKTRACE)
+                    written.remove(ExceptionAttributes.EXCEPTION_STACKTRACE)
+                },
+            ) {
+                limiter.limitStacktrace(attributes, removed, written)
+            }
+        }
+        val limited = removed.isNotEmpty() || written.isNotEmpty()
+        addMetadata(log, attributes, removed, written)
 
-        if (!attributes.containsKey(LogAttributes.LOG_RECORD_UID)) {
-            log.setStringAttribute(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
+        // exported on the calling thread: a crash log has to reach the sink before crash teardown
+        // persists the payload and the process dies. See [InlineExporter].
+        val exported = if (limited) LimitedLogRecordData(log.toLogRecordData(), removed, written) else log
+        logRecordExporter.exportInline(listOf(exported))
+    }
+
+    /**
+     * Adds the attributes Embrace requires on every log record, recording each in [written].
+     */
+    private fun addMetadata(
+        log: ReadWriteLogRecord,
+        attributes: Map<String, Any>,
+        removed: Set<String>,
+        written: MutableMap<String, Any>,
+    ) {
+        // an attribute a limit removed is not sent, so it does not stand in for the SDK's own
+        val has = { key: String -> attributes.containsKey(key) && key !in removed }
+        val add = { key: String, value: String ->
+            log.setStringAttribute(key, value)
+            written[key] = value
         }
 
-        if (!attributes.ignoreCurrentProcessMetadata()) {
+        if (!has(LogAttributes.LOG_RECORD_UID)) {
+            add(LogAttributes.LOG_RECORD_UID, uuidSource.createUuid())
+        }
+
+        if (!attributes.ignoreCurrentProcessMetadata(removed)) {
             // the experiment records attribute is reserved for the SDK, so any value found here should be erased.
-            if (attributes.containsKey(EmbCommonAttributes.EMB_EXPERIMENTS)) {
+            if (has(EmbCommonAttributes.EMB_EXPERIMENTS)) {
                 log.setStringAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, "")
+                written[EmbCommonAttributes.EMB_EXPERIMENTS] = ""
             }
 
             metadataProvider().forEach { (key, value) ->
                 when {
                     // the reserved experiments value always wins, but only non-private logs carry it
-                    key == EmbCommonAttributes.EMB_EXPERIMENTS -> {
-                        if (!attributes.isPrivate()) {
-                            log.setStringAttribute(key, value)
-                        }
-                    }
+                    key == EmbCommonAttributes.EMB_EXPERIMENTS && attributes.isPrivate(removed) -> Unit
+                    key == EmbCommonAttributes.EMB_EXPERIMENTS -> add(key, value)
                     // never override what the instrumentation has already set. Telemetry that knows which
                     // session it belongs to - such as an app exit reported by a later process - sets the
                     // session attributes itself, and leaves them blank if the session it describes is unknown.
-                    !attributes.containsKey(key) -> log.setStringAttribute(key, value)
+                    !has(key) -> add(key, value)
                 }
             }
         }
-
-        // exported on the calling thread: a crash log has to reach the sink before crash teardown
-        // persists the payload and the process dies. See [InlineExporter].
-        logRecordExporter.exportInline(listOf(log))
     }
 
     override suspend fun shutdown(): OperationResultCode = OperationResultCode.Success
+
+    /**
+     * Runs one limit, so a failure in it never loses the record: it is reported, and [onFailure] drops what could not
+     * be limited.
+     */
+    private inline fun guardLimit(onFailure: () -> Unit = {}, action: () -> Unit) {
+        val succeeded = errorHandler.guardSdkCode(SdkErrorType.SafeDataCaptureFail, false) {
+            action()
+            true
+        }
+        if (!succeeded) {
+            onFailure()
+        }
+    }
 
     /**
      * Whether the record describes a process that has already died, in which case none of the current
@@ -69,9 +143,10 @@ internal class EmbraceLogRecordProcessor(
      * the session that crashed - its session IDs, app state and session properties - so enriching it would
      * describe the wrong session entirely.
      */
-    private fun Map<String, Any>.ignoreCurrentProcessMetadata(): Boolean =
-        get(EmbType.System.NativeCrash.key) == EmbType.System.NativeCrash.value
+    private fun Map<String, Any>.ignoreCurrentProcessMetadata(removed: Set<String>): Boolean =
+        EmbType.System.NativeCrash.key !in removed && get(EmbType.System.NativeCrash.key) == EmbType.System.NativeCrash.value
 
-    private fun Map<String, Any>.isPrivate(): Boolean =
-        get(PrivateSpan.key) == PrivateSpan.value
+    // a value a limit removed is not sent, so it does not mark the log as one
+    private fun Map<String, Any>.isPrivate(removed: Set<String>): Boolean =
+        PrivateSpan.key !in removed && get(PrivateSpan.key) == PrivateSpan.value
 }

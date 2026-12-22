@@ -15,6 +15,7 @@ class FakeCurrentSessionPartSpan(
     val attributes = mutableMapOf<String, String>()
     val stoppedSpans = mutableSetOf<String>()
     var initializedCallCount: Int = 0
+    var discardCount: Int = 0
     var sessionPartSpan: FakeEmbraceSdkSpan? = null
 
     /** Invoked with the stopped session span whenever [endSession] ends one, as the OTel export does. */
@@ -62,6 +63,11 @@ class FakeCurrentSessionPartSpan(
         sessionIteration.incrementAndGet()
         sessionPartSpan = if (appTerminationCause == null) newSessionPartSpan(clock.now()) else null
         return payload
+    }
+
+    override fun discardSession() {
+        discardCount++
+        sessionPartSpan = null
     }
 
     override fun canStartNewSpan(internal: Boolean, type: EmbType): Boolean {

@@ -821,6 +821,7 @@ internal fun createRealSdkInstance(
                 sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.PersistenceWorker),
                 sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
                 sessionPartReader = sessionPartReader,
+                eventBus = eventBus,
                 onUserSessionEnded = { userSessionId ->
                     if (networkSpanParentService.isInitialized()) {
                         errorHandler.guardSdkCode(SdkErrorType.UserSessionCallbackFail) {

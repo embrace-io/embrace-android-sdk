@@ -20,6 +20,7 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_SESSION_PART_ID
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_STATE
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_USER_SESSION_ID
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_USER_SESSION_NUMBER
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_USER_SESSION_PART_INDEX
@@ -59,6 +60,7 @@ internal class UserSessionLifecycleTest(
 ) {
 
     private val backgroundActivityEnabledConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(100f))
+    private val backgroundActivityDisabledConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(0f))
 
     @Rule
     @JvmField
@@ -136,6 +138,62 @@ internal class UserSessionLifecycleTest(
                 val perfSpanNames = fgSession.findSpansOfType(EmbType.Performance.Default).map { it.name }
                 assertTrue(perfSpanNames.contains("emb-app-startup-warm"))
                 assertFalse(perfSpanNames.contains("emb-app-startup-cold"))
+            }
+        )
+    }
+
+    @Test
+    fun `foregrounding after the background-startup window with background activity disabled starts a regular part`() {
+        var launchTimeMs = 0L
+
+        testRule.runTest(
+            persistedRemoteConfig = backgroundActivityDisabledConfig,
+            testCaseAction = {
+                clock.tick(6_000L)
+                unblockTimerThread()
+                launchTimeMs = clock.now()
+                recordSession()
+            },
+            assertAction = {
+                val fgSession = getSingleSessionEnvelope()
+                val fgSessionPartSpan = fgSession.findSessionPartSpan()
+                assertEquals("foreground", fgSessionPartSpan.attributes?.findAttributeValue(EMB_STATE))
+                assertFalse(fgSession.isBackgroundOnlyPart())
+                // the part starts when the launch's first activity is created, just before the foreground
+                assertEquals(launchTimeMs, fgSessionPartSpan.startTimeNanos?.nanosToMillis())
+                assertTrue(fgSession.findSpansOfType(EmbType.Performance.Default).any { it.name == "emb-app-startup-warm" })
+            }
+        )
+    }
+
+    @Test
+    fun `foregrounding after the background-startup window with a restored user session and capture off starts a regular part`() {
+        var launchTimeMs = 0L
+
+        testRule.runTest(
+            persistedRemoteConfig = backgroundActivityDisabledConfig,
+            setupAction = {
+                persistUserSession(
+                    userSessionId = "aabbccdd11223344aabbccdd11223344",
+                    startMs = DEFAULT_SDK_START_TIME_MS - 1_000L,
+                    lastActivityMs = DEFAULT_SDK_START_TIME_MS - 100L,
+                )
+            },
+            testCaseAction = {
+                clock.tick(6_000L)
+                unblockTimerThread()
+                embrace.recordSpan("after-window-span") {
+                    clock.tick(100)
+                }
+                launchTimeMs = clock.now()
+                recordSession()
+            },
+            assertAction = {
+                val fgSession = getSingleSessionEnvelope()
+                val fgSessionPartSpan = fgSession.findSessionPartSpan()
+                // the part starts when the launch's first activity is created, just before the foreground
+                assertEquals(launchTimeMs, fgSessionPartSpan.startTimeNanos?.nanosToMillis())
+                assertFalse(checkNotNull(fgSession.data.spans).any { it.name == "after-window-span" })
             }
         )
     }

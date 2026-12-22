@@ -38,6 +38,25 @@ internal class SpanLimitsTest {
     }
 
     @Test
+    fun `limits keep their documented numbers`() {
+        with(SpanLimits.Internal) {
+            assertEquals(
+                listOf(2000, 2000, 100, 300, 1000, 2000),
+                listOf(maxNameLength, maxEventCount, maxLinkCount, maxAttributeCount, maxAttributeKeyLength, maxAttributeValueLength),
+            )
+        }
+        with(SpanLimits.Custom) {
+            assertEquals(
+                listOf(128, 10, 10, 100, 128, 1024),
+                listOf(maxNameLength, maxEventCount, maxLinkCount, maxAttributeCount, maxAttributeKeyLength, maxAttributeValueLength),
+            )
+        }
+        assertEquals(10, config.getMaxEventAttributeCount())
+        assertEquals(20, config.getMaxSystemEventAttributeCount())
+        assertEquals("exception", config.getExceptionEventName())
+    }
+
+    @Test
     fun `internal telemetry is allowed more than custom telemetry`() {
         assertTrue(SpanLimits.Internal.maxNameLength > SpanLimits.Custom.maxNameLength)
         assertTrue(SpanLimits.Internal.maxEventCount > SpanLimits.Custom.maxEventCount)

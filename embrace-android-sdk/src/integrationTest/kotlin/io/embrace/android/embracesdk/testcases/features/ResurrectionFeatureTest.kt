@@ -381,7 +381,6 @@ internal class ResurrectionFeatureTest(
                 val expectedTimestampMs = checkNotNull(lastSessionEndTimeMs)
                 // each background caches a new envelope before deleting the one it replaces, so wait for the last one alone
                 waitUntilConditionMet(
-                    waitTimeMs = 10_000,
                     dataProvider = { cacheStorageService.getCachedCrashEnvelope() },
                     condition = { it.singleOrNull()?.timestamp == expectedTimestampMs },
                     errorMessageSupplier = {

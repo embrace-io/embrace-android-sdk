@@ -62,6 +62,9 @@ class FakeEmbraceSdkSpan(
     override val parent: EmbraceSpan?
         get() = parentContext.getEmbraceSpan()
 
+    override val rootAutoTerminationMode: AutoTerminationMode
+        get() = parentContext.getEmbraceSpan()?.rootAutoTerminationMode ?: autoTerminationMode
+
     override val spanContext: io.embrace.android.embracesdk.context.SpanContext
         get() = sdkSpan?.spanContext?.toEmbraceSpanContext() ?: invalidEmbraceSpanContext
 

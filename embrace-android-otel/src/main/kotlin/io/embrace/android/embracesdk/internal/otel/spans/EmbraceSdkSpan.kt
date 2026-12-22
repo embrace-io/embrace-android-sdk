@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.internal.arch.schema.LinkType
 import io.embrace.android.embracesdk.internal.payload.Link
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.payload.SpanEvent
+import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.ContextKey
@@ -136,6 +137,13 @@ interface EmbraceSdkSpan : EmbraceSpan {
      * Retrieves the span links
      */
     fun links(): List<Link>
+
+    /**
+     * The [autoTerminationMode] of the root of this span's trace, recorded when the span is created: a span with no Embrace
+     * parent records its own mode and any other span copies its parent's [rootAutoTerminationMode], so it holds whatever
+     * state the ancestors are in later.
+     */
+    val rootAutoTerminationMode: AutoTerminationMode
 }
 
 private val embraceSpanContextKey: ContextKey<EmbraceSdkSpan> = ContextKey.create("embrace-span-key")

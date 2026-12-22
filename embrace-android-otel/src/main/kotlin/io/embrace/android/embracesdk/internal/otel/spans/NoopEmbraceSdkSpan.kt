@@ -20,6 +20,7 @@ object NoopEmbraceSdkSpan : EmbraceSdkSpan {
     override val isRecording: Boolean = false
     override val parent: EmbraceSpan? = null
     override val autoTerminationMode: AutoTerminationMode = AutoTerminationMode.None
+    override val rootAutoTerminationMode: AutoTerminationMode = AutoTerminationMode.None
 
     override fun start(startTimeMs: Long?): Boolean = false
 

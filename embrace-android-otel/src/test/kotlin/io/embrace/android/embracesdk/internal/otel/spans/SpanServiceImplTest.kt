@@ -35,6 +35,7 @@ import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.otel.config.OtelSdkConfig
 import io.embrace.android.embracesdk.internal.otel.export.immediateExportDispatcher
+import io.embrace.android.embracesdk.internal.otel.impl.EmbTracerProvider
 import io.embrace.android.embracesdk.internal.otel.logs.LogSinkImpl
 import io.embrace.android.embracesdk.internal.otel.payload.toEmbracePayload
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
@@ -44,6 +45,8 @@ import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.ErrorCode
+import io.opentelemetry.kotlin.OpenTelemetry
+import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.tracing.SpanContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,6 +67,7 @@ internal class SpanServiceImplTest(
     private lateinit var spanRepository: SpanRepository
     private lateinit var dataValidator: DataValidator
     private lateinit var spansService: SpanServiceImpl
+    private lateinit var openTelemetry: OpenTelemetry
     private val clock = FakeClock()
     private val otelClock = FakeOtelKotlinClock(clock)
     private var spanCreationAllowed: Boolean = true
@@ -307,12 +311,98 @@ internal class SpanServiceImplTest(
     }
 
     @Test
-    fun `child created via span context is auto-terminated with its parent`() {
-        val parentSpan = spansService.startSpan(name = "parent", autoTerminationMode = AutoTerminationMode.OnBackground)
-        val childSpan = spansService.startSpan(name = "child", parent = parentSpan.spanContext)
+    fun `a trace set to end on background ends whatever state its ancestors are in`() {
+        val root = spansService.startSpan(name = "root", autoTerminationMode = AutoTerminationMode.OnBackground)
+        val endedChild = spansService.startSpan(name = "ended-child", parent = root, autoTerminationMode = AutoTerminationMode.None)
+        val contextChild = spansService.startSpan(
+            name = "context-child",
+            parent = root.spanContext,
+            autoTerminationMode = AutoTerminationMode.None,
+        )
+        val orphanedGrandchild = spansService.startSpan(
+            name = "orphaned-grandchild",
+            parent = endedChild,
+            autoTerminationMode = AutoTerminationMode.None,
+        )
+        endedChild.end()
+        root.end()
+        spanRepository.clearCompletedEmbraceSpans()
+        val lateChild = spansService.startSpan(name = "late-child", parent = root, autoTerminationMode = AutoTerminationMode.None)
+        val lateGrandchild = spansService.startSpan(
+            name = "late-grandchild",
+            parent = endedChild,
+            autoTerminationMode = AutoTerminationMode.Timeout(60_000L),
+        )
+
+        clock.tick(100L)
         spanRepository.autoTerminateEmbraceSpans(clock.now())
-        assertFalse(parentSpan.isRecording)
-        assertFalse(childSpan.isRecording)
+
+        val autoTerminated = listOf(contextChild, orphanedGrandchild, lateChild, lateGrandchild)
+        autoTerminated.forEach { assertFalse(it.isRecording) }
+        val endTimes = spanRepository.completedOtelSpans()
+            .filter { span -> autoTerminated.any { it.spanId == span.spanId } }
+            .map { it.endTimeNanos }
+        assertEquals(List(autoTerminated.size) { clock.now().millisToNanos() }, endTimes)
+    }
+
+    @Test
+    fun `only the root of a trace decides whether its spans end on background`() {
+        val noneRoot = spansService.startSpan(name = "none-root", autoTerminationMode = AutoTerminationMode.None)
+        val timeoutRoot = spansService.startSpan(name = "timeout-root", autoTerminationMode = AutoTerminationMode.Timeout(60_000L))
+        val childOfNone = spansService.startSpan(
+            name = "child-of-none",
+            parent = noneRoot,
+            autoTerminationMode = AutoTerminationMode.OnBackground,
+        )
+        val childOfTimeout = spansService.startSpan(
+            name = "child-of-timeout",
+            parent = timeoutRoot,
+            autoTerminationMode = AutoTerminationMode.OnBackground,
+        )
+        val remotelyParented = spansService.startSpan(
+            name = "remotely-parented",
+            parent = remoteParent(),
+            autoTerminationMode = AutoTerminationMode.OnBackground,
+        )
+        val childOfRemotelyParented = spansService.startSpan(
+            name = "child-of-remotely-parented",
+            parent = remotelyParented,
+            autoTerminationMode = AutoTerminationMode.None,
+        )
+
+        val endedRoot = spansService.startSpan(name = "ended-root", autoTerminationMode = AutoTerminationMode.OnBackground)
+        endedRoot.end()
+        spanRepository.clearCompletedEmbraceSpans()
+        val childOfClearedContext = spansService.startSpan(
+            name = "child-of-cleared-context",
+            parent = endedRoot.spanContext,
+            autoTerminationMode = AutoTerminationMode.None,
+        )
+        val onBackgroundRoot = spansService.startSpan(
+            name = "on-background-root",
+            autoTerminationMode = AutoTerminationMode.OnBackground,
+        )
+        val otelApiChild = EmbTracerProvider(openTelemetry, { spansService }, otelClock, FakeErrorHandler())
+            .getTracer("external")
+            .startSpan(
+                name = "otel-api-child",
+                parentContext = io.opentelemetry.kotlin.tracing.Span.storeInContext(
+                    Context.root(),
+                    io.opentelemetry.kotlin.tracing.Span.nonRecording(onBackgroundRoot.spanContext.toOtelSpanContext()),
+                ),
+            )
+
+        spanRepository.autoTerminateEmbraceSpans(clock.now())
+
+        mapOf(
+            "none-root" to noneRoot,
+            "timeout-root" to timeoutRoot,
+            "child-of-none" to childOfNone,
+            "child-of-timeout" to childOfTimeout,
+            "child-of-cleared-context" to childOfClearedContext,
+        ).forEach { (name, span) -> assertTrue("$name stopped recording", span.isRecording) }
+        assertTrue(otelApiChild.isRecording())
+        listOf(remotelyParented, childOfRemotelyParented, onBackgroundRoot).forEach { assertFalse(it.isRecording) }
     }
 
     @Test
@@ -895,7 +985,7 @@ internal class SpanServiceImplTest(
             embraceSpanFactory = embraceSpanFactory,
             tracer = otelSdkWrapper.sdkTracer,
             openTelemetry = otelSdkWrapper.openTelemetryKotlin,
-        )
+        ).also { openTelemetry = otelSdkWrapper.openTelemetryKotlin }
     }
 
     private fun remoteParent() = SpanContext.create(REMOTE_TRACE_ID, REMOTE_SPAN_ID) {

@@ -59,7 +59,9 @@ public interface EmbraceSpan : SpanDsl, SpanContext {
     public val parent: EmbraceSpan?
 
     /**
-     * The auto termination mode for this span
+     * The auto termination mode this span was created with. [AutoTerminationMode.OnBackground] has no effect on a child
+     * span: whether a child ends when the app goes to the background depends only on its trace's root, as
+     * [AutoTerminationMode.OnBackground] describes. [AutoTerminationMode.Timeout] applies to any span.
      */
     public val autoTerminationMode: AutoTerminationMode
 

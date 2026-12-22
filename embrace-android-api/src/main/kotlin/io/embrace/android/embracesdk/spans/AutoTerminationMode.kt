@@ -11,7 +11,13 @@ public sealed class AutoTerminationMode {
     public object None : AutoTerminationMode()
 
     /**
-     * The span will terminate when the app goes to the background
+     * The span will terminate when the app goes to the background, along with every span started under it. Only the
+     * mode of a trace's root span counts: a span whose parent is another Embrace span terminates on background only when
+     * its root is set to [OnBackground], whatever its own mode, so setting [OnBackground] on a child span has no effect.
+     * A span is a root when it has no parent, or when its parent does not resolve to an Embrace span: a remote parent,
+     * or the span context of a span that ended in an earlier session part. Pass the parent span itself to keep a child
+     * started later under its root. A span started through the SDK's OpenTelemetry API is a root with no auto
+     * termination mode, so neither it nor any span started under it terminates on background.
      */
     public object OnBackground : AutoTerminationMode()
 
@@ -46,7 +52,7 @@ public sealed class AutoTerminationMode {
         public val NONE: AutoTerminationMode get() = None
 
         /**
-         * The span will terminate when the app goes to the background
+         * The span will terminate when the app goes to the background, as [OnBackground] describes
          */
         @Deprecated("Use AutoTerminationMode.OnBackground", ReplaceWith("AutoTerminationMode.OnBackground"))
         @JvmStatic

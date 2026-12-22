@@ -140,11 +140,14 @@ class SpanRepository(
     }
 
     /**
-     * Automatically terminates root spans
+     * Ends every active span whose trace's root is set to end when the app goes to the background, all at [now]. Only the
+     * root's mode counts, and each span recorded it when it was created, so ancestors that have since ended or stopped
+     * being tracked do not matter.
      */
     fun autoTerminateEmbraceSpans(now: Long) {
-        val roots = buildSpanTree()
-        terminateSpansIfRequired(now, roots.filter { it.span.autoTerminationMode == AutoTerminationMode.OnBackground })
+        getActiveEmbraceSpans().filter { it.rootAutoTerminationMode == AutoTerminationMode.OnBackground }.forEach { span ->
+            errorHandler.guardSdkCode(SdkErrorType.SpanStopFail) { span.end(endTimeMs = now) }
+        }
     }
 
     /**
@@ -236,44 +239,4 @@ class SpanRepository(
             return flushed
         }
     }
-
-    /**
-     * Terminates any spans & their descendants that are set to auto terminate on the process entering the background.
-     *
-     * The root span and their descendants are terminated via depth-first traversal. The end time is guaranteed
-     * to be the same for any auto-terminated spans.
-     */
-    private fun terminateSpansIfRequired(endTimeMs: Long, nodes: List<SpanNode>) {
-        nodes.forEach { node ->
-            if (node.span.isRecording) {
-                errorHandler.guardSdkCode(SdkErrorType.SpanStopFail) { node.span.end(endTimeMs = endTimeMs) }
-            }
-            terminateSpansIfRequired(endTimeMs, node.children)
-        }
-    }
-
-    private fun buildSpanTree(): List<SpanNode> {
-        // first, create nodes individually by getting all active spans, then adding them to all completed spans
-        val allSpans = spans.values
-        val nodes = allSpans.map { SpanNode(it, mutableListOf()) }.associateBy(SpanNode::span)
-        val roots = mutableListOf<SpanNode>()
-
-        // then build relationships between nodes
-        allSpans.forEach { span ->
-            nodes[span]?.let { node ->
-                if (span.parent != null) {
-                    nodes[span.parent]?.children?.add(node)
-                } else {
-                    roots.add(node)
-                }
-            }
-        }
-        // finally, return a list of root nodes
-        return roots.toList()
-    }
-
-    private data class SpanNode(
-        val span: EmbraceSpan,
-        val children: MutableList<SpanNode>,
-    )
 }

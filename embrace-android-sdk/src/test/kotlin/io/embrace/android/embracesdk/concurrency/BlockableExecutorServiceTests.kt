@@ -142,6 +142,21 @@ internal class BlockableExecutorServiceTests {
         assertTrue(executorService.isTerminated)
     }
 
+    @Test
+    fun `a task submitted during a batch is not run in it when a running task takes others itself`() {
+        val ran = mutableListOf<String>()
+        executorService.execute {
+            ran.add("first")
+            executorService.runNext()
+            executorService.execute { ran.add("submitted during the batch") }
+        }
+        executorService.execute { ran.add("second") }
+        executorService.runCurrentlyBlocked()
+
+        assertEquals(listOf("first", "second"), ran)
+        assertEquals(1, executorService.tasksBlockedCount())
+    }
+
     /**
      * The race is a few instructions wide, so this catches a task left queued only some of the time.
      */

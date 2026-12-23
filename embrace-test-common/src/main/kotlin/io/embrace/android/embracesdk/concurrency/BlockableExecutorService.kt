@@ -40,16 +40,10 @@ class BlockableExecutorService(blockingMode: Boolean = false) : AbstractExecutor
      */
     fun runCurrentlyBlocked() {
         rejectIfShutdown()
-        var taskCount = tasks.size
-        if (taskCount > 0) {
-            var task = tasks.poll()
-
-            while (task != null && taskCount > 0) {
+        // the tasks queued now, in order: one a running task takes itself is skipped, and one submitted meanwhile waits
+        tasks.toList().forEach { task ->
+            if (tasks.remove(task)) {
                 task.run()
-                taskCount--
-                if (taskCount > 0) {
-                    task = tasks.poll()
-                }
             }
         }
     }

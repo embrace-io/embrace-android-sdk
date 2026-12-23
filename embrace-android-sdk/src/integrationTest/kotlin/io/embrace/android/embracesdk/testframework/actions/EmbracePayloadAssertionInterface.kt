@@ -146,6 +146,32 @@ internal class EmbracePayloadAssertionInterface(
     }
 
     /**
+     * Returns the delivered foreground session envelopes once they contain a part with each of [sessionPartIds],
+     * whatever else has been delivered, such as a part the previous process left stored when it died.
+     */
+    internal fun getSessionEnvelopesWithParts(sessionPartIds: List<String>): List<Envelope<SessionPartPayload>> {
+        val supplier = {
+            checkNotNull(deliveryDecoder).getSessionEnvelopes().filter { it.findAppState() == ProcessState.Foreground }
+        }
+        try {
+            return returnIfConditionMet(
+                waitTimeMs = WAIT_TIME_MS,
+                desiredValueSupplier = supplier,
+                dataProvider = supplier,
+                condition = { envelopes -> sessionPartIds.all { id -> envelopes.any { it.getSessionPartId() == id } } },
+            )
+        } catch (exc: TimeoutException) {
+            val received = checkNotNull(deliveryDecoder).getSessionEnvelopes().map {
+                "${it.getSessionPartId()} (${it.findAppState()})"
+            }
+            throw IllegalStateException(
+                "Expected foreground parts $sessionPartIds. All received envelopes: $received.\n${deliveryTracer.generateReport()}",
+                exc,
+            )
+        }
+    }
+
+    /**
      * Asserts a single session was completed by the SDK.
      */
     internal fun getSingleSessionEnvelope(

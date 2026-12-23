@@ -156,7 +156,6 @@ internal class EmbracePayloadAssertionInterface(
         try {
             return returnIfConditionMet(
                 waitTimeMs = WAIT_TIME_MS,
-                checkIntervalMs = 1,
                 desiredValueSupplier = supplier,
                 dataProvider = supplier,
                 condition = { envelopes -> sessionPartIds.all { id -> envelopes.any { it.getSessionPartId() == id } } },

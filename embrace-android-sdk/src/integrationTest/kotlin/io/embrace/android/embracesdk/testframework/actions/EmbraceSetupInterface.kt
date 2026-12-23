@@ -101,6 +101,9 @@ import kotlin.time.Duration.Companion.seconds
  * [simulatedSdkInt] makes every SDK and instrumentation API-level check take the branches it would
  * on that API level, so a test can cover an older platform on Robolectric's default SDK rather than
  * paying for an extra sandbox.
+ *
+ * Each launch is of an install that has launched before, with its ordinals on disk, unless [firstInstall] is set: a first
+ * install migrates its prefs on a thread of its own, whose writes reach the faked workers from outside the test's thread.
  */
 internal class EmbraceSetupInterface(
     private val workersToFake: List<Worker.Background> = emptyList(),
@@ -111,6 +114,7 @@ internal class EmbraceSetupInterface(
     private val uuidSource: UuidSource = TestUuidSource(Random.nextInt()),
     simulatedSdkInt: Int? = null,
     private val payloadStorageLimit: Int = PayloadStorageServiceImpl.DEFAULT_STORAGE_LIMIT,
+    val firstInstall: Boolean = false,
 ) {
     private val previousProcessIdentifier: String = uuidSource.createUuid()
 

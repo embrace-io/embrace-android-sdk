@@ -438,8 +438,7 @@ internal class DeadSessionPartParityTest(
 
     /**
      * Waits until the user session the SDK started in the background is written, with the background-only value it is
-     * persisted with until classified. A first launch holds state writes until its install state migration finishes,
-     * at a time the test doesn't control, and the write is delayed if the store has already written once.
+     * persisted with until classified. The write is delayed if the store has already written once.
      */
     private fun EmbraceActionInterface.awaitPersistedUserSession() {
         clock.tick(FilePersistedSdkStateStore.WRITE_DELAY_MS)

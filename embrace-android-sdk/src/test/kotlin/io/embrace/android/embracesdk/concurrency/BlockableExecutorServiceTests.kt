@@ -6,7 +6,10 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 internal class BlockableExecutorServiceTests {
 
@@ -137,5 +140,30 @@ internal class BlockableExecutorServiceTests {
         assertEquals(0, tasksExecuted)
         assertTrue(executorService.isShutdown)
         assertTrue(executorService.isTerminated)
+    }
+
+    /**
+     * The race is a few instructions wide, so this catches a task left queued only some of the time.
+     */
+    @Test
+    fun `a task submitted as blocking mode is switched off runs exactly once`() {
+        repeat(2_000) {
+            val executor = BlockableExecutorService(blockingMode = true)
+            val runs = AtomicInteger()
+            val start = CyclicBarrier(2)
+            val unblocker = thread {
+                start.await()
+                executor.blockingMode = false
+            }
+            val submitter = thread {
+                start.await()
+                executor.execute { runs.incrementAndGet() }
+            }
+            unblocker.join(5_000)
+            submitter.join(5_000)
+
+            assertEquals(1, runs.get())
+            assertEquals(0, executor.tasksBlockedCount())
+        }
     }
 }

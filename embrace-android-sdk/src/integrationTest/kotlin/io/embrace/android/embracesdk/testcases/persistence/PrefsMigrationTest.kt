@@ -13,6 +13,7 @@ import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.testframework.InMemorySharedPreferences
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
+import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -39,7 +40,9 @@ internal class PrefsMigrationTest(
 
     @Rule
     @JvmField
-    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode)
+    val testRule: SdkIntegrationTestRule = SdkIntegrationTestRule(otelSdkMode) {
+        EmbraceSetupInterface(firstInstall = true)
+    }
 
     @Test
     fun `a 9x install keeps its prefs state`() {

@@ -83,7 +83,8 @@ fun createSessionPartTracker(
 fun createSessionIdsProvider(
     sessionOrchestratorProvider: () -> SessionOrchestrator?,
     sessionPartTracker: SessionPartTracker,
-): SessionIdsProvider = SessionIdsProviderImpl(sessionOrchestratorProvider, sessionPartTracker)
+    backgroundActivityCaptureEnabled: Boolean,
+): SessionIdsProvider = SessionIdsProviderImpl(sessionOrchestratorProvider, sessionPartTracker, backgroundActivityCaptureEnabled)
 
 fun createUserSessionPropertiesService(
     stateStore: Lazy<PersistedSdkStateStore>,

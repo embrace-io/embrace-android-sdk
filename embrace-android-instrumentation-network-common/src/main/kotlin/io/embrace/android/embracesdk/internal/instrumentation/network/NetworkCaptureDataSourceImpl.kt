@@ -85,6 +85,9 @@ class NetworkCaptureDataSourceImpl internal constructor(
                     )
                 ruleStore.decrement(rule.id, rule.maxCount)
 
+                // both ids from one snapshot, which has no user session id outside a session part with background capture off. With no
+                // part, the payload leaves the session part id out rather than sending an empty one
+                val sessionIds = args.activeSessionIds()
                 val capturedNetworkCall = NetworkCapturedCall(
                     duration = duration,
                     endTime = endTime,
@@ -100,8 +103,8 @@ class NetworkCaptureDataSourceImpl internal constructor(
                     responseHeaders = requestBody.responseHeaders,
                     responseSize = requestBody.responseBodySize,
                     responseStatus = statusCode,
-                    userSessionId = args.userSessionId(),
-                    sessionPartId = args.sessionPartId(),
+                    userSessionId = sessionIds.userSessionId,
+                    sessionPartId = sessionIds.sessionPartId.ifEmpty { null },
                     startTime = startTime,
                     url = url,
                     errorMessage = errorMessage,

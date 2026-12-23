@@ -95,7 +95,7 @@ internal class NativeCrashHandlerInstallerImpl(
 
     private fun sanitizeId(sid: String?) =
         if (sid.isNullOrBlank()) {
-            "null"
+            MISSING_ID
         } else {
             sid
         }
@@ -154,5 +154,12 @@ internal class NativeCrashHandlerInstallerImpl(
             sessionPartId = sanitizedSessionPartId,
         )
         return File(outputDir.value, metadata.filename).absolutePath
+    }
+
+    internal companion object {
+        /**
+         * Written in place of a missing session ID in the IDs handed to the native layer and in the crash report's file name.
+         */
+        const val MISSING_ID: String = "null"
     }
 }

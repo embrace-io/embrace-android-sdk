@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrches
 internal class SessionIdsProviderImpl(
     private val sessionOrchestratorProvider: () -> SessionOrchestrator?,
     private val sessionPartTracker: SessionPartTracker,
+    private val backgroundActivityCaptureEnabled: Boolean,
 ) : SessionIdsProvider {
 
     /**
@@ -23,7 +24,12 @@ internal class SessionIdsProviderImpl(
 
     override fun getActiveSessionIds(): SessionIdsSnapshot {
         val activePart = sessionPartTracker.getActiveSessionPart() ?: return SessionIdsSnapshot(
-            userSessionId = sessionOrchestratorProvider()?.currentUserSession()?.userSessionId.orEmpty(),
+            // with background capture off, telemetry outside a session part belongs to no user session either
+            userSessionId = if (backgroundActivityCaptureEnabled) {
+                sessionOrchestratorProvider()?.currentUserSession()?.userSessionId.orEmpty()
+            } else {
+                ""
+            },
             sessionPartId = "",
         )
 

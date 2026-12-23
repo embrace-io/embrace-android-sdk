@@ -158,7 +158,9 @@ interface InstrumentationArgs {
 
     /**
      * Returns the congruent user session and session part ID pair to be put onto telemetry. The snapshot will be appropriate to use
-     * even if there isn't an active user session or session part, as those field will be populated with empty strings.
+     * even if there isn't an active user session or session part, as those field will be populated with empty strings. With
+     * background activity capture off, the user session ID is empty whenever there is no active session part, even while a user
+     * session is active.
      */
     fun activeSessionIds(): SessionIdsSnapshot
 

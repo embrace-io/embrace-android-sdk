@@ -111,8 +111,8 @@ internal class BackgroundActivityCaptureTest(
                             EmbSessionAttributes.EMB_STATE to "background"
                         )
                     )
-                    val sid = attributes?.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID)
-                    assertFalse(sid.isNullOrBlank())
+                    // the user session is still active, but telemetry outside a part carries no user session id
+                    assertEquals("", attributes?.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
                 }
                 with(logs[1]) {
                     assertEquals("info", body)
@@ -121,7 +121,7 @@ internal class BackgroundActivityCaptureTest(
                             EmbSessionAttributes.EMB_STATE to "background"
                         )
                     )
-                    assertFalse(attributes?.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID).isNullOrBlank())
+                    assertEquals("", attributes?.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
                 }
                 with(logs[2]) {
                     assertEquals("warning", body)

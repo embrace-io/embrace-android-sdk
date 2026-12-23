@@ -18,6 +18,7 @@ import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.setupFakeAeiData
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.LinkType
+import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRemoteConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.config.remote.UserSessionRemoteConfig
 import io.embrace.android.embracesdk.internal.instrumentation.crash.ndk.NativeCrashDataSource
@@ -133,7 +134,7 @@ internal class UserSessionIdPropagationTest(
     }
 
     @Test
-    fun `log before foreground carries the restored user session id when a persisted session is continued`() {
+    fun `log before foreground carries empty session ids when a persisted session is continued`() {
         val persistedId = "aabbccdd11223344aabbccdd11223344"
         testRule.runTest(
             setupAction = {
@@ -153,9 +154,10 @@ internal class UserSessionIdPropagationTest(
                 val sessionUserSessionId = getSingleSessionEnvelope().getUserSessionId()
                 val logAttrs = checkNotNull(getSingleLogEnvelope().getLogOfType(EmbType.System.Log).attributes)
                 val logUserSessionId = logAttrs.findAttributeValue(EMB_USER_SESSION_ID)
+                // the restored user session continues into the part, but the log before it belongs to no part
                 assertEquals(persistedId, sessionUserSessionId)
-                assertEquals(persistedId, logUserSessionId)
-                assertTrue(logAttrs.findAttributeValue(EMB_SESSION_PART_ID).isNullOrEmpty())
+                assertEquals("", logUserSessionId)
+                assertEquals("", logAttrs.findAttributeValue(EMB_SESSION_PART_ID))
             },
         )
     }
@@ -304,6 +306,33 @@ internal class UserSessionIdPropagationTest(
                 val ids2 = logs[1].attributes.toStringMap().assertSessionIds()
                 assertEquals(ids1.userSessionId, ids2.userSessionId)
                 assertNotEquals(ids1.partId, ids2.partId)
+            },
+        )
+    }
+
+    @Test
+    fun `log in the background between parts of one user session carries empty session ids with background capture off`() {
+        var userSessionIdInBackground: String? = null
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(threshold = 0f)),
+            testCaseAction = {
+                recordSession { embrace.logMessage("part1", Severity.Info) }
+                userSessionIdInBackground = embrace.currentUserSessionId
+                embrace.logMessage("background", Severity.Info)
+                recordSession { embrace.logMessage("part2", Severity.Info) }
+            },
+            assertAction = {
+                val logs = getLogEnvelopes(2, logsOrderedByTimestamp = false)
+                    .flatMap { it.getLogsOfType(EmbType.System.Log) }
+                    .associateBy { it.body }
+                val part1 = checkNotNull(logs["part1"]).assertSessionIds()
+                val part2 = checkNotNull(logs["part2"]).assertSessionIds()
+                val backgroundAttrs = checkNotNull(checkNotNull(logs["background"]).attributes)
+                // the user session is still active between its parts, but telemetry outside a part carries no ids
+                assertEquals(part1.userSessionId, userSessionIdInBackground)
+                assertEquals(part1.userSessionId, part2.userSessionId)
+                assertEquals("", backgroundAttrs.findAttributeValue(EMB_USER_SESSION_ID))
+                assertEquals("", backgroundAttrs.findAttributeValue(EMB_SESSION_PART_ID))
             },
         )
     }

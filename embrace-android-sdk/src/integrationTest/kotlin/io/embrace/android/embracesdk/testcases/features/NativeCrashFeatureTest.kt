@@ -235,6 +235,38 @@ internal class NativeCrashFeatureTest(
     }
 
     @Test
+    fun `native crash written outside a session part is sent with empty session ids`() {
+        val missingId = "null"
+        val sessionlessCrashData = crashData.copy(
+            sessionMetadata = null,
+            partEnvelope = null,
+            nativeCrash = crashData.nativeCrash.copy(sessionPartId = missingId, userSessionId = missingId),
+        )
+        testRule.runTest(
+            instrumentedConfig = config,
+            setupAction = {
+                setupCachedDataFromNativeCrash(crashData = sessionlessCrashData)
+                setupFakeNativeCrash(serializer, sessionlessCrashData)
+            },
+            testCaseAction = {
+                recordSession()
+                clock.tick(2000L)
+            },
+            assertAction = {
+                // the native layer writes a missing id as a marker, which is no id at all
+                val envelope = getSingleLogEnvelope()
+                val attrs = checkNotNull(envelope.getLogOfType(EmbType.System.NativeCrash).attributes)
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+                // the dead process's envelope is found under the same empty ids it was cached with
+                val expectedCrashEnvelope = checkNotNull(sessionlessCrashData.cachedCrashEnvelope)
+                assertEquals(expectedCrashEnvelope.resource, envelope.resource)
+                assertEquals(expectedCrashEnvelope.metadata, envelope.metadata)
+            }
+        )
+    }
+
+    @Test
     fun `session with native crash ID but no matching crash`() {
         testRule.runTest(
             instrumentedConfig = config,
@@ -393,9 +425,10 @@ internal class NativeCrashFeatureTest(
     }
 
     @Test
-    fun `persisted metadata for a native crash when background activity is disabled when there is a user session is correct`() {
+    fun `persisted metadata for a native crash when background activity is disabled carries no user session id outside a part`() {
         lateinit var jniDelegate: FakeJniDelegate
         lateinit var ioWorker: BlockingScheduledExecutorService
+        var userSessionIdInBackground: String? = null
         testRule.runTest(
             instrumentedConfig = config,
             setupAction = {
@@ -405,11 +438,13 @@ internal class NativeCrashFeatureTest(
             testCaseAction = {
                 ioWorker.runCurrentlyBlocked()
                 recordSession()
+                userSessionIdInBackground = embrace.currentUserSessionId
                 ioWorker.runCurrentlyBlocked()
             },
             assertAction = {
-                val userSessionId = getSingleSessionEnvelope().getUserSessionId()
-                assertEquals(userSessionId, jniDelegate.userSessionId)
+                // the user session outlives its part, but a crash outside a part belongs to no user session
+                assertEquals(getSingleSessionEnvelope().getUserSessionId(), userSessionIdInBackground)
+                assertEquals("null", jniDelegate.userSessionId)
                 assertEquals("null", jniDelegate.sessionPartId)
             }
         )

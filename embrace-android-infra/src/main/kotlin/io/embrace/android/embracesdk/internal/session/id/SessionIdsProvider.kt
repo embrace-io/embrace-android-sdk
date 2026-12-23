@@ -23,7 +23,8 @@ interface SessionIdsProvider {
 
     /**
      * Returns the current user session and session part IDs atomically to be used for persistence on telemetry. Could be stale if a
-     * session transition is happening concurrently, but the pair will always be consistent with each other.
+     * session transition is happening concurrently, but the pair will always be consistent with each other. With background activity
+     * capture off, the user session ID is empty whenever there is no active session part, even while a user session is active.
      */
     fun getActiveSessionIds(): SessionIdsSnapshot
 }

@@ -42,7 +42,7 @@ interface CachedLogEnvelopeStore {
             userSessionId: String? = null,
         ) = StoredTelemetryMetadata(
             timestamp = 0L,
-            uuid = sessionPartId ?: "none",
+            uuid = sessionPartId?.ifEmpty { null } ?: "none",
             processIdentifier = processIdentifier ?: "none",
             envelopeType = SupportedEnvelopeType.Crash,
             payloadType = PayloadType.NativeCrash,

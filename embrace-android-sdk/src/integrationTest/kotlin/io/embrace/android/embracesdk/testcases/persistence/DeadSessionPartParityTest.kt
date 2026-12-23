@@ -229,10 +229,18 @@ internal class DeadSessionPartParityTest(
                 killProcess()
             },
         )
-        relaunch(testCaseAction = { recordSession() }) {
-            val foregroundParts = getSessionEnvelopes(2, assertOrdering = false)
+        lateinit var nextPart: SessionIdsSnapshot
+        relaunch(
+            testCaseAction = {
+                recordSession {
+                    nextPart = testRule.services.sessionIdsProvider.getActiveSessionIds()
+                }
+            },
+        ) {
+            // an earlier part still stored when the first process died is delivered here too, so look parts up by id
+            val foregroundParts = getSessionEnvelopesWithParts(listOf(deadPart.sessionPartId, nextPart.sessionPartId))
             val resurrected = foregroundParts.single { it.getSessionPartId() == deadPart.sessionPartId }
-            val next = foregroundParts.single { it != resurrected }
+            val next = foregroundParts.single { it.getSessionPartId() == nextPart.sessionPartId }
             assertEquals(deadPart.userSessionId, next.getUserSessionId())
             val deadPartIndex = checkNotNull(resurrected.getUserSessionPartIndex()).toInt()
             assertEquals((deadPartIndex + 2).toString(), next.getUserSessionPartIndex())

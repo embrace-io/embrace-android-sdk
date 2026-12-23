@@ -146,20 +146,16 @@ internal class EmbracePayloadAssertionInterface(
     }
 
     /**
-     * Returns the delivered session envelopes in [state] once they contain a part with each of [sessionPartIds],
+     * Returns the delivered foreground session envelopes once they contain a part with each of [sessionPartIds],
      * whatever else has been delivered, such as a part the previous process left stored when it died.
      */
-    internal fun getSessionEnvelopesWithParts(
-        sessionPartIds: List<String>,
-        state: ProcessState = ProcessState.Foreground,
-        waitTimeMs: Int = WAIT_TIME_MS,
-    ): List<Envelope<SessionPartPayload>> {
+    internal fun getSessionEnvelopesWithParts(sessionPartIds: List<String>): List<Envelope<SessionPartPayload>> {
         val supplier = {
-            checkNotNull(deliveryDecoder).getSessionEnvelopes().filter { it.findAppState() == state }
+            checkNotNull(deliveryDecoder).getSessionEnvelopes().filter { it.findAppState() == ProcessState.Foreground }
         }
         try {
             return returnIfConditionMet(
-                waitTimeMs = waitTimeMs,
+                waitTimeMs = WAIT_TIME_MS,
                 checkIntervalMs = 1,
                 desiredValueSupplier = supplier,
                 dataProvider = supplier,
@@ -170,7 +166,7 @@ internal class EmbracePayloadAssertionInterface(
                 "${it.getSessionPartId()} (${it.findAppState()})"
             }
             throw IllegalStateException(
-                "Expected parts $sessionPartIds in $state. All received envelopes: $received.\n${deliveryTracer.generateReport()}",
+                "Expected foreground parts $sessionPartIds. All received envelopes: $received.\n${deliveryTracer.generateReport()}",
                 exc,
             )
         }

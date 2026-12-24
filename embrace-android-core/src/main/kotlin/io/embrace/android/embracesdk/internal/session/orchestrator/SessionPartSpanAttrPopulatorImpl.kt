@@ -11,7 +11,6 @@ import io.embrace.android.embracesdk.internal.session.SessionPartToken
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
 import io.embrace.android.embracesdk.internal.session.attributes
 import io.embrace.android.embracesdk.semconv.EmbAppAttributes
-import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.opentelemetry.kotlin.semconv.UserAttributes
@@ -23,7 +22,7 @@ internal class SessionPartSpanAttrPopulatorImpl(
     private val logLimitingService: LogLimitingService,
     private val metadataService: MetadataService,
     private val processIdentifier: String,
-    private val experimentRecordsProvider: () -> String?,
+    private val publishExperimentRecords: () -> Unit,
     private val userIdProvider: () -> String? = { null },
 ) : SessionPartSpanAttrPopulator {
 
@@ -49,9 +48,8 @@ internal class SessionPartSpanAttrPopulatorImpl(
                 addSessionPartAttribute(EmbSessionAttributes.EMB_USER_SESSION_ID, "")
             }
 
-            experimentRecordsProvider()?.let { records ->
-                addSessionPartAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, records)
-            }
+            // the experiment service writes the records itself, so a track racing this part start can't be overwritten
+            publishExperimentRecords()
             userIdProvider()?.let { userId ->
                 addSessionPartAttribute(UserAttributes.USER_ID, userId)
             }

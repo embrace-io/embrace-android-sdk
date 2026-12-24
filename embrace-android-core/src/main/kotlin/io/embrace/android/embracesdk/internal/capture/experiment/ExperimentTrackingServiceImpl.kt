@@ -133,7 +133,7 @@ internal class ExperimentTrackingServiceImpl(
         }
     }
 
-    private fun publishRecords() {
+    override fun publishRecords() {
         synchronized(publishLock) {
             getRecords()?.let { value ->
                 telemetryDestination.addSessionPartAttribute(EmbCommonAttributes.EMB_EXPERIMENTS, value)

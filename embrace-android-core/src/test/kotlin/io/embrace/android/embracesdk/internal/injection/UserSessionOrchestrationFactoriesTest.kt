@@ -93,7 +93,7 @@ internal class UserSessionOrchestrationFactoriesTest {
             userService = FakeUserService(),
             userSessionPropertiesService = FakeUserSessionPropertiesService(),
             telemetryDestination = destination,
-            experimentRecordsProvider = { null },
+            publishExperimentRecords = {},
             currentSessionPartSpan = FakeCurrentSessionPartSpan(),
             spanRepository = spanRepository,
             processIdentifier = "pid",

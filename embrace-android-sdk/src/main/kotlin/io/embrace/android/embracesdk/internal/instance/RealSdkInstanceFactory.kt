@@ -798,7 +798,7 @@ internal fun createRealSdkInstance(
                 userService = userService.value,
                 userSessionPropertiesService = userSessionPropertiesService,
                 telemetryDestination = telemetryDestination,
-                experimentRecordsProvider = { experimentTrackingService.value.getRecords() },
+                publishExperimentRecords = { experimentTrackingService.value.publishRecords() },
                 currentSessionPartSpan = currentSessionPartSpan,
                 spanRepository = spanRepository,
                 processIdentifier = otelSdkConfig.value.processIdentifier,

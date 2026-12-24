@@ -102,7 +102,7 @@ fun createSessionOrchestrator(
     userService: UserService,
     userSessionPropertiesService: UserSessionPropertiesService,
     telemetryDestination: TelemetryDestination,
-    experimentRecordsProvider: () -> String?,
+    publishExperimentRecords: () -> Unit,
     currentSessionPartSpan: CurrentSessionPartSpan,
     spanRepository: SpanRepository,
     processIdentifier: String,
@@ -147,7 +147,7 @@ fun createSessionOrchestrator(
         logLimitingService,
         metadataService,
         processIdentifier,
-        experimentRecordsProvider,
+        publishExperimentRecords,
         userService::userIdentifier,
     )
 

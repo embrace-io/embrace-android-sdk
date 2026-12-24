@@ -572,7 +572,7 @@ internal class SessionOrchestratorListenerTest {
                 logLimitingService = FakeLogLimitingService(),
                 metadataService = FakeMetadataService(),
                 processIdentifier = "process-id",
-                experimentRecordsProvider = { null },
+                publishExperimentRecords = {},
             ),
             ordinalStoreOverride ?: FakeOrdinalStore(),
             stateStoreOverride ?: FakePersistedSdkStateStore(),

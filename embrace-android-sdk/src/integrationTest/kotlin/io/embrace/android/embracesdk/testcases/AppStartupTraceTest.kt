@@ -5,7 +5,10 @@ package io.embrace.android.embracesdk.testcases
 import android.os.Build
 import io.embrace.android.embracesdk.assertions.assertError
 import io.embrace.android.embracesdk.assertions.assertSdkInitSectionDurationsRecorded
+import io.embrace.android.embracesdk.assertions.findSpanByName
 import io.embrace.android.embracesdk.assertions.findSpansOfType
+import io.embrace.android.embracesdk.assertions.getSessionPartId
+import io.embrace.android.embracesdk.assertions.getUserSessionId
 import io.embrace.android.embracesdk.fakes.FakeActivity
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.FakeSplashScreenActivity
@@ -16,13 +19,13 @@ import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.startup.MAX_COLD_STARTUP_INIT_GAP_MS
+import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.delivery.PayloadType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
-import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.toEmbracePayload
 import io.embrace.android.embracesdk.internal.worker.Worker
@@ -39,6 +42,7 @@ import io.embrace.android.embracesdk.testframework.persistedSessionParts
 import io.opentelemetry.kotlin.aliases.OtelJavaSpanData
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
@@ -131,6 +135,81 @@ internal class AppStartupTraceTest(
                     assertNotNull(activityInitSpan())
                     assertNotNull(activityResumeSpan())
                 }
+            }
+        )
+    }
+
+    @Test
+    fun `cold startup root span has an empty part id with background activity disabled`() {
+        testRule.runTest(
+            testCaseAction = {
+                simulateOpeningActivities(addStartupActivity = false, startInBackground = true)
+            },
+            assertAction = {
+                val session = getSingleSessionEnvelope()
+                // the root starts when the first activity is created, before the first part exists
+                val attrs = checkNotNull(session.findSpanByName("emb-app-startup-cold").attributes)
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertEquals(session.getUserSessionId(), attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+            }
+        )
+    }
+
+    @Test
+    fun `cold startup root span carries the background part ids with background activity enabled`() {
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(bgActivityCapture = true)),
+            testCaseAction = {
+                simulateOpeningActivities(addStartupActivity = false, startInBackground = true)
+            },
+            assertAction = {
+                val background = getSingleSessionEnvelope(ProcessState.Background)
+                val foreground = getSingleSessionEnvelope(ProcessState.Foreground)
+                val attrs = checkNotNull(foreground.findSpanByName("emb-app-startup-cold").attributes)
+                assertEquals(background.getSessionPartId(), attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertEquals(background.getUserSessionId(), attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+            }
+        )
+    }
+
+    @Test
+    fun `warm startup root span of a late launch carries the background-only part ids with background activity enabled`() {
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(enabledFeatures = FakeEnabledFeatureConfig(bgActivityCapture = true)),
+            testCaseAction = {
+                clock.tick(6_000L)
+                testRule.setup.getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).runCurrentlyBlocked()
+                clock.tick(60_000L)
+                simulateOpeningActivities(addStartupActivity = false, startInBackground = true)
+            },
+            assertAction = {
+                val backgroundOnly = getSingleSessionEnvelope(ProcessState.Background)
+                val foreground = getSingleSessionEnvelope(ProcessState.Foreground)
+                assertNotEquals(backgroundOnly.getUserSessionId(), foreground.getUserSessionId())
+                val attrs = checkNotNull(foreground.findSpanByName("emb-app-startup-warm").attributes)
+                assertEquals(backgroundOnly.getSessionPartId(), attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertEquals(backgroundOnly.getUserSessionId(), attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+            }
+        )
+    }
+
+    @Test
+    fun `warm startup root span of a late launch carries the background-only user session id with background activity disabled`() {
+        var windowUserSessionId = ""
+        testRule.runTest(
+            testCaseAction = {
+                windowUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                clock.tick(6_000L)
+                testRule.setup.getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).runCurrentlyBlocked()
+                clock.tick(60_000L)
+                simulateOpeningActivities(addStartupActivity = false, startInBackground = true)
+            },
+            assertAction = {
+                val session = getSingleSessionEnvelope()
+                assertNotEquals(windowUserSessionId, session.getUserSessionId())
+                val attrs = checkNotNull(session.findSpanByName("emb-app-startup-warm").attributes)
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertEquals(windowUserSessionId, attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
             }
         )
     }

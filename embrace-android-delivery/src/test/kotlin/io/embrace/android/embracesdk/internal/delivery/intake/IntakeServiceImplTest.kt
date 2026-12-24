@@ -463,7 +463,7 @@ class IntakeServiceImplTest {
     }
 
     @Test
-    fun `new empty crash envelope caching will remove the old copy automatically`() {
+    fun `a new empty crash envelope replaces the old copy and a native crash keeps it`() {
         executorService.blockingMode = false
         val snapshot1 = StoredTelemetryMetadata(
             timestamp = clock.now(),
@@ -488,6 +488,21 @@ class IntakeServiceImplTest {
         ).apply {
             intakeService.take(intake = logEnvelope, metadata = this)
         }
+
+        assertEquals(snapshot2.filename, cacheStorageService.storedFilenames().single())
+
+        // A native crash is always an earlier process's, so this process may still need its own empty envelope.
+        intakeService.take(
+            intake = logEnvelope,
+            metadata = StoredTelemetryMetadata(
+                timestamp = clock.tick(),
+                uuid = UUID,
+                processIdentifier = PROCESS_ID,
+                envelopeType = SupportedEnvelopeType.Crash,
+                complete = true,
+                payloadType = PayloadType.NativeCrash,
+            ),
+        )
 
         assertEquals(snapshot2.filename, cacheStorageService.storedFilenames().single())
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())

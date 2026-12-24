@@ -89,6 +89,7 @@ class CompletedSpansWriter(
         }
         val kept = ArrayList<SpanProto>(allowed + 1)
         var sessionSpanRetained = false
+        var firstDropped: SpanProto? = null
         for (span in this) {
             if (span.isSessionSpan()) {
                 sessionSpanRetained = true
@@ -96,13 +97,14 @@ class CompletedSpansWriter(
             } else if (allowed > 0) {
                 kept.add(span)
                 allowed--
-            } else if (sessionSpanRetained) {
-                break
+            } else {
+                firstDropped = firstDropped ?: span
+                if (sessionSpanRetained) {
+                    break
+                }
             }
         }
-        if (kept.size < size) {
-            reportDrop()
-        }
+        firstDropped?.let { reportDrop(it, "$maxRecords spans per session part") }
         return kept
     }
 
@@ -128,10 +130,10 @@ class CompletedSpansWriter(
         errorHandler.guardSdkCode(SdkErrorType.CompletedSpansWriteFail, open::close)
     }
 
-    private fun reportDrop() {
+    private fun reportDrop(record: SpanProto, limit: String) {
         if (!reportedDrop) {
             reportedDrop = true
-            trackFailure(IOException(DROPPED_COMPLETED_SPAN_MSG))
+            trackFailure(IOException(droppedSpanMessage(DROPPED_COMPLETED_SPAN_MSG, record, limit)))
         }
     }
 

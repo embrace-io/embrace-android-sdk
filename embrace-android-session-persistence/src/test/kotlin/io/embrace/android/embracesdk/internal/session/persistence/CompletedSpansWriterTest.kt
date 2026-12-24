@@ -33,7 +33,12 @@ internal class CompletedSpansWriterTest {
 
         private val completed = listOf(fullyPopulatedSpan)
 
-        private val oversized = paddedSpan("aaaaaaaaaaaaaaa2", padding = 4096)
+        private val blockageType = Attribute(key = "emb.type", data = "perf.thread_blockage")
+
+        private val oversized = paddedSpan("aaaaaaaaaaaaaaa2", padding = 4096).withType()
+
+        private val justUnderOversized =
+            SpanCollection.ADAPTER.encodedSize(SpanCollection(spans = listOf(oversized.toProto()))) - 1L
 
         private val twoSpanBudget = spanCollectionHeader().size + 2L * SpanCollection.ADAPTER.encode(
             SpanCollection(
@@ -44,6 +49,8 @@ internal class CompletedSpansWriterTest {
 
         private fun span(id: String, name: String = "emb-network-request") =
             fullyPopulatedSpan.copy(spanId = id, name = name)
+
+        private fun Span.withType() = copy(attributes = attributes.orEmpty() + blockageType)
     }
 
     @get:Rule
@@ -253,19 +260,25 @@ internal class CompletedSpansWriterTest {
     @Test
     fun `a batch is written up to the record cap rather than dropped whole`() {
         writer = recordCappedWriter(maxRecords = 2)
+        val dropped = span("aaaaaaaaaaaaaaa3").withType()
 
         assertTrue(
             write(
                 spans = listOf(
                     span("aaaaaaaaaaaaaaa1"),
                     span("aaaaaaaaaaaaaaa2"),
-                    span("aaaaaaaaaaaaaaa3"),
+                    sessionSpan,
+                    dropped,
+                    span("aaaaaaaaaaaaaaa4"),
                 ),
             ),
         )
 
-        assertEquals(listOf("aaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaa2"), readLog().map(SpanProto::span_id))
-        assertWriteFailureTracked()
+        assertEquals(
+            listOf("aaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaa2", sessionSpan.spanId),
+            readLog().map(SpanProto::span_id),
+        )
+        assertDropReported(dropped, "2 spans per session part")
     }
 
     @Test
@@ -306,7 +319,7 @@ internal class CompletedSpansWriterTest {
             listOf("aaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaa2", sessionSpan.spanId),
             readLog().map(SpanProto::span_id),
         )
-        assertWriteFailureTracked()
+        assertDropReported(span("aaaaaaaaaaaaaaa3"), "2 spans per session part", type = null)
     }
 
     @Test
@@ -324,8 +337,9 @@ internal class CompletedSpansWriterTest {
         write(spans = listOf(span("aaaaaaaaaaaaaaa1")))
         write(spans = listOf(span("aaaaaaaaaaaaaaa2")))
 
-        repeat(5) { assertFalse(write(spans = listOf(span("aaaaaaaaaaaaaaa3")))) }
-        assertWriteFailureTracked()
+        val dropped = span("aaaaaaaaaaaaaaa3").withType()
+        repeat(5) { assertFalse(write(spans = listOf(dropped))) }
+        assertDropReported(dropped, "0 bytes left for this write")
     }
 
     @Test
@@ -434,7 +448,7 @@ internal class CompletedSpansWriterTest {
             assertFalse(write(spans = listOf(oversized)))
         }
         assertFalse(logFile().exists())
-        assertWriteFailureTracked()
+        assertDropReported(oversized, "$justUnderOversized bytes per span")
     }
 
     @Test
@@ -452,7 +466,8 @@ internal class CompletedSpansWriterTest {
         assertEquals(listOf("aaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaa2"), readLog().map(SpanProto::span_id))
         // one append, so the log ends with one write time where the budget allows for two
         assertEquals(twoSpanBudget - writtenAtSize(clock.now()), logFile().length())
-        assertWriteFailureTracked()
+        val left = writtenAtSize(clock.now())
+        assertDropReported(span("aaaaaaaaaaaaaaa3"), "$left bytes left for this write", type = null)
     }
 
     @Test
@@ -464,8 +479,7 @@ internal class CompletedSpansWriterTest {
     }
 
     private fun recordBoundedWriter(): CompletedSpansWriter {
-        val bound = SpanCollection.ADAPTER.encodedSize(SpanCollection(spans = listOf(oversized.toProto()))) - 1L
-        return CompletedSpansWriter(target { activePart }, errorHandler, MAX_PART_FILE_BYTES, bound)
+        return CompletedSpansWriter(target { activePart }, errorHandler, MAX_PART_FILE_BYTES, justUnderOversized)
     }
 
     private fun recordCappedWriter(maxRecords: Int): CompletedSpansWriter =
@@ -511,6 +525,15 @@ internal class CompletedSpansWriterTest {
     private fun assertWriteFailureTracked() {
         assertEquals(1, errorHandler.sdkErrorMessages.size)
         assertEquals("CompletedSpansWriteFail", errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    private fun assertDropReported(dropped: Span, limit: String, type: String? = "perf.thread_blockage") {
+        assertWriteFailureTracked()
+        val size = SpanCollection.ADAPTER.encodedSize(SpanCollection(spans = listOf(dropped.toProto())))
+        assertEquals(
+            "Completed span dropped to keep the log within its limits (type: $type, size: $size bytes, limit: $limit)",
+            errorHandler.sdkErrorMessages.single().throwable?.message,
+        )
     }
 
     /**

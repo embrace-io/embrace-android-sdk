@@ -9,5 +9,7 @@ repository's `AGENTS.md` describes.
   `MAX_RECORD_BYTES`, applied by `spanRecords` in `SpanRecords.kt`
 - **Why ignored:** The limit bounds memory and the size of a session part file. With default config a blockage only
   passes it if it has 80 stacktraces that each differ from the one before and average more than 24,000 characters. The
-  drop is tracked as `SdkErrorType.CompletedSpansWriteFail`.
+  drop is tracked as `SdkErrorType.CompletedSpansWriteFail`, or `SpanSnapshotsWriteFail` while the blockage is in
+  progress. The message gives the span's type, size and limit, unless the same writer had already dropped another span of
+  the session part.
 - **Reopen if:** more or deeper stacktraces are captured by default, or that error becomes common.

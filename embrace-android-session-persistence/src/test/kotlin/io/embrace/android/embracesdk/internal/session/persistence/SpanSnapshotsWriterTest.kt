@@ -44,6 +44,9 @@ internal class SpanSnapshotsWriterTest {
     private val first = snapshot("aaaaaaaaaaaaaaa1", "emb-first")
     private val second = snapshot("aaaaaaaaaaaaaaa2", "emb-second")
     private val third = snapshot("aaaaaaaaaaaaaaa3", "emb-third")
+    private val blockage = paddedSpan(paddedSpanId(0), padding = 4096).let {
+        it.copy(attributes = it.attributes.orEmpty() + Attribute(key = "emb.type", data = "perf.thread_blockage"))
+    }
 
     private lateinit var sessionsDir: File
     private lateinit var clock: FakeClock
@@ -243,11 +246,11 @@ internal class SpanSnapshotsWriterTest {
 
     @Test
     fun `a span too large for the log is dropped and the spans round it are kept`() {
-        val oversized = paddedSpan(paddedSpanId(0), MAX_PART_FILE_BYTES.toInt() + 1)
-        assertTrue(write(span = listOf(first, oversized, second)))
+        writer = writerWith(maxBytes = rollupSize(listOf(first, second)))
+        assertTrue(write(span = listOf(first, blockage, second)))
         assertEquals(protos(first, second), readSnapshots().spans)
         assertEquals(listOf(SPAN_SNAPSHOTS_FILE_NAME), partDir().list()?.toList())
-        assertWriteFailureTracked()
+        assertDropReported(blockage, "${recordSize(second.toProto())} bytes left for this write")
     }
 
     @Test
@@ -450,14 +453,13 @@ internal class SpanSnapshotsWriterTest {
 
     @Test
     fun `an oversized span is dropped from an append and reported once`() {
-        val oversized = paddedSpan(paddedSpanId(0), padding = 4096)
-        writer = writerWith(maxRecordBytes = justUnder(oversized))
+        writer = writerWith(maxRecordBytes = justUnder(blockage))
         assertTrue(write(span = listOf(first)))
         repeat(3) {
-            assertFalse(append(listOf(oversized)))
+            assertFalse(append(listOf(blockage)))
         }
         assertEquals(protos(first), loggedRecords())
-        assertWriteFailureTracked()
+        assertDropReported(blockage, "${justUnder(blockage)} bytes per span")
     }
 
     @Test
@@ -545,6 +547,15 @@ internal class SpanSnapshotsWriterTest {
     private fun assertWriteFailureTracked() {
         assertEquals(1, errorHandler.sdkErrorMessages.size)
         assertEquals("SpanSnapshotsWriteFail", errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    private fun assertDropReported(dropped: Span, limit: String) {
+        assertWriteFailureTracked()
+        val size = SpanCollection.ADAPTER.encodedSize(SpanCollection(spans = listOf(dropped.toProto())))
+        assertEquals(
+            "Span snapshots dropped to keep the log within its limits (type: perf.thread_blockage, size: $size bytes, limit: $limit)",
+            errorHandler.sdkErrorMessages.single().throwable?.message,
+        )
     }
 
     /**

@@ -396,7 +396,7 @@ private class EmbraceSpanImpl(
         }
     }
 
-    override fun addSystemEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>?): Boolean =
+    override fun addSystemEvent(name: String, timestampMs: Long?, attributes: Map<String, Any>?): Boolean = guard(false) {
         recordEvent(
             system = true,
             max = deps.dataValidator.otelLimitsConfig.getMaxSystemEventCount(),
@@ -409,6 +409,7 @@ private class EmbraceSpanImpl(
                 maxAttributeCount = deps.dataValidator.otelLimitsConfig.getMaxSystemEventAttributeCount(),
             )
         }
+    }
 
     override fun getStartTimeMs(): Long? = spanStartTimeMs.takeIf { it > UNSET_TIME }
 

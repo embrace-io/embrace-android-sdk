@@ -242,10 +242,10 @@ internal class SpanSnapshotsWriterTest {
     }
 
     @Test
-    fun `a span too large for the log is dropped and the spans before it are kept`() {
+    fun `a span too large for the log is dropped and the spans round it are kept`() {
         val oversized = paddedSpan(paddedSpanId(0), MAX_PART_FILE_BYTES.toInt() + 1)
         assertTrue(write(span = listOf(first, oversized, second)))
-        assertEquals(protos(first), readSnapshots().spans)
+        assertEquals(protos(first, second), readSnapshots().spans)
         assertEquals(listOf(SPAN_SNAPSHOTS_FILE_NAME), partDir().list()?.toList())
         assertWriteFailureTracked()
     }

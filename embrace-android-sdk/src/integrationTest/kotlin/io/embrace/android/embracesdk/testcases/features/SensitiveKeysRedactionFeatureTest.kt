@@ -4,9 +4,11 @@ import io.embrace.android.embracesdk.assertions.findSpanByName
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.config.FakeRedactionConfig
 import io.embrace.android.embracesdk.internal.config.behavior.REDACTED_LABEL
+import io.embrace.android.embracesdk.spans.SpanDsl
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.assertions.assertMatches
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +80,35 @@ internal class SensitiveKeysRedactionFeatureTest(
                 ))
             }
         )
+    }
+
+    @Test
+    fun `events the app adds to completed and startup child spans are limited to 10 and redacted`() {
+        testRule.runTest(
+            instrumentedConfig = instrumentedConfig,
+            testCaseAction = {
+                val startTimeMs = clock.now()
+                val endTimeMs = clock.tick(100L)
+                embrace.addStartupTraceChildSpan("startup-child", startTimeMs, endTimeMs) { addSensitiveEvents() }
+                recordSession {
+                    embrace.recordCompletedSpan("completed-span", startTimeMs, endTimeMs) { addSensitiveEvents() }
+                }
+            },
+            assertAction = {
+                val session = getSingleSessionEnvelope()
+                listOf("completed-span", "startup-child").forEach { name ->
+                    val events = checkNotNull(session.findSpanByName(name).events)
+                    assertEquals(name, 10, events.size)
+                    events.forEach { event ->
+                        event.attributes?.assertMatches(mapOf("password" to REDACTED_LABEL))
+                    }
+                }
+            }
+        )
+    }
+
+    private fun SpanDsl.addSensitiveEvents() = repeat(11) { index ->
+        addEvent("event-$index", null, mapOf("password" to "1234"))
     }
 
     internal companion object {

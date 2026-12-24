@@ -6,12 +6,15 @@ import io.embrace.android.embracesdk.annotation.CustomLoadTracedActivity
 import io.embrace.android.embracesdk.annotation.LoadTracedActivity
 import io.embrace.android.embracesdk.annotation.NotTracedActivity
 import io.embrace.android.embracesdk.assertions.assertEmbraceSpanData
+import io.embrace.android.embracesdk.assertions.assertMatches
 import io.embrace.android.embracesdk.assertions.findSpansByName
 import io.embrace.android.embracesdk.assertions.findSpansOfType
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
+import io.embrace.android.embracesdk.fakes.config.FakeRedactionConfig
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.instrumentation.startup.activity.LifecycleStage
+import io.embrace.android.embracesdk.internal.config.behavior.REDACTED_LABEL
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
 import io.embrace.android.embracesdk.internal.payload.Span
@@ -120,7 +123,8 @@ internal class UiLoadTest(
                     uiLoadTracingEnabled = true,
                     uiLoadTracingTraceAll = false,
                     bgActivityCapture = true
-                )
+                ),
+                redaction = FakeRedactionConfig(sensitiveKeys = listOf("password")),
             ),
             persistedRemoteConfig = RemoteConfig(uiLoadInstrumentationEnabled = true),
             setupAction = {
@@ -129,6 +133,11 @@ internal class UiLoadTest(
             testCaseAction = {
                 simulateOpeningActivities(
                     invokeManualEnd = true,
+                    postOnResume = { activity ->
+                        embrace.addLoadTraceChildSpan(activity, "child-with-events", clock.now(), clock.now()) {
+                            repeat(11) { addEvent("event", null, mapOf("password" to "1234")) }
+                        }
+                    },
                     activitiesAndActions = listOf(
                         Robolectric.buildActivity(ManualStopActivity::class.java) to {},
                     )
@@ -158,6 +167,13 @@ internal class UiLoadTest(
                         expectedEndTimeMs = expectedTraceStartTime + calculateTotalTime(lifecycleStages = 4),
                         expectedParentId = checkNotNull(trace.spanId),
                     )
+
+                    // events the app adds are limited and redacted
+                    val events = checkNotNull(findSpansByName("child-with-events").single().events)
+                    assertEquals(10, events.size)
+                    events.forEach { event ->
+                        event.attributes?.assertMatches(mapOf("password" to REDACTED_LABEL))
+                    }
                 }
             }
         )

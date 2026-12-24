@@ -455,6 +455,14 @@ internal class CompletedSpansWriterTest {
         assertWriteFailureTracked()
     }
 
+    @Test
+    fun `a span too large for what is left of the log does not cost a smaller one after it`() {
+        writer = boundedWriter()
+        assertTrue(write(spans = listOf(span("aaaaaaaaaaaaaaa1"), oversized, span("aaaaaaaaaaaaaaa3"))))
+        assertEquals(listOf("aaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaa3"), readLog().map(SpanProto::span_id))
+        assertWriteFailureTracked()
+    }
+
     private fun recordBoundedWriter(): CompletedSpansWriter {
         val bound = SpanCollection.ADAPTER.encodedSize(SpanCollection(spans = listOf(oversized.toProto()))) - 1L
         return CompletedSpansWriter(target { activePart }, errorHandler, MAX_PART_FILE_BYTES, bound)

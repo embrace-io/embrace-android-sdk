@@ -20,10 +20,11 @@ internal fun recordSize(record: SpanProto): Long =
 /**
  * The records to write for [spans], dropping any the collection cannot hold: one that would take it
  * past [budget], and one larger than [maxRecordBytes], which the reader stops at and so would cost
- * every record written after it.
+ * every record written after it. A span that does not fit costs only itself, so the session part
+ * span, which is written last, can still fit when a larger span before it does not.
  *
- * [onDrop] is called for each span dropped, and is expected to report only the first of them: a
- * collection that has filled up drops everything offered to it from then on.
+ * [onDrop] is called for each span dropped, and is expected to report only the first of them, as a
+ * collection that has filled up can go on to drop many more.
  */
 internal fun spanRecords(
     spans: List<Span>,
@@ -36,11 +37,7 @@ internal fun spanRecords(
     for (span in spans) {
         val record = span.toProto()
         val size = recordSize(record)
-        if (size > remaining) {
-            onDrop()
-            break
-        }
-        if (size > maxRecordBytes) {
+        if (size > remaining || size > maxRecordBytes) {
             onDrop()
         } else {
             remaining -= size

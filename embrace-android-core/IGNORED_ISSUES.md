@@ -90,3 +90,16 @@ repository's `AGENTS.md` describes.
   envelope.
 - **Reopen if:** hosted SDKs set their version or build id later than the first transition to the background, or a
   sessionless native crash is seen without them.
+
+## A span that ends while the first session part starts, after a background start with capture off, gets no link to it
+
+- **Where:** `src/main/kotlin/io/embrace/android/embracesdk/internal/session/orchestrator/SessionOrchestratorImpl.kt`,
+  `SessionOrchestratorImpl.transitionState`, and `BackgroundStartupSessionPartSpan.onSessionPartStarted`
+- **Why ignored:** Span links stay paused from a background start with background capture off until the first session
+  part's start attributes are set, so no link is made before the part exists or without its user session id. A span
+  started and ended on another thread between the part becoming active and that point (the part's listeners, the user
+  session's write and, on Android 11 and later, a call to the activity manager) carries the part's ids but no `EndedIn`
+  or `EndSessionPart` link. It can happen once per process, and resuming earlier would make links without the user
+  session id.
+- **Reopen if:** the transition does slow work before the part's start attributes are set, or a span's link becomes
+  the only way to attribute it to its session part.

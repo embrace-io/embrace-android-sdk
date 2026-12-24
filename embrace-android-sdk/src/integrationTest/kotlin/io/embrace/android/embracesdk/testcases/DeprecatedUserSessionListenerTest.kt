@@ -98,6 +98,8 @@ internal class DeprecatedUserSessionListenerTest(
             },
             testCaseAction = {
                 recordSession {
+                    // the first user session is announced when the part starts; let that reach the listeners first
+                    awaitUserSessionEvents()
                     embrace.addUserSessionListener(postStartListener)
                     embrace.addUserSessionListener(postStartListener)
                     userSessionId = checkNotNull(embrace.currentUserSessionId)

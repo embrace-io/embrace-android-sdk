@@ -40,6 +40,7 @@ import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.otel.spans.SpanService
 import io.embrace.android.embracesdk.internal.payload.Span
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.internal.utils.Provider
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -1026,6 +1027,32 @@ internal class CurrentSessionPartSpanImplTests(
                 EmbSessionAttributes.EMB_USER_SESSION_ID to userSessionId,
             ),
         )
+    }
+
+    @Test
+    fun `paused span links leave spans unlinked, and a span recorded without a session part stays unlinked after they resume`() {
+        val sessionPartSpan = checkNotNull(spanRepository.getActiveEmbraceSpans().single())
+        currentSessionPartSpan.pauseSpanLinks()
+        val pausedSpan = spanService.startSpan("paused").apply {
+            end()
+        }
+        assertTrue(pausedSpan.exportedSpan().links.isNullOrEmpty())
+
+        currentSessionPartSpan.resumeSpanLinks()
+        assertTrue(
+            spanService.recordCompletedSpan(
+                name = "recorded-without-part",
+                startTimeMs = clock.now() - 10,
+                endTimeMs = clock.now(),
+                sessionIds = SessionIdsSnapshot(userSessionId = "", sessionPartId = ""),
+            ),
+        )
+        val resumedSpan = spanService.startSpan("resumed").apply {
+            end()
+        }
+        val linkedSpanIds = checkNotNull(sessionPartSpan.snapshot()).links?.map { it.spanId }.orEmpty()
+        assertEquals(listOf(resumedSpan.spanId), linkedSpanIds)
+        assertEquals(1, resumedSpan.exportedSpan().links?.size)
     }
 
     @Test

@@ -63,6 +63,12 @@ internal class CurrentSessionPartSpanImpl(
     @Volatile
     private var lastSessionPartLink: EmbraceLinkData? = null
 
+    /**
+     * Whether spans that end are kept from being linked to the session part span, because no session part has started on it
+     */
+    @Volatile
+    private var spanLinksPaused: Boolean = false
+
     override fun initializeService(sdkInitStartTimeMs: Long) {
         if (!initialized) {
             synchronized(sessionTransitionLock) {
@@ -145,36 +151,47 @@ internal class CurrentSessionPartSpanImpl(
 
     override fun spanStopCallback(spanId: String) {
         val state = sessionPartState
-        val currentSessionPartSpan = state?.span
+        // a span that ends while no session part has started on the span belongs to no part
+        if (state == null || spanLinksPaused) {
+            return
+        }
+        val currentSessionPartSpan = state.span
         val spanToStop = spanRepository.getEmbraceSpan(spanId)
-
-        if (currentSessionPartSpan != spanToStop) {
-            val linkAttrs = state?.cachedPartLinkAttrs() ?: emptyMap()
-            spanToStop?.spanContext?.takeIf { it.isValid }?.toOtelSpanContext()?.let { spanToStopContext ->
-                if (currentSessionPartSpan != null) {
-                    currentSessionPartSpan.addSystemLink(
-                        linkedSpanContext = spanToStopContext,
-                        type = LinkType.EndedIn,
-                        attributes = linkAttrs,
-                    )
-                    if (spanToStop.hasEmbraceAttribute(EmbType.State)) {
-                        currentSessionPartSpan.addSystemLink(
-                            linkedSpanContext = spanToStopContext,
-                            type = LinkType.State,
-                            attributes = linkAttrs,
-                        )
-                    }
-                }
-            }
-
-            currentSessionPartSpan?.spanContext?.takeIf { it.isValid }?.toOtelSpanContext()?.let { sessionPartSpanContext ->
-                spanToStop?.addSystemLink(
-                    linkedSpanContext = sessionPartSpanContext,
-                    type = LinkType.EndSessionPart,
+        // so does a span recorded later with the session IDs of when it ended, before any session part
+        val recordedWithoutPart = spanToStop?.getSystemAttribute(EmbSessionAttributes.EMB_SESSION_PART_ID) == ""
+        if (currentSessionPartSpan == spanToStop || recordedWithoutPart) {
+            return
+        }
+        val linkAttrs = state.cachedPartLinkAttrs()
+        spanToStop?.spanContext?.takeIf { it.isValid }?.toOtelSpanContext()?.let { spanToStopContext ->
+            currentSessionPartSpan.addSystemLink(
+                linkedSpanContext = spanToStopContext,
+                type = LinkType.EndedIn,
+                attributes = linkAttrs,
+            )
+            if (spanToStop.hasEmbraceAttribute(EmbType.State)) {
+                currentSessionPartSpan.addSystemLink(
+                    linkedSpanContext = spanToStopContext,
+                    type = LinkType.State,
                     attributes = linkAttrs,
                 )
             }
         }
+        currentSessionPartSpan.spanContext?.takeIf { it.isValid }?.toOtelSpanContext()?.let { sessionPartSpanContext ->
+            spanToStop?.addSystemLink(
+                linkedSpanContext = sessionPartSpanContext,
+                type = LinkType.EndSessionPart,
+                attributes = linkAttrs,
+            )
+        }
+    }
+
+    override fun pauseSpanLinks() {
+        spanLinksPaused = true
+    }
+
+    override fun resumeSpanLinks() {
+        spanLinksPaused = false
     }
 
     override fun readySession(): Boolean {

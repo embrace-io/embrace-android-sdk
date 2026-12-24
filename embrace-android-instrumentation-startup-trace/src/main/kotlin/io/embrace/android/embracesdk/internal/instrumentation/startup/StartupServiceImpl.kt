@@ -5,6 +5,7 @@ import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.logging.ErrorHandler
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
 import io.embrace.android.embracesdk.internal.logging.guardSdkCode
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.utils.concurrent.OneShot
 import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import java.util.concurrent.atomic.AtomicReference
@@ -38,6 +39,9 @@ internal class StartupServiceImpl(
     @Volatile
     private var attributesProvider: (() -> Map<String, Any>)? = null
 
+    @Volatile
+    private var sdkInitSessionIds: SessionIdsSnapshot? = null
+
     /**
      * The built attributes, memoized on first use so the provider is only ever invoked once
      * and every consumer attaches an identical set.
@@ -51,6 +55,7 @@ internal class StartupServiceImpl(
         endTimeMs: Long,
         endState: ProcessState,
         threadName: String,
+        sessionIds: SessionIdsSnapshot?,
         attributesProvider: (() -> Map<String, Any>)?,
     ) {
         sdkInitStartMs = startTimeMs
@@ -59,6 +64,7 @@ internal class StartupServiceImpl(
         endedInForeground = endState == ProcessState.Foreground
         sdkStartupDurationMs = endTimeMs - startTimeMs
         this.attributesProvider = attributesProvider
+        sdkInitSessionIds = sessionIds
         sdkInitAttributes.set(null)
     }
 
@@ -80,6 +86,7 @@ internal class StartupServiceImpl(
                 endTimeMs = endTimeMs,
                 private = true,
                 attributes = attributes,
+                sessionIds = sdkInitSessionIds,
             )
         }
     }

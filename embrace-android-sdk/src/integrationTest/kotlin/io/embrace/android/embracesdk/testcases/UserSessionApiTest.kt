@@ -198,7 +198,10 @@ internal class UserSessionApiTest(
             preSdkStartAction = { api = embrace },
             sdkConfig = { userSession { addListener(listener) } },
             testCaseAction = {
-                recordSession()
+                // a new user session is announced when the first part starts, so its callback runs during that part
+                recordSession {
+                    awaitUserSessionEvents()
+                }
             },
             assertAction = {
                 val session = getSingleSessionEnvelope()

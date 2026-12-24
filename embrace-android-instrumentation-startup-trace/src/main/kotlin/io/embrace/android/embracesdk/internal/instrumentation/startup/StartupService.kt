@@ -1,6 +1,7 @@
 package io.embrace.android.embracesdk.internal.instrumentation.startup
 
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 
 /**
  * Service to track the SDK startup time.
@@ -14,12 +15,16 @@ interface StartupService {
      * perf counters) attached to the spans that describe the init. It is invoked when a span is
      * recorded - i.e. off the startup hot path - so suppliers may do work (parsing, binder
      * calls) that must not happen during init itself.
+     *
+     * [sessionIds], when given, are the session IDs the SDK init span carries whenever it is
+     * recorded, fixed when init ended.
      */
     fun setSdkStartupInfo(
         startTimeMs: Long,
         endTimeMs: Long,
         endState: ProcessState,
         threadName: String,
+        sessionIds: SessionIdsSnapshot? = null,
         attributesProvider: (() -> Map<String, Any>)? = null,
     )
 

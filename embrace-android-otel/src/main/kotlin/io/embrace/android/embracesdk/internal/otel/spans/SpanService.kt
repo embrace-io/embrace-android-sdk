@@ -4,6 +4,7 @@ import io.embrace.android.embracesdk.context.SpanContext
 import io.embrace.android.embracesdk.internal.arch.datasource.SpanEvent
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.spans.AutoTerminationMode
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.spans.SpanDsl
@@ -67,7 +68,8 @@ interface SpanService {
 
     /**
      * Record a completed span for an operation with the given start and end times. Returns true if the span was recorded, false if it
-     * wasn't.
+     * wasn't. [sessionIds], when given, are the session IDs the span carries in place of the active ones, fixed when the operation
+     * ended.
      */
     fun recordCompletedSpan(
         name: String,
@@ -80,6 +82,7 @@ interface SpanService {
         attributes: Map<String, Any> = emptyMap(),
         events: List<SpanEvent> = emptyList(),
         errorCode: ErrorCodeAttribute? = null,
+        sessionIds: SessionIdsSnapshot? = null,
         action: (SpanDsl.() -> Unit)? = null,
     ): Boolean
 

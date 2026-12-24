@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestinati
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.ErrorCodeAttribute
 import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.utils.UuidSource
 
 class FakeTelemetryDestination(
@@ -130,6 +131,7 @@ class FakeTelemetryDestination(
         private: Boolean,
         attributes: Map<String, Any>,
         events: List<SpanEvent>,
+        sessionIds: SessionIdsSnapshot?,
     ) {
         val token = FakeSpanToken(
             name = name,

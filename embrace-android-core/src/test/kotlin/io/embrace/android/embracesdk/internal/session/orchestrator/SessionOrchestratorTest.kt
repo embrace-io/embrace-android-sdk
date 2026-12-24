@@ -1848,14 +1848,11 @@ internal class SessionOrchestratorTest(
             startingProcessState = ProcessState.Background,
             configService = backgroundDisabledConfigService(),
         )
-        val initialUserSession = activeUserSession()
+        assertNull(orchestrator.currentUserSession())
 
         runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
 
-        with(activeUserSession()) {
-            assertEquals(initialUserSession.userSessionId, userSessionId)
-            assertEquals(true, isBackgroundOnly)
-        }
+        assertNull(orchestrator.currentUserSession())
         assertEquals(StartupType.Background, startupClassifier.startupType())
         assertEquals(1, currentSessionPartSpan.discardCount)
         assertNull(currentSessionPartSpan.sessionPartSpan)
@@ -2191,7 +2188,7 @@ internal class SessionOrchestratorTest(
     }
 
     @Test
-    fun `with background capture off a background start creates a pending user session that a foreground inside the window continues`() {
+    fun `with background capture off no user session exists until a foreground inside the window starts the first part`() {
         val store = FakePersistedSdkStateStore()
         createOrchestrator(
             startingProcessState = ProcessState.Background,
@@ -2202,25 +2199,23 @@ internal class SessionOrchestratorTest(
 
         assertNull(sessionTracker.getActiveSessionPart())
         assertEquals(0, payloadCollator.baCount.get())
-        val pending = activeUserSession()
-        assertEquals(1L, pending.userSessionNumber)
-        assertEquals(0, pending.partIndex)
-        assertNull(pending.isBackgroundOnly)
-        assertEquals(orchestratorStartTimeMs, pending.startTimeMs)
-        assertEquals(true, checkNotNull(store.state.userSession).isBackgroundOnly)
-        assertEquals(1, store.writeSoonCount)
-        assertEquals(listOf("active" to pending.userSessionId), events.describe())
+        assertNull(orchestrator.currentUserSession())
+        assertNull(store.state.userSession)
+        assertEquals(0, store.writeSoonCount)
+        assertEquals(emptyList<Pair<String, String>>(), events.describe())
+        assertTrue(currentSessionPartSpan.spanLinksPaused)
 
         clock.tick(1000)
         orchestrator.onForeground()
         userSessionEventExecutor.runCurrentlyBlocked()
+        assertFalse(currentSessionPartSpan.spanLinksPaused)
 
-        with(activeUserSession()) {
-            assertEquals(pending.userSessionId, userSessionId)
+        val userSession = activeUserSession()
+        with(userSession) {
             assertEquals(false, isBackgroundOnly)
             assertEquals(1L, userSessionNumber)
             assertEquals(1, partIndex)
-            assertEquals(pending.startTimeMs, startTimeMs)
+            assertEquals(clock.now(), startTimeMs)
         }
         with(checkNotNull(sessionTracker.getActiveSessionPart())) {
             assertEquals(1, sessionPartNumber)
@@ -2228,12 +2223,47 @@ internal class SessionOrchestratorTest(
             assertEquals(clock.now(), startTime)
         }
         assertEquals(false, checkNotNull(store.state.userSession).isBackgroundOnly)
-        assertEquals(2, store.writeSoonCount)
-        assertEquals(listOf("active" to pending.userSessionId), events.describe())
+        assertEquals(1, store.writeSoonCount)
+        assertEquals(listOf("active" to userSession.userSessionId), events.describe())
+
+        // with background capture on, the background part starts at once, so links are never paused
+        startupClassifier = StartupClassifierImpl()
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundEnabledConfigService(),
+        )
+        assertEquals(0, currentSessionPartSpan.pauseSpanLinksCount)
     }
 
     @Test
-    fun `with background capture off a foreground after the window replaces the pending user session`() {
+    fun `with background capture off a first part whose transition throws after it started still resumes span links`() {
+        val backing = FakePersistedSdkStateStore()
+        var failPartIndexUpdate = false
+        val flakyStore = object : PersistedSdkStateStore by backing {
+            override fun update(action: PersistedSdkStateEditor.() -> Unit): PersistedSdkState {
+                val partIndex = backing.state.userSession?.partIndex
+                return backing.update(action).also {
+                    // the first part's index, written after the part has started, fails; the new user session's write doesn't
+                    check(!failPartIndexUpdate || partIndex == null || it.userSession?.partIndex == partIndex) { "simulated write failure" }
+                }
+            }
+        }
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundDisabledConfigService(),
+            stateStoreOverride = flakyStore,
+        )
+        assertTrue(currentSessionPartSpan.spanLinksPaused)
+
+        failPartIndexUpdate = true
+        clock.tick(1000)
+        assertThrows(IllegalStateException::class.java) { orchestrator.onForeground() }
+        assertNotNull(sessionTracker.getActiveSessionPart())
+        assertFalse(currentSessionPartSpan.spanLinksPaused)
+    }
+
+    @Test
+    fun `with background capture off a foreground after the window starts the first user session`() {
         val store = FakePersistedSdkStateStore()
         createOrchestrator(
             startingProcessState = ProcessState.Background,
@@ -2241,35 +2271,29 @@ internal class SessionOrchestratorTest(
             stateStoreOverride = store,
         )
         val events = recordUserSessionEvents()
-        val pending = activeUserSession()
 
         runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
-        assertEquals(true, activeUserSession().isBackgroundOnly)
-        assertEquals(true, checkNotNull(store.state.userSession).isBackgroundOnly)
-        assertEquals(1, store.writeSoonCount)
-        assertEquals(0, (userSessionPropertiesService as FakeUserSessionPropertiesService).cleanupAfterUserSessionEndCallCount)
+        assertNull(orchestrator.currentUserSession())
+        assertNull(store.state.userSession)
+        assertEquals(0, store.writeSoonCount)
 
         clock.tick(1000)
         orchestrator.onForeground()
         userSessionEventExecutor.runCurrentlyBlocked()
 
         val regular = activeUserSession()
-        assertNotEquals(pending.userSessionId, regular.userSessionId)
-        assertEquals(2L, regular.userSessionNumber)
+        assertEquals(1L, regular.userSessionNumber)
         assertEquals(1, regular.partIndex)
         assertEquals(false, regular.isBackgroundOnly)
         assertEquals(clock.now(), regular.startTimeMs)
         with(checkNotNull(sessionTracker.getActiveSessionPart())) {
-            assertEquals(2, sessionPartNumber)
+            assertEquals(1, sessionPartNumber)
             assertEquals(1, userSessionPartIndex)
         }
         assertEquals(false, checkNotNull(store.state.userSession).isBackgroundOnly)
-        // the pending user session ends at the foreground, clearing what was scoped to it
-        assertEquals(1, (userSessionPropertiesService as FakeUserSessionPropertiesService).cleanupAfterUserSessionEndCallCount)
-        assertEquals(
-            listOf("active" to pending.userSessionId, "ended" to pending.userSessionId, "active" to regular.userSessionId),
-            events.describe(),
-        )
+        // no user session ended, so what was scoped before the first part carries into it
+        assertEquals(0, (userSessionPropertiesService as FakeUserSessionPropertiesService).cleanupAfterUserSessionEndCallCount)
+        assertEquals(listOf("active" to regular.userSessionId), events.describe())
     }
 
     @Test
@@ -2313,17 +2337,16 @@ internal class SessionOrchestratorTest(
     }
 
     @Test
-    fun `with background capture off a crash or manual end inside the window acts on the pending user session`() {
+    fun `with background capture off a crash or manual end inside the window leaves no user session`() {
         val crashStore = FakePersistedSdkStateStore()
         createOrchestrator(
             startingProcessState = ProcessState.Background,
             configService = backgroundDisabledConfigService(),
             stateStoreOverride = crashStore,
         )
-        val crashed = activeUserSession()
         orchestrator.handleCrash("crash-id")
-        assertEquals(crashed.userSessionId, activeUserSession().userSessionId)
-        assertEquals(true, checkNotNull(crashStore.state.userSession).isBackgroundOnly)
+        assertNull(orchestrator.currentUserSession())
+        assertNull(crashStore.state.userSession)
 
         startupClassifier = StartupClassifierImpl()
         val ordinalStore = FakeOrdinalStore()
@@ -2335,18 +2358,34 @@ internal class SessionOrchestratorTest(
             stateStoreOverride = endStore,
         )
         val events = recordUserSessionEvents()
-        val pending = activeUserSession()
         clock.tick(1000)
         orchestrator.endSessionWithManual()
         userSessionEventExecutor.runCurrentlyBlocked()
         assertNull(orchestrator.currentUserSession())
         assertNull(endStore.state.userSession)
-        assertEquals(listOf("active" to pending.userSessionId, "ended" to pending.userSessionId), events.describe())
+        assertEquals(emptyList<Pair<String, String>>(), events.describe())
 
         clock.tick(1000)
         orchestrator.onForeground()
-        assertEquals(2L, activeUserSession().userSessionNumber)
-        assertEquals(2, checkNotNull(sessionTracker.getActiveSessionPart()).sessionPartNumber)
+        assertEquals(1L, activeUserSession().userSessionNumber)
+        assertEquals(1, checkNotNull(sessionTracker.getActiveSessionPart()).sessionPartNumber)
+
+        // a restored user session ended manually inside the window leaves the startup unclassified
+        startupClassifier = StartupClassifierImpl()
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundDisabledConfigService(),
+            stateStoreOverride = storeWithUserSession("restored-id"),
+        )
+        val restoredEvents = recordUserSessionEvents()
+        clock.tick(1000)
+        orchestrator.endSessionWithManual()
+        userSessionEventExecutor.runCurrentlyBlocked()
+        assertNull(orchestrator.currentUserSession())
+        assertEquals(listOf("active" to "restored-id", "ended" to "restored-id"), restoredEvents.describe())
+        runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
+        assertNull(startupClassifier.startupType())
+        assertEquals(1, currentSessionPartSpan.discardCount)
     }
 
     @Test
@@ -2357,13 +2396,11 @@ internal class SessionOrchestratorTest(
             configService = backgroundDisabledConfigService(),
             ordinalStoreOverride = ordinalStore,
         )
-        val first = activeUserSession()
         clock.tick(BACKGROUND_STARTUP_WINDOW_MS - 1)
         orchestrator.onForeground()
-        with(activeUserSession()) {
-            assertEquals(first.userSessionId, userSessionId)
-            assertEquals(1L, userSessionNumber)
-        }
+        assertEquals(1L, activeUserSession().userSessionNumber)
+        runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
+        assertNull(startupClassifier.startupType())
 
         startupClassifier = StartupClassifierImpl()
         createOrchestrator(
@@ -2372,15 +2409,11 @@ internal class SessionOrchestratorTest(
             ordinalStoreOverride = ordinalStore,
             stateStoreOverride = FakePersistedSdkStateStore(),
         )
-        val second = activeUserSession()
-        assertEquals(2L, second.userSessionNumber)
         runTimerThread(BACKGROUND_STARTUP_WINDOW_MS)
-        assertEquals(true, activeUserSession().isBackgroundOnly)
+        assertEquals(StartupType.Background, startupClassifier.startupType())
+        assertNull(orchestrator.currentUserSession())
         orchestrator.onForeground()
-        with(activeUserSession()) {
-            assertNotEquals(second.userSessionId, userSessionId)
-            assertEquals(3L, userSessionNumber)
-        }
+        assertEquals(2L, activeUserSession().userSessionNumber)
     }
 
     @Test

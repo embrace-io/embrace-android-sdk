@@ -11,6 +11,7 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.assertions.assertLogPayloadMatchesGoldenFile
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -63,21 +64,17 @@ internal class UserSessionAeiGoldenFileTest(
 
     @Test
     fun `aei log without active session`() {
-        var pendingUserSessionId: String? = null
         testRule.runTest(
             setupAction = { setupFakeAeiData(listOf(anr.toAeiObject())) },
             testCaseAction = {
                 drainAeiInstrumentation()
-                pendingUserSessionId = checkNotNull(
-                    testRule.services.sessionOrchestrator.currentUserSession()
-                ).userSessionId
+                assertNull(testRule.services.sessionOrchestrator.currentUserSession())
             },
             assertAction = {
-                // the process started in the background, so the AEI log belongs to the
-                // flavour-pending user session created at process start, with no session part
+                // the process started in the background with no session part, so no user session exists for the AEI log
                 assertLogPayloadMatchesGoldenFile(
                     envelope = getSingleLogEnvelope(),
-                    expectedUserSessionId = checkNotNull(pendingUserSessionId),
+                    expectedUserSessionId = "",
                     expectedSessionPartId = "",
                     goldenFile = "user_session_aei_log_no_session.json",
                 )

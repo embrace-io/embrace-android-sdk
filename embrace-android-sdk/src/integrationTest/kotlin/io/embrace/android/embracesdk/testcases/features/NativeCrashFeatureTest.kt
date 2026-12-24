@@ -7,6 +7,7 @@ import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.getUserSessionId
 import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
 import io.embrace.android.embracesdk.fakes.FakeJniDelegate
+import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
@@ -25,6 +26,7 @@ import io.embrace.android.embracesdk.internal.payload.Attribute
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.LogPayload
 import io.embrace.android.embracesdk.internal.worker.Worker
+import io.embrace.android.embracesdk.internal.worker.Worker.Priority.DataPersistenceWorker
 import io.embrace.android.embracesdk.semconv.EmbCommonAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
@@ -35,12 +37,14 @@ import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
 import io.embrace.android.embracesdk.testframework.actions.createStoredNativeCrashData
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import java.util.concurrent.TimeUnit
 
 /**
  * Test cases that confirm the JVM layer of native crash reporting behaves as expected. The test cases work
@@ -230,6 +234,44 @@ internal class NativeCrashFeatureTest(
             assertAction = {
                 val nativeCrash = getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash)
                 assertNativeCrashSent(nativeCrash, crashData, fakeSymbols)
+            }
+        )
+    }
+
+    @Test
+    fun `a native crash resurrected after the process backgrounds keeps the empty crash envelope cached by this process`() {
+        lateinit var ioWorker: BlockingScheduledExecutorService
+        lateinit var cacheStorageService: FakePayloadStorageService
+        val sessionlessCrashData = crashData.copy(sessionMetadata = null, partEnvelope = null)
+        testRule.runTest(
+            instrumentedConfig = config.copy(
+                enabledFeatures = FakeEnabledFeatureConfig(
+                    nativeCrashCapture = true,
+                    bgActivityCapture = false,
+                ),
+            ),
+            setupAction = {
+                setupCachedDataFromNativeCrash(crashData = sessionlessCrashData)
+                setupFakeNativeCrash(serializer, sessionlessCrashData)
+                cacheStorageService = checkNotNull(fakeCacheStorageService)
+                // resurrection runs on this worker, so holding it lets the process background first
+                ioWorker = getFakedWorkerExecutor(Worker.Background.IoRegWorker)
+                ioWorker.blockingMode = true
+            },
+            testCaseAction = {
+                recordSession()
+                // the crash log and the empty envelope are both crash payloads, which the persistence worker may order by uuid
+                awaitDataPersistence()
+                ioWorker.runCurrentlyBlocked()
+            },
+            assertAction = {
+                val nativeCrash = getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash)
+                assertNativeCrashSent(nativeCrash, crashData, fakeSymbols)
+                awaitDataPersistence()
+                val cachedCrashEnvelopes = cacheStorageService.storedPayloadMetadata().filter {
+                    !it.complete && it.envelopeType == SupportedEnvelopeType.Crash
+                }
+                assertNotEquals(crashMetadata.processIdentifier, cachedCrashEnvelopes.single().processIdentifier)
             }
         )
     }
@@ -466,6 +508,17 @@ internal class NativeCrashFeatureTest(
         }
         sessions.add(userSessionId)
         nativeSessionMetadata.add(Pair(userSessionId, reportPath))
+    }
+
+    /**
+     * Waits for every payload already handed to the persistence worker to be stored: a payload of the lowest priority, taken
+     * last, runs after them.
+     */
+    private fun awaitDataPersistence() {
+        val barrier = StoredTelemetryMetadata(Long.MAX_VALUE, "barrier", "barrier", SupportedEnvelopeType.Blob)
+        testRule.services.workerThreadPool.priorityWorker<StoredTelemetryMetadata>(DataPersistenceWorker)
+            .submit(barrier) {}
+            .get(5, TimeUnit.SECONDS)
     }
 
     private fun findMatchingSessionPartId(it: Envelope<LogPayload>, data: StoredNativeCrashData): Boolean {

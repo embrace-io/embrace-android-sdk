@@ -175,21 +175,7 @@ class IntakeServiceImpl(
                 onStored?.invoke()
             }
 
-            /**
-             * Determine which cache entry to clean up:
-             *
-             * - Use [staleEntry] if caller explicitly tells the system that a particular payload will be stale after intake
-             * - For complete payloads (i.e. ready for delivery), delete last cached entry for the given envelope type and don't replace it
-             * - For incomplete payloads (i.e. cached snapshots not ready for delivery), delete last cached entry and replace it with intake
-             */
-            val entryToCleanup = staleEntry
-                ?: if (metadata.complete) {
-                    // Take the last cached entry and don't replace it
-                    lastCachedEntry.remove(metadata.envelopeType)
-                } else {
-                    // Take the last cached entry and replace it with the new intake
-                    lastCachedEntry.put(metadata.envelopeType, metadata)
-                }
+            val entryToCleanup = staleEntry ?: takeSupersededCacheEntry(metadata)
 
             if (metadata.complete) {
                 deliveryTracer?.onPayloadIntake(metadata)
@@ -208,6 +194,22 @@ class IntakeServiceImpl(
             }
         }
         return result
+    }
+
+    /**
+     * Returns the cache entry [metadata] supersedes, if any, and stops tracking it:
+     *
+     * - An incomplete payload (i.e. a cached snapshot not ready for delivery) supersedes the last cached entry of its envelope
+     *   type and replaces it
+     * - A complete native crash supersedes nothing: it is always an earlier process's, so this process may still need its
+     *   empty crash envelope
+     * - Any other complete payload (i.e. ready for delivery) supersedes the last cached entry of its envelope type, which isn't
+     *   replaced
+     */
+    private fun takeSupersededCacheEntry(metadata: StoredTelemetryMetadata): StoredTelemetryMetadata? = when {
+        !metadata.complete -> lastCachedEntry.put(metadata.envelopeType, metadata)
+        metadata.payloadType == PayloadType.NativeCrash -> null
+        else -> lastCachedEntry.remove(metadata.envelopeType)
     }
 
     /**

@@ -46,6 +46,8 @@ class FakeExperimentTrackingService : ExperimentTrackingService {
 
     override fun getRecords(): String? = fakeRecords
 
+    override fun publishRecords() = Unit
+
     private fun trackInternal(data: List<TrackedData>) {
         trackedData.addAll(data)
     }

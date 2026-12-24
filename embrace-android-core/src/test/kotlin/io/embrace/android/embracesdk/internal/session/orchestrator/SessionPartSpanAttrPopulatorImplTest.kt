@@ -3,10 +3,15 @@
 package io.embrace.android.embracesdk.internal.session.orchestrator
 
 import io.embrace.android.embracesdk.fakes.FakeClock
+import io.embrace.android.embracesdk.fakes.FakeConfigService
+import io.embrace.android.embracesdk.fakes.FakeInternalTelemetryService
 import io.embrace.android.embracesdk.fakes.FakeLogLimitingService
 import io.embrace.android.embracesdk.fakes.FakeMetadataService
 import io.embrace.android.embracesdk.fakes.FakeTelemetryDestination
+import io.embrace.android.embracesdk.internal.arch.datasource.TelemetryDestination
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
+import io.embrace.android.embracesdk.internal.capture.experiment.ExperimentTrackingServiceImpl
+import io.embrace.android.embracesdk.internal.capture.experiment.TrackedData
 import io.embrace.android.embracesdk.internal.session.LifeEventType
 import io.embrace.android.embracesdk.internal.session.SessionPartToken
 import io.embrace.android.embracesdk.internal.session.UserSessionMetadata
@@ -18,8 +23,13 @@ import io.embrace.android.embracesdk.semconv.ExperimentalSemconv
 import io.opentelemetry.kotlin.semconv.UserAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 internal class SessionPartSpanAttrPopulatorImplTest {
 
@@ -48,7 +58,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
             FakeLogLimitingService(),
             FakeMetadataService(),
             PROCESS_ID,
-            { null },
+            {},
         )
     }
 
@@ -164,8 +174,8 @@ internal class SessionPartSpanAttrPopulatorImplTest {
     }
 
     @Test
-    fun `experiment records are appended to start attributes when the provider returns a value`() {
-        val experiments = "e:x::1"
+    fun `starting a part publishes the experiment records`() {
+        var publishCount = 0
         populator = SessionPartSpanAttrPopulatorImpl(
             destination = destination,
             startupDurationProvider = { 0 },
@@ -173,12 +183,76 @@ internal class SessionPartSpanAttrPopulatorImplTest {
             logLimitingService = FakeLogLimitingService(),
             metadataService = FakeMetadataService(),
             processIdentifier = PROCESS_ID,
-            experimentRecordsProvider = { experiments },
+            publishExperimentRecords = { publishCount++ },
         )
 
         populator.populateSessionPartSpanStartAttrs(sessionPart = zygote, userSession = null)
+        assertEquals(1, publishCount)
 
-        assertEquals(experiments, destination.attributes[EmbCommonAttributes.EMB_EXPERIMENTS])
+        populator.populateSessionPartSpanEndAttrs(LifeEventType.State, null, false, emptyMap())
+        assertEquals(1, publishCount)
+    }
+
+    @Test
+    fun `an experiment tracked while a new part writes its records stays on the part`() {
+        val sink = FakeTelemetryDestination()
+        val pauseNextRecordsWrite = AtomicBoolean(false)
+        val partWriteEntered = CountDownLatch(1)
+        val releasePartWrite = CountDownLatch(1)
+        val trackerWrote = CountDownLatch(1)
+        // pauses the part's write of the records until the track below has written them or is waiting on it
+        val pausingDestination = object : TelemetryDestination by sink {
+            override fun addSessionPartAttribute(key: String, value: Any) {
+                if (key == EmbCommonAttributes.EMB_EXPERIMENTS) {
+                    if (pauseNextRecordsWrite.compareAndSet(true, false)) {
+                        partWriteEntered.countDown()
+                        releasePartWrite.await(30, TimeUnit.SECONDS)
+                    } else if (partWriteEntered.count == 0L) {
+                        trackerWrote.countDown()
+                    }
+                }
+                sink.addSessionPartAttribute(key, value)
+            }
+        }
+        val experimentService = ExperimentTrackingServiceImpl(
+            configService = FakeConfigService(),
+            telemetryService = FakeInternalTelemetryService(),
+            telemetryDestination = pausingDestination,
+        )
+        experimentService.track(listOf(TrackedData.experiment(id = "exp1", variant = "a", startTimeMs = 100L)))
+        pauseNextRecordsWrite.set(true)
+        populator = SessionPartSpanAttrPopulatorImpl(
+            destination = pausingDestination,
+            startupDurationProvider = { 0 },
+            appVersionStartupCounterProvider = { 7 },
+            logLimitingService = FakeLogLimitingService(),
+            metadataService = FakeMetadataService(),
+            processIdentifier = PROCESS_ID,
+            publishExperimentRecords = { experimentService.publishRecords() },
+        )
+
+        val partStart = thread { populator.populateSessionPartSpanStartAttrs(sessionPart = zygote, userSession = null) }
+        var tracker: Thread? = null
+        try {
+            assertTrue(partWriteEntered.await(5, TimeUnit.SECONDS))
+            val started = thread {
+                experimentService.track(listOf(TrackedData.experiment(id = "exp2", variant = "b", startTimeMs = 200L)))
+            }
+            tracker = started
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (trackerWrote.count > 0 && started.state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+                Thread.sleep(1)
+            }
+            assertTrue(trackerWrote.count == 0L || started.state == Thread.State.BLOCKED)
+        } finally {
+            releasePartWrite.countDown()
+            partStart.join(5_000L)
+            tracker?.join(5_000L)
+        }
+        assertFalse(partStart.isAlive)
+        assertFalse(checkNotNull(tracker).isAlive)
+
+        assertEquals("e:exp1:a:100;e:exp2:b:200", sink.attributes[EmbCommonAttributes.EMB_EXPERIMENTS])
     }
 
     @Test
@@ -190,7 +264,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
             logLimitingService = FakeLogLimitingService(),
             metadataService = FakeMetadataService(),
             processIdentifier = PROCESS_ID,
-            experimentRecordsProvider = { null },
+            publishExperimentRecords = {},
             userIdProvider = { "user-123" },
         )
 
@@ -214,7 +288,7 @@ internal class SessionPartSpanAttrPopulatorImplTest {
             logLimitingService = FakeLogLimitingService(),
             metadataService = metadataService,
             processIdentifier = PROCESS_ID,
-            experimentRecordsProvider = { null },
+            publishExperimentRecords = {},
         )
 
         populator.populateSessionPartSpanEndAttrs(LifeEventType.State, "crashId", false, emptyMap())

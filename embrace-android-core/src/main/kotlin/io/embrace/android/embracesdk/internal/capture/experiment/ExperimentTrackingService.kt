@@ -29,4 +29,10 @@ interface ExperimentTrackingService {
      * Returns the serialized experiment records as a blob, or null if nothing has been tracked.
      */
     fun getRecords(): String?
+
+    /**
+     * Writes the records to the current session part, if anything has been tracked, in order with the writes [track],
+     * [untrack] and [bulkModify] make, so that the part never ends with records older than ones already written to it.
+     */
+    fun publishRecords()
 }

@@ -14,6 +14,7 @@ import io.embrace.android.embracesdk.semconv.EmbSpanAttributes
 import io.embrace.android.embracesdk.semconv.EmbStateTransitionAttributes.EMB_STATE_INITIAL_VALUE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 
 /**
  * Finds the first Span Event matching the given [EmbType]
@@ -43,8 +44,9 @@ fun Span.assertPreviousSessionPart(previousSessionPartSpan: Span, previousSessio
     findLinkOfType(LinkType.PreviousSessionPart).validatePreviousSessionPartLink(previousSessionPartSpan, previousSessionPartId)
 }
 
-fun Span.assertNoPreviousSessionPart() =
-    links?.filter { it.attributes?.toMap()?.containsKey(LinkType.PreviousSessionPart.key) == false }?.size == 0
+fun Span.assertNoPreviousSessionPart() {
+    assertTrue(findLinksOfType(LinkType.PreviousSessionPart).isNullOrEmpty())
+}
 
 fun Span.findLinksOfType(type: LinkType) = links?.filter { it.attributes?.hasEmbraceAttribute(type) == true }
 

@@ -40,6 +40,7 @@ import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -119,6 +120,25 @@ internal class DeadSessionPartParityTest(
         relaunch {
             assertEquals(listOf(breadcrumbMs), deliveredBreadcrumbTimesMs())
             assertEquals("value", deliveredSessionSpan().getSessionProperty("late"))
+            assertDeliveredPartEnd(multiFileEndMs = lastWriteMs, singleFileEndMs = lastWriteMs)
+        }
+    }
+
+    @Test
+    fun `a part ends when a session property removed last was persisted`() {
+        var lastWriteMs = 0L
+        killActiveSessionPart {
+            clock.tick(5_000)
+            embrace.addUserSessionProperty("removed", "value", PropertyScope.UserSession)
+            persistAfterOneInterval()
+
+            clock.tick(10_000)
+            embrace.removeUserSessionProperty("removed")
+            persistAfterOneInterval()
+            lastWriteMs = clock.now()
+        }
+        relaunch {
+            assertNull(deliveredSessionSpan().getSessionProperty("removed"))
             assertDeliveredPartEnd(multiFileEndMs = lastWriteMs, singleFileEndMs = lastWriteMs)
         }
     }

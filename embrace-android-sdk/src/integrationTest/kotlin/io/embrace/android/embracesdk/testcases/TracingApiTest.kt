@@ -47,7 +47,6 @@ import io.opentelemetry.kotlin.aliases.OtelJavaContext
 import io.opentelemetry.kotlin.semconv.ExceptionAttributes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -369,11 +368,11 @@ internal class TracingApiTest(
             },
             testCaseAction = {
                 recordSession {
-                    assertNotNull(embrace.startSpan("test"))
+                    assertTrue(embrace.startSpan("test").isRecording)
                 }
                 assertEquals(NoopEmbraceSdkSpan, embrace.startSpan("test"))
                 recordSession {
-                    assertNotNull(embrace.startSpan("test"))
+                    assertTrue(embrace.startSpan("test").isRecording)
                 }
             }
         )
@@ -461,7 +460,8 @@ internal class TracingApiTest(
                 with(getSingleSessionEnvelope()) {
                     val op = findSpanByName(name = "my-op")
                     val op2 = findSpanByName(name = "my-op-2")
-                    op2.hasLinkToEmbraceSpan(checkNotNull(getSessionPartSpan()), LinkType.EndedIn)
+                    assertTrue(checkNotNull(getSessionPartSpan()).hasLinkToEmbraceSpan(op2, LinkType.EndedIn))
+                    assertTrue(op2.hasLinkToEmbraceSpan(checkNotNull(getSessionPartSpan()), LinkType.EndSessionPart))
 
                     val links = checkNotNull(op2.findCustomLinks())
                     links[0].validateLinkToSpan(linkedSpan = op, expectedAttributes = mapOf("test" to "value"))
@@ -472,7 +472,8 @@ internal class TracingApiTest(
                 val sessionPartSpan = awaitSpansWithType(1, EmbType.Ux.Session).single().toEmbracePayload()
                 val linkedToSpan = awaitSpans(1) { it.name == "my-op" }.single().toEmbracePayload()
                 val spanWithLinks = awaitSpans(1) { it.name == "my-op-2" }.single().toEmbracePayload()
-                spanWithLinks.hasLinkToEmbraceSpan(sessionPartSpan, LinkType.EndedIn)
+                assertTrue(sessionPartSpan.hasLinkToEmbraceSpan(spanWithLinks, LinkType.EndedIn))
+                assertTrue(spanWithLinks.hasLinkToEmbraceSpan(sessionPartSpan, LinkType.EndSessionPart))
 
                 val links = checkNotNull(spanWithLinks.findCustomLinks())
                 links[0].validateLinkToSpan(linkedSpan = linkedToSpan, expectedAttributes = mapOf("test" to "value"))

@@ -171,7 +171,12 @@ class SpanServiceImpl(
                     newSpan.setAttribute(it.key, it.value)
                 }
                 validEvents.forEach {
-                    newSpan.addEvent(it.name, it.timestampNanos.nanosToMillis(), it.attributes)
+                    val timestampMs = it.timestampNanos.nanosToMillis()
+                    if (internal) {
+                        newSpan.addSystemEvent(it.name, timestampMs, it.attributes)
+                    } else {
+                        newSpan.addEvent(it.name, timestampMs, it.attributes)
+                    }
                 }
                 action?.invoke(newSpan)
                 return newSpan.stopWithErrorCode(errorCode, endTimeMs)

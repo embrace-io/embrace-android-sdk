@@ -529,10 +529,11 @@ internal class EmbraceSpanImplTest(
             assertTrue(start())
             assertFalse(addEvent("event", null, brokenMap))
             assertFalse(recordException(RuntimeException(), brokenMap))
+            assertFalse(addSystemEvent("event", null, brokenMap))
             assertTrue(end())
         }
         assertEquals(
-            listOf(SdkErrorType.SpanOperationFail.toString(), SdkErrorType.SpanOperationFail.toString()),
+            List(3) { SdkErrorType.SpanOperationFail.toString() },
             errorHandler.sdkErrorMessages.map { it.msg },
         )
     }

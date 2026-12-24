@@ -664,6 +664,7 @@ internal class SpanServiceImplTest(
         val completedSpans = spanRepository.completedOtelSpans()
         assertEquals(6, completedSpans.size)
         assertEquals(2, completedSpans.filter { it.name?.endsWith("...") == true }.size)
+        assertEquals(maxSizeSystemEvents.size, completedSpans.last().events?.size)
     }
 
     @Test

@@ -292,6 +292,38 @@ internal class NetworkRequestApiTest(
         )
     }
 
+    @Test
+    fun `body captured between parts with background capture off carries the user session id and no part id`() {
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(
+                networkCaptureRules = setOf(
+                    NetworkCaptureRuleRemoteConfig(
+                        id = "test",
+                        duration = 0,
+                        method = "GET",
+                        urlRegex = "embrace.io",
+                        expiresIn = 10000,
+                        maxCount = 1,
+                        statusCodes = setOf(200),
+                    )
+                )
+            ),
+            testCaseAction = {
+                recordSession()
+                embrace.recordNetworkRequest(URL, HttpMethod.Get, START_TIME, END_TIME) {
+                    completed(200)
+                    networkCaptureInfo = NETWORK_CAPTURE_DATA
+                }
+            },
+            assertAction = {
+                val userSessionId = getSingleSessionEnvelope().getUserSessionId()
+                val attrs = checkNotNull(getSingleLogEnvelope().getLogOfType(EmbType.System.NetworkCapturedRequest).attributes)
+                assertEquals(userSessionId, attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+            }
+        )
+    }
+
     /**
      * This reproduces the bug that will be fixed. Uncomment when ready.
      */

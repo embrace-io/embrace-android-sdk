@@ -1,11 +1,13 @@
 package io.embrace.android.embracesdk.testcases.session
 
+import io.embrace.android.embracesdk.assertions.findEventsOfType
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.findSpansOfType
 import io.embrace.android.embracesdk.assertions.getUserSessionId
 import io.embrace.android.embracesdk.assertions.getUserSessionTerminationReason
 import io.embrace.android.embracesdk.assertions.isBackgroundOnlyPart
 import io.embrace.android.embracesdk.assertions.isFinalSessionPart
+import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.fakes.FakeOrdinalStore
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
@@ -20,6 +22,7 @@ import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.store.Ordinal
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_SESSION_PART_ID
+import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_SESSION_PART_NUMBER
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_USER_SESSION_ID
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_USER_SESSION_NUMBER
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EMB_USER_SESSION_PART_INDEX
@@ -28,6 +31,8 @@ import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSession
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues.INACTIVITY
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues.MANUAL
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues.MAX_DURATION_REACHED
+import io.embrace.android.embracesdk.session.UserSessionEvent
+import io.embrace.android.embracesdk.session.UserSessionEventListener
 import io.embrace.android.embracesdk.testframework.InMemorySharedPreferences
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
@@ -48,6 +53,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -726,11 +732,108 @@ internal class UserSessionLifecycleTest(
         )
     }
 
+    @Test
+    fun `late foreground after a background start with capture off makes a background-only part that starts at sdk start`() {
+        val events = CopyOnWriteArrayList<UserSessionEvent>()
+        var windowUserSessionId = ""
+        testRule.runTest(
+            sdkConfig = { userSession { addListener(UserSessionEventListener { events.add(it) }) } },
+            testCaseAction = {
+                windowUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                embrace.addBreadcrumb("in-window")
+                clock.tick(6_000L)
+                unblockTimerThread()
+                embrace.startSpan("after-window").end()
+                embrace.addBreadcrumb("after-window")
+                clock.tick(60_000L)
+                recordSession { embrace.addBreadcrumb("in-foreground") }
+            },
+            assertAction = {
+                val part = getSingleSessionEnvelope()
+                val partSpan = part.findSessionPartSpan()
+                val attrs = checkNotNull(partSpan.attributes)
+                // the first foreground part, built from the span the SDK started at its own start
+                assertEquals(DEFAULT_SDK_START_TIME_MS, checkNotNull(partSpan.startTimeNanos).nanosToMillis())
+                assertTrue(part.isBackgroundOnlyPart())
+                assertEquals("2", attrs.findAttributeValue(EMB_USER_SESSION_NUMBER))
+                assertEquals("2", attrs.findAttributeValue(EMB_SESSION_PART_NUMBER))
+                assertNotEquals(windowUserSessionId, part.getUserSessionId())
+                assertEquals(
+                    listOf("in-window", "after-window", "in-foreground"),
+                    partSpan.findEventsOfType(EmbType.System.Breadcrumb).map { it.attributes?.findAttributeValue("message") },
+                )
+                assertTrue(part.data.spans.orEmpty().any { it.name == "after-window" })
+                assertEquals(
+                    listOf(
+                        UserSessionEvent.UserSessionActive::class,
+                        UserSessionEvent.UserSessionEnded::class,
+                        UserSessionEvent.UserSessionActive::class,
+                    ),
+                    events.map { it::class },
+                )
+                assertEquals(windowUserSessionId, (events.first() as UserSessionEvent.UserSessionActive).userSessionId)
+            },
+        )
+    }
+
+    @Test
+    fun `background breadcrumbs with capture off use up the late foreground part breadcrumb limit`() {
+        testRule.runTest(
+            testCaseAction = {
+                repeat(BREADCRUMB_LIMIT + 20) { embrace.addBreadcrumb("background-$it") }
+                clock.tick(6_000L)
+                unblockTimerThread()
+                clock.tick(60_000L)
+                recordSession { repeat(5) { embrace.addBreadcrumb("foreground-$it") } }
+            },
+            assertAction = {
+                val partSpan = getSingleSessionEnvelope().findSessionPartSpan()
+                val messages = partSpan.findEventsOfType(EmbType.System.Breadcrumb).map { it.attributes?.findAttributeValue("message") }
+                assertEquals(BREADCRUMB_LIMIT, messages.size)
+                assertTrue(messages.none { it.orEmpty().startsWith("foreground-") })
+                // the background overflow and the dropped foreground breadcrumbs are both reported on the foreground part
+                val attrs = checkNotNull(partSpan.attributes)
+                assertEquals("20", attrs.findAttributeValue("emb.private.applied_limit.breadcrumb_data_source.drop"))
+                assertEquals("5", attrs.findAttributeValue("emb.private.applied_limit.span_event.drop"))
+            },
+        )
+    }
+
+    @Test
+    fun `background start never foregrounded with capture off persists a background-only user session with no part`() {
+        val events = CopyOnWriteArrayList<UserSessionEvent>()
+        testRule.runTest(
+            sdkConfig = { userSession { addListener(UserSessionEventListener { events.add(it) }) } },
+            testCaseAction = {
+                clock.tick(6_000L)
+                unblockTimerThread()
+                clock.tick(60_000L)
+            },
+            assertAction = {
+                assertEquals(true, testRule.services.sessionOrchestrator.currentUserSession()?.isBackgroundOnly)
+                // a first launch holds state writes until its install state migration finishes on its own thread
+                waitUntilConditionMet(
+                    waitTimeMs = 5_000,
+                    dataProvider = { runCatching { testRule.setup.readPersistedSdkStateProto().user_session }.getOrNull() },
+                    condition = { it != null },
+                )
+                val persisted = testRule.setup.readPersistedSdkStateProto().user_session
+                assertTrue(checkNotNull(persisted).is_background_only)
+                assertEquals(0, persisted.part_index)
+                assertEquals(1L, persisted.user_session_number)
+                assertEquals(listOf(persisted.user_session_id), events.map { (it as UserSessionEvent.UserSessionActive).userSessionId })
+                assertTrue(getAllSessionEnvelopes().isEmpty())
+            },
+        )
+    }
+
     private fun unblockTimerThread() {
         testRule.setup.getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).runCurrentlyBlocked()
     }
 
     internal companion object {
+        private const val BREADCRUMB_LIMIT = 100
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun modes(): List<Array<Any>> = OtelSdkMode.parameters()

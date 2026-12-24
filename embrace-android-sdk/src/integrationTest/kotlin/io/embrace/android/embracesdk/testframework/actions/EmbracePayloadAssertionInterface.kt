@@ -131,6 +131,11 @@ internal class EmbracePayloadAssertionInterface(
     /*** SESSIONS ***/
 
     /**
+     * Every session part envelope delivered so far, in delivery order, for tests that inspect all output.
+     */
+    internal fun getAllSessionEnvelopes(): List<Envelope<SessionPartPayload>> = checkNotNull(deliveryDecoder).getSessionEnvelopes()
+
+    /**
      * Returns a list of sessions that were completed by the SDK.
      *
      * Set [assertOrdering] to false when the test deliberately produces sessions with

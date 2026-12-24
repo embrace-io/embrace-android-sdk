@@ -188,6 +188,44 @@ internal class JvmCrashFeatureTest(
     }
 
     @Test
+    fun `crash after the background-startup window with capture off carries the background-only user session id`() {
+        var windowUserSessionId = ""
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(0f)),
+            testCaseAction = {
+                windowUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                clock.tick(6_000L)
+                testRule.setup.getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).runCurrentlyBlocked()
+                simulateJvmUncaughtException(testException)
+            },
+            assertAction = {
+                val attrs = checkNotNull(payloadStorageService.getPersistedCrashLog().getLastLog().attributes)
+                assertFalse(windowUserSessionId.isBlank())
+                assertEquals(windowUserSessionId, attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertEquals(true, testRule.services.sessionOrchestrator.currentUserSession()?.isBackgroundOnly)
+            }
+        )
+    }
+
+    @Test
+    fun `crash between parts with capture off carries the user session id and no part id`() {
+        var userSessionId = ""
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(0f)),
+            testCaseAction = {
+                recordSession { userSessionId = checkNotNull(embrace.currentUserSessionId) }
+                simulateJvmUncaughtException(testException)
+            },
+            assertAction = {
+                val attrs = checkNotNull(payloadStorageService.getPersistedCrashLog().getLastLog().attributes)
+                assertEquals(userSessionId, attrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+                assertEquals("", attrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+            }
+        )
+    }
+
+    @Test
     fun `crash in background after inactivity kills the user session with bg disabled carries empty session ids`() {
         lateinit var nonIoWorker: BlockingScheduledExecutorService
         testRule.runTest(

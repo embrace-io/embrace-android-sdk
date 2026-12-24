@@ -30,7 +30,7 @@ internal class ThreadBlockageSamplerTest {
             clock,
             thread,
             config.maxIntervalsPerSession,
-            config.maxStacktracesPerInterval,
+            config.maxSamplesPerInterval,
             config.stacktraceFrameLimit,
             onIntervalCompleted = { completedCount.incrementAndGet() },
         )
@@ -88,7 +88,7 @@ internal class ThreadBlockageSamplerTest {
 
         // verify samples were captured up to the limit
         val samples = checkNotNull(interval.samples)
-        assertEquals(repeatCount, samples.size)
+        assertEquals(config.maxSamplesPerInterval, samples.size)
 
         // verify timestamps match
         samples.forEachIndexed { index, sample ->
@@ -96,13 +96,8 @@ internal class ThreadBlockageSamplerTest {
             assertEquals(expected, sample.timestamp)
         }
 
-        // verify samples after the sample limit record a code that they are cleared
-        samples.forEachIndexed { index, sample ->
-            val expected = when {
-                index >= 80 -> ThreadBlockageSample.CODE_SAMPLE_LIMIT_REACHED
-                else -> ThreadBlockageSample.CODE_DEFAULT
-            }
-            assertEquals(expected, sample.code)
+        samples.forEach { sample ->
+            assertEquals(ThreadBlockageSample.CODE_DEFAULT, sample.code)
         }
     }
 
@@ -127,23 +122,15 @@ internal class ThreadBlockageSamplerTest {
         val intervals = sampler.getThreadBlockageIntervals()
         assertEquals(threadBlockageRepeatCount, intervals.size)
 
-        // verify basic metadata about each interval
+        // verify samples were cleared in order of priority (longest intervals are retained)
         intervals.forEachIndexed { index, interval ->
             if (index >= 10) {
                 assertEquals(ThreadBlockageInterval.CODE_DEFAULT, interval.code)
-                assertNotNull(interval.samples)
+                assertEquals(config.maxSamplesPerInterval, interval.samples?.size)
             } else {
                 assertEquals(ThreadBlockageInterval.CODE_SAMPLES_CLEARED, interval.code)
                 assertNull(interval.samples)
             }
-        }
-
-        // verify samples were cleared in order of priority (longest intervals are retained)
-        intervals.forEachIndexed { index, interval ->
-            if (index < 10) {
-                return
-            }
-            assertEquals(intervalRepeatCount + index, interval.samples?.size)
         }
     }
 
@@ -162,7 +149,7 @@ internal class ThreadBlockageSamplerTest {
             clock,
             thread,
             0,
-            config.maxStacktracesPerInterval,
+            config.maxSamplesPerInterval,
             config.stacktraceFrameLimit,
         )
         sampler.createThreadBlockageInterval(clock, 1000)
@@ -178,7 +165,7 @@ internal class ThreadBlockageSamplerTest {
             clock,
             thread,
             config.maxIntervalsPerSession,
-            config.maxStacktracesPerInterval,
+            config.maxSamplesPerInterval,
             config.stacktraceFrameLimit,
         )
 

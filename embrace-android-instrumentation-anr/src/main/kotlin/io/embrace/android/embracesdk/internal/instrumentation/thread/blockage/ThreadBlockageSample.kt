@@ -35,6 +35,6 @@ data class ThreadBlockageSample(
 
     companion object {
         const val CODE_DEFAULT: Int = 0
-        const val CODE_SAMPLE_LIMIT_REACHED: Int = 1
+        const val CODE_STACKTRACE_LIMIT_REACHED: Int = 1
     }
 }

@@ -17,14 +17,14 @@ internal class ThreadBlockageConfigTest {
         with(defaults) {
             assertTrue(captureEnabled)
             assertEquals(100L, sampleIntervalMs)
-            assertEquals(80, maxStacktracesPerInterval)
+            assertEquals(80, maxSamplesPerInterval)
             assertEquals(200, stacktraceFrameLimit)
             assertEquals(5, maxIntervalsPerSession)
             assertEquals(1000, minDurationMs)
         }
         assertEquals(defaults.captureEnabled, resolved.captureEnabled)
         assertEquals(defaults.sampleIntervalMs, resolved.sampleIntervalMs)
-        assertEquals(defaults.maxStacktracesPerInterval, resolved.maxStacktracesPerInterval)
+        assertEquals(defaults.maxSamplesPerInterval, resolved.maxSamplesPerInterval)
         assertEquals(defaults.stacktraceFrameLimit, resolved.stacktraceFrameLimit)
         assertEquals(defaults.maxIntervalsPerSession, resolved.maxIntervalsPerSession)
         assertEquals(defaults.minDurationMs, resolved.minDurationMs)
@@ -35,7 +35,7 @@ internal class ThreadBlockageConfigTest {
         val remote = ThreadBlockageRemoteConfig(
             pctEnabled = 0,
             sampleIntervalMs = 200,
-            maxStacktracesPerInterval = 120,
+            maxSamplesPerInterval = 120,
             stacktraceFrameLimit = 300,
             intervalsPerSession = 10,
             minDuration = 2000,
@@ -43,7 +43,7 @@ internal class ThreadBlockageConfigTest {
         with(resolve(remote, unreadBucket)) {
             assertFalse(captureEnabled)
             assertEquals(200L, sampleIntervalMs)
-            assertEquals(120, maxStacktracesPerInterval)
+            assertEquals(120, maxSamplesPerInterval)
             assertEquals(300, stacktraceFrameLimit)
             assertEquals(10, maxIntervalsPerSession)
             assertEquals(2000, minDurationMs)

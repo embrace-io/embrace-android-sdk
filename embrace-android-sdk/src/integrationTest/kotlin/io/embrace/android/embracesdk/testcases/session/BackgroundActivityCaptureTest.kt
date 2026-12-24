@@ -156,8 +156,19 @@ internal class BackgroundActivityCaptureTest(
                         }
                     }
 
+                    // delivered in the next part's payload, but its ids name the part it started in and it has no
+                    // end link because it ended while no part existed
                     with(checkNotNull(data.spans?.find { it.name == "test-trace" })) {
                         assertEquals(traceStopMs, endTimeNanos?.nanosToMillis())
+                        assertEquals(
+                            sessions[0].getSessionPartId(),
+                            attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID),
+                        )
+                        assertEquals(
+                            sessions[0].getUserSessionId(),
+                            attributes?.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID),
+                        )
+                        assertTrue(links.isNullOrEmpty())
                     }
                 }
             }

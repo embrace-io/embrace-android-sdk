@@ -21,6 +21,7 @@ import io.embrace.android.embracesdk.internal.arch.attrs.asPair
 import io.embrace.android.embracesdk.internal.arch.schema.AppTerminationCause
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.arch.schema.LinkType
+import io.embrace.android.embracesdk.internal.clock.nanosToMillis
 import io.embrace.android.embracesdk.internal.config.behavior.DEFAULT_MAX_CUSTOM_SPANS_PER_SESSION_PART
 import io.embrace.android.embracesdk.internal.config.behavior.DEFAULT_MAX_INTERNAL_SPANS_PER_SESSION_PART
 import io.embrace.android.embracesdk.internal.config.behavior.DEFAULT_MAX_NETWORK_SPANS_PER_SESSION_PART
@@ -32,6 +33,7 @@ import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.config.resolved.BreadcrumbConfig
 import io.embrace.android.embracesdk.internal.otel.sdk.DataValidator
 import io.embrace.android.embracesdk.internal.otel.sdk.id.OtelIds
+import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.EmbraceSpanFactoryImpl
 import io.embrace.android.embracesdk.internal.otel.spans.NoopEmbraceSdkSpan
 import io.embrace.android.embracesdk.internal.otel.spans.OtelSpanStartArgs
@@ -867,6 +869,31 @@ internal class CurrentSessionPartSpanImplTests(
         assertTrue(errorHandler.sdkErrorMessages.isEmpty())
         assertTrue(currentSessionPartSpan.endSession(startNewSession = true).isEmpty())
         assertEquals("SessionPartEndMissed", errorHandler.sdkErrorMessages.single().msg)
+    }
+
+    @Test
+    fun `a discarded session part span is not exported and the next one starts afresh with no link to it`() {
+        val discarded = spanRepository.getActiveEmbraceSpans().single()
+        assertTrue(
+            spanService.recordCompletedSpan(name = "completed", startTimeMs = 100L, endTimeMs = 200L, internal = false),
+        )
+        assertTrue(discarded.addSystemEvent("window-event", clock.now(), null))
+
+        currentSessionPartSpan.discardSession()
+
+        assertFalse(discarded.isRecording)
+        assertEquals(listOf("completed"), spanRepository.completedOtelSpans().map { it.name })
+        assertEquals(emptyList<EmbraceSdkSpan>(), spanRepository.getActiveEmbraceSpans())
+        currentSessionPartSpan.assertNoSessionPartSpan()
+
+        clock.tick(1000L)
+        assertTrue(currentSessionPartSpan.readySession())
+        with(checkNotNull(spanRepository.getActiveEmbraceSpans().single().snapshot())) {
+            assertNotEquals(discarded.spanId, spanId)
+            assertEquals(clock.now(), startTimeNanos?.nanosToMillis())
+            assertTrue(links.isNullOrEmpty())
+            assertTrue(events.isNullOrEmpty())
+        }
     }
 
     @Test

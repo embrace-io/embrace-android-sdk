@@ -54,6 +54,7 @@ internal class SessionOrchestratorImpl(
     private val payloadCachingService: PayloadCachingService?,
     private val instrumentationRegistry: InstrumentationRegistry,
     private val destination: TelemetryDestination,
+    private val backgroundStartupSessionPartSpan: BackgroundStartupSessionPartSpan,
     private val sessionPartSpanAttrPopulator: SessionPartSpanAttrPopulator,
     private val ordinalStore: OrdinalStore,
     private val stateStore: PersistedSdkStateStore,
@@ -182,6 +183,7 @@ internal class SessionOrchestratorImpl(
     }
 
     override fun onForeground() {
+        backgroundStartupSessionPartSpan.onForeground()
         // Hold the lock as we cancel the inactivity timer and determine the transition type. The lock would be acquired in
         // transitionState() anyway so we're just hanging on to it for the entire duration instead of dropping and reacquiring it again.
         synchronized(lock) {
@@ -645,32 +647,34 @@ internal class SessionOrchestratorImpl(
             transitionType == TransitionType.Crash -> {}
 
             // User session needs to be established when the SDK starts up.
-            // Create an unclassified user session and schedule a task to classify as background-only if it's not classified when it runs.
+            // Create an unclassified user session unless one was restored, and either way schedule a task to resolve the startup
+            // when the background-startup window elapses.
             transitionType == TransitionType.Initial && state == ProcessState.Background -> {
                 if (userSessionState !is Active) {
                     val newMetadata = createUnclassifiedUserSession(timestamp)
                     setActiveUserSession(newMetadata)
                     userSessionEvents.enqueue(UserSessionEvent.UserSessionActive.create(newMetadata.userSessionId))
-                    backgroundStartupWindowTimerState = SessionTimerState(
-                        backgroundWorker.schedule<Unit>(
-                            { errorHandler.guardSdkCode(SdkErrorType.UserSessionTimerFail, ::makeCurrentUserSessionBackgroundOnly) },
-                            BACKGROUND_STARTUP_WINDOW_MS,
-                            TimeUnit.MILLISECONDS,
-                        ),
-                    )
                 } else {
                     // a restored user session still ends at its inactivity deadline
                     scheduleSessionEndTimers(endProcessState)
                 }
+                backgroundStartupWindowTimerState = SessionTimerState(
+                    backgroundWorker.schedule<Unit>(
+                        { errorHandler.guardSdkCode(SdkErrorType.UserSessionTimerFail, ::resolveBackgroundStartup) },
+                        BACKGROUND_STARTUP_WINDOW_MS,
+                        TimeUnit.MILLISECONDS,
+                    ),
+                )
             }
 
             // User session being ended explicitly - end current one and start a new one based on the expected endAppState.
             transitionType.endsUserSession -> {
-                clearBackgroundStartupWindowTimer()
                 val backgroundCaptureDisabled = !configService.config.backgroundActivity.captureEnabled
                 if (endProcessState == ProcessState.Background && backgroundCaptureDisabled) {
+                    // the background-startup window timer is left running: it still drops the session part span recording since SDK start
                     terminateActiveUserSession()
                 } else {
+                    clearBackgroundStartupWindowTimer()
                     transitionToNewUserSession(timestamp, endProcessState)
                 }
                 scheduleSessionEndTimers(endProcessState)
@@ -718,20 +722,27 @@ internal class SessionOrchestratorImpl(
     /**
      * The background-startup window elapsed without the app entering the foreground and classifying the user session as not
      * background-only, so we assume the process creation was not triggered by an app launch and classify it as background-only.
+     * Whatever the user session and startup classification, the session part span recording since SDK start may then be dropped.
      */
-    private fun makeCurrentUserSessionBackgroundOnly() {
+    private fun resolveBackgroundStartup() {
         synchronized(lock) {
+            // a task that started before the foreground cancelled it must not act on the foreground part
+            if (state != ProcessState.Background) {
+                return
+            }
             val userSession = currentUserSession()
             if (userSession is UserSessionMetadata.Unclassified) {
                 startupClassifier.assumeBackgroundStartup()
+                // a startup already classified by an activity created inside the window leaves the user session as it is
                 if (startupClassifier.startupType() == StartupType.Background) {
                     setActiveUserSession(userSession.classify(isBackgroundOnly = true))
-                    destination.addSessionPartAttribute(
-                        EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART,
-                        BACKGROUND_ONLY_MARKER,
-                    )
+                    if (configService.config.backgroundActivity.captureEnabled) {
+                        destination.addSessionPartAttribute(EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART, BACKGROUND_ONLY_MARKER)
+                    }
                 }
             }
+            // whether an activity created before the foreground is still alive decides the span
+            backgroundStartupSessionPartSpan.onBackgroundStartupWindowElapsed()
         }
     }
 

@@ -30,6 +30,7 @@ import io.embrace.android.embracesdk.internal.session.id.SessionIdsProvider
 import io.embrace.android.embracesdk.internal.session.id.SessionPartTracker
 import io.embrace.android.embracesdk.internal.session.message.PayloadFactoryImpl
 import io.embrace.android.embracesdk.internal.session.message.PayloadMessageCollatorImpl
+import io.embrace.android.embracesdk.internal.session.orchestrator.BackgroundStartupSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.orchestrator.OrchestratorBoundaryDelegate
 import io.embrace.android.embracesdk.internal.session.orchestrator.PayloadStore
 import io.embrace.android.embracesdk.internal.session.orchestrator.SessionOrchestrator
@@ -48,6 +49,7 @@ import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
 import io.embrace.android.embracesdk.internal.telemetry.InternalTelemetryService
 import io.embrace.android.embracesdk.internal.utils.EmbTrace
 import io.embrace.android.embracesdk.internal.utils.UuidSource
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 
 fun createSessionPartReader(
@@ -123,6 +125,7 @@ fun createSessionOrchestrator(
     sessionPersistenceWorker: BackgroundWorker,
     sessionReadWorker: BackgroundWorker,
     sessionPartReader: SessionPartReader?,
+    eventBus: EventBus,
     onUserSessionEnded: (userSessionId: String) -> Unit = {},
 ): SessionOrchestrator {
     val payloadMessageCollator = PayloadMessageCollatorImpl(
@@ -189,6 +192,7 @@ fun createSessionOrchestrator(
         payloadCachingService,
         instrumentationRegistry,
         telemetryDestination,
+        BackgroundStartupSessionPartSpan(currentSessionPartSpan, configService, processStateTracker).apply { attach(eventBus) },
         sessionPartSpanAttrPopulator,
         ordinalStore,
         stateStore,

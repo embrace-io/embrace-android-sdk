@@ -2,6 +2,7 @@
 
 package io.embrace.android.embracesdk.internal.session.orchestrator
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import io.embrace.android.embracesdk.assertions.assertCountedDown
@@ -30,6 +31,8 @@ import io.embrace.android.embracesdk.fakes.TestUuidSource
 import io.embrace.android.embracesdk.fakes.behavior.FakeUserSessionBehavior
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistry
 import io.embrace.android.embracesdk.internal.arch.InstrumentationRegistryImpl
+import io.embrace.android.embracesdk.internal.arch.lifecycle.ActivityCreated
+import io.embrace.android.embracesdk.internal.arch.lifecycle.ActivityLifecycle
 import io.embrace.android.embracesdk.internal.arch.startup.StartupClassifierImpl
 import io.embrace.android.embracesdk.internal.arch.startup.StartupType
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
@@ -61,6 +64,7 @@ import io.embrace.android.embracesdk.internal.store.OrdinalStore
 import io.embrace.android.embracesdk.internal.store.PersistedSdkState
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateEditor
 import io.embrace.android.embracesdk.internal.store.PersistedSdkStateStore
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.worker.BackgroundWorker
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes.EmbUserSessionTerminationReasonValues
@@ -70,6 +74,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -82,6 +87,8 @@ import org.junit.runners.Parameterized
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -115,6 +122,7 @@ internal class SessionOrchestratorTest(
     private lateinit var startupClassifier: StartupClassifierImpl
     private lateinit var currentSessionPartSpan: FakeCurrentSessionPartSpan
     private lateinit var destination: FakeTelemetryDestination
+    private lateinit var eventBus: EventBus
     private lateinit var sessionsDir: File
     private lateinit var sessionPersistenceExecutor: BlockingScheduledExecutorService
     private var orchestratorStartTimeMs: Long = 0
@@ -1179,11 +1187,13 @@ internal class SessionOrchestratorTest(
             FakeConfigService(config = backgroundActivityConfig(true)),
         ordinalStoreOverride: OrdinalStore? = null,
         stateStoreOverride: PersistedSdkStateStore? = null,
+        timersIgnoreCancel: Boolean = false,
     ) {
         store = FakePayloadStore()
         appStateTracker = FakeProcessStateTracker(startingProcessState)
         currentSessionPartSpan = FakeCurrentSessionPartSpan(clock).apply { initializeService(clock.now()) }
         destination = FakeTelemetryDestination()
+        eventBus = EventBus(errorHandler)
         payloadCollator = FakePayloadMessageCollator(currentSessionPartSpan = currentSessionPartSpan)
         logEnvelopeSource = FakeLogEnvelopeSource()
         payloadFactory = PayloadFactoryImpl(
@@ -1251,6 +1261,7 @@ internal class SessionOrchestratorTest(
             payloadCachingService,
             instrumentationRegistry,
             destination,
+            BackgroundStartupSessionPartSpan(currentSessionPartSpan, configService, appStateTracker).apply { attach(eventBus) },
             SessionPartSpanAttrPopulatorImpl(
                 destination = destination,
                 startupDurationProvider = { 0 },
@@ -1263,7 +1274,7 @@ internal class SessionOrchestratorTest(
             ordinalStoreOverride ?: FakeOrdinalStore(),
             stateStoreOverride ?: FakePersistedSdkStateStore(),
             errorHandler,
-            BackgroundWorker(inactivityWorkerExecutor),
+            BackgroundWorker(if (timersIgnoreCancel) CancelIgnoringExecutor(inactivityWorkerExecutor) else inactivityWorkerExecutor),
             BackgroundWorker(userSessionEventExecutor),
             TestUuidSource(),
             startupClassifier,
@@ -1817,6 +1828,7 @@ internal class SessionOrchestratorTest(
             assertEquals(StartupType.Background, startupClassifier.startupType())
             assertEquals("1", destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
         }
+        assertEquals(0, currentSessionPartSpan.discardCount)
         // only the user session the SDK started with is written soon: it was already persisted as background-only, so the
         // classification is batched
         assertEquals(1, stateStore.writeSoonCount)
@@ -1827,6 +1839,126 @@ internal class SessionOrchestratorTest(
         assertNotEquals(initialUserSession.userSessionId, regular.userSessionId)
         assertEquals(false, regular.isBackgroundOnly)
         assertEquals(2, stateStore.writeSoonCount)
+    }
+
+    @Test
+    fun `background-startup window elapsing with background capture off drops the session part span`() {
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundDisabledConfigService(),
+        )
+        val initialUserSession = activeUserSession()
+
+        runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
+
+        with(activeUserSession()) {
+            assertEquals(initialUserSession.userSessionId, userSessionId)
+            assertEquals(true, isBackgroundOnly)
+        }
+        assertEquals(StartupType.Background, startupClassifier.startupType())
+        assertEquals(1, currentSessionPartSpan.discardCount)
+        assertNull(currentSessionPartSpan.sessionPartSpan)
+        assertNull(destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
+
+        // the launch's first activity is created before the foreground, and readies a session part span for it
+        clock.tick(1000)
+        eventBus.emit(ActivityLifecycle.PRE_CREATED, Activity())
+        assertEquals(clock.now(), currentSessionPartSpan.sessionPartSpan?.getStartTimeMs())
+
+        orchestrator.onForeground()
+        assertEquals(false, activeUserSession().isBackgroundOnly)
+        assertEquals(1, currentSessionPartSpan.discardCount)
+        assertNull(destination.attributes[EmbSessionAttributes.EMB_IS_BACKGROUND_ONLY_PART])
+    }
+
+    @Test
+    fun `with background capture off the window drops the session part span of a restored or manually ended user session`() {
+        val restoredId = "restored-user-session"
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundDisabledConfigService(),
+            stateStoreOverride = storeWithUserSession(restoredId),
+        )
+        assertEquals(restoredId, activeUserSession().userSessionId)
+        runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
+        assertEquals(1, currentSessionPartSpan.discardCount)
+        with(activeUserSession()) {
+            assertEquals(restoredId, userSessionId)
+            assertEquals(false, isBackgroundOnly)
+        }
+        assertNull(startupClassifier.startupType())
+
+        startupClassifier = StartupClassifierImpl()
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundDisabledConfigService(),
+        )
+        clock.tick(1000)
+        orchestrator.endSessionWithManual()
+        assertNull(orchestrator.currentUserSession())
+        runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
+        assertEquals(1, currentSessionPartSpan.discardCount)
+    }
+
+    @Test
+    fun `an activity created before the foreground keeps the session part span until it is destroyed without starting`() {
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundDisabledConfigService(),
+        )
+        val routing = Activity()
+        eventBus.emit(ActivityLifecycle.CREATED, ActivityCreated(routing, null))
+        // as the startup tracker does when the first activity is created
+        startupClassifier.evaluateStartup(sdkInitEndMs = clock.now(), appInitEndMs = null, postAppInitTimeMs = clock.now())
+        runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
+        assertEquals(0, currentSessionPartSpan.discardCount)
+        assertNotNull(currentSessionPartSpan.sessionPartSpan)
+
+        eventBus.emit(ActivityLifecycle.DESTROYED, routing)
+        assertEquals(1, currentSessionPartSpan.discardCount)
+        assertNull(currentSessionPartSpan.sessionPartSpan)
+
+        val launch = Activity()
+        eventBus.emit(ActivityLifecycle.PRE_CREATED, launch)
+        assertNotNull(currentSessionPartSpan.sessionPartSpan)
+        eventBus.emit(ActivityLifecycle.STARTED, launch)
+        eventBus.emit(ActivityLifecycle.DESTROYED, launch)
+        assertEquals(1, currentSessionPartSpan.discardCount)
+        assertNotNull(currentSessionPartSpan.sessionPartSpan)
+    }
+
+    @Test
+    fun `a window task that started before the foreground leaves the foreground part alone`() {
+        createOrchestrator(
+            startingProcessState = ProcessState.Background,
+            configService = backgroundDisabledConfigService(),
+            timersIgnoreCancel = true,
+        )
+        orchestrator.onForeground()
+        val foregroundSpan = currentSessionPartSpan.sessionPartSpan
+        runTimerThread(BACKGROUND_STARTUP_WINDOW_MS + 1)
+        assertEquals(0, currentSessionPartSpan.discardCount)
+        assertSame(foregroundSpan, currentSessionPartSpan.sessionPartSpan)
+
+        // the foreground stops activity tracking even when no activity start was seen
+        orchestrator.onBackground()
+        val backgroundSpan = currentSessionPartSpan.sessionPartSpan
+        eventBus.emit(ActivityLifecycle.PRE_CREATED, Activity())
+        assertSame(backgroundSpan, currentSessionPartSpan.sessionPartSpan)
+    }
+
+    @Test
+    fun `a process started in the foreground ignores activity events`() {
+        createOrchestrator(
+            startingProcessState = ProcessState.Foreground,
+            configService = backgroundDisabledConfigService(),
+        )
+        val sessionPartSpan = currentSessionPartSpan.sessionPartSpan
+        val routing = Activity()
+        eventBus.emit(ActivityLifecycle.PRE_CREATED, routing)
+        eventBus.emit(ActivityLifecycle.DESTROYED, routing)
+        assertSame(sessionPartSpan, currentSessionPartSpan.sessionPartSpan)
+        assertEquals(0, currentSessionPartSpan.discardCount)
     }
 
     @Test
@@ -2309,5 +2441,19 @@ internal class SessionOrchestratorTest(
             destination.attributes[EmbSessionAttributes.EMB_SESSION_END_TYPE],
         )
         assertEquals(endTimeMs, checkNotNull(sessionPartSpan).snapshot()?.endTimeNanos?.nanosToMillis())
+    }
+}
+
+/**
+ * Runs a scheduled task even after it is cancelled, as happens to a task that had already started when it was cancelled.
+ */
+private class CancelIgnoringExecutor(
+    private val delegate: BlockingScheduledExecutorService,
+) : ScheduledExecutorService by delegate {
+    override fun schedule(command: Runnable?, delay: Long, unit: TimeUnit?): ScheduledFuture<*> {
+        val future = delegate.schedule(command, delay, unit)
+        return object : ScheduledFuture<Unit> by future {
+            override fun cancel(mayInterruptIfRunning: Boolean): Boolean = false
+        }
     }
 }

@@ -565,6 +565,7 @@ internal class SessionOrchestratorListenerTest {
             payloadCachingService,
             instrumentationRegistry,
             destination,
+            BackgroundStartupSessionPartSpan(currentSessionPartSpan, configService, appStateTracker),
             SessionPartSpanAttrPopulatorImpl(
                 destination = destination,
                 startupDurationProvider = { 0 },

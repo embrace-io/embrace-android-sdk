@@ -229,6 +229,14 @@ internal class CurrentSessionPartSpanImpl(
         }
     }
 
+    override fun discardSession() {
+        synchronized(sessionTransitionLock) {
+            val discarded = sessionPartState ?: return
+            sessionPartState = null
+            discarded.span.discard()
+        }
+    }
+
     private fun reportMissedEnd(msg: String) =
         errorHandler.trackSdkError(SdkErrorType.SessionPartEndMissed, IllegalStateException(msg))
 

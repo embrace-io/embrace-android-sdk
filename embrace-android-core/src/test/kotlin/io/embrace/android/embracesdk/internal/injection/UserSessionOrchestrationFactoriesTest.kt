@@ -29,6 +29,7 @@ import io.embrace.android.embracesdk.internal.config.resolved.PersistenceConfig
 import io.embrace.android.embracesdk.internal.otel.spans.SpanRepository
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.resurrection.SessionPartReader
+import io.embrace.android.embracesdk.internal.utils.event.EventBus
 import io.embrace.android.embracesdk.internal.worker.Worker
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -114,6 +115,7 @@ internal class UserSessionOrchestrationFactoriesTest {
             sessionPersistenceWorker = workerThreadPool.backgroundWorker(Worker.Background.PersistenceWorker),
             sessionReadWorker = workerThreadPool.backgroundWorker(Worker.Background.IoRegWorker),
             sessionPartReader = sessionPartReader,
+            eventBus = EventBus(initServices.errorHandler),
         )
     }
 }

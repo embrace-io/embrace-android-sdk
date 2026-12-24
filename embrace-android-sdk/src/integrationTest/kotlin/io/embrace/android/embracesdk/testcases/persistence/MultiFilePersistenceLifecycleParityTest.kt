@@ -208,6 +208,29 @@ internal class MultiFilePersistenceLifecycleParityTest(
     }
 
     @Test
+    fun `with background capture off only spans from inside the background-startup window reach the first foreground part`() {
+        testRule.runTest(
+            persistedRemoteConfig = remoteConfig(backgroundActivity = BackgroundActivityRemoteConfig(0f)),
+            testCaseAction = {
+                embrace.recordSpan("window-span") {
+                    clock.tick(100)
+                }
+                clock.tick(6_000L)
+                testRule.setup.getFakedWorkerExecutor(Worker.Background.NonIoRegWorker).runCurrentlyBlocked()
+                embrace.recordSpan("after-window-span") {
+                    clock.tick(100)
+                }
+                recordSession()
+            },
+            assertAction = {
+                val names = deliveredParts().single().allSpanNames()
+                assertTrue("window-span was not delivered: $names", "window-span" in names)
+                assertFalse("after-window-span was delivered: $names", "after-window-span" in names)
+            },
+        )
+    }
+
+    @Test
     fun `a crashed session part is left on disk for the next process launch`() {
         testRule.runTest(
             persistedRemoteConfig = remoteConfig(),

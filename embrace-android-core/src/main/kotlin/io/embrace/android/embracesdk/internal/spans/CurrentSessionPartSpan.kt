@@ -25,6 +25,13 @@ interface CurrentSessionPartSpan : Initializable {
     ): List<Span>
 
     /**
+     * Drop the current session part span without ending or delivering it, with the events and attributes recorded on it. Spans
+     * already completed are kept for the next session part. The next session part span is created by [readySession] and is not
+     * linked to the dropped one.
+     */
+    fun discardSession()
+
+    /**
      * Returns true if a span with the given parameters can be started in the current session
      */
     fun canStartNewSpan(internal: Boolean, type: EmbType): Boolean

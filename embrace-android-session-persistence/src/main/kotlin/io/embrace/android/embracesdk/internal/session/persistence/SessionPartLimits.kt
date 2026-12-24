@@ -30,8 +30,8 @@ internal const val MIN_ROLLUP_GROWTH_BYTES: Long = 1024L * 1024
  * This is a backstop against memory exhaustion rather than a capture limit, so it sits above the
  * largest span the SDK's own limits can produce. A session part span with a lot of experiments,
  * user session properties, and breadcrumbs could plausibly measure around 940Kb, and a thread
- * blockage with the most samples and stack frames captured by default around 1.3Mb where a frame
- * averages 75 characters, or up to this limit where it averages 122. In reality we would not expect
+ * blockage with the most samples and stack frames captured by default around 1.2Mb where a frame
+ * averages 75 characters, or up to this limit where it averages 130. In reality we would not expect
  * many spans to hit this limit.
  *
  * It is also low enough that the 5 completed thread blockages that keep their samples by default

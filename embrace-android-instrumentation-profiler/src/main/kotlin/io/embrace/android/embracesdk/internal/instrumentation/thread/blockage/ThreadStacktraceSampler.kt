@@ -3,21 +3,25 @@ package io.embrace.android.embracesdk.internal.instrumentation.thread.blockage
 import io.embrace.android.embracesdk.internal.arch.stacktrace.truncateStacktrace
 import io.embrace.android.embracesdk.internal.clock.Clock
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.min
 
 class ThreadStacktraceSampler(
     private val clock: Clock,
     private val targetThread: Thread,
-    private val sampleLimit: Int,
+    sampleLimit: Int,
     private val stacktraceFrameLimit: Int,
 ) {
 
+    private val maxSamples = min(sampleLimit, MAX_SAMPLE_COUNT)
     private val samples: MutableList<ThreadSampleMetadata> = CopyOnWriteArrayList()
 
+    /**
+     * Takes a sample, unless the sample limit has been reached. Only the first [MAX_STACKTRACE_COUNT] have a stacktrace.
+     */
     fun captureSample() {
-        if (samples.size < MAX_SAMPLE_COUNT) {
+        if (samples.size < maxSamples) {
             val sampleTimeMs = clock.now()
-            val withinSampleLimit = samples.size < sampleLimit
-            val trace = if (withinSampleLimit) {
+            val trace = if (samples.size < MAX_STACKTRACE_COUNT) {
                 truncateStacktrace(
                     targetThread,
                     targetThread.stackTrace,
@@ -41,9 +45,15 @@ class ThreadStacktraceSampler(
     private companion object {
 
         /**
-         * Hard limit for the maximum number of samples to track in one instantiation,
-         * even if there's not a stacktrace associated with each sample.
+         * Hard limit for the maximum number of samples to track in one instantiation, whatever
+         * limit is configured.
          */
         private const val MAX_SAMPLE_COUNT = 1000
+
+        /**
+         * Hard limit for the number of samples with a stacktrace. Stacktraces make up nearly all of
+         * the size of a sample, so this stays the same however many samples are configured.
+         */
+        private const val MAX_STACKTRACE_COUNT = 80
     }
 }

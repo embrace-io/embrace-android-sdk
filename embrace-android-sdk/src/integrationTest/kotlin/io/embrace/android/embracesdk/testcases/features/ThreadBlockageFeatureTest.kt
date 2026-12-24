@@ -5,6 +5,8 @@ import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorServic
 import io.embrace.android.embracesdk.fakes.PersistenceMode
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
 import io.embrace.android.embracesdk.internal.clock.nanosToMillis
+import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.config.remote.ThreadBlockageRemoteConfig
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
@@ -24,7 +26,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 
 private const val INTERVAL_MS = 100L
 private const val THREAD_BLOCKAGE_THRESHOLD_MS = 1000L
-private const val MAX_SAMPLE_COUNT = 1000
+private const val MAX_SAMPLE_COUNT = 80
 private const val MAX_STACKTRACE_COUNT = 80
 private const val MAX_FRAME_COUNT = 200
 private const val MAX_INTERVAL_COUNT = 5
@@ -99,6 +101,35 @@ internal class ThreadBlockageFeatureTest(
                 val spans = message.findThreadBlockageSpans()
                 val span = spans.single()
                 assertThreadBlockageReceived(span, startTimeMs, sampleCount)
+            }
+        )
+    }
+
+    @Test
+    fun `samples past the stacktrace limit are sent without a stacktrace`() {
+        val configuredLimit = 100
+
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(
+                threadBlockageRemoteConfig = ThreadBlockageRemoteConfig(maxSamplesPerInterval = configuredLimit),
+            ),
+            testCaseAction = {
+                startTimeMs = recordSession {
+                    triggerThreadBlockage(configuredLimit + 20, onSample = ::takeSampleWithNewStacktrace)
+                }.actionTimeMs
+            },
+            assertAction = {
+                val span = getSingleSessionEnvelope().findThreadBlockageSpans().single()
+                assertThreadBlockageReceived(
+                    span = span,
+                    startTime = startTimeMs,
+                    sampleCount = configuredLimit + 20,
+                    maxSampleCount = configuredLimit,
+                )
+                val hasStacktrace = checkNotNull(span.events).map { event ->
+                    event.attributes?.findAttributeValue(ExceptionAttributes.EXCEPTION_STACKTRACE) != null
+                }
+                assertEquals(List(configuredLimit) { it < MAX_STACKTRACE_COUNT }, hasStacktrace)
             }
         )
     }
@@ -179,10 +210,7 @@ internal class ThreadBlockageFeatureTest(
                 val frameCounts = checkNotNull(span.events).map { event ->
                     event.attributes?.findAttributeValue(ExceptionAttributes.EXCEPTION_STACKTRACE)?.lines()?.size
                 }
-                val expected = List(MAX_SAMPLE_COUNT) { index ->
-                    if (index < MAX_STACKTRACE_COUNT) MAX_FRAME_COUNT else null
-                }
-                assertEquals(expected, frameCounts)
+                assertEquals(List(MAX_SAMPLE_COUNT) { MAX_FRAME_COUNT }, frameCounts)
             }
         )
     }
@@ -214,6 +242,7 @@ internal class ThreadBlockageFeatureTest(
         startTime: Long,
         sampleCount: Int,
         expectedIntervalCode: String = "0",
+        maxSampleCount: Int = MAX_SAMPLE_COUNT,
         endTime: Long = startTime + THREAD_BLOCKAGE_THRESHOLD_MS + (sampleCount * INTERVAL_MS),
     ) {
         // assert span start/end times
@@ -231,7 +260,7 @@ internal class ThreadBlockageFeatureTest(
         val events = checkNotNull(span.events)
         val expectedEventCount = when (expectedIntervalCode) {
             "1" -> 0
-            else -> sampleCount
+            else -> minOf(sampleCount, maxSampleCount)
         }
         assertEquals(expectedEventCount, events.size)
 

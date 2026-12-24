@@ -22,7 +22,7 @@ fun createThreadBlockageService(args: InstrumentationArgs): ThreadBlockageServic
             clock = args.clock,
             targetThread = looper.thread,
             maxIntervalsPerSession = cfg.maxIntervalsPerSession,
-            maxSamplesPerInterval = cfg.maxStacktracesPerInterval,
+            maxSamplesPerInterval = cfg.maxSamplesPerInterval,
             stacktraceFrameLimit = cfg.stacktraceFrameLimit,
             onIntervalCompleted = { service.onIntervalCompleted() },
         )

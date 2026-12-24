@@ -57,7 +57,7 @@ internal class ThreadBlockageServiceRule<T : ScheduledExecutorService>(
             clock = clock,
             targetThread = looper.thread,
             maxIntervalsPerSession = config.maxIntervalsPerSession,
-            maxSamplesPerInterval = config.maxStacktracesPerInterval,
+            maxSamplesPerInterval = config.maxSamplesPerInterval,
             stacktraceFrameLimit = config.stacktraceFrameLimit,
             onIntervalCompleted = { service.onIntervalCompleted() },
         )

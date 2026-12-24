@@ -16,7 +16,7 @@ data class ThreadBlockageRemoteConfig(
     val sampleIntervalMs: Long? = null,
 
     @SerialName("per_interval")
-    val maxStacktracesPerInterval: Int? = null,
+    val maxSamplesPerInterval: Int? = null,
 
     @SerialName("max_depth")
     val stacktraceFrameLimit: Int? = null,

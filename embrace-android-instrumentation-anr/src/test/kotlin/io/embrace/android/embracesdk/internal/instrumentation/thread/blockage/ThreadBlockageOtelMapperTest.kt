@@ -96,7 +96,7 @@ internal class ThreadBlockageOtelMapperTest {
     private val intervalWithLimitedSample = completedInterval.copy(
         samples = List(100) { k ->
             if (k >= 80) {
-                firstSample.copy(code = ThreadBlockageSample.CODE_SAMPLE_LIMIT_REACHED)
+                firstSample.copy(code = ThreadBlockageSample.CODE_STACKTRACE_LIMIT_REACHED)
             } else {
                 firstSample
             }
@@ -159,7 +159,7 @@ internal class ThreadBlockageOtelMapperTest {
         assertEquals(100, events.size)
         events.forEachIndexed { index, event ->
             if (index >= 80) {
-                assertSampleMapped(event, firstSample.copy(code = ThreadBlockageSample.CODE_SAMPLE_LIMIT_REACHED))
+                assertSampleMapped(event, firstSample.copy(code = ThreadBlockageSample.CODE_STACKTRACE_LIMIT_REACHED))
             } else {
                 assertSampleMapped(event, firstSample)
             }

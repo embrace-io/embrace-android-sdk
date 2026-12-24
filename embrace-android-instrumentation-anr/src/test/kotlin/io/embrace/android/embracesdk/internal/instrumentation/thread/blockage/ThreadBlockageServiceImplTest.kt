@@ -216,7 +216,7 @@ internal class ThreadBlockageServiceImplTest {
                 clock = clock,
                 targetThread = currentThread(),
                 maxIntervalsPerSession = config.maxIntervalsPerSession,
-                maxSamplesPerInterval = config.maxStacktracesPerInterval,
+                maxSamplesPerInterval = config.maxSamplesPerInterval,
                 stacktraceFrameLimit = config.stacktraceFrameLimit,
                 onIntervalCompleted = { warmed.onIntervalCompleted() },
             )
@@ -445,7 +445,7 @@ internal class ThreadBlockageServiceImplTest {
     @Test
     fun testIntervalCaptureLimit() {
         executeSynchronouslyOnCurrentThread {
-            // create a service with one stacktrace
+            // take more samples than the default limit of one blockage
             with(rule) {
                 clock.setCurrentTime(15020000L)
                 val defaultLimit = 80
@@ -463,21 +463,8 @@ internal class ThreadBlockageServiceImplTest {
 
                 val interval = checkNotNull(stacktraceSampler.getThreadBlockageIntervals().first())
                 val samples = checkNotNull(interval.samples)
-                assertEquals(count, samples.size)
-
-                // after the default limit, samples are dropped samples are still serialized
-                assertEquals(
-                    extra,
-                    samples.count { sample ->
-                        sample.threadSample == null && sample.code == ThreadBlockageSample.CODE_SAMPLE_LIMIT_REACHED
-                    },
-                )
-                assertEquals(
-                    defaultLimit,
-                    samples.count { sample ->
-                        sample.code == ThreadBlockageSample.CODE_DEFAULT
-                    },
-                )
+                assertEquals(defaultLimit, samples.size)
+                assertTrue(samples.all { it.code == ThreadBlockageSample.CODE_DEFAULT })
             }
         }
     }

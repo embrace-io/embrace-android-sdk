@@ -6,7 +6,7 @@ import io.embrace.android.embracesdk.internal.arch.stacktrace.ThreadSample
 import io.embrace.android.embracesdk.internal.clock.Clock
 import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageInterval.Companion.CODE_SAMPLES_CLEARED
 import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageSample.Companion.CODE_DEFAULT
-import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageSample.Companion.CODE_SAMPLE_LIMIT_REACHED
+import io.embrace.android.embracesdk.internal.instrumentation.thread.blockage.ThreadBlockageSample.Companion.CODE_STACKTRACE_LIMIT_REACHED
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 
@@ -115,7 +115,7 @@ class ThreadBlockageSampler(
                 stacktrace = dedupe?.lines?.joinToString("\n"),
                 sampleOverheadMs = it.sampleOverheadMs,
                 code = when (current) {
-                    null -> CODE_SAMPLE_LIMIT_REACHED
+                    null -> CODE_STACKTRACE_LIMIT_REACHED
                     else -> CODE_DEFAULT
                 },
             )

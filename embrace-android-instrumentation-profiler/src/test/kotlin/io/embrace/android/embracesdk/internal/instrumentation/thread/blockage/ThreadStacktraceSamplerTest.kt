@@ -5,7 +5,6 @@ import io.embrace.android.embracesdk.fakes.FakeClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -36,22 +35,23 @@ class ThreadStacktraceSamplerTest {
 
     @Test
     fun `test sample max limit`() {
-        repeat(1050) {
+        repeat(sampleLimit + 50) {
             sampler.captureSample()
         }
         val metadata = sampler.retrieveSampleMetadata()
-        assertEquals(1000, metadata.size)
-        metadata.forEachIndexed { index, metadata ->
-            if (index < sampleLimit) {
-                assertNotNull(metadata.sample)
-                assertNotNull(metadata.sampleTimeMs)
-                assertNotNull(metadata.sampleOverheadMs)
-            } else {
-                assertNull(metadata.sample)
-                assertNotNull(metadata.sampleTimeMs)
-                assertNotNull(metadata.sampleOverheadMs)
-            }
+        assertEquals(sampleLimit, metadata.size)
+        metadata.forEachIndexed { index, sample ->
+            assertEquals("sample $index", index < 80, sample.sample != null)
         }
+    }
+
+    @Test
+    fun `a limit above the hard limit is capped`() {
+        val sampler = ThreadStacktraceSampler(clock, Thread.currentThread(), 2000, 200)
+        repeat(1050) {
+            sampler.captureSample()
+        }
+        assertEquals(1000, sampler.retrieveSampleMetadata().size)
     }
 
     @Test
@@ -89,7 +89,7 @@ class ThreadStacktraceSamplerTest {
         }
 
         runActionsConcurrently(listOf(writer) + readers)
-        assertEquals(minOf(captureCount, 1000), sampler.retrieveSampleMetadata().size)
+        assertEquals(sampleLimit, sampler.retrieveSampleMetadata().size)
     }
 
     @Test

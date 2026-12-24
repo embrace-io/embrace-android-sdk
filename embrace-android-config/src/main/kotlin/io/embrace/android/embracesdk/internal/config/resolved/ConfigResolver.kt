@@ -41,7 +41,7 @@ fun resolveThreadBlockage(remote: RemoteConfig?, bucket: Lazy<Float>): ThreadBlo
     return ThreadBlockageConfig(
         captureEnabled = { rolloutEnabled(cfg?.pctEnabled?.toFloat(), bucket) },
         sampleIntervalMs = { cfg?.sampleIntervalMs },
-        maxStacktracesPerInterval = { cfg?.maxStacktracesPerInterval },
+        maxSamplesPerInterval = { cfg?.maxSamplesPerInterval },
         stacktraceFrameLimit = { cfg?.stacktraceFrameLimit },
         maxIntervalsPerSession = { cfg?.intervalsPerSession },
         minDurationMs = { cfg?.minDuration },

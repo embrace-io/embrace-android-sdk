@@ -9,6 +9,7 @@ import io.embrace.android.embracesdk.assertions.getLastLog
 import io.embrace.android.embracesdk.assertions.getLogOfType
 import io.embrace.android.embracesdk.assertions.getLogsOfType
 import io.embrace.android.embracesdk.assertions.getUserSessionId
+import io.embrace.android.embracesdk.assertions.hasLinkToEmbraceSpan
 import io.embrace.android.embracesdk.assertions.toMap
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
 import io.embrace.android.embracesdk.fakes.TestAeiData
@@ -16,6 +17,7 @@ import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.setupFakeAeiData
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.schema.LinkType
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.config.remote.UserSessionRemoteConfig
 import io.embrace.android.embracesdk.internal.instrumentation.crash.ndk.NativeCrashDataSource
@@ -199,7 +201,59 @@ internal class UserSessionIdPropagationTest(
                 val logUserSessionId = logAttrs.findAttributeValue(EMB_USER_SESSION_ID)
                 assertTrue(sessionUserSessionId.isNotEmpty())
                 assertEquals(sessionUserSessionId, logUserSessionId)
-                assertTrue(logAttrs.findAttributeValue(EMB_SESSION_PART_ID).isNullOrEmpty())
+                assertEquals("", logAttrs.findAttributeValue(EMB_SESSION_PART_ID))
+            },
+            otelExportAssertion = {
+                val span = awaitSpansWithType(1, EmbType.Ux.Session).single()
+                val log = awaitLogs(1) { it.attributes.toStringMap().containsKey(EmbType.System.Log.key) }.single()
+                val logAttrs = log.attributes.toStringMap()
+                assertEquals(span.attributes.toStringMap()[EMB_USER_SESSION_ID], logAttrs[EMB_USER_SESSION_ID])
+                assertEquals("", logAttrs[EMB_SESSION_PART_ID])
+            },
+        )
+    }
+
+    @Test
+    fun `log after the background-startup window carries the pending user session id and an empty session part id`() {
+        var pendingUserSessionId = ""
+        testRule.runTest(
+            testCaseAction = {
+                clock.tick(6_000L)
+                flushLogBatch()
+                pendingUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                embrace.logMessage("after-window-log", Severity.Info)
+                flushLogBatch()
+            },
+            assertAction = {
+                val logAttrs = checkNotNull(getSingleLogEnvelope().getLogOfType(EmbType.System.Log).attributes)
+                assertTrue(pendingUserSessionId.isNotEmpty())
+                assertEquals(pendingUserSessionId, logAttrs.findAttributeValue(EMB_USER_SESSION_ID))
+                assertEquals("", logAttrs.findAttributeValue(EMB_SESSION_PART_ID))
+            },
+        )
+    }
+
+    @Test
+    fun `span ended before the first part carries the pending user session id and links to the first part`() {
+        testRule.runTest(
+            testCaseAction = {
+                embrace.recordSpan("before-part-span") {
+                    clock.tick(100)
+                }
+                recordSession()
+            },
+            assertAction = {
+                val session = getSingleSessionEnvelope()
+                val sessionIds = session.assertSessionIds()
+                val sessionPartSpan = checkNotNull(session.getSessionPartSpan())
+                listOf("before-part-span", "emb-sdk-init").forEach { name ->
+                    val span = checkNotNull(session.data.spans?.single { it.name == name })
+                    val attrs = checkNotNull(span.attributes)
+                    assertEquals(name, sessionIds.userSessionId, attrs.findAttributeValue(EMB_USER_SESSION_ID))
+                    assertEquals(name, "", attrs.findAttributeValue(EMB_SESSION_PART_ID))
+                    assertTrue(name, span.hasLinkToEmbraceSpan(sessionPartSpan, LinkType.EndSessionPart))
+                    assertTrue(name, sessionPartSpan.hasLinkToEmbraceSpan(span, LinkType.EndedIn))
+                }
             },
         )
     }

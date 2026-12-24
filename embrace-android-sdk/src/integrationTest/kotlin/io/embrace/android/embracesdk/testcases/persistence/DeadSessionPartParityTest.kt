@@ -35,6 +35,7 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.actions.EmbraceActionInterface
 import io.embrace.android.embracesdk.testframework.actions.EmbracePayloadAssertionInterface
+import io.embrace.android.embracesdk.testframework.assertions.assertSessionOrdinals
 import io.embrace.android.embracesdk.testframework.actions.EmbraceSetupInterface
 import io.embrace.android.embracesdk.testframework.actions.StoredNativeCrashData
 import org.junit.Assert.assertEquals
@@ -321,6 +322,49 @@ internal class DeadSessionPartParityTest(
     }
 
     @Test
+    fun `a user session the process died in inside the background-startup window with capture off is replaced at the next foreground`() {
+        var pendingUserSessionId = ""
+        testRule.runTest(
+            persistedRemoteConfig = remoteConfig(backgroundActivityEnabled = false),
+            testCaseAction = {
+                awaitPersistedUserSession()
+                pendingUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                killProcess()
+            },
+        )
+        relaunch(
+            remoteConfig = remoteConfig(backgroundActivityEnabled = false),
+            testCaseAction = { recordSession() },
+        ) {
+            val part = getSingleSessionEnvelope()
+            assertNotEquals(pendingUserSessionId, part.getUserSessionId())
+            part.assertSessionOrdinals(userSessionNumber = 2, sessionPartNumber = 2, partIndex = 1)
+        }
+    }
+
+    @Test
+    fun `a user session the process died in inside the background-startup window with capture off is replaced at the foreground with capture on`() {
+        var pendingUserSessionId = ""
+        testRule.runTest(
+            persistedRemoteConfig = remoteConfig(backgroundActivityEnabled = false),
+            testCaseAction = {
+                awaitPersistedUserSession()
+                pendingUserSessionId = checkNotNull(embrace.currentUserSessionId)
+                killProcess()
+            },
+        )
+        relaunch(
+            remoteConfig = remoteConfig(backgroundActivityEnabled = true),
+            testCaseAction = { recordSession() },
+        ) {
+            assertEquals(0, getSessionEnvelopes(0, ProcessState.Background).size)
+            val foregroundPart = getSingleSessionEnvelope()
+            assertNotEquals(pendingUserSessionId, foregroundPart.getUserSessionId())
+            foregroundPart.assertSessionOrdinals(userSessionNumber = 2, sessionPartNumber = 2, partIndex = 1)
+        }
+    }
+
+    @Test
     fun `every part left by processes that died before resurrecting anything is delivered by the next launch`() {
         val deadProcesses = 3
         val deadPartIds = (1..deadProcesses).map { process ->
@@ -381,6 +425,7 @@ internal class DeadSessionPartParityTest(
      */
     private fun relaunch(
         instrumentedConfig: FakeInstrumentedConfig = FakeInstrumentedConfig(),
+        remoteConfig: RemoteConfig = remoteConfig(),
         setupAction: EmbraceSetupInterface.() -> Unit = {},
         testCaseAction: EmbraceActionInterface.() -> Unit = {},
         assertAction: EmbracePayloadAssertionInterface.() -> Unit,
@@ -390,7 +435,7 @@ internal class DeadSessionPartParityTest(
         testRule.services.workerThreadPool.close()
         testRule.runTest(
             instrumentedConfig = instrumentedConfig,
-            persistedRemoteConfig = remoteConfig(),
+            persistedRemoteConfig = remoteConfig,
             setupAction = setupAction,
             testCaseAction = testCaseAction,
             assertAction = assertAction,
@@ -473,9 +518,11 @@ internal class DeadSessionPartParityTest(
         testRule.services.intakeService.shutdown()
     }
 
-    private fun remoteConfig() = RemoteConfig(
+    private fun remoteConfig() = remoteConfig(backgroundActivityEnabled = true)
+
+    private fun remoteConfig(backgroundActivityEnabled: Boolean) = RemoteConfig(
         pctMultiFilePersistenceEnabled = persistenceMode.pctEnabled,
-        backgroundActivityConfig = BackgroundActivityRemoteConfig(100f),
+        backgroundActivityConfig = BackgroundActivityRemoteConfig(if (backgroundActivityEnabled) 100f else 0f),
     )
 
     /**

@@ -147,10 +147,10 @@ internal class PayloadResurrectionServiceImpl(
         undeliveredPayloads: List<StoredTelemetryMetadata>,
         nativeCrashService: NativeCrashService,
     ) {
-        // We assume that there can ever only be one cached crash envelope and one sessionless native crash
-        // SDK errors will be logged if that assumption is not true, as we currently don't store enough
-        // metadata in the native crash to determine which app instance it came from if it isn't associated with
-        // a session.
+        // We assume that there can ever only be one sessionless native crash, and an SDK error is logged if that
+        // assumption is not true, as we currently don't store enough metadata in the native crash to determine which
+        // app instance it came from if it isn't associated with a session. So it is sent with the newest cached crash
+        // envelope of the process whose cached crash envelope is the oldest.
         //
         // This assumption would be incorrect if a native crash happens during startup, before a session is created,
         // and before the payload resurrection phase of the SDK startup has completed. This seems pretty rare.
@@ -162,7 +162,13 @@ internal class PayloadResurrectionServiceImpl(
         val (pendingCrashes, unpendingCrashes) = nativeCrashes.values.partition { it.sessionPartId in pendingSessionPartIds }
         val sessionlessNativeCrashes = unpendingCrashes.filterNot { processedCrashes.contains(it) }
         if (sessionlessNativeCrashes.isNotEmpty()) {
-            val cachedCrashEnvelopeMetadata = undeliveredPayloads.firstOrNull { it.isCrashEnvelope() }
+            // a process that dies between storing a new empty crash envelope and deleting the one it replaces leaves both,
+            // and the newer one holds its later metadata
+            val crashEnvelopes = undeliveredPayloads.filter { it.isCrashEnvelope() }
+            val crashProcessIdentifier = crashEnvelopes.minByOrNull { it.timestamp }?.processIdentifier
+            val cachedCrashEnvelopeMetadata = crashEnvelopes
+                .filter { it.processIdentifier == crashProcessIdentifier }
+                .maxByOrNull { it.timestamp }
             val cachedCrashEnvelope = cachedCrashEnvelopeMetadata
                 ?.let { metadata ->
                     errorHandler.guardSdkCode(SdkErrorType.PayloadResurrectionPayloadFail, null) {

@@ -9,7 +9,10 @@ import io.embrace.android.embracesdk.fakes.TestPlatformSerializer
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.fakes.fakeEnvelopeMetadata
+import io.embrace.android.embracesdk.fakes.fakeEmptyLogEnvelope
 import io.embrace.android.embracesdk.fakes.fakeEnvelopeResource
+import io.embrace.android.embracesdk.fakes.fakeLaterEnvelopeMetadata
+import io.embrace.android.embracesdk.fakes.fakeLaterEnvelopeResource
 import io.embrace.android.embracesdk.fixtures.fakeCachedSessionStoredTelemetryMetadata
 import io.embrace.android.embracesdk.fixtures.fakeNativeCrashStoredTelemetryMetadata
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
@@ -279,6 +282,55 @@ internal class ResurrectionFeatureTest(
 
                 val log = envelope.getLastLog()
                 assertNativeCrashSent(log, crashData, fakeSymbols)
+            },
+        )
+    }
+
+    @Test
+    fun `native crash without session is sent with the newest cached crash envelope of the earliest process`() {
+        val crashData = createStoredNativeCrashData(
+            serializer = serializer,
+            resourceFixtureName = "native_crash_1.txt",
+            crashMetadata = fakeNativeCrashStoredTelemetryMetadata,
+        )
+        // a process that dies between storing a new empty crash envelope and deleting the one it replaces leaves both
+        val olderEnvelopeMetadata = checkNotNull(crashData.cachedCrashEnvelopeMetadata)
+        val newerEnvelopeMetadata = olderEnvelopeMetadata.copy(
+            timestamp = olderEnvelopeMetadata.timestamp + 1000L,
+            uuid = "f0e4c2f7-6e2b-4b8e-9d8a-3c1b5e7a9d20",
+        )
+        val laterProcessEnvelopeMetadata = olderEnvelopeMetadata.copy(
+            timestamp = olderEnvelopeMetadata.timestamp + 2000L,
+            uuid = "0b7d5e3a-2c4f-4a61-8e9b-7f1d3c5a2e48",
+            processIdentifier = "5d2a8c1e-7b3f-4e9a-a6c4-1f8e2d7b9c35",
+        )
+        testRule.runTest(
+            instrumentedConfig = FakeInstrumentedConfig(
+                enabledFeatures = FakeEnabledFeatureConfig(nativeCrashCapture = true),
+                symbols = symbols,
+            ),
+            setupAction = {
+                // stored out of order, so the choice can't rest on the order storage lists them in
+                cacheStorageService.addPayload(
+                    metadata = laterProcessEnvelopeMetadata,
+                    data = fakeEmptyLogEnvelope(resource = fakeLaterEnvelopeResource.copy(appVersion = "1.7")),
+                )
+                cacheStorageService.addPayload(
+                    metadata = newerEnvelopeMetadata,
+                    data = fakeEmptyLogEnvelope(resource = fakeLaterEnvelopeResource, metadata = fakeLaterEnvelopeMetadata),
+                )
+                setupCachedDataFromNativeCrash(crashData = crashData)
+                setupFakeNativeCrash(serializer, crashData)
+            },
+            testCaseAction = {},
+            assertAction = {
+                val envelope = getSingleLogEnvelope()
+                with(envelope) {
+                    assertEquals(fakeLaterEnvelopeResource, resource)
+                    assertEquals(fakeLaterEnvelopeMetadata, metadata)
+                }
+                assertNativeCrashSent(envelope.getLastLog(), crashData, fakeSymbols)
+                assertTrue(cacheStorageService.getCachedCrashEnvelope().isEmpty())
             },
         )
     }

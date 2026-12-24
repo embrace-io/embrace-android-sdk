@@ -20,7 +20,11 @@ internal class SessionIdsProviderImplTest {
     fun setUp() {
         sessionOrchestrator = FakeSessionOrchestrator()
         sessionPartTracker = FakeSessionPartTracker()
-        provider = SessionIdsProviderImpl({ sessionOrchestrator }, sessionPartTracker)
+        provider = SessionIdsProviderImpl(
+            sessionOrchestratorProvider = { sessionOrchestrator },
+            sessionPartTracker = sessionPartTracker,
+            backgroundActivityCaptureEnabled = true,
+        )
     }
 
     @Test
@@ -95,7 +99,7 @@ internal class SessionIdsProviderImplTest {
     }
 
     @Test
-    fun `getActiveSessionIds falls back to the orchestrator's user session id when no active session part`() {
+    fun `getActiveSessionIds falls back to the user session id without a session part only when background capture is on`() {
         sessionPartTracker.currentSession = null
         sessionOrchestrator.currentSession = UserSessionMetadata.Classified(
             startTimeMs = 1000L,
@@ -111,5 +115,14 @@ internal class SessionIdsProviderImplTest {
             SessionIdsSnapshot(userSessionId = "user-session-uuid", sessionPartId = ""),
             provider.getActiveSessionIds(),
         )
+
+        val captureOffProvider = SessionIdsProviderImpl(
+            sessionOrchestratorProvider = { sessionOrchestrator },
+            sessionPartTracker = sessionPartTracker,
+            backgroundActivityCaptureEnabled = false,
+        )
+        assertEquals(SessionIdsSnapshot(userSessionId = "", sessionPartId = ""), captureOffProvider.getActiveSessionIds())
+        // the user session itself is still active, and the public id reports it
+        assertEquals("user-session-uuid", captureOffProvider.getCurrentUserSessionId())
     }
 }

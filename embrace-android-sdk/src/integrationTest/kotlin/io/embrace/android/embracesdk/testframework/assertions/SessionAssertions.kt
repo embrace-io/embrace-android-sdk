@@ -98,8 +98,7 @@ fun assertUserSessionNumbers(
 
 /**
  * Asserts the session-id attributes on a log/crash record: `emb.user_session_id` carries [expectedUserSessionId],
- * and `emb.session_part_id` equals [expectedSessionPartId]. Pass empty strings or the native `"null"` sentinel to
- * assert the no-part / no-session cases.
+ * and `emb.session_part_id` equals [expectedSessionPartId]. Pass empty strings to assert the no-part / no-session cases.
  */
 fun Log.assertSessionIds(expectedUserSessionId: String, expectedSessionPartId: String) {
     val attrs = checkNotNull(attributes) { "no attributes found on log" }

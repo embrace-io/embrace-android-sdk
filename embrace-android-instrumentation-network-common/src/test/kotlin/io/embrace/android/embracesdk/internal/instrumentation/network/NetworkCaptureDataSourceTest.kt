@@ -12,6 +12,8 @@ import io.embrace.android.embracesdk.internal.arch.schema.SchemaType
 import io.embrace.android.embracesdk.internal.config.remote.NetworkCaptureRuleRemoteConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
 import io.embrace.android.embracesdk.internal.logging.SdkErrorType
+import io.embrace.android.embracesdk.internal.payload.NetworkCapturedCall
+import io.embrace.android.embracesdk.internal.session.id.SessionIdsSnapshot
 import io.embrace.android.embracesdk.internal.telemetry.AppliedLimitType
 import io.embrace.android.embracesdk.semconv.EmbNetworkCapturedRequestAttributes
 import io.opentelemetry.kotlin.semconv.HttpAttributes
@@ -22,6 +24,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.security.KeyFactory
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.Base64
 
 internal class NetworkCaptureDataSourceTest {
 
@@ -306,31 +311,35 @@ internal class NetworkCaptureDataSourceTest {
             networkBehavior = FakeNetworkBehavior(
                 rules = setOf(getDefaultRule()),
                 captureBodyEncryptionEnabled = true,
-                publicKey = fakeNetworkBodyPublicKey,
+                publicKey = NetworkBodyTestKeys.PUBLIC_KEY,
             ),
         )
+        var sessionIds = SessionIdsSnapshot(userSessionId = "user-session-id", sessionPartId = "session-part-id")
         args = FakeInstrumentationArgs(
             configService = configService,
+            // the payload takes both ids from one snapshot, not from separate reads
+            sessionPartIdSupplier = { "separate-session-part-id" },
+            userSessionIdSupplier = { "separate-user-session-id" },
+            activeSessionIdsSupplier = { sessionIds },
         )
         destination = args.destination
-
-        NetworkCaptureDataSourceImpl(args, jvmEncryptionManager()).recordNetworkRequest(
-            HttpNetworkRequest(
-                url = "https://embrace.io/changelog",
-                httpMethod = "GET",
-                statusCode = 200,
-                startTime = 0,
-                endTime = 1000,
-                body = HttpNetworkRequest.HttpRequestBody(
-                    requestHeaders = mapOf("req-header" to "value"),
-                    requestQueryParams = "trackMe=noooooo",
-                    capturedRequestBody = "request-body-plaintext".toByteArray(),
-                    responseHeaders = mapOf("res-header" to "value"),
-                    capturedResponseBody = "response-body-plaintext".toByteArray(),
-                    dataCaptureErrorMessage = null,
-                ),
+        val dataSource = NetworkCaptureDataSourceImpl(args, jvmEncryptionManager())
+        val request = HttpNetworkRequest(
+            url = "https://embrace.io/changelog",
+            httpMethod = "GET",
+            statusCode = 200,
+            startTime = 0,
+            endTime = 1000,
+            body = HttpNetworkRequest.HttpRequestBody(
+                requestHeaders = mapOf("req-header" to "value"),
+                requestQueryParams = "trackMe=noooooo",
+                capturedRequestBody = "request-body-plaintext".toByteArray(),
+                responseHeaders = mapOf("res-header" to "value"),
+                capturedResponseBody = "response-body-plaintext".toByteArray(),
+                dataCaptureErrorMessage = null,
             ),
         )
+        dataSource.recordNetworkRequest(request)
 
         assertEquals(1, destination.logEvents.size)
         val attrs = destination.logEvents[0].schemaType.attributes()
@@ -342,6 +351,19 @@ internal class NetworkCaptureDataSourceTest {
         assertNull(attrs[HttpAttributes.HTTP_REQUEST_BODY_SIZE])
         assertNull(attrs[HttpAttributes.HTTP_RESPONSE_BODY_SIZE])
         assertNull(attrs[HttpAttributes.HTTP_RESPONSE_STATUS_CODE])
+
+        val decrypted = checkNotNull(decrypt(attrs[EmbNetworkCapturedRequestAttributes.ENCRYPTED_PAYLOAD].toString()))
+        val capturedCall = args.serializer.fromJson(decrypted, NetworkCapturedCall.serializer())
+        assertEquals("user-session-id", capturedCall.userSessionId)
+        assertEquals("session-part-id", capturedCall.sessionPartId)
+
+        // outside a session part the payload leaves the session part id out
+        sessionIds = SessionIdsSnapshot(userSessionId = "", sessionPartId = "")
+        dataSource.recordNetworkRequest(request)
+        val noPartPayload = destination.logEvents[1].schemaType.attributes()[EmbNetworkCapturedRequestAttributes.ENCRYPTED_PAYLOAD]
+        val noPartJson = checkNotNull(decrypt(noPartPayload.toString()))
+        assertFalse(noPartJson.contains("\"sid\""))
+        assertEquals("", args.serializer.fromJson(noPartJson, NetworkCapturedCall.serializer()).userSessionId)
     }
 
     @Test
@@ -484,6 +506,12 @@ internal class NetworkCaptureDataSourceTest {
         body = networkCaptureData,
     )
 
+    private fun decrypt(data: String): String? {
+        val privateKey = KeyFactory.getInstance("RSA")
+            .generatePrivate(PKCS8EncodedKeySpec(Base64.getMimeDecoder().decode(NetworkBodyTestKeys.PRIVATE_KEY)))
+        return jvmEncryptionManager().decrypt(data, privateKey)
+    }
+
     private fun getService(): NetworkCaptureDataSourceImpl {
         configService = FakeConfigService(
             networkBehavior = createNetworkBehavior(remoteCfg = cfg),
@@ -515,13 +543,4 @@ internal class NetworkCaptureDataSourceTest {
             maxCount = maxCount,
             statusCodes = statusCodes,
         )
-
-    private val fakeNetworkBodyPublicKey: String =
-        "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuAZAv5tzK9Ab/DsVpNaY\n" +
-            "iuslKQsOHjz4N4haZLT8VaVIrlVjtkd5nPrVgEKStQf6PKnQ+1C0Tp069b6aPUkG\n" +
-            "22UL96nCKQ1eCIwRUT+Da7ac2YVuL21+HTs1KxLEWgN7qGy1uYNonrpsiY3XqzDv\n" +
-            "YMo65oFzbBV+yctuGHDFaulULJiLL8cE3/Rg3T0RfHK+C5/PqC8FBj6kn3FP9FZJ\n" +
-            "M4cty3nzbNWknj8r7+ikmOwma6CHEZz2u1gwPhIchNxNKuUF+4vxcBre9V/96LYO\n" +
-            "jSOGSDJmJN6ehUJjUpu7YSuGCki8YoLHAyoD/mYy7N/hYSeZwHiNjM+r44lZHNQT\n" +
-            "pwIDAQAB"
 }

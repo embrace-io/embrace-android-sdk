@@ -101,7 +101,7 @@ internal class NativeCrashProcessorImpl(
         try {
             val crashReport = delegate.getCrashReport(crashFile.path)
             if (crashReport != null) {
-                return serializer.fromJson(crashReport, NativeCrashData.serializer())
+                return serializer.fromJson(crashReport, NativeCrashData.serializer()).withoutMissingIds()
             }
             // A file that can't be read now never will be (e.g. truncated mid-write), so delete it
             // rather than failing to load it on every launch.
@@ -122,6 +122,14 @@ internal class NativeCrashProcessorImpl(
         }
         return null
     }
+
+    /**
+     * A crash outside a session part or user session carries empty IDs, not the marker the native layer wrote for them.
+     */
+    private fun NativeCrashData.withoutMissingIds(): NativeCrashData = copy(
+        sessionPartId = sessionPartId.takeUnless { it == NativeCrashHandlerInstallerImpl.MISSING_ID }.orEmpty(),
+        userSessionId = userSessionId.takeUnless { it == NativeCrashHandlerInstallerImpl.MISSING_ID }.orEmpty(),
+    )
 
     /**
      * A summary of a native crash, without its report or symbols, and the stored metadata file that defines its identity.

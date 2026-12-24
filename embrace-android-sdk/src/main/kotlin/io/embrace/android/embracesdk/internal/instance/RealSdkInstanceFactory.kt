@@ -357,7 +357,13 @@ internal fun createRealSdkInstance(
     }
 
     sessionIdsProvider = init("session-ids-provider") {
-        overrides?.sessionIdsProvider.resolve { createSessionIdsProvider({ sessionOrchestrator }, sessionPartTracker) }
+        overrides?.sessionIdsProvider.resolve {
+            createSessionIdsProvider(
+                sessionOrchestratorProvider = { sessionOrchestrator },
+                sessionPartTracker = sessionPartTracker,
+                backgroundActivityCaptureEnabled = configService.config.backgroundActivity.captureEnabled,
+            )
+        }
     }
 
     val telemetryDestination = init("telemetry-destination") {

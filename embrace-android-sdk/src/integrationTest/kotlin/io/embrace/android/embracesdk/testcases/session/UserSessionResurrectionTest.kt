@@ -191,7 +191,8 @@ internal class UserSessionResurrectionTest(
             },
             testCaseAction = { recordSession() },
             assertAction = {
-                getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash).assertSessionIds(userSessionId, "null")
+                // the native layer's marker for the missing part id is sent as an empty id
+                getSingleLogEnvelope().getLogOfType(EmbType.System.NativeCrash).assertSessionIds(userSessionId, "")
             },
         )
     }

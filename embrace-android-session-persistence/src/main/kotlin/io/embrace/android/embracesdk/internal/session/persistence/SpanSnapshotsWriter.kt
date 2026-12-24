@@ -136,10 +136,10 @@ class SpanSnapshotsWriter(
         errorHandler.guardSdkCode(SdkErrorType.SpanSnapshotsWriteFail, open::close)
     }
 
-    private fun reportDrop() {
+    private fun reportDrop(record: SpanProto, limit: String) {
         if (!reportedDrop) {
             reportedDrop = true
-            trackFailure(IOException(DROPPED_SPAN_SNAPSHOT_MSG))
+            trackFailure(IOException(droppedSpanMessage(DROPPED_SPAN_SNAPSHOT_MSG, record, limit)))
         }
     }
 

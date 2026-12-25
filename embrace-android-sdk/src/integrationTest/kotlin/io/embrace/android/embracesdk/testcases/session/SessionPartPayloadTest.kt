@@ -3,11 +3,15 @@ package io.embrace.android.embracesdk.testcases.session
 import io.embrace.android.embracesdk.assertions.assertMatches
 import io.embrace.android.embracesdk.assertions.assertNoPreviousSessionPart
 import io.embrace.android.embracesdk.assertions.assertPreviousSessionPart
+import io.embrace.android.embracesdk.assertions.findLinkOfType
+import io.embrace.android.embracesdk.assertions.findLinksOfType
 import io.embrace.android.embracesdk.assertions.findSessionPartSpan
 import io.embrace.android.embracesdk.assertions.getUserSessionId
 import io.embrace.android.embracesdk.assertions.getSessionPartId
 import io.embrace.android.embracesdk.assertions.hasLinkToEmbraceSpan
 import io.embrace.android.embracesdk.assertions.hasSpanSnapshotsOfType
+import io.embrace.android.embracesdk.assertions.isLinkedToSpan
+import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.fakes.config.FakeEnabledFeatureConfig
 import io.embrace.android.embracesdk.fakes.config.FakeInstrumentedConfig
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
@@ -15,12 +19,14 @@ import io.embrace.android.embracesdk.internal.arch.schema.LinkType
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRemoteConfig
 import io.embrace.android.embracesdk.internal.config.remote.RemoteConfig
+import io.embrace.android.embracesdk.internal.config.resolved.BreadcrumbConfig
 import io.embrace.android.embracesdk.internal.payload.AppFramework
 import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
 import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.session.LifeEventType
 import io.embrace.android.embracesdk.internal.otel.sdk.findAttributeValue
+import io.embrace.android.embracesdk.internal.otel.sdk.hasEmbraceAttribute
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.semconv.EmbAppAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
@@ -28,6 +34,10 @@ import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import org.robolectric.ParameterizedRobolectricTestRunner
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -151,6 +161,80 @@ internal class SessionPartPayloadTest(
                 assertFalse(secondSessionPartSpan.hasLinkToEmbraceSpan(secondSessionPartSpan, LinkType.EndedIn))
                 assertTrue(startAndEndInDifferentSessions.hasLinkToEmbraceSpan(secondSessionPartSpan, LinkType.EndSessionPart))
                 assertEquals(0, startInSessionEndInBackground.links?.size)
+
+                val endedIn = checkNotNull(
+                    firstSessionPartSpan.findLinksOfType(LinkType.EndedIn)?.single { it.isLinkedToSpan(startAndEndInSession, false) }
+                )
+                val endedInAttrs = checkNotNull(endedIn.attributes)
+                assertEquals(firstSession.getSessionPartId(), endedInAttrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertEquals(firstSession.getUserSessionId(), endedInAttrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+                val previousAttrs = checkNotNull(secondSessionPartSpan.findLinkOfType(LinkType.PreviousSessionPart).attributes)
+                assertEquals(firstSession.getSessionPartId(), previousAttrs.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID))
+                assertEquals(firstSession.getUserSessionId(), previousAttrs.findAttributeValue(EmbSessionAttributes.EMB_USER_SESSION_ID))
+            }
+        )
+    }
+
+    @Test
+    fun `spans and breadcrumbs recorded on other threads across part boundaries keep each part consistent`() {
+        val stop = AtomicBoolean(false)
+        val iterations = AtomicInteger(0)
+        val workerErrors = CopyOnWriteArrayList<Throwable>()
+        testRule.runTest(
+            persistedRemoteConfig = RemoteConfig(backgroundActivityConfig = BackgroundActivityRemoteConfig(100f)),
+            testCaseAction = {
+                val workers = List(WORKER_COUNT) { worker ->
+                    thread {
+                        var i = 0
+                        // runs until stopped, however slowly the test thread moves through the parts
+                        while (!stop.get()) {
+                            runCatching {
+                                embrace.startSpan("$WORKER_PREFIX$worker-$i").end()
+                                embrace.addBreadcrumb("$WORKER_PREFIX$worker-$i")
+                            }.onFailure(workerErrors::add)
+                            i++
+                            iterations.incrementAndGet()
+                            Thread.sleep(1)
+                        }
+                    }
+                }
+                try {
+                    repeat(PART_COUNT) {
+                        recordSession {
+                            // the workers keep running while this part ends and the next starts
+                            val target = iterations.get() + WORKER_COUNT * ITERATIONS_PER_PART
+                            waitUntilConditionMet(waitTimeMs = 10_000, dataProvider = { iterations.get() }, condition = { it >= target })
+                            clock.tick(100)
+                        }
+                    }
+                } finally {
+                    stop.set(true)
+                    workers.forEach(Thread::join)
+                }
+                // delivers the background part the workers stopped in, so every part a worker span links to is delivered
+                recordSession()
+            },
+            assertAction = {
+                assertEquals(emptyList<Throwable>(), workerErrors)
+                val foreground = getSessionEnvelopes(PART_COUNT + 1).take(PART_COUNT)
+                getSessionEnvelopes(PART_COUNT + 1, ProcessState.Background)
+                foreground.forEach { part ->
+                    assertTrue(part.data.spans.orEmpty().any { it.name.orEmpty().startsWith(WORKER_PREFIX) })
+                }
+                val parts = getAllSessionEnvelopes()
+                val partIds = parts.map { it.getSessionPartId() }.toSet()
+                val workerSpans = parts.flatMap { part -> part.data.spans.orEmpty().filter { it.name.orEmpty().startsWith(WORKER_PREFIX) } }
+                assertEquals(workerSpans.size, workerSpans.map { it.spanId }.toSet().size)
+                workerSpans.forEach { span ->
+                    val links = span.findLinksOfType(LinkType.EndSessionPart).orEmpty()
+                    assertTrue(links.size <= 1)
+                    links.forEach { assertTrue(it.attributes?.findAttributeValue(EmbSessionAttributes.EMB_SESSION_PART_ID) in partIds) }
+                }
+                parts.forEach { part ->
+                    val sessionPartSpan = part.findSessionPartSpan()
+                    val breadcrumbs = sessionPartSpan.events.orEmpty().count { it.hasEmbraceAttribute(EmbType.System.Breadcrumb) }
+                    assertTrue(breadcrumbs <= BreadcrumbConfig.DEFAULT_LIMIT)
+                }
             }
         )
     }
@@ -300,6 +384,11 @@ internal class SessionPartPayloadTest(
     }
 
     internal companion object {
+        private const val WORKER_COUNT = 4
+        private const val ITERATIONS_PER_PART = 25
+        private const val PART_COUNT = 5
+        private const val WORKER_PREFIX = "worker-"
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun modes(): List<Array<Any>> = OtelSdkMode.parameters()

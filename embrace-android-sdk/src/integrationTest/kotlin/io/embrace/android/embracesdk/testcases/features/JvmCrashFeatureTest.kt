@@ -6,6 +6,7 @@ import io.embrace.android.embracesdk.assertions.assertOtelLogReceived
 import io.embrace.android.embracesdk.assertions.getLastLog
 import io.embrace.android.embracesdk.assertions.getStartTime
 import io.embrace.android.embracesdk.assertions.getUserSessionId
+import io.embrace.android.embracesdk.assertions.hasLinkToEmbraceSpan
 import io.embrace.android.embracesdk.assertions.waitUntilConditionMet
 import io.embrace.android.embracesdk.concurrency.BlockingScheduledExecutorService
 import io.embrace.android.embracesdk.fakes.FakePayloadStorageService
@@ -16,6 +17,7 @@ import io.embrace.android.embracesdk.fakes.config.FakeProjectConfig
 import io.embrace.android.embracesdk.internal.EmbraceInternalApi
 import io.embrace.android.embracesdk.internal.arch.attrs.toEmbraceAttributeName
 import io.embrace.android.embracesdk.internal.arch.schema.EmbType
+import io.embrace.android.embracesdk.internal.arch.schema.LinkType
 import io.embrace.android.embracesdk.internal.arch.state.ProcessState
 import io.embrace.android.embracesdk.internal.clock.millisToNanos
 import io.embrace.android.embracesdk.internal.config.remote.BackgroundActivityRemoteConfig
@@ -28,6 +30,7 @@ import io.embrace.android.embracesdk.internal.payload.Envelope
 import io.embrace.android.embracesdk.internal.payload.LegacyExceptionInfo
 import io.embrace.android.embracesdk.internal.payload.Log
 import io.embrace.android.embracesdk.internal.payload.SessionPartPayload
+import io.embrace.android.embracesdk.internal.payload.Span
 import io.embrace.android.embracesdk.internal.serialization.EmbraceSerializer
 import io.embrace.android.embracesdk.internal.session.getSessionPartSpan
 import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDirectory
@@ -37,6 +40,7 @@ import io.embrace.android.embracesdk.internal.utils.getSafeStackTrace
 import io.embrace.android.embracesdk.internal.worker.Worker
 import io.embrace.android.embracesdk.semconv.EmbAndroidAttributes
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
+import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule
 import io.embrace.android.embracesdk.testframework.SdkIntegrationTestRule.Companion.DEFAULT_SDK_START_TIME_MS
@@ -98,16 +102,25 @@ internal class JvmCrashFeatureTest(
 
     @Test
     fun `app crash generates an OTel Log and matches the crashId in the session`() {
+        var spanStartedAfterCrash: EmbraceSpan? = null
         testRule.runTest(
             testCaseAction = {
                 crashTimeMs = recordSession {
                     embrace.addUserSessionProperty("foo", "bar", PropertyScope.Permanent)
+                    embrace.startSpan("active-at-crash")
                     simulateJvmUncaughtException(testException)
+                    spanStartedAfterCrash = embrace.startSpan("started-after-crash")
                 }.actionTimeMs
             },
             assertAction = {
                 val session = payloadStorageService.getPersistedSession()
                 assertEquals(0, session.data.spanSnapshots?.size)
+                assertFalse(checkNotNull(spanStartedAfterCrash).isRecording)
+                val sessionPartSpan = checkNotNull(session.getSessionPartSpan())
+                val activeAtCrash = checkNotNull(session.data.spans?.single { it.name == "active-at-crash" })
+                assertEquals(Span.Status.Error, activeAtCrash.status)
+                assertTrue(activeAtCrash.hasLinkToEmbraceSpan(sessionPartSpan, LinkType.EndSessionPart))
+                assertTrue(sessionPartSpan.hasLinkToEmbraceSpan(activeAtCrash, LinkType.EndedIn))
                 val crash = payloadStorageService.getPersistedCrashLog().getLastLog().apply {
                     assertCrash(
                         state = "foreground",

@@ -25,6 +25,7 @@ import io.embrace.android.embracesdk.internal.session.persistence.SessionPartDir
 import io.embrace.android.embracesdk.internal.session.persistence.SpanCollection
 import io.embrace.android.embracesdk.internal.session.persistence.SpanProto
 import io.embrace.android.embracesdk.internal.worker.Worker
+import io.embrace.android.embracesdk.network.http.HttpMethod
 import io.embrace.android.embracesdk.semconv.EmbSessionAttributes
 import io.embrace.android.embracesdk.spans.EmbraceSpan
 import io.embrace.android.embracesdk.testframework.OtelSdkMode
@@ -180,6 +181,7 @@ internal class MultiFilePersistenceLifecycleParityTest(
     @Test
     fun `no span is created while no session part is active`() {
         var blockRan = false
+        var completedRecorded = true
         lateinit var orphaned: EmbraceSpan
         testRule.runTest(
             persistedRemoteConfig = remoteConfig(backgroundActivity = BackgroundActivityRemoteConfig(0f)),
@@ -190,6 +192,10 @@ internal class MultiFilePersistenceLifecycleParityTest(
                     blockRan = true
                     clock.tick(100)
                 }
+                completedRecorded = embrace.recordCompletedSpan("completed-span", clock.now() - 50, clock.now(), action = null)
+                embrace.recordNetworkRequest(BETWEEN_PARTS_URL, HttpMethod.Get, clock.now() - 50, clock.now()) {
+                    completed(200)
+                }
                 clock.tick(20000)
                 recordSession()
             },
@@ -197,11 +203,14 @@ internal class MultiFilePersistenceLifecycleParityTest(
                 assertFalse("a span was started with no active session part", orphaned.isRecording)
                 assertFalse("a span was started with no active session part", orphaned.spanContext.isValid)
                 assertTrue("recordSpan did not run the block it was given", blockRan)
+                assertFalse("a completed span was recorded with no active session part", completedRecorded)
 
                 deliveredParts(expectedParts = 2).forEach { part ->
                     val names = part.allSpanNames()
                     assertFalse("started-span was persisted: $names", "started-span" in names)
                     assertFalse("recorded-span was persisted: $names", "recorded-span" in names)
+                    assertFalse("completed-span was persisted: $names", "completed-span" in names)
+                    assertTrue("a network span was persisted: $names", names.none { BETWEEN_PARTS_PATH in it })
                 }
             },
         )
@@ -728,6 +737,8 @@ internal class MultiFilePersistenceLifecycleParityTest(
         // the multi-file mode's metadata write delay (SessionPartWriterImpl.METADATA_WRITE_DELAY_MS)
         const val METADATA_WRITE_DELAY_MS = 500L
         const val LAST = "last"
+        const val BETWEEN_PARTS_PATH = "between-parts"
+        const val BETWEEN_PARTS_URL = "https://embrace.io/$BETWEEN_PARTS_PATH"
 
         val persistenceWorkers = listOf(
             Worker.Background.PersistenceWorker,

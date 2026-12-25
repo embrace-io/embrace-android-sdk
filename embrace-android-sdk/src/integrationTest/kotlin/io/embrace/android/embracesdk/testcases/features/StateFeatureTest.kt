@@ -138,7 +138,8 @@ internal class StateFeatureTest(
                         }
                     }
                     val sessionPartSpan = checkNotNull(sessions[i].getSessionPartSpan())
-                    sessionPartSpan.hasLinkToEmbraceSpan(stateSpan, LinkType.State)
+                    assertTrue(sessionPartSpan.hasLinkToEmbraceSpan(stateSpan, LinkType.State))
+                    assertTrue(sessionPartSpan.hasLinkToEmbraceSpan(stateSpan, LinkType.EndedIn))
                     assertEquals(sessionPartSpan.startTimeNanos, stateSpan.startTimeNanos)
                     assertEquals(sessionPartSpan.endTimeNanos, stateSpan.endTimeNanos)
                     stateSpan.attributes?.hasEmbraceAttributeValue(EmbStateTransitionAttributes.EMB_STATE_INITIAL_VALUE, initialStateValue)

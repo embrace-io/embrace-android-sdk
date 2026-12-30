@@ -18,7 +18,7 @@ kotlinxSerializationGradlePlugin = "1.7.3"
 protobuf = "4.37.0"
 wire = "7.2.2"
 # Keep in step with the okio version wire-runtime brings
-okio = "3.18.2"
+okio = "3.19.0"
 # The Gradle plugin must stay on the okio OkHttp 4 brings: Gradle 8.0.2 build scripts can't read newer okio metadata.
 # Dependabot can't tell this apart from okio, so it will propose bumps to this version too: close those PRs.
 okioGradlePlugin = "3.6.0"
